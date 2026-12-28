@@ -24,7 +24,7 @@
 
 import { readFileSync } from 'node:fs';
 
-const RELATIVE = 'docs/design/01-product-and-decisions.md';
+const RELATIVE = 'design/reference/01-product-and-decisions.md';
 
 /** Split a table row into cells, treating pipes inside inline code spans as content. */
 export function registerCells(line: string): string[] {

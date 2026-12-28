@@ -1,0 +1,7 @@
+---
+import AppsView from '@platfolio/ui/views/pages/AppsView.astro';
+import { teamApps } from '../../../../../../../../apps/web/src/server/team-apps.ts';
+const page = await teamApps(Astro);
+if (page instanceof Response) return page;
+---
+<AppsView {...page} work={Astro.locals.pageInputs?.work} />

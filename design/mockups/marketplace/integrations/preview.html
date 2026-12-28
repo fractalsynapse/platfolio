@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/marketplace-integrations-storefront-public-27cbe4af">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "hub": "integrations-hub.png",
+  "public": "integrations-public.png",
+  "spoke": "integrations-spoke.png",
+  "review-railway-token": "integrations-hub.png",
+  "reviewer": "integrations-reviewer.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

@@ -1,0 +1,55 @@
+import { startProvider } from '../operations/providers.ts';
+import { startApps } from '../operations/apps.ts';
+import { startMaintenance } from '../operations/services.ts';
+import { startLaunch } from '../operations/launch.ts';
+import { startStoreReview } from '../operations/store.ts';
+import { startManaged } from '../managed/install.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { world, type World } from '../entities/world.ts';
+import type { Scenario } from '../scenarios/index.ts';
+
+interface Run { id: string; screen: string; state: World; destination?: World; accessed: number }
+const registry = globalThis as typeof globalThis & { designRuns?: Map<string, Run>; designScope?: AsyncLocalStorage<Run> };
+const runs = registry.designRuns ??= new Map();
+export const context = registry.designScope ??= new AsyncLocalStorage<Run>();
+
+// Vite reloads this module while the process-wide runs retain their old shape.
+// Add new fixture domains once per reload without replacing edits or linked records.
+const initialized = new WeakSet<Run>();
+function restoreDefaults(state: World) {
+  const defaults = world(state.scenario, state.installation.origin);
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!Object.hasOwn(state, key)) Reflect.set(state, key, value);
+  }
+}
+
+export function session(id: string, screen: string, scenario: Scenario, origin: string): Run {
+  const now = Date.now();
+  for (const [key, run] of runs) if (run.accessed < now - 3600000) runs.delete(key);
+  const current = runs.get(id);
+  if (current) {
+    if (!initialized.has(current)) {
+      restoreDefaults(current.state);
+      if (current.destination) restoreDefaults(current.destination);
+      initialized.add(current);
+    }
+    current.accessed = now;
+    return current;
+  }
+  const run = { id, screen, state: world(scenario, origin), accessed: now };
+  startStoreReview(run.state);
+  startLaunch(run.state);
+  startMaintenance(run.state);
+  startApps(run.state);
+  if (scenario==='managed' || scenario==='managed-public') startManaged(run.state,screen);
+  startProvider(run.state);
+  initialized.add(run);
+  runs.set(id, run);
+  return run;
+}
+export function reset(id: string) { runs.delete(id); }
+export function current() {
+  const run = context.getStore();
+  if (!run) throw new Error('Missing design session');
+  return run;
+}

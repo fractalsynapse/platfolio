@@ -46,7 +46,8 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
   const provision = dependencyProvisioning(bao, dependencies.deploymentDependencies, dependencies.teamIdentity);
   const renewDependencies = dependencyRenewal(bao, provision);
   on('hosting-fleet-sealed-inputs', async ({ body }, reply) => {
-    const { teamId, appId, environment, inputs, ephemeralPublicKey, assignmentId, expiresAt, placementId, operationId, servicePlanDigest } = body;
+    const { teamId, appId, environment, inputs, ephemeralPublicKey, assignmentId, expiresAt,
+      placementId, operationId, servicePlanDigest, managedPostgres } = body;
     if (team !== teamId || Date.parse(expiresAt) <= Date.now()) return reply(404, null);
     const current = body.r2 && await bao.readR2Grant({ teamId, appId, environment });
     if (body.r2 && (!current || current.version !== body.r2.vaultRevision || current.grant.service !== body.r2.service ||
@@ -55,11 +56,20 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     }
     const bucket = current && body.r2 && { ...current.grant, endpoint: body.r2.endpoint, region: 'auto' };
     const values: Record<string, string> = {};
-    for (const { ref, service, variable } of inputs) {
-      const value = isR2Input(variable)
+    if (managedPostgres && (inputs.filter(input => input.service === managedPostgres).length !== 1 ||
+        !inputs.some(input => input.service === managedPostgres && input.variable === 'POSTGRES_PASSWORD' && input.required !== false))) {
+      return reply(422, null);
+    }
+    for (const { ref, service, variable, required } of inputs) {
+      const value = managedPostgres && service === managedPostgres
+        ? await bao.fleetPostgresPassword({ appId, environment, id: managedPostgres })
+        : isR2Input(variable)
         ? bucket?.service === service ? bucket[r2Input[variable]] : undefined
         : await bao.appSecrets.read({ appId, environment, name: variable }, service);
-      if (!value) return reply(422, null);
+      if (!value) {
+        if (required === false) continue;
+        return reply(422, null);
+      }
       values[ref] = value;
     }
     const sealedInputs = await sealServiceBindingCredential({ id: assignmentId, algorithm: 'x25519-sealed-box-v1', publicKey: ephemeralPublicKey },

@@ -26,7 +26,7 @@ const repository = 'docker.io/platfolio-fixtures/web';
 const privateRepository = 'private-registry.example.test/scope/web';
 const source = 'services:\n  web:\n    build: .\n    expose: [4000]\n    environment: { APP_SECRET: "\${APP_SECRET}" }\n';
 const contract = readProductContract({
-  sitemap: readFileSync('docs/sitemap.yaml', 'utf8'), openapi: readFileSync('docs/openapi.yaml', 'utf8'), mcp: readFileSync('docs/mcp.yaml', 'utf8'),
+  sitemap: readFileSync('design/sitemap.yaml', 'utf8'), openapi: readFileSync('design/openapi.yaml', 'utf8'), mcp: readFileSync('design/mcp.yaml', 'utf8'),
 });
 
 test('a local publication review freezes the exact image and recipe, and omits the publisher configuration', async () => {

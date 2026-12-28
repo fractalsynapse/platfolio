@@ -1,0 +1,88 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import OperationProgress from '../regions/OperationProgress.astro';
+import StatusChip from '../regions/StatusChip.astro';
+import VerificationList from '../regions/VerificationList.astro';
+import WorkspaceFacts from '../regions/WorkspaceFacts.astro';
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import ReviewDecision from './ReviewDecision.astro';
+
+type Schemas = components['schemas'];
+interface Props {
+  title: string;
+  description: string;
+  plan: Schemas['Plan'];
+  operation?: Schemas['Operation'] | undefined;
+  requestKey: string;
+  submit: string;
+  cancel: string;
+  error?: string | undefined;
+  note?: string | undefined;
+  readOnly?: string | undefined;
+  confirmation?: string | undefined;
+  agent?: string | undefined;
+  retry: string;
+  approved: boolean;
+  progress: boolean;
+}
+const { title, description, plan, operation, requestKey, submit, cancel, error, note, readOnly,
+  confirmation, retry, agent, approved, progress } = Astro.props;
+const labels = {waiting:'Waiting for action', queued:'Queued', applying:'Applying', verifying:'Verifying',
+  succeeded:'Verified', failed:'Blocked', uncertain:'Confirmation needed', cancelled:'Cancelled'};
+const returnLabel = cancel.includes('/acquisitions/') ? 'Acquisition receipt' : cancel.includes('/publishing/') ? 'Listing' :
+  cancel.includes('/marketplace?') ? 'Installed integrations' : cancel.includes('/drafts/') ? 'Private draft' : undefined;
+const review = '/dashboard/changes/'+encodeURIComponent(plan.id);
+const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
+---
+<nav class="workspace-actions" aria-label="Breadcrumb">
+  <a href={cancel}>{returnLabel ?? 'Team overview'}</a>
+  {progress && <a href={review}>View plan</a>}
+</nav>
+{progress && operation ? <>
+  <WorkspaceHeading {title} {description}>
+    <StatusChip slot="status" tone={operation.state==='succeeded'?'success':operation.retryable?'attention':'neutral'}>
+      {labels[operation.state]}
+    </StatusChip>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <OperationProgress working={['queued','applying','verifying'].includes(operation.state)} revision={operation.state} />
+  {operation.blockers.map(issue=><p role="status" class="workspace-error">{issue.message}</p>)}
+  <div class="workspace-launch-layout workspace-full">
+    <section>
+      <h2>Progress and evidence</h2>
+      <VerificationList observations={operation.evidence} label="Progress and evidence" showTime />
+      <div class="workspace-actions">
+        {!readOnly && (operation.retryable || operation.cancellable) && <form method="post">
+          <input type="hidden" name="requestKey" value={requestKey} />
+          <button class="button primary" name="action" value={operation.cancellable?'cancel':'retry'}>
+            {operation.cancellable?'Cancel operation':retry}
+          </button>
+        </form>}
+        <a href={cancel}>{returnLabel ?? 'Back to team'}</a>
+      </div>
+    </section>
+    <aside data-region="aside">
+      <h2>Operation record</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Operation</dt><dd><code>{operation.id}</code></dd></div>
+        <div><dt>Target</dt><dd>{description}</dd></div>
+        {agent && <div><dt>Initiated through MCP</dt><dd>{agent}</dd></div>}
+      </WorkspaceFacts>
+      <details><summary>Approved plan</summary>
+        <ul>{plan.changes.map(line=><li>{line}</li>)}</ul><code class="workspace-wrap-code">{plan.digest}</code>
+      </details>
+    </aside>
+  </div>
+</> : <ReviewDecision {title} {description} {plan} {requestKey} {submit} {cancel} {error} {confirmation}
+    readOnly={readOnly ?? (approved?'Approval recorded for this change.':undefined)}>
+    {note && <p class="workspace-notice" role="status">{note}</p>}
+    {agent && <p class="workspace-notice">{agent} requested this change. Approval applies only to the reviewed digest.</p>}
+    {operation && <a class="button secondary" href={result}>View operation</a>}
+    <details><summary>Review details</summary>
+      <WorkspaceFacts>
+        <div><dt>Target</dt><dd>{description}</dd></div>
+        <div><dt>Plan</dt><dd>{plan.id}</dd></div>
+        <div><dt>Digest</dt><dd><code>{plan.digest}</code></dd></div>
+      </WorkspaceFacts>
+    </details>
+  </ReviewDecision>}

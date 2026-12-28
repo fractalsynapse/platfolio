@@ -1,0 +1,22 @@
+// Readbacks for actions that return to an existing workspace page.
+export const outcomes = {
+  backup: (destination:string) => 'Backup policy saved. Storage verified on ' + destination + '.',
+  current: (version:string) => 'Update check complete. Platfolio ' + version + ' is current.',
+  grant: (client:string) => 'Access granted. Connect the client using ID ' + client + '.',
+  sale: (order:string) => 'Order ' + order.toUpperCase() + ' · Sale and processing fee',
+  payout: (id:string,orders:string[]) => 'Payout ' + id + ' includes ' + orders.join(', ').toUpperCase() + '.',
+  coverage: (platform:string, date:string) => platform + ' coverage ended on ' + date + '. You can still open acquired versions.',
+  payment: (id:string) => 'Payment received. Update access restored for ' + id.toUpperCase() + '.',
+  credits: (amount:number) => 'Payment received. ' + amount + ' paid credits added for this period.',
+  seller: 'Stripe verification complete. Charges and payouts are enabled.',
+  draft: (terms:string) => 'Draft saved. Review ' + terms + ' before activation.',
+  paused: (count:number) => count + ' offers paused. Existing orders are unchanged.',
+  binding: (destination:string) => 'Sign-in verified. The credential is available in ' + destination + '.',
+  request: (service:string) => 'Access requested for ' + service + '. The provider must approve this environment.',
+  masked: (name:string) => name + ' is disabled for this application. The workspace default does not apply.',
+  enabled: (name:string,version:string) => name + ' ' + version + ' enabled. Open a connection to configure DNS access.',
+  blocked: (name:string) => name + ' requires a private workspace. You cannot enable it on the hub.',
+  returned: (reason:string) => 'Returned for revision. ' + reason,
+  delivered: (release:string) => 'Delivery complete. ' + release,
+  consent: (provider:string) => 'Reconnect ' + provider + ' to manage existing workspaces. Running deployments are unchanged.',
+};

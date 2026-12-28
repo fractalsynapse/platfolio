@@ -1,16 +1,13 @@
 ---
+import RolloutTargetView from '@platfolio/ui/views/pages/RolloutTargetView.astro';
 import { confirmRunnerAction } from '../../../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
-import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
-import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
 import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '../../../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
-import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
+import runnerContract from '../../../../../../../../../../../../design/openapi.yaml?raw';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
@@ -117,62 +114,23 @@ if (Astro.request.method === 'POST') {
   }
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
+
+const pageProps = {
+  target,
+  team,
+  teams,
+  base,
+  back,
+  certificateExpiry,
+  expiryLabel,
+  error,
+  canDownload,
+  needsEmail,
+  hubDns,
+  authorization,
+  canAuthorize,
+  consentInProgress,
+  authorizingRenewal,
+} as const;
 ---
-<Workspace title={target.target.label} {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Server rollout</a> / <span aria-current="page">{target.target.label}</span></nav>
-  <WorkspaceHeading title={target.target.label} description={target.target.hostname + ' · ' + target.target.privateAddress}>
-    <a class="button secondary" href={base}>Back to runners</a>
-  </WorkspaceHeading>
-  <section class="workspace-block workspace-full">
-    <WorkspaceFacts>
-      <div><dt>Status</dt><dd>{target.state.replaceAll('_', ' ')}</dd></div>
-      <div><dt>Certificate suffix</dt><dd>{target.target.workspaceDomain}</dd></div>
-      {certificateExpiry && <div><dt>Certificate expires</dt><dd><time datetime={certificateExpiry}>{expiryLabel}</time></dd></div>}
-      {target.tls?.firstBlocker && <div><dt>Certificate status</dt><dd>{target.tls.firstBlocker.message}</dd></div>}
-      <div><dt>Platform</dt><dd>{target.target.package.platform}</dd></div>
-      {target.fingerprint && <div><dt>Runner fingerprint</dt><dd><code class="workspace-wrap-code">{target.fingerprint}</code></dd></div>}
-    </WorkspaceFacts>
-    {target.firstBlocker && <p class="workspace-notice" role="status">{target.firstBlocker.message}</p>}
-    {error && <p class="workspace-error" role="alert">{error}</p>}
-    {canDownload && needsEmail && <p class="workspace-notice" role="status"><a href="/dashboard/account/emails">Verify your primary email</a> to prepare this download.</p>}
-    {canDownload && !needsEmail && <form method="post">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <p>Copy the private download to the reviewed host and run it there.</p>
-      <pre><code>{'sudo sh ./platfolio-runner-' + target.target.label + '.sh'}</code></pre>
-      <button type="submit" class="button primary" name="action" value="download">Download installer</button>
-    </form>}
-    {hubDns && authorization && <section class="panel panel-body workspace-block">
-      <h2>{target.target.workspaceIngressRevision ? 'Gateway DNS authorization' : 'DNS authorization'}</h2>
-      <WorkspaceFacts>
-        {target.target.tls.mode === 'dns_01' && <>
-          <div><dt>DNS zone</dt><dd>{target.target.tls.zoneName}</dd></div>
-          {target.target.tls.providerAccountId && <div><dt>Provider account</dt><dd><code class="workspace-wrap-code">{target.target.tls.providerAccountId}</code></dd></div>}
-        </>}
-        <div><dt>DNS authorization</dt><dd>{authorization.state.replaceAll('_', ' ')}</dd></div>
-        {authorization.expiresAt && <div><dt>Expires</dt><dd><time datetime={authorization.expiresAt}>{authorization.expiresAt}</time></dd></div>}
-      </WorkspaceFacts>
-      {authorization.firstBlocker && <p class="workspace-notice" role="status">{authorization.firstBlocker.message}</p>}
-      {(canAuthorize || authorization.attemptId && consentInProgress) && <form method="post">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        {canAuthorize && !consentInProgress && (authorization.state === 'cleanup_pending' ?
-          <button type="submit" class="button primary" name="action" value="clean-up-dns">Authorize DNS cleanup</button> :
-          <button type="submit" class:list={['button', authorizingRenewal ? 'secondary' : 'primary']} name="action" value="authorize-dns">
-            {authorizingRenewal ? 'Authorize certificate renewal' : target.target.workspaceIngressRevision ? 'Authorize gateway DNS' : 'Authorize DNS for this server'}
-          </button>)}
-        {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
-          <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}
-      </form>}
-    </section>}
-    {target.state === 'pending_approval' && <form method="post" class="workspace-form">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <input type="hidden" name="reviewDigest" value={target.reviewDigest} />
-      {target.fingerprint && <>
-        <input type="hidden" name="fingerprint" value={target.fingerprint} />
-        <p>Compare the fingerprint above with the server’s terminal before approving.</p>
-        <button type="submit" class="button primary" name="action" value="approve">Approve registration</button>
-      </>}
-      <p><label>Rejection reason <input name="reason" /></label></p>
-      <button type="submit" class="button secondary" name="action" value="reject">Reject registration</button>
-    </form>}
-  </section>
-</Workspace>
+<RolloutTargetView {...pageProps} />

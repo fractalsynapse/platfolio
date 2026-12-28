@@ -1,0 +1,110 @@
+---
+import RecoveryPage from '@platfolio/ui/views/pages/RecoveryPage.astro';
+import { backupAttention, recoveryHref as href } from '@platfolio/ui/regions/backup-attention.ts';
+import { productClient } from '../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../apps/web/src/server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const selected = Astro.url.searchParams.get('point');
+const reviewId = Astro.url.searchParams.get('review');
+const requirements = Astro.url.searchParams.get('view') === 'requirements';
+const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : undefined;
+const preparing = form?.get('action') === 'review-restore';
+const editing = !preparing && (Astro.request.method === 'POST' || Astro.url.searchParams.get('view') === 'policy');
+const [status, list, recoveryReview] = await Promise.all([
+  client.GET('/recovery/backup-status').catch(() => null),
+  client.GET('/recovery/restore-points', { params: { query: cursor ? { cursor } : {} } }).catch(() => null),
+  reviewId ? client.GET('/plans/{planId}', { params: { path: { planId: reviewId } } }).catch(() => null) : undefined,
+]);
+if ([status, list].some((result) => [403, 404, 405].includes(result?.response.status ?? 0))) return Astro.rewrite('/404');
+if (!status?.data || !list?.data) return sessionUnavailable();
+const { policy, coverage, gaps, lastVerifiedAt, potentialDataLossSince } = status.data;
+const notice = backupAttention(status.data);
+const revision = status.response.headers.get('ETag');
+if (!revision) return sessionUnavailable();
+let draft = policy;
+let error: string | undefined;
+let requestKey: string | undefined;
+const field = (key: string) => String(form?.get(key) ?? '');
+if (preparing) {
+  const created = await client.POST('/recovery/spoke-restore-plans', {
+    params: { header: { 'Idempotency-Key': field('requestKey') } },
+    body: { restorePointId: field('point'), recoveryTargetId: field('target') },
+  }).catch(() => null);
+  if (created?.data) return redirect(href + '?' + new URLSearchParams({ review: created.data.id, ...(cursor ? { cursor } : {}) }));
+  Astro.response.status = created?.response.status ?? 503;
+  error = created?.error?.title ?? 'Platfolio couldn’t prepare the restore review.';
+} else if (Astro.request.method === 'POST') {
+  requestKey = field('requestKey');
+  draft = { enabled: field('enabled') === 'yes', cadenceMinutes: Number(field('cadence')), retentionDays: Number(field('retention')),
+    coverage: [], storageConnectionId: field('storage') };
+  const saved = await client.PUT('/recovery/backup-policy', { params: { header: { 'If-Match': field('revision'), 'Idempotency-Key': requestKey } },
+    body: draft }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+  if ([403, 404].includes(saved?.response.status ?? 0)) return Astro.rewrite('/404');
+  Astro.response.status = saved?.response.status ?? 503;
+  error = saved?.error?.detail ?? 'Platfolio couldn’t save the backup policy.';
+  if (saved?.response.status === 412) {
+    draft = policy;
+    requestKey = undefined;
+  }
+}
+const { items, nextCursor } = list.data;
+const point = selected ? items.find(({ id }) => id === selected) : undefined;
+if (selected && !point) return Astro.rewrite('/404');
+const page = cursor ? href + '?' + new URLSearchParams({ cursor }) : href;
+const review = (id: string) => href + '?' + new URLSearchParams({ point: id, ...(cursor ? { cursor } : {}) });
+const handoff = point?.evidence?.find(({ link }) => link?.rel === 'owner-recovery-runner');
+const restorePlan = recoveryReview?.data?.action === 'restore_private_workspace' ? recoveryReview.data : undefined;
+if (reviewId && !restorePlan && recoveryReview?.response.status !== 409) return Astro.rewrite('/404');
+const title = reviewId ? 'Review workspace restore' : point ? 'Restore point' : requirements ? 'Owner recovery instructions' : editing ? 'Backup policy' : 'Backup and recovery';
+const ownerNeeds = [
+  ['Owner-held recovery key', 'Keep the key for this encrypted copy separately in storage the owner can reach.'],
+  ['Backup storage access', 'Keep the encrypted recovery copy outside this workspace.'],
+  ['Vault seal material', 'Keep the original Vault seal material and runtime secret settings separately from the encrypted copy.'],
+  ['Hosting access', 'Keep the original Compose definition and pinned runtime images. Restore to a fresh project.'],
+] as const;
+const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURIComponent([
+  'Platfolio owner recovery instructions', '', ...ownerNeeds.map(([label, detail]) => label + '\n' + detail + '\n'),
+  'After preparing the target, open the owner recovery runner with pnpm run spoke:recovery serve.',
+  'Supply --workspace, --directory for the backup root, --key, --config and --project. Use the loopback address and one-time code in the terminal.',
+  'Run pnpm run spoke:recovery verify with --workspace, --directory and --key before selecting a destination.',
+  'Prepare the fresh Compose project with docker compose create. Use the same runtime images.',
+  'Run pnpm run spoke:recovery restore with the same arguments plus --config and --project for the fresh project.',
+  'Supply --worker-state if the worker uses a separate local directory.',
+  'Check sign-in, Vault and a retained image pull at the recovered address before changing DNS.',
+].join('\n') + '\n');
+
+const pageProps = {
+  title,
+  requirements,
+  notice,
+  editing,
+  point,
+  reviewId,
+  restorePlan,
+  recoveryReview,
+  review,
+  page,
+  draft,
+  revision,
+  error,
+  requestKey,
+  ownerNeeds,
+  downloadInstructions,
+  handoff,
+  policy,
+  items,
+  cursor,
+  nextCursor,
+  coverage,
+  gaps,
+  lastVerifiedAt,
+  potentialDataLossSince,
+} as const;
+const view = Astro.locals.pageInputs?.recovery ?? { recovery: pageProps };
+---
+<RecoveryPage {...view} />

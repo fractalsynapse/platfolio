@@ -19,13 +19,16 @@ export function privateRetainedLifecycle(team: string, sources: ReleaseSources, 
         target.build && !buildImagesMatchPlan(plan, pin.environment, target.build.images)) throw changed();
 
     return perform(target, async (driver, credentials) => {
+      if (input.mode === 'review_remove' && !input.stopped) {
+        return driver.reviewEnvironmentRemoval(target.id, pin, recipe, input.stopped);
+      }
       if (input.mode === 'remove') {
         const { placement } = input.removal;
         if (placement.projectId !== pin.projectId ||
-            !pin.services.every(({ name, digest, deploymentId }) => placement.workloads.some((row) =>
-              row.name === name && row.deploymentId === deploymentId && row.image.endsWith('@' + digest))) ||
-            placement.workloads.length !== recipe.services.length + recipe.databases.length) throw changed();
-        return driver.removeAppEnvironment(target.id, pin, input.removal);
+            placement.workloads.length !== recipe.services.length + recipe.databases.length ||
+            ![...recipe.services, ...recipe.databases].every(({ name }) =>
+              placement.workloads.some((row) => row.name === name))) throw changed();
+        return driver.removeAppEnvironment(target.id, pin, input.removal, input.projectName);
       }
       const snapshot = await driver.readState(target.id);
       if (snapshot.projectExternalId !== pin.projectId) throw changed();
@@ -40,8 +43,8 @@ export function privateRetainedLifecycle(team: string, sources: ReleaseSources, 
         return { ...service, image: current.image.slice(0, current.image.lastIndexOf('@')) };
       });
       const deployed = { ...recipe, services: resolved };
-      if (input.mode === 'review_stop') return driver.reviewRetainedEnvironment(target.id, pin, deployed);
       if (input.mode === 'review_remove') return driver.reviewEnvironmentRemoval(target.id, pin, deployed, input.stopped);
+      if (input.mode === 'review_stop') return driver.reviewRetainedEnvironment(target.id, pin, deployed);
       if (input.mode === 'stop') return driver.stopRetainedEnvironment(target.id, pin, deployed, input.saved);
 
       const images = resolved.map(({ name, image, digest }) => ({ service: name, image: image + '@' + digest }));

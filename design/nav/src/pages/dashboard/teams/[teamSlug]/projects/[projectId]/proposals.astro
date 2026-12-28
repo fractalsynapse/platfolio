@@ -1,0 +1,32 @@
+---
+import TeamProposalsView from '@platfolio/ui/views/pages/TeamProposalsView.astro';
+import { trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
+import { sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'hub' || !projectId || !/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(projectId)) {
+  return Astro.rewrite('/404');
+}
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/proposals';
+const query = trackerQuery(Astro.url.searchParams, projectId);
+const proposalId = Astro.url.searchParams.get('proposalId');
+const priorityAccess = team.role === 'owner'
+  ? await client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { teamId: team.id, projectId } } }).catch(() => null)
+  : null;
+const priorities = base.replace(/proposals$/, 'priorities');
+const revisionId = Astro.url.searchParams.get('revisionId');
+const detail = proposalId ? await client.GET('/proposals/{proposalId}', { params: {
+  path: { proposalId }, ...(revisionId ? { query: { revisionId } } : {}),
+} }).catch(() => null) : null;
+if (detail?.response.status === 404 || (detail?.data && detail.data.projectId !== projectId)) return Astro.rewrite('/404');
+const list = proposalId ? null : await client.GET('/proposals', { params: { query } }).catch(() => null);
+if (!detail?.data && !list?.data) Astro.response.status = (detail ?? list)?.response.status === 400 ? 400 : 503;
+
+const pageProps = { detail, team, teams, proposalId, base, query, priorityAccess, priorities, list } as const;
+---
+<TeamProposalsView {...pageProps} />

@@ -1,0 +1,52 @@
+---
+import FeedbackInboxView from '@platfolio/ui/views/pages/FeedbackInboxView.astro';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+const { projectId, thread } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const reportId = thread?.match(/^feedback\/([0-9a-f-]{36})$/i)?.[1];
+if (thread && !reportId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const cursor = Astro.url.searchParams.get('cursor');
+const query = cursor ? { cursor } : {};
+let error: string | undefined;
+if (Astro.request.method === 'POST' && reportId) {
+  const form = await Astro.request.formData();
+  const kind = form.get('kind') === 'clarification' ? 'clarification' : 'substantive';
+  const params = { path: { ...path, reportId }, header: { 'Idempotency-Key': String(form.get('key') ?? '') } };
+  const decision = form.get('decision');
+  const reason = String(form.get('reason') ?? '').trim();
+  const duplicateOf = String(form.get('duplicateOf') ?? '').trim();
+  const saved = decision === 'acknowledge' || decision === 'close' || decision === 'reopen' || decision === 'mark_duplicate'
+    ? await client.PUT('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage', {
+      params, body: { decision, ...(reason ? { reason } : {}), ...(decision === 'mark_duplicate' && duplicateOf ? { duplicateOf } : {}) },
+    }).catch(() => undefined)
+    : await client.POST('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages', {
+      params, body: { kind, message: String(form.get('message') ?? '') },
+    }).catch(() => undefined);
+  if (saved?.data) return redirect(base + '/feedback/' + encodeURIComponent(reportId));
+  error = saved?.error?.detail ?? 'Platfolio couldn’t send this response.';
+  Astro.response.status = saved?.response.status ?? 503;
+}
+const queue = !reportId && await client.GET('/teams/{teamId}/support/projects/{projectId}/reports', {
+  params: { path, query },
+}).catch(() => undefined);
+const detail = reportId && await client.GET('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}', {
+  params: { path: { ...path, reportId } },
+}).catch(() => undefined);
+if ((queue && queue.response.status === 404) || (detail && detail.response.status === 404)) return Astro.rewrite('/404');
+const messages = reportId && detail && detail.data && await client.GET('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages', {
+  params: { path: { ...path, reportId }, query },
+}).catch(() => undefined);
+const author = { reporter: 'Reporter', maintainer: 'Maintainer', support_agent: 'Support agent' };
+const reasons = { severity: 'Severity', age: 'Queue age', team_boost: 'Team credit boost', priority_unavailable: 'Queue age · Credit check unavailable' };
+
+const pageProps = { team, teams, base, error, detail, messages, author, queue, reasons } as const;
+---
+<FeedbackInboxView {...pageProps} />

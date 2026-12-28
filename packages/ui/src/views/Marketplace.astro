@@ -1,0 +1,31 @@
+---
+import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
+import CatalogResults from '@platfolio/ui/components/CatalogResults.astro';
+import { catalogQuery, type Listing } from '@platfolio/ui/components/catalog.ts';
+import '@platfolio/ui/styles/marketing.css';
+import '@platfolio/ui/styles/catalog.css';
+
+export const marketplaceMeta = { title:'Explore platforms', description:'Browse starter templates, shared services, and hosted applications.' };
+interface Props { query:ReturnType<typeof catalogQuery>; data:{items:Listing[];nextCursor?:string}|undefined }
+const { query, data } = Astro.props;
+---
+  <section class="navy launch-background catalog-hero">
+    <div class="wrap">
+      <div>
+        <h1 class="public-title">Find your next platform.</h1>
+        <p>Start from a template, connect a shared service, or deploy a ready-to-run app in private Platfolio.</p>
+      </div>
+      <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <section class="section-band catalog-main">
+    <div class="wrap">
+      <MarketplaceTabs base="/marketplace" view="platforms" publicCatalog />
+      <h2 class="section-title benefit-title">Browse platforms</h2>
+      <CatalogResults {query} {data} base="/marketplace" />
+      <aside class="panel panel-body catalog-import">
+        <div><h3>Already have a Compose project?</h3><p>Bring the definition you already use to a private workspace.</p></div>
+        <a class="button secondary" href="/docs/docker-compose">See how importing works <span aria-hidden="true">→</span></a>
+      </aside>
+    </div>
+  </section>

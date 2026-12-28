@@ -1,0 +1,12 @@
+---
+import type { ComponentProps } from 'astro/types';
+import type { Model } from './model.ts';
+import Apps from '../Apps.astro';
+import Workspace from '../../layouts/WorkspacePage.astro';
+
+type Props = ComponentProps<typeof Apps> & { teams: Model['Team'][] };
+const { teams, ...apps } = Astro.props;
+---
+<Workspace title="Apps" team={apps.team} {teams}>
+  <Apps {...apps} />
+</Workspace>

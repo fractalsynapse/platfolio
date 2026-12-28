@@ -1,0 +1,41 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import SupportTabs from '@platfolio/ui/components/support/SupportTabs.astro';
+import { randomUUID } from 'node:crypto';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  error: undefined | string;
+  queue: undefined | ReadResult<Model['ProposalDraftPage']>;
+  report: string;
+}
+const { team, teams, base, error, queue, report } = Astro.props;
+---
+<Workspace title="Proposal drafts" {team} {teams}>
+  <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="drafts" />
+  <h2>Proposal drafts</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {queue?.data ? <>
+    {queue.data.items.length ? <ul class="panel workspace-list">{queue.data.items.map(item => <li>
+      <div><a href={base + '/drafts/' + encodeURIComponent(item.id)}>{item.content.title}</a>
+        <span>{item.status.replaceAll('_', ' ')} · {item.content.feedbackIds.length} related reports</span></div>
+    </li>)}</ul> : <p>No proposal drafts yet.</p>}
+    {queue.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(queue.data.nextCursor)}>Next page</a>}
+  </> : <p role="status">Platfolio couldn’t load the drafts.</p>}
+  <details open={Boolean(report)}>
+    <summary>Start a draft from feedback</summary>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <label>Feedback IDs<input name="report" required value={report} /></label>
+      <label>Title<input name="title" required maxlength="160" /></label>
+      <label>Problem<textarea name="problem" required maxlength="8000"></textarea></label>
+      <label>Proposed outcome<textarea name="outcome" required maxlength="8000"></textarea></label>
+      <button class="button primary" type="submit">Save private draft</button>
+    </form>
+  </details>
+</Workspace>

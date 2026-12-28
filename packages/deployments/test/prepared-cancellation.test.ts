@@ -41,4 +41,21 @@ test('a new review can replace an uncertain acquired deployment only before any 
     assert.equal(await check({ ...snapshot, services: [service, ...snapshot.services.slice(1)] }), false);
   }
   assert.equal(await check(snapshot, { ...record, state: 'succeeded' }), false);
+
+  const buildId = '302a967d-0159-4509-bff2-be875904305c';
+  const buildReview = { ...review, buildId, plan: { ...review.plan, proposed: { kind: 'source' } } } as DeploymentReview;
+  const { artifact: _artifact, ...placement } = target;
+  const buildTarget = { ...placement, build: { id: buildId, environment: 'production' as const, images: [] } };
+  const checkBuild = (state: StateSnapshot, selected = buildTarget) =>
+    canCancelPrepared(record, buildReview, async () => undefined, async () => selected, async () => state);
+  assert.equal(deploymentOperation('https://fixture.example.test', record, buildReview).body.cancellable, true);
+  assert.equal(await checkBuild(snapshot), true);
+  assert.equal(await checkBuild(snapshot, { ...buildTarget, build: { ...buildTarget.build, id: record.id } }), false);
+  assert.equal(await checkBuild({ ...snapshot,
+    services: [{ ...snapshot.services[0]!, deploymentId: 'provider-deployment' }, ...snapshot.services.slice(1)] }), false);
+  const rejected = deploymentOperation('https://fixture.example.test',
+    { ...record, state: 'failed', reason: 'production_configuration' }, buildReview).body;
+  assert.equal(rejected.retryable, false);
+  assert.deepEqual(rejected.blockers, [{ code: 'precondition_failed',
+    message: 'Edit the rejected HTTP readiness path in Configuration, then review and apply the deployment again.' }]);
 });

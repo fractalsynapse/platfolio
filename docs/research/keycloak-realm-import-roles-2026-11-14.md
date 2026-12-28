@@ -66,7 +66,7 @@ Measured on `start-dev` with in-container H2 against the **same image digest we 
 
 1. `scripts/seed-identity.ts` stays the seeding mechanism — not because import cannot carry roles, but because **import cannot be re-applied idempotently** and the seed can. It creates the client role, maps it, and reads the mapping back (that read-back is the test).
 2. No realm JSON is shipped in this repository, and none should be added as a *configuration source* for roles. If one is ever added for first-boot convenience, it must use `realmRoles`/`clientRoles` (never `roles`), key `roles.client` by **clientId** (never the display name), and be documented as **first-boot-only, skipped silently afterwards**.
-3. The comment in `compose.dev.yaml` and the note in `docs/design/16` carried the false claim; both now point here.
+3. The comment in `compose.dev.yaml` and the note in `design/reference/16` carried the false claim; both now point here.
 
 ## Sources
 

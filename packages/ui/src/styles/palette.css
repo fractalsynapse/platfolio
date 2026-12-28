@@ -29,3 +29,44 @@
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
+
+/* Product illustrations, surfaces and overlays shared by both gateways. */
+:root {
+  --dialog-backdrop: rgb(15 25 42 / .53);
+  --modal-backdrop: rgb(18 30 51 / .42);
+  --search-shadow: rgb(7 15 27 / .24);
+  --service-chip: light-dark(#eee9fb, #3c3155);
+  --service-chip-text: light-dark(#533580, #dbc8ff);
+  --cover-start: #436da1;
+  --cover-end: #142c53;
+  --cover-glass-start: #b3d7fe40;
+  --cover-glass-end: #a9d2ff12;
+  --cover-border: #a9d2ff80;
+  --service-cover-start: #7c63a7;
+  --service-cover-end: #302447;
+  --service-cover-border: #d3bcfd6b;
+  --service-cover-glass: #cdb2ff26;
+  --app-cover-start: #55a092;
+  --app-cover-end: #14383e;
+  --app-cover-border: #a9e8cc6a;
+  --app-cover-glass: #91ddc126;
+  --example-mint: light-dark(#dbeee9, #193b38);
+  --example-lilac: light-dark(#e4e3f5, #2a3152);
+  --example-shadow: #16263f22;
+  --illustration-grid: #91ace627;
+  --step-shadow: #1a305027;
+  --hosting-primary: #243654;
+  --hosting-secondary: #2c456b;
+  --panel-glow: #31557c;
+  --menu-shadow: #0003;
+  --on-navy-action: #122746;
+  --navy-action-hover: #c6d6ff;
+  --navy-action-border: #7488ad;
+  --navy-secondary-hover: #253857;
+  --dashboard-unread-bg: #ffffff29;
+  --window-stroke: #8eb9f4aa;
+  --window-tint-start: #5484bf71;
+  --window-tint-end: #416b9f18;
+  --window-controls: #abc9f6;
+  --window-divider: #8eb9f47a;
+}

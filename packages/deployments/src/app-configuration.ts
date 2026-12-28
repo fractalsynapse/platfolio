@@ -4,6 +4,7 @@ import type { Store } from '@platfolio/contracts';
 import { appDraftDefinitionDigest } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
+import type { DeploymentReview } from './deployment-reviews.ts';
 import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } from './configuration-inputs.ts';
 import { maintainerHosting } from './maintainer-hosting.ts';
 import { appSecrets, secretDeclarations, type AppSecretWorker, type SecretStore } from './app-secrets.ts';
@@ -44,10 +45,26 @@ export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWo
       return { status: 503, reason: 'Review the hosting mappings for the current deployment definition' } as const;
     }
     const record = app.acquisition && await store.readSpokeAcquisition(teamId, app.acquisition.receiptId);
-    const release = record ? acquiredDeployment(record) : undefined;
+    let release = record ? acquiredDeployment(record) : undefined;
     if (app.acquisition && (!release || release.definition.definitionDigest !== app.acquisition.recipeDigest ||
       release.definition.releaseId !== app.acquisition.releaseId)) {
       return { status: 503, reason: 'The saved release inventory could not be verified' } as const;
+    }
+    if (release && app.acquisition) {
+      const installed = await store.latestAppDeployment(address);
+      const evidence = installed?.state === 'succeeded' && installed.observed?.length
+        ? await store.readAppDeploymentEvidence({ ...address, id: installed.id }) : undefined;
+      const review = evidence?.review as DeploymentReview | undefined;
+      if (review?.kind === 'deployment' && review.artifactReceiptId && review.artifactReceiptId !== app.acquisition.receiptId) {
+        const applied = await store.readSpokeAcquisition(teamId, review.artifactReceiptId);
+        const definition = applied && acquiredDeployment(applied);
+        if (!definition || definition.definition.listingId !== release.definition.listingId || definition.kind !== release.kind ||
+            definition.source.digest !== review.plan.proposed?.digest || definition.source.releaseId !== review.plan.proposed?.releaseId ||
+            definition.source.recipeDigest !== review.plan.proposed?.recipeDigest) {
+          return { status: 503, reason: 'The applied release inventory could not be verified' } as const;
+        }
+        release = definition;
+      }
     }
     const settings = withDiscoveredInputs(draft, app);
     const inputs = configurationInputs(settings, release);

@@ -1,8 +1,7 @@
 ---
+import Orders from '@platfolio/ui/views/Orders.astro';
 import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
-import { orderPrice, orderStates } from '../../../../../features/commerce/order-labels.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 
@@ -41,26 +40,5 @@ const [orders, quote] = await Promise.all([
 ]);
 ---
 <Workspace title="Orders" {team} {teams}>
-  <WorkspaceHeading title="Orders" />
-  {error && <p role="alert">{error}</p>}
-  {offerId && <section>
-    <h2>Review purchase</h2>
-    {quote?.data ? <>
-      <p>{quote.data.initialReleaseId ? 'Release ' + quote.data.initialReleaseId : 'Service'} · {orderPrice(quote.data.price)}</p>
-      {quote.data.eligibility === 'eligible' ? <form method="post" action={base + '?offerId=' + encodeURIComponent(offerId)}>
-        <input type="hidden" name="key" value={key} />
-        <input type="hidden" name="revision" value={quote.data.offerRevision} />
-        <input type="hidden" name="release" value={quote.data.initialReleaseId} />
-        <input type="hidden" name="amount" value={quote.data.price.amountMinor} />
-        <input type="hidden" name="currency" value={quote.data.price.currency} />
-        <button class="button primary" type="submit">Continue to Stripe</button>
-      </form> : <p>{quote.data.blockers?.[0]?.message ?? 'This offer is unavailable for checkout.'}</p>}
-    </> : <p>Platfolio couldn’t load this offer.</p>}
-  </section>}
-  {orders?.data ? <>
-    {orders.data.items.length ? <ul>{orders.data.items.map(order => <li>
-      <a href={base + '/' + encodeURIComponent(order.id)}>{orderStates[order.state]}</a> · {orderPrice(order.price)}
-    </li>)}</ul> : <p>No orders yet.</p>}
-    {orders.data.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(orders.data.nextCursor)}>Next page</a>}
-  </> : <p role="status">Platfolio couldn’t load the orders.</p>}
+  <Orders {base} {offerId} requestKey={key} orders={orders?.data} quote={quote?.data} {error} />
 </Workspace>

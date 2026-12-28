@@ -1,0 +1,62 @@
+---
+import {randomUUID} from 'node:crypto';
+import type {components} from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import CopyText from '../components/CopyText.astro';
+type Model=components['schemas'];
+interface Props {
+  grants:Model['AgentGrant'][];
+  keys:Model['AgentApiKey'][];
+  view:string;
+  back:string;
+  issued:Model['AgentApiKeyIssued']|undefined;
+  error:string|undefined;
+}
+const {grants,keys,view,back,issued,error}=Astro.props;
+const selected=grants.find(row=>row.id===Astro.url.searchParams.get('grant'))??grants[0];
+const home=back+'?agent=access';
+---
+<nav aria-label="Breadcrumb"><a href={back}>Settings</a> / <a href={home}>Agent access</a></nav>
+<WorkspaceHeading title="Agent access" description="Control which applications and environments an agent can inspect." />
+{error && <p role="alert" class="workspace-error">{error}</p>}
+{issued ? <section class="workspace-block panel">
+  <h2>Copy your API key</h2><p>Save this key now. It won’t be shown again.</p>
+  <code id="new-key">{issued.credential}</code> <CopyText target="new-key" text="Copy key" label="Copy API key"/>
+  <p><a href={home}>Done</a></p>
+</section> : view==='configure' ? <form class="workspace-form" method="post">
+  <h2>Configure a grant</h2>
+  <label>Client name<input name="name" required maxlength="120" value="Deployment assistant"/></label>
+  <p>Studio Web · Staging</p><p>Read deployment history and operation status for 30 days. Changes still require human approval.</p>
+  <input type="hidden" name="key" value={randomUUID()}/>
+  <button class="button primary" name="action" value="authorize">Review grant</button>
+</form> : view==='issue' && selected ? <form class="workspace-form" method="post">
+  <h2>Create a fallback API key</h2><p>{selected.name} · {selected.scope.environment}</p>
+  <label>Key name<input name="label" value="Staging review" required maxlength="120"/></label>
+  <label>Audience<select name="audience"><option value="mcp">MCP</option><option value="rest">REST</option></select></label>
+  <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="grant" value={selected.id}/>
+  <button class="button primary" name="action" value="issue">Create API key</button>
+</form> : <>
+  <section class="workspace-block">
+    <a class="button primary" href={back+'?agent=configure'}>Configure a grant</a>
+    {!grants.length && <p>No agents have access to this team.</p>}
+    {grants.map(grant=><article class="workspace-block panel">
+      <h2>{grant.name}</h2>
+      <p>{grant.scope.appId} · {grant.scope.environment} · {grant.state}</p>
+      <p>Client <code>{grant.clientId}</code> · Expires {grant.expiresAt.slice(0,10)}</p>
+      <p>{grant.capabilities.join(' · ')}</p>
+      <details open={view==='audit'}><summary>Audit record</summary>
+        <p>Grant {grant.id} · {grant.authentication} · {grant.scope.teamId}</p>
+      </details>
+      {grant.state==='active' && <form class="workspace-actions" method="post">
+        <a href={back+'?agent=issue&grant='+grant.id}>Create API key</a>
+        <input type="hidden" name="key" value={randomUUID()}/><input type="hidden" name="grant" value={grant.id}/>
+        <button class="button secondary" name="action" value="revoke">Review revocation</button>
+      </form>}
+      {keys.filter(key=>key.grantId===grant.id).map(key=><form method="post" class="workspace-actions">
+        <span>{key.label} · {key.audience} · {key.state}</span>
+        <input type="hidden" name="grant" value={grant.id}/><input name="id" type="hidden" value={key.id}/>
+        {key.state==='active' && <button name="action" value="remove" class="button secondary">Revoke key</button>}
+      </form>)}
+    </article>)}
+  </section>
+</>}

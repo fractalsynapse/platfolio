@@ -45,14 +45,14 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
           status: fleet.desiredRolloutId ? 'verified' : 'pending', allowedResources: [fleet.id] });
       });
     },
-    async review(target: HostingTarget, plan: InfraPlan) {
+    async review(target: HostingTarget, plan: InfraPlan, receiptId?: string) {
       if (target.teamId !== teamId) return;
       return runtime.use(scope(target.id), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
         const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
         if (grant && (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp) {
-          return delegated?.review(grant, target, plan, pin.bundleDigest, pin.revision);
+          return delegated?.review(grant, target, plan, pin.bundleDigest, pin.revision, receiptId);
         }
         if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
         return (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp?.(fleet, managed, target, plan, pin.bundleDigest, pin.revision, Date.now());

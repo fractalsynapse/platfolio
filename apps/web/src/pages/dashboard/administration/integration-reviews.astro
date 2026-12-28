@@ -1,10 +1,7 @@
 ---
-import { createHash, randomUUID } from 'node:crypto';
+import IntegrationReviewsView from '@platfolio/ui/views/pages/IntegrationReviewsView.astro';
+import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
-import SubmissionList from '../../../features/integrations/SubmissionList.astro';
-import SubmissionEvidence from '../../../features/integrations/SubmissionEvidence.astro';
-import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { runStagingCatalogRehearsal, stagingCatalogRehearsalTarget } from '../../../server/staging-catalog-rehearsal.ts';
@@ -91,67 +88,17 @@ if (Astro.request.method === 'POST') {
     error = decision?.error?.detail ?? 'Platfolio couldn’t record the review decision.';
   }
 }
+
+const pageProps = {
+  showCandidates,
+  showCatalogCandidates,
+  error,
+  submission,
+  base,
+  delivery,
+  status,
+  rehearsalTarget,
+  result,
+} as const;
 ---
-<InstallationAdministration title="Integration reviews">
-  <WorkspaceHeading title="Integration reviews" description={showCandidates || showCatalogCandidates ? "Review marketplace releases and staging candidates." : "Review exact npm releases for the marketplace."} />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  {submission ? <>
-    <a href={base}>Back to review queue</a>
-    <SubmissionEvidence {submission}>
-      {delivery && <div class="workspace-actions">
-        {delivery.blockers[0] && <p role="status">{delivery.blockers[0].message}</p>}
-        <a class="button secondary" href={'/dashboard/operations/' + encodeURIComponent(delivery.id)}>View staging delivery</a>
-      </div>}
-      {(status === 'in_review' || status === 'published' || status === 'admitted') && <form class="workspace-form" method="post">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <input type="hidden" name="expectedStatus" value={status} />
-        {submission.candidate && <input type="hidden" name="expectedManifestDigest" value={submission.candidate.manifestDigest} />}
-        <input type="hidden" name="expectedDigest" value={submission.bundleDigest} />
-        {submission.nativeDistribution && <>
-          <input type="hidden" name="expectedNativeDescriptorDigest" value={submission.nativeDistribution.descriptorDigest} />
-          <p>Native publisher <code>{submission.nativeDistribution.publisherKeyId}</code></p>
-          <ul>{submission.nativeDistribution.targets.map(target => <li>{target.target} · <code>{target.artifactDigest}</code></li>)}</ul>
-        </>}
-        <label>Reason <textarea name="reason" maxlength="4000" required></textarea></label>
-        <div class="workspace-actions">
-          {(status === 'published' || status === 'admitted') ? <button class="button secondary" name="action" value="withdraw">Withdraw</button> : <>
-            <button class="button secondary" name="action" value="request_changes">Request changes</button>
-            <button class="button primary" name="action" value={submission.candidate ? "approve_for_staging" : "approve_and_publish"}>{submission.candidate ? "Approve for staging" : "Approve and publish"}</button>
-          </>}
-        </div>
-      </form>}
-      {rehearsalTarget && <details class="workspace-block panel panel-body">
-        <summary>Rehearse catalog operation</summary>
-        {Astro.url.searchParams.get('rehearsal') === 'complete' && <p role="status">Catalog operation completed.</p>}
-        <form class="workspace-form" method="post">
-          <input type="hidden" name="requestKey" value={randomUUID()} />
-          <label>Method <select name="method"><option>POST</option><option>DELETE</option></select></label>
-          <label>Team-relative operation <input name="operation" maxlength="640" required /></label>
-          <label>JSON payload <textarea name="payload" maxlength="16384"></textarea></label>
-          <div class="workspace-actions"><button class="button secondary" name="action" value="rehearse_catalog">Run catalog operation</button></div>
-        </form>
-      </details>}
-    </SubmissionEvidence>
-  </> : result?.data ? <>
-    {showCatalogCandidates && <details class="workspace-block panel panel-body">
-      <summary>Import signed catalog candidate</summary>
-      <form class="workspace-form" method="post" enctype="multipart/form-data">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <label>Signed build receipt <input name="candidateManifest" type="file" accept=".json" required /></label>
-        <label>Package archive <input name="candidateArchive" type="file" accept=".tgz" required /></label>
-        <div class="workspace-actions"><button class="button primary" name="action" value="import_catalog_candidate">Verify catalog candidate</button></div>
-      </form>
-    </details>}
-    {showCandidates && <details class="workspace-block panel panel-body">
-      <summary>Import staging candidate</summary>
-      <form class="workspace-form" method="post">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <label>Build receipt <input name="receiptId" required maxlength="160" /></label>
-        <label>Manifest digest <input name="expectedManifestDigest" required pattern="sha256:[0-9a-f]{64}" /></label>
-        <div class="workspace-actions"><button class="button primary" name="action" value="import_candidate">Verify candidate</button></div>
-      </form>
-    </details>}
-    <SubmissionList items={result.data.items} {base} review />
-    {result.data.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(result.data.nextCursor)}>Next page</a>}
-  </> : <p class="workspace-error" role="status">The integration review queue is unavailable.</p>}
-</InstallationAdministration>
+<IntegrationReviewsView {...pageProps} />

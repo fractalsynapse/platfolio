@@ -1,4 +1,5 @@
 ---
+import EmbeddedFeedbackView from '@platfolio/ui/views/pages/EmbeddedFeedbackView.astro';
 import { feedbackProject } from '../../../../server/feedback.ts';
 const project = await feedbackProject(Astro.request);
 if (project?.role !== 'private' || project.id !== Astro.params.projectId || project.intakeOrigin !== Astro.locals.browserOrigin) {
@@ -6,9 +7,7 @@ if (project?.role !== 'private' || project.id !== Astro.params.projectId || proj
 }
 Astro.response.headers.set('Referrer-Policy', 'no-referrer');
 Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+
+const pageProps = {} as const;
 ---
-<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8" /><title>Return to feedback</title></head>
-<body><main><h1>Return to feedback</h1><p>Go back to the Feedback panel on the page where you started the review.</p></main></body>
-</html>
+<EmbeddedFeedbackView {...pageProps} />

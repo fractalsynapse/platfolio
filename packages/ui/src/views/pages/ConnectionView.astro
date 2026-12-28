@@ -1,0 +1,197 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { randomUUID } from 'node:crypto';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { RailwayWorkspaceTokenForm } from '@platfolio/ui/components/account/RailwayWorkspaceTokenForm.tsx';
+
+interface Props {
+  name: string;
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  connectionLabels: { pending: string; verified: string; expired: string; revoked: string; failed: string };
+  item: Model['Connection'];
+  error: undefined | string;
+  privateRailway: boolean;
+  tokenSaved: boolean;
+  workspaceToken: boolean;
+  review: undefined | Model['RailwayWorkspaceTokenReview'];
+  task: undefined | string;
+  showTokenForm: boolean;
+  workerKey: undefined | string;
+  installationId: undefined | string;
+  railway: boolean;
+  localConnections: boolean;
+  renewal: null | string;
+  marketplace: boolean;
+  github: boolean;
+  githubRegistered: boolean;
+  editGithubScope: boolean;
+  returnToImport: undefined | string | false;
+  registration: undefined | { href: string; manifest: string };
+  reauthorize: boolean;
+  disconnect: boolean;
+  start: boolean;
+}
+const {
+  name,
+  team,
+  teams,
+  base,
+  connectionLabels,
+  item,
+  error,
+  privateRailway,
+  tokenSaved,
+  workspaceToken,
+  review,
+  task,
+  showTokenForm,
+  workerKey,
+  installationId,
+  railway,
+  localConnections,
+  renewal,
+  marketplace,
+  github,
+  githubRegistered,
+  editGithubScope,
+  returnToImport,
+  registration,
+  reauthorize,
+  disconnect,
+  start,
+} = Astro.props;
+---
+<Workspace title={name} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/connections'}>Connections</a> /
+    <span aria-current="page">{name}</span></nav>
+  <header data-region="context" class="workspace-heading">
+    <h1 class="workspace-title">{name}</h1>
+    <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {privateRailway && <section class="workspace-block">
+    <h2>Railway access</h2>
+    {tokenSaved && <p class="workspace-notice" role="status">Railway workspace token verified and saved in Vault.</p>}
+    {workspaceToken && item.railwayAccess?.workspaceName && <p>Railway workspace <strong>{item.railwayAccess.workspaceName}</strong></p>}
+    {workspaceToken && <p>Workspace token saved in this spoke’s Vault.</p>}
+    {item.railwayAccess?.rotationDueAt && <p>Replace by <time datetime={item.railwayAccess.rotationDueAt}>
+      {item.railwayAccess.rotationDueAt.slice(0, 10)}</time>.</p>}
+    {workspaceToken && item.railwayAccess?.rotation === 'action_needed' && <p class="workspace-notice" role="status">
+      Railway access needs attention. If you just saved a replacement, revoke the previous token in Railway after active work finishes.
+      Otherwise, check and confirm a fresh token.
+    </p>}
+    {review ? <form method="post" class="workspace-form" aria-label="Confirm Railway workspace">
+      <input type="hidden" name="action" value="decide-workspace-token" />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="reviewId" value={review.id} />
+      <input type="hidden" name="digest" value={review.digest} />
+      {task && <input type="hidden" name="returnTo" value={task} />}
+      <h3>Confirm Railway workspace</h3>
+      <WorkspaceFacts>
+
+        <div><dt>Railway workspace</dt><dd>{review.workspaceName}</dd></div>
+        <div><dt>Token access</dt><dd>All resources in this Railway workspace</dd></div>
+        <div><dt>Credential storage</dt><dd>This private workspace’s Vault</dd></div>
+      </WorkspaceFacts>
+      <div class="workspace-actions">
+        <button class="button primary" type="submit" name="decision" value="confirm">
+          {review.action === 'replace' ? 'Save replacement token' : 'Connect ' + review.workspaceName}
+        </button>
+        <button class="button secondary" type="submit" name="decision" value="cancel">Cancel</button>
+      </div>
+    </form> : showTokenForm && workerKey && installationId ? <>
+      <p>In <a href="https://railway.com/account/tokens" target="_blank" rel="noopener noreferrer">Railway token settings</a>,
+        select the workspace when you create the token.</p>
+      <RailwayWorkspaceTokenForm client:load workerKey={workerKey} installationId={installationId} teamId={team.id}
+        requestKey={randomUUID()} replace={workspaceToken} returnTo={task}
+        cancelTo={task ?? (workspaceToken ? Astro.url.pathname : base + '/connections')} />
+    </> : showTokenForm
+      ? <p>Finish <a href="/dashboard/setup">Vault setup</a> to save a Railway workspace token.</p>
+      : <a class="button secondary" href={Astro.url.pathname + '?' + new URLSearchParams({
+        replace: '1', ...(task ? { from: task } : {}),
+      })}>Replace token</a>}
+    {task && <p><a href={task}>Back to app configuration</a></p>}
+  </section>}
+  {railway && localConnections && renewal === 'retry' && <p class="workspace-error" role="status">
+    Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
+  </p>}
+  {marketplace && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Marketplace disconnected. Installed apps and verified retained copies stay available in this workspace.
+  </p>}
+  {railway && localConnections && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Railway disconnected. Running deployments stay in Railway. Reconnect to make deployment or domain changes.
+  </p>}
+  {github && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    GitHub disconnected. Connect a GitHub account when this workspace needs repository access again.
+  </p>}
+  {github && renewal === 'retry' && <p class="workspace-error" role="status">
+    GitHub did not confirm the new App. Check the account and organization, then try again.
+  </p>}
+  {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
+    Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
+  </p>}
+  {editGithubScope && <p class="muted">{returnToImport
+    ? 'Choose the repositories in GitHub, then return to this tab to continue importing your app.'
+    : 'GitHub opens in a new tab. After saving the repository selection, return here to check access.'}</p>}
+  {returnToImport && <p><a href={returnToImport}>Back to app import</a></p>}
+  {github && item.githubOrganization && <section class="workspace-block">
+    <h2>GitHub organization</h2>
+    <p><strong>{item.githubOrganization.login}</strong></p>
+    {item.githubOrganization.repositoryCreation ? <p>Repository creation approved</p> : <p>
+      An organization owner must approve Repository creation before Platfolio can create starter repositories.
+      {item.evidence?.reference && <a href={'https://github.com/organizations/' + encodeURIComponent(item.githubOrganization.login) +
+        '/settings/apps/' + encodeURIComponent(item.evidence.reference)} target="_blank" rel="noreferrer">Open GitHub App settings</a>}
+    </p>}
+  </section>}
+  {!privateRailway && item.allowedResources?.length && <section class="workspace-block">
+    <h2>{item.railwayProject ? 'Authorized Railway project' : 'Authorized resources'}</h2>
+    <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
+  </section>}
+  {item.railwayProject && <p>Project access expires <time datetime={item.railwayProject.expiresAt}>
+    {item.railwayProject.expiresAt.replace('T', ' ').slice(0, 16)} UTC</time>.</p>}
+  {item.evidence?.observedAt && <p>Last checked <time datetime={item.evidence.observedAt}>{item.evidence.observedAt.replace('T', ' ').slice(0, 16)} UTC</time></p>}
+  {item.usedBy?.length && <section class="workspace-block">
+    <h2>Private workspaces using this connection</h2>
+    <ul class="panel workspace-list">{item.usedBy.map(({ spokeId }) => spokeId &&
+      <li><a href={base + '/spokes/' + encodeURIComponent(spokeId)}>View workspace</a><span>{spokeId}</span></li>)}</ul>
+  </section>}
+  {registration ? <form method="post" action={registration.href} class="workspace-actions">
+    <input type="hidden" name="manifest" value={registration.manifest} />
+    <button class="button primary" type="submit">Continue to GitHub</button>
+  </form> : (reauthorize || disconnect) && <form method="post" class={github && start ? 'workspace-form' : 'workspace-actions'}>
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    {github && start && <>
+      <label>GitHub account type <select name="kind">
+        <option value="organization">Organization</option><option value="personal">Personal account</option>
+      </select></label>
+      <label>GitHub account name <input name="account" required maxlength="39" autocomplete="off" /></label>
+    </>}
+    {reauthorize && <button class="button primary" name="action" value="reconnect" type="submit"
+      formtarget={editGithubScope ? '_blank' : undefined} data-github-scope={editGithubScope ? '' : undefined}>
+      {githubRegistered && item.status === 'pending' ? 'Choose repositories in GitHub'
+        : editGithubScope && item.status === 'verified' ? 'Manage repositories in GitHub' : start ? `Connect ${name}` : `Reconnect ${name}`}
+    </button>}
+    {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
+  </form>}
+  {githubRegistered && item.status !== 'verified' && <a href={base + '/connections/github'}>Verify GitHub access</a>}
+  {marketplace && item.status !== 'revoked' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
+</Workspace>
+<script>
+  document.querySelector('button[data-github-scope]')?.addEventListener('click', () => {
+    function refreshScope() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', refreshScope);
+      window.removeEventListener('focus', refreshScope);
+      const destination = new URL(location.href);
+      destination.searchParams.delete('manage');
+      destination.searchParams.delete('import');
+      destination.searchParams.delete('receipt');
+      location.replace(destination);
+    }
+    document.addEventListener('visibilitychange', refreshScope);
+    window.addEventListener('focus', refreshScope);
+  }, { once: true });
+</script>

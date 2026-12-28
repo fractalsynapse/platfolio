@@ -1,0 +1,21 @@
+---
+import AcquisitionsView from '@platfolio/ui/views/pages/AcquisitionsView.astro';
+import { receiptLabel } from '../../../../../../../../../apps/web/src/features/deployment/receipt-label.ts';
+import { sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace';
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const result = await client.GET('/teams/{teamId}/receipts', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+
+const pageProps = { team, teams, base, items, receiptLabel, nextCursor } as const;
+---
+<AcquisitionsView {...pageProps} />

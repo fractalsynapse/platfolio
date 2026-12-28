@@ -1,0 +1,7 @@
+---
+import ReleaseView from '@platfolio/ui/views/pages/ReleaseView.astro';
+import { releasePage } from '../../../../../../../apps/web/src/server/release-page.ts';
+const page = await releasePage(Astro, Astro.locals.pageInputs?.checkoutPaused);
+if (page instanceof Response) return page;
+---
+<ReleaseView {...page} />

@@ -1,0 +1,16 @@
+---
+import IntegrationsView from '@platfolio/ui/views/pages/IntegrationsView.astro';
+import { integrationCategories, integrationQuery, integrationsHref } from '@platfolio/ui/components/integrations.ts';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+
+const offerWorkspaceLaunch = Astro.locals.gateway.has('workspace-launch');
+const query = integrationQuery(Astro.url.searchParams);
+const result = await productClient(Astro.request).GET('/integrations', { params: { query } }).catch(() => null);
+if (result?.response.status === 400 && query.cursor) return Astro.redirect(integrationsHref({ category: query.category, q: query.q }));
+if (!result?.data) Astro.response.status = 503;
+const items = result?.data?.items ?? [];
+const categories = Object.entries(integrationCategories) as [keyof typeof integrationCategories, string][];
+
+const pageProps = { query, categories, result, items, offerWorkspaceLaunch } as const;
+---
+<IntegrationsView {...pageProps} />

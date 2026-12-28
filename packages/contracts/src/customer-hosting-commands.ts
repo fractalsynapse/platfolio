@@ -166,7 +166,8 @@ const rollbackWitness = z.strictObject({
 export const ReviewedImageRollbackSchema = z.strictObject({
   target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
   probe: MarketplaceRecoveryDeclarationSchema.optional(), witness: rollbackWitness.optional(),
-  update: z.strictObject({ bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }).optional(),
+  update: z.strictObject({ bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)),
+    provisionerService: z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional() }).optional(),
   readOnly: z.enum(['check', 'verify']).optional(),
 }).refine(({ update, probe, witness, readOnly }) => (!update || !probe) && (readOnly === 'check' || witness !== undefined));
 export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
@@ -186,7 +187,8 @@ export type RetainedLifecycleCommand = z.infer<typeof RetainedLifecycleCommandSc
 
 export const EnvironmentRemovalCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('review_remove'), stopped: RailwayRetainedPlacementSchema.optional() }),
-  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema,
+    projectName: z.string().min(1).max(160).regex(/^[a-z0-9][a-z0-9-]*$/).optional() }),
 ]);
 export type EnvironmentRemovalCommand = z.infer<typeof EnvironmentRemovalCommandSchema>;
 
@@ -389,8 +391,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     assignmentId: z.uuid(), operationId: z.uuid(), placementId: z.uuid(), servicePlanDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
     expiresAt: z.iso.datetime({ offset: true }), ephemeralPublicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     r2: appIntegrationEvidence.shape.r2,
+    managedPostgres: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63).optional(),
     inputs: z.array(z.strictObject({ ref: z.string().regex(/^input-[a-f0-9]{64}$/), service: z.string().regex(/^[a-z0-9-]{1,160}$/),
-      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(100),
+      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), required: z.literal(false).optional() })).max(100),
   })),
   command('hosting-app-provider', z.strictObject({
     adapter: z.enum(['cloudflare', 'railway']),

@@ -16,7 +16,7 @@ interface HubOptions {
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
   runtimeIntegrations?: 'on' | 'off' | undefined;
-  serverRunner?: { installers?: string; bootstrap: string; dnsOAuth?: string } | undefined;
+  serverRunner?: { installers?: string; compressedInstallers?: string; bootstrap: string; dnsOAuth?: string } | undefined;
   integrationReviewer?: string | undefined;
   stagingIntegrationPolicy?: string | undefined;
   catalogSigners?: string | undefined;
@@ -98,6 +98,9 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         internalApi: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!) }, profile.role);
       if (serverRunner) {
         if (serverRunner.installers) manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS = serverRunner.installers;
+        if (serverRunner.compressedInstallers !== undefined) {
+          manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP = serverRunner.compressedInstallers;
+        }
         if (serverRunner.dnsOAuth) manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH = serverRunner.dnsOAuth;
         manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
         manifest.spec.services.site!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;

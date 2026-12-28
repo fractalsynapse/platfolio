@@ -1,0 +1,229 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import InboxReturn from '@platfolio/ui/components/notifications/InboxReturn.astro';
+import { deploymentLabels, environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import VerificationList from '@platfolio/ui/regions/VerificationList.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { randomUUID } from 'node:crypto';
+import DeploymentOptions from '@platfolio/ui/components/deployment/DeploymentOptions.astro';
+
+interface Props {
+  title: string;
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  routes: { apps: string; app: string; environment: (name: string) => string };
+  app: Model['App'];
+  environment: string;
+  history: string;
+  activityReturn: undefined | string;
+  needsAttention: boolean;
+  state: Model['OperationState'];
+  collection: string;
+  blocker: undefined | Model['Issue'];
+  blockerAction: undefined | { href: string; label: string };
+  deploymentVerified: boolean;
+  observedAt: undefined | string;
+  status: string;
+  error: undefined | string;
+  build: boolean;
+  serviceChecks: Array<Model['Observation']>;
+  matchedPin: boolean;
+  pinLabel: (pin: undefined | Model['Pin']) => string;
+  desired: undefined | Model['Pin'];
+  applied: undefined | Model['Pin'];
+  receiptHref: undefined | string;
+  placementEvidence: undefined | Model['Observation'];
+  recorded: undefined | Model['Operation'];
+  verifiedImages: Array<{ observedAt: undefined | string; name: string; digest: string }>;
+  canPromote: undefined | null | boolean;
+  productionPin: null | false | Model['Pin'] | undefined;
+  canStage: undefined | boolean;
+  canUpdate: boolean;
+  candidates: Array<Model['Receipt']>;
+  checkpoints: Array<Model['RestorePoint']>;
+  stageLifecycle: string;
+  acquisitionPath: string;
+  webUrl: undefined | string;
+  environmentPath: string;
+  showOptions: string | boolean | Model['Pin'];
+  canRedeploy: undefined | false | Model['Pin'];
+  rollbackTarget: undefined | null | string | false;
+  activePin: undefined | false | Model['Pin'];
+  publicationVersionRequired: undefined | boolean;
+  teamPath: string;
+  deploymentId: string;
+  viewOperation: undefined | string;
+  buildRun: undefined | string;
+  settings: string;
+}
+const {
+  title,
+  team,
+  teams,
+  routes,
+  app,
+  environment,
+  history,
+  activityReturn,
+  needsAttention,
+  state,
+  collection,
+  blocker,
+  blockerAction,
+  deploymentVerified,
+  observedAt,
+  status,
+  error,
+  build,
+  serviceChecks,
+  matchedPin,
+  pinLabel,
+  desired,
+  applied,
+  receiptHref,
+  placementEvidence,
+  recorded,
+  verifiedImages,
+  canPromote,
+  productionPin,
+  canStage,
+  canUpdate,
+  candidates,
+  checkpoints,
+  stageLifecycle,
+  acquisitionPath,
+  webUrl,
+  environmentPath,
+  showOptions,
+  canRedeploy,
+  rollbackTarget,
+  activePin,
+  publicationVersionRequired,
+  teamPath,
+  deploymentId,
+  viewOperation,
+  buildRun,
+  settings,
+} = Astro.props;
+---
+<Workspace title={title} team={team} teams={teams}>
+  <InboxReturn />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={routes.environment(environment)}>{environmentName(environment)}</a> / <a href={history}>Deployments</a> /
+    <span aria-current="page">Deployment</span></nav>
+  {activityReturn && <p><a href={activityReturn}>Return to activity</a></p>}
+  <WorkspaceHeading {title} description={`${app.displayName} · ${environmentName(environment)}`}>
+    {needsAttention && <StatusChip tone={deploymentLabels[state].tone}>{deploymentLabels[state].label}</StatusChip>}
+  </WorkspaceHeading>
+  {needsAttention && <EnvironmentNavigation path={routes.environment(environment)} active={collection} lifecycle={team.role === 'owner'} />}
+  {blocker ? <section class="deployment-blocker workspace-heading-actions" aria-labelledby="deployment-first-blocker">
+    <div><h2 id="deployment-first-blocker">First blocker</h2><p>{blocker.message}</p></div>
+    {blockerAction && <a class="button secondary" href={blockerAction.href}>{blockerAction.label}</a>}
+  </section> : <p class:list={['deployment-status', needsAttention ? 'workspace-error' : 'workspace-notice', { verified: deploymentVerified }]} role="status">
+    {deploymentVerified ? <><strong>Images verified at deployment.</strong>
+      {observedAt && <> Observed by the provider at <ObservationTime value={observedAt} />.</>}</> : status}
+  </p>}
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <div class="workspace-launch-layout">
+    <section>
+      <h2>{build ? 'Build checks' : 'Service checks'}</h2>
+      {serviceChecks.length ? <VerificationList observations={serviceChecks} label={build ? 'Build checks' : 'Service checks'} showTime summarizeImages={deploymentVerified} /> : <p>Waiting for verified service evidence.</p>}
+    </section>
+    <section class="panel panel-body deployment-facts" aria-labelledby="deployment-facts-title">
+      <h2 id="deployment-facts-title">{build ? 'Image evidence' : 'Deployment evidence'}</h2>
+      <WorkspaceFacts>
+        <div><dt>Environment</dt><dd>{environmentName(environment)}</dd></div>
+        {!matchedPin && <div><dt>Requested pin</dt><dd>{pinLabel(desired)}</dd></div>}
+        {!build && <div><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></div>}
+        {receiptHref && <div><dt>Acquisition</dt><dd>
+          <a href={receiptHref}>View acquisition</a>
+        </dd></div>}
+        {placementEvidence?.reference && <div><dt>Railway target</dt><dd>{placementEvidence.reference}</dd></div>}
+        {observedAt ? <div><dt>Observation</dt><dd><ObservationTime value={observedAt} /></dd></div> :
+          recorded && <div><dt>Recorded</dt><dd><ObservationTime value={recorded.updatedAt ?? recorded.createdAt} /></dd></div>}
+      </WorkspaceFacts>
+      {(desired || applied) && <details class="workspace-wrap-code">
+        <summary>Show exact pins</summary>
+        {desired && <p>Requested <code>{desired.digest}</code></p>}
+        {build && desired?.images?.length ? <ul>{desired.images.map(({ service, repository, digest }) =>
+          <li>{service} <code>{repository}@{digest}</code></li>)}</ul> : null}
+        {applied && <p>Applied <code>{applied.digest}</code></p>}
+        {verifiedImages.length > 0 && <ul aria-label="Service image digests">{verifiedImages.map(({ name, digest }) =>
+          <li>{name} · <code>{digest}</code></li>)}</ul>}
+      </details>}
+    </section>
+  </div>
+  {canPromote && productionPin && <section class="workspace-block">
+    <h2>Promote to production</h2>
+    <p>Review the release verified in staging against the current production pin.</p>
+    <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="productionDigest" value={productionPin.digest} />
+      <button type="submit" name="action" value="promote_release" class="button primary">Review production promotion</button>
+    </form>
+  </section>}
+  {(canStage || canUpdate) && <section class="workspace-block">
+    <h2>{canStage ? 'Stage an acquired release' : 'Update from an acquired release'}</h2>
+    {candidates.length ? <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Candidate release
+        <select name="releaseId" required><option value="">Select an acquired release</option>
+          {candidates.map(({ releaseId, platformTitle, version }) =>
+            <option value={releaseId}>{[platformTitle, version].filter(Boolean).join(' ') || releaseId}</option>)}
+        </select>
+      </label>
+      {checkpoints.length > 0 && <label>Checkpoint for a schema upgrade
+        <select name="restorePointId" aria-describedby="stage-checkpoint-help"><option value="">Select only if the release changes the schema</option>
+          {checkpoints.map(({ id, capturedAt, schemaVersion }) =>
+            <option value={id}>{schemaVersion} · {new Date(capturedAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</option>)}
+        </select>
+      </label>}
+      {canStage && <p id="stage-checkpoint-help">For a schema upgrade, restore and verify the current release’s checkpoint in <a href={stageLifecycle}>Lifecycle</a> first.</p>}
+      {canUpdate && <p>Keep the current hosting project, storage, configuration, and service connections.</p>}
+      <button name="action" value={canStage ? 'stage_release' : 'update'} type="submit" class="button primary">{canStage ? 'Review staging update' : 'Review image update'}</button>
+    </form> : <p>Acquire a newer release to prepare an update.</p>}
+    <a href={acquisitionPath}>Open acquisitions</a>
+  </section>}
+  {deploymentVerified && <nav class="workspace-actions deployment-actions" aria-label="Deployment actions">
+    {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
+    <a href={environmentPath}>Open environment</a>
+    <a href={routes.apps}>Back to apps</a>
+  </nav>}
+  {(showOptions || !deploymentVerified) && <DeploymentOptions collapsed={deploymentVerified} open={Boolean(error)}>
+    {canRedeploy && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class:list={['button', deploymentVerified ? 'secondary' : 'primary']}>Review cold redeploy</button>
+    </form>}
+    {rollbackTarget && activePin && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="previousDeploymentId" value={rollbackTarget} />
+      <input type="hidden" name="currentDigest" value={activePin.digest} />
+      <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
+    </form>}
+    {team.role === 'owner' && deploymentVerified && (applied?.sourceTag || publicationVersionRequired) &&
+      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId, ...(publicationVersionRequired ? { pinned: '1' } : {}) })}>Create release</a>}
+    {viewOperation && <a class:list={['button', deploymentVerified ? 'secondary' : 'primary']} href={viewOperation}>View operation</a>}
+    {buildRun && <a href={buildRun}>Open GitHub run</a>}
+    {team.role === 'owner' && <a href={settings}>Open configuration</a>}
+    {!deploymentVerified && <a href={routes.apps}>Back to apps</a>}
+  </DeploymentOptions>}
+</Workspace>
+
+<style>
+  .deployment-blocker { margin-block-end: 1rem; padding: .75rem .85rem; border-radius: var(--radius);
+    background: var(--attention-bg); color: var(--attention); }
+  .deployment-blocker > div { flex: 1 1 20rem; min-inline-size: 0; }
+  .deployment-blocker h2 { font-size: 1rem; margin: 0; }
+  .deployment-blocker p { margin-block: .25rem 0; }
+  .deployment-status { margin-block-end: 1rem; }
+  .deployment-status.verified { background: var(--success-bg); color: var(--success); }
+  .workspace-launch-layout h2 { margin-block: 0 .65rem; font-size: 1.125rem; }
+  .deployment-facts details { margin-block-start: .75rem; }
+  .deployment-facts summary { color: var(--link); font-weight: 650; cursor: pointer; }
+  .deployment-actions { margin-top: 1.25rem; }
+</style>

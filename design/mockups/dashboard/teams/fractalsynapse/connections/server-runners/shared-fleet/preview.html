@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "install-light": "shared-fleet-install-light.png",
+  "install-dark": "shared-fleet-install-light.png",
+  "installerexpired-light": "shared-fleet-installerexpired-light.png",
+  "installerexpired-dark": "shared-fleet-installerexpired-light.png",
+  "installerreplace-light": "shared-fleet-installerreplace-light.png",
+  "installerreplace-dark": "shared-fleet-installerreplace-light.png",
+  "installerresumed-light": "shared-fleet-installerresumed-light.png",
+  "installerresumed-dark": "shared-fleet-installerresumed-light.png",
+  "installerstale-light": "shared-fleet-installerstale-light.png",
+  "installerstale-dark": "shared-fleet-installerstale-light.png",
+  "ingress-light": "shared-fleet-ingress-light.png",
+  "ingress-dark": "shared-fleet-ingress-light.png",
+  "ingressready-light": "shared-fleet-ingressready-light.png",
+  "ingressready-dark": "shared-fleet-ingressready-light.png",
+  "failoverreview-light": "shared-fleet-failoverreview-light.png",
+  "failoverreview-dark": "shared-fleet-failoverreview-light.png",
+  "failoverblocked-light": "shared-fleet-failoverblocked-light.png",
+  "failoverblocked-dark": "shared-fleet-failoverblocked-light.png",
+  "failoveractive-light": "shared-fleet-failoveractive-light.png",
+  "failoveractive-dark": "shared-fleet-failoveractive-light.png",
+  "workspaceready-light": "shared-fleet-workspaceready-light.png",
+  "workspaceready-dark": "shared-fleet-workspaceready-light.png",
+  "inventory-light": "shared-fleet-inventory-light.png",
+  "inventory-dark": "shared-fleet-inventory-light.png",
+  "registrationblocked-light": "shared-fleet-registrationblocked-light.png",
+  "registrationblocked-dark": "shared-fleet-registrationblocked-light.png",
+  "readiness-light": "shared-fleet-readiness-light.png",
+  "readiness-dark": "shared-fleet-readiness-light.png",
+  "review-light": "shared-fleet-review-light.png",
+  "review-dark": "shared-fleet-review-light.png",
+  "access-light": "shared-fleet-access-light.png",
+  "access-dark": "shared-fleet-access-light.png",
+  "blocked-light": "shared-fleet-blocked-light.png",
+  "blocked-dark": "shared-fleet-blocked-light.png",
+  "verified-light": "shared-fleet-verified-light.png",
+  "verified-dark": "shared-fleet-verified-light.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

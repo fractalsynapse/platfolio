@@ -1,0 +1,10 @@
+---
+import FeedbackHostView from '@platfolio/ui/views/pages/FeedbackHostView.astro';
+import { dock } from '../../../../apps/web/src/server/dock.ts';
+import { current } from '../../../fixtures/runtime/session.ts';
+const domain = current().state.domains.items[0]!;
+const {dockSource}=await dock(Astro.request,Astro.locals.browserOrigin,true);
+
+const pageProps = { dockSource, domain } as const;
+---
+<FeedbackHostView {...pageProps} />

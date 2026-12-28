@@ -9,7 +9,7 @@ import { stagingDeliveryJournal, stagingDeliveryOperationId, stagingDeliveryReco
 
 type Model = components['schemas'];
 type Options = Parameters<typeof stagingDeliveryReconciler>[0];
-const api = loadSpec(readFileSync(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+const api = loadSpec(readFileSync(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
 const packageName = '@platfolio/server';
 const commit = 'a'.repeat(40);
 const digest = 'sha256:' + 'b'.repeat(64);
@@ -35,7 +35,8 @@ async function fixture() {
   let now = 1_000;
   let workspaceJob: Model['Operation'] | undefined;
   const controls = { currentHead: true, workspaceRequired: true, fleetVerified: false,
-    nativeBlocker: false, available: true, ready: true, changePlacement: false, calls: [] as string[] };
+    nativeBlocker: false, available: true, ready: true, changePlacement: false,
+    handoffReady: true, installed: false, movePlacement: false, calls: [] as string[] };
   const source: Options['source'] = {
     target, latest: async () => build, current: async () => controls.currentHead,
     workspaceRequired: async () => controls.workspaceRequired,
@@ -89,11 +90,15 @@ async function fixture() {
     },
     workspace: {
       async ready() { return controls.ready; },
-      async select() { return { ...selection, predecessor: controls.changePlacement ? 'new-placement' : selection.predecessor }; },
+      async select() {
+        if (!controls.ready) return;
+        return { ...selection, placementId: controls.movePlacement ? 'different-placement' : 'staging-placement', predecessor: controls.changePlacement ? 'new-placement' : selection.predecessor,
+          ...(controls.installed ? { verifiedOperationId: 'owner-reviewed-operation' } : {}) };
+      },
       async enqueue(_target, operationId, activation, approved, fence) {
         assert.equal(activation, stagingDeliveryOperationId(build.receiptId));
-        assert.deepEqual(approved, selection);
-        if (!await fence()) return;
+        assert.deepEqual(approved, { ...selection, placementId: 'staging-placement' });
+        if (!controls.handoffReady || !await fence()) return;
         controls.calls.push('update workspace');
         workspaceJob = { id: operationId, planId: operationId, scope: { installationId: options.installationId },
           action: 'update_private_workspace', state: 'applying', createdAt: new Date(0).toISOString(),
@@ -101,7 +106,16 @@ async function fixture() {
           link: { rel: 'operation', href: options.site + '/dashboard/operations/' + operationId } };
         return { status: 202, body: workspaceJob, location: workspaceJob.link.href };
       },
-      async observe() { if (workspaceJob) return { status: 202, body: workspaceJob, location: workspaceJob.link.href }; },
+      async observe(_target, operationId) {
+        const observed = workspaceJob?.id === operationId ? workspaceJob :
+          controls.installed && operationId === 'owner-reviewed-operation' ? {
+            id: operationId, planId: operationId, scope: { installationId: options.installationId },
+            action: 'update_private_workspace', state: 'succeeded' as const, createdAt: new Date(0).toISOString(),
+            updatedAt: new Date(0).toISOString(), observed: pin, blockers: [], evidence: [],
+            link: { rel: 'operation', href: options.site + '/dashboard/operations/' + operationId },
+          } : undefined;
+        if (observed) return { status: 202, body: observed, location: observed.link.href };
+      },
     },
   };
   return { target, controls, options, status: () => journal.status(target.teamId, build.receiptId),
@@ -142,17 +156,20 @@ test('a stale branch, changed placement and failed fleet all stop further stagin
   stale.controls.currentHead = false;
   await stagingDeliveryReconciler(stale.options).tick();
   assert.deepEqual(stale.controls.calls, []);
-  for (const blocker of ['placement', 'host'] as const) {
+  for (const blocker of ['placement', 'move', 'host', 'superseded'] as const) {
     const f = await fixture();
     const work = stagingDeliveryReconciler(f.options);
     await work.tick();
     f.controls.fleetVerified = true;
-    f.controls.changePlacement = blocker === 'placement';
+    f.controls.changePlacement = blocker === 'placement' || blocker === 'move';
+    f.controls.movePlacement = f.controls.installed = blocker === 'move';
     f.controls.nativeBlocker = blocker === 'host';
+    f.controls.currentHead = blocker !== 'superseded';
     await work.tick();
     const status = await f.status();
     assert.equal(status?.state, 'blocked');
-    assert.match(status?.firstBlocker?.message ?? '', blocker === 'placement' ? /placement/ : /Host failed/);
+    assert.match(status?.firstBlocker?.message ?? '', blocker === 'host' ? /Host failed/ :
+      blocker === 'superseded' ? /superseded/ : /placement/);
     assert.equal(f.controls.calls.includes('update workspace'), false);
   }
 });
@@ -165,4 +182,62 @@ test('a Server-only staging build verifies the fleet without queuing a workspace
   assert.equal((await f.status())?.state, 'verified');
   assert.equal(f.controls.calls.includes('verify installer'), false);
   assert.equal(f.controls.calls.includes('update workspace'), false);
+});
+
+test('temporary readiness and handoff gaps keep the same signed candidate pending until it can update', async () => {
+  const f = await fixture();
+  f.controls.ready = false;
+  await stagingDeliveryReconciler(f.options).tick();
+  assert.equal((await f.status())?.state, 'verifying');
+  assert.match((await f.status())?.firstBlocker?.message ?? '', /retry/i);
+  assert.deepEqual(f.controls.calls, []);
+
+  f.controls.ready = true;
+  f.advanceTime();
+  await stagingDeliveryReconciler(f.options).tick();
+  f.controls.fleetVerified = true;
+  f.controls.ready = false;
+  await stagingDeliveryReconciler(f.options).tick();
+  assert.equal((await f.status())?.state, 'updating_workspace');
+
+  f.controls.ready = true;
+  f.controls.handoffReady = false;
+  f.advanceTime();
+  await stagingDeliveryReconciler(f.options).tick();
+  assert.equal((await f.status())?.state, 'updating_workspace');
+  assert.match((await f.status())?.firstBlocker?.message ?? '', /retry/i);
+
+  f.controls.handoffReady = true;
+  f.advanceTime();
+  await stagingDeliveryReconciler(f.options).tick();
+  f.verifyWorkspace();
+  await stagingDeliveryReconciler(f.options).tick();
+  assert.equal((await f.status())?.state, 'verified');
+  assert.equal(f.controls.calls.filter(call => call === 'update workspace').length, 1);
+});
+
+test('the same signed workspace already verified on the reviewed placement is reused', async () => {
+  const f = await fixture();
+  const work = stagingDeliveryReconciler(f.options);
+  await work.tick();
+  f.controls.fleetVerified = true;
+  f.controls.changePlacement = true;
+  f.controls.installed = true;
+  await work.tick();
+  assert.equal((await f.status())?.state, 'verified');
+  assert.equal(f.controls.calls.includes('update workspace'), false);
+  const operation = await work.operation('staging-owner', stagingDeliveryOperationId(build.receiptId));
+  assert(operation?.body.evidence.some(event => event.link?.href.endsWith('/owner-reviewed-operation')));
+});
+
+test('a persistently unavailable workspace stops at the rollout deadline', async () => {
+  const f = await fixture();
+  f.controls.ready = false;
+  const work = stagingDeliveryReconciler(f.options);
+  await work.tick();
+  for (let i = 0; i < 8; i++) f.advanceTime();
+  await work.tick();
+  assert.equal((await f.status())?.state, 'blocked');
+  assert.match((await f.status())?.firstBlocker?.message ?? '', /deadline/i);
+  assert.deepEqual(f.controls.calls, []);
 });

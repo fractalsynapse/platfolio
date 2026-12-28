@@ -1,7 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../layouts/Workspace.astro';
-import SpokeInstallerSelect from '../../../../../features/setup/SpokeInstallerSelect.astro';
+import LaunchWorkspaceView from '@platfolio/ui/views/pages/LaunchWorkspaceView.astro';
 import { installerLabel, installerChoice, readSpokePackages } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -96,66 +94,27 @@ if (server && Astro.request.method === 'POST') {
     } else error = 'Choose a verified Railway workspace.';
   }
 }
+
+const pageProps = {
+  team,
+  teams,
+  error,
+  base,
+  server,
+  fleet,
+  automatic,
+  inventory,
+  runners,
+  standard,
+  name,
+  installerChoice,
+  installerLabel,
+  packages,
+  previousDraft,
+  installer,
+  fabricRevision,
+  connected,
+  eligible,
+} as const;
 ---
-<Workspace title="Launch private workspace" team={team} teams={teams}>
-  <header class="workspace-heading">
-    <h1 class="workspace-title">Launch private workspace</h1>
-    <p>Set up a private Platfolio workspace in one production environment.</p>
-  </header>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <nav class="workspace-actions" aria-label="Hosting provider">
-    <a class="button secondary" href={base + '/spokes/new'} aria-current={!server ? 'page' : undefined}>Railway</a>
-    <a class="button secondary" href={base + '/spokes/new?provider=server'} aria-current={server ? 'page' : undefined}>Server</a>
-  </nav>
-  {server ? <section class="workspace-block workspace-full">
-    <h2>Server destination</h2>
-    {fleet?.workspaceIngress && <p class="workspace-notice" role="status">{fleet.workspaceIngress.firstBlocker?.message ??
-      'Private workspace address verified for ' + fleet.workspaceIngress.workspaceDomain + '.'}</p>}
-    {fleet?.mode === 'owner' && fleet.workspaceIngress?.state !== 'ready' &&
-      <a class="button secondary" href={base + '/connections/server-runners/access'}>Manage private ingress</a>}
-    {!automatic && (!inventory?.data ? <p class="workspace-notice">Server runner access is unavailable on this hub.</p> :
-      !runners.length && <p class="workspace-notice">Approve a runner and wait for its first verified heartbeat and host checks.</p>)}
-    {standard && (automatic || inventory?.data) ? <form class="workspace-form" method="post">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Workspace name <input name="name" required minlength="2" maxlength="63" value={name} /></label>
-      <SpokeInstallerSelect {packages} {...(previousDraft?.installer ? { selected: previousDraft.installer } : {})} />
-      {automatic ? <>
-        <input type="hidden" name="fabricRevision" value={fabricRevision} />
-        <p>Platfolio offers this workspace to the reviewed runners. The first eligible runner to claim it gets the placement.</p>
-        <label>CPU reservation in cores <input name="cpu" type="number" min="0.1" step="0.1" required /></label>
-        <label>RAM reservation in GiB <input name="memory" type="number" min="1" step="1" required /></label>
-        <label>Disk reservation in GiB <input name="storage" type="number" min="2" step="1" required /></label>
-        <button class="button primary" type="submit">Review automatic placement</button>
-      </> : runners.length ? <>
-        <label>Server<select name="runner" required>{runners.map(item => <option value={item.id}>{item.host.hostname}</option>)}</select></label>
-        <button class="button primary" type="submit">Review launch</button>
-      </> : <button class="button primary" name="action" value="setup" type="submit">Save draft and add a server</button>}
-    </form> : <a href={base + '/connections/server-runners'}>Manage server runners</a>}
-    <a href={base + '/connections/server-runners/fabrics'}>Manage server runners</a>
-  </section> : !standard || !connected?.data ? <p class="workspace-error" role="status">
-    {!standard ? 'The hub has no verified installer available. Try again once a release is ready.' : 'Platfolio couldn’t load your Railway connections. Refresh to try again.'}
-  </p> : <section class="workspace-launch-layout" aria-label="Private workspace configuration">
-    <p class="workspace-kicker"><strong>Configure</strong> <span aria-hidden="true">›</span> Review <span aria-hidden="true">›</span> Launch</p>
-    <div>
-      {eligible.length ? <form class="workspace-form" method="post">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <p>Fields marked with an asterisk (*) are required.</p>
-        <label><span>Workspace name <span class="required-mark" aria-hidden="true">*</span></span><input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern="[a-z][a-z0-9\-]{1,62}" value={name} />
-          <small>This name is also used for your Railway project.</small></label>
-        <label><span>Railway workspace <span class="required-mark" aria-hidden="true">*</span></span><select name="connection" required>
-          {eligible.map(({ id, label }) => <option value={id}>{label}</option>)}
-        </select></label>
-        <SpokeInstallerSelect {packages} {...(installer ? { selected: installerChoice(installer) } : {})} />
-        <div class="workspace-actions"><button type="submit" class="button primary">Review launch</button><a href={base}>Cancel</a></div>
-      </form> : <form class="workspace-form" method="post">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <p>Connect Railway to choose the workspace that will host this installation.</p>
-        <div class="workspace-actions"><button type="submit" name="action" value="connect" class="button primary">Connect Railway</button><a href={base}>Cancel</a></div>
-      </form>}
-    </div>
-    <aside class="panel workspace-highlight">
-      <h2>Installer</h2>{packages.length === 1 && <strong>{installerLabel(standard)}</strong>}
-      <p>Includes the site, API, identity, a vault, and storage. Railway bills the connected account for its resources.</p>
-    </aside>
-  </section>}
-</Workspace>
+<LaunchWorkspaceView {...pageProps} />

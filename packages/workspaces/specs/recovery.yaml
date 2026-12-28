@@ -1,5 +1,5 @@
 installationRecovery:
-  workflow: docs/workflows.md#restore-a-checkpoint-with-the-hub-offline
+  workflow: design/workflows.md#restore-a-checkpoint-with-the-hub-offline
   portableCopy:
     format: platfolio-spoke-recovery-v1
     components: [database, identity, vault, registry, worker]

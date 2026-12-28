@@ -1,0 +1,5 @@
+{
+  "extends": "../../apps/web/tsconfig.json",
+  "include": ["src/**/*", "../fixtures/**/*.ts", "../viewer/**/*.ts", "../../apps/web/src/env.d.ts"],
+  "exclude": ["dist", "node_modules"]
+}

@@ -56,3 +56,32 @@ test('a reviewed workspace identity dependency uses its exact provider grant and
     await assert.rejects(provision(target, plan, [dependency], { operatorIssuer: issuer }), /Missing provider authority/);
   });
 });
+
+test('a normal workspace service supplies its reviewed HTTPS origin without a service-specific adapter', async () => {
+  await withHosting({}, async ({ deploymentDependencies }) => {
+    const { adapter, digest } = deploymentDependencies.adapter('object-storage@1', 'railway', 'shared')!;
+    const origin = 'https://storage.fixture.test';
+    const approval = { mode: 'shared' as const, requestId: 'request', providerId: 'fixture-spoke',
+      serviceId: 'storage', contractVersion: '1.0.0', approvalId: 'approval' };
+    const target: HostingTarget = { id: 'consumer', name: 'consumer', teamId: 'team', provider: 'railway', workspaceId: 'hosting-workspace' };
+    const plan: InfraPlan = { provider: 'railway', instanceId: target.id, teamId: target.teamId, planHash: 'f'.repeat(64),
+      contract: CONTRACT_VERSION, manifestRef: { template: 'consumer', version: '1.0.0' },
+      environments: [{ name: 'production', services: [{ name: 'web', image: 'fixture/web:1', digest, replicas: 1,
+        limits: { cpu: 1, memoryMB: 256 }, env: [], secrets: [] }], domains: [], databases: [], buckets: [] }] };
+    const dependency: DependencyPlacement = { id: 'storage', capability: 'object-storage@1', adapterDigest: digest,
+      inputs: [{ service: 'web', input: 'STORAGE_ORIGIN', output: 'origin' }],
+      placement: { ...approval, local: { publicationId: 'publication', deploymentId: 'deployed-storage', origin } } };
+    assert.deepEqual(adapter.outputs, { origin: 'value' });
+    const provision = dependencyProvisioning({ dependency: () => ({
+      async read() { throw new Error('Do not read provider credentials for an endpoint'); },
+      async write() { throw new Error('Do not issue provider credentials for an endpoint'); },
+      async authority() { throw new Error('Do not resolve provider credentials for an endpoint'); },
+    }) }, deploymentDependencies);
+    const result = await provision(target, plan, [dependency]);
+    assert.deepEqual([...result.values.get('web')!], [['STORAGE_ORIGIN', origin]]);
+    await assert.rejects(provision(target, plan, [{ ...dependency, placement: approval }]), /from this workspace/);
+    await assert.rejects(provision(target, plan, [{ ...dependency, inputs: [
+      { service: 'web', input: 'STORAGE_TOKEN', output: 'token' },
+    ] }]), /Unsupported dependency output/);
+  });
+});

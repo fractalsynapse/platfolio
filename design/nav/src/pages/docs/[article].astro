@@ -1,0 +1,16 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Guide from '@platfolio/ui/views/Guide.astro';
+import { articles, helpGroups } from '@platfolio/catalog/help';
+
+const slug = Astro.params.article ?? '';
+const article = Object.hasOwn(articles,slug) ? articles[slug] : undefined;
+if (!article) return Astro.rewrite('/404');
+const sidebar = helpGroups.map(group=>({label:group.title,items:group.topics.map(topic=>({
+  label:articles[topic]!.title,link:'/docs/'+topic,
+}))}));
+const headings = article.sections.map(({title},i)=>({depth:2,text:title,slug:'section-'+i}));
+---
+<StarlightPage frontmatter={{title:article.title,description:article.summary}} {headings} {sidebar}>
+  <Guide {article} />
+</StarlightPage>

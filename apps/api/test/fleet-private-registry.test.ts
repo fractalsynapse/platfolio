@@ -9,25 +9,123 @@ import type { KernelContext } from '@platfolio/kernel';
 import { validateResponse } from '@platfolio/api-contract';
 import { readProductContract } from '@platfolio/api-contract/product';
 import { MemoryStore } from '../../../packages/contracts/src/memory-store.ts';
+import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import { fleetRegistryProfile, fleetRegistryUser } from '../../../packages/contracts/src/fleet-registry-pull.ts';
+import { fleetPostgresImage } from '../../../packages/contracts/src/fleet-postgres.ts';
 import { createServiceRelayKey, openServiceBindingCredential, sealServiceBindingCredential } from '../../../packages/contracts/src/service-relay-crypto.ts';
 import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { createRegistryGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
 import { runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, writeFleetRunnerProof,
   type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { deploymentExecution } from '../../../packages/deployments/src/deployment-execution.ts';
+import { acquiredDeployment } from '../../../packages/deployments/src/acquired-release.ts';
 import { releasePublications } from '../../../packages/deployments/src/release-publications.ts';
 import { deploymentReviews, type DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
 import { fleetRecipeFor, reviewFleetAppCandidates } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import { bindDelegatedFleetInputs } from '../src/delegated-fleet-inputs.ts';
+import { createDelegatedFleetApps } from '../src/delegated-fleet-apps.ts';
+import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 
-const document = (name: string) => readFileSync(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8');
+const document = (name: string) => readFileSync(new URL('../../../design/' + name + '.yaml', import.meta.url), 'utf8');
 const contract = readProductContract({ openapi: document('openapi'), sitemap: document('sitemap'), mcp: document('mcp') });
 const origin = 'https://registry.spoke.example.test';
 const api = 'https://api.spoke.example.test';
 const scope = { installationId: 'spoke', installationRole: 'spoke', teamId: 'app-team' } as const;
 const hash = (data: Uint8Array) => 'sha256:' + createHash('sha256').update(data).digest('hex');
 const digest = 'sha256:' + '0'.repeat(64);
+
+test('an acquired Server release reviews and reconstructs its exact scoped buyer image and managed PostgreSQL', async () => {
+  const store = new MemoryStore();
+  const person = await store.resolvePerson({ issuer: api, subject: 'owner' });
+  assert.ok(person.ok);
+  const personId = person.value.person.id;
+  const { teamId } = scope;
+  assert.ok((await store.seedInstallationTeam({ id: teamId, personId, name: 'fleet-buyer', displayName: 'Fleet buyer' })).ok);
+  const upstream = 'docker.io/platfolio-fixtures/identity:1.0.0@' + digest;
+  const buyerImage = new URL(origin).host + '/' + registryTeamNamespace(teamId) + '/upstream/release/identity:verified@' + digest;
+  const record = fixtureOciAcquisition({ image: upstream });
+  const { receipt } = record;
+  const reservation = { teamId, personId, requestDigest: digest, releaseId: receipt.releaseId };
+  assert.equal((await store.reserveSpokeAcquisition(reservation)).status, 'pending');
+  assert.equal((await store.saveSpokeAcquisition(reservation, record)).status, 'saved');
+
+  const plan = samplePlan({ provider: 'server', teamId, instanceId: randomUUID() });
+  const environment = plan.environments[0]!;
+  const service = environment.services[0]!;
+  plan.environments = [{ ...environment, buckets: [], services: [{ ...service, image: upstream, digest, replicas: 1,
+    references: [{ database: environment.databases[0]!.name, variable: 'DATABASE_URL', output: 'DATABASE_URL' }] }] }];
+  const target = { id: plan.instanceId, name: 'identity', teamId, workspaceId: 'fleet', provider: 'server' } as const;
+  assert.ok(receipt.pin.kind === 'release');
+  const { recipeDigest } = receipt.pin;
+  assert.ok(await store.reserveAppDraft({ id: target.id, operationId: randomUUID(), teamId, authorId: personId,
+    slug: target.name, displayName: 'Fixture identity', kind: 'hosted_application', requestDigest: digest, inputDigest: digest,
+    createdAt: receipt.acquiredAt, acquisition: { receiptId: receipt.id, releaseId: receipt.releaseId, recipeDigest } }));
+  const settings = await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
+    draft: { teamId, appId: target.id, name: 'production', revision: '1', mappings: { definitionDigest: recipeDigest,
+      connectionId: 'server', services: [{ service: service.name, runtime: 'container', exposure: 'https', volumes: [], inputs: [] }],
+    } } });
+  assert.equal(settings.status, 'saved');
+  const domain = 'fleet.example.test';
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const grant = { fleet: 'fleet', id: 'delegation', revision: 1, ownerKey: runnerRawKey(privateKey), relay: 'relay' };
+  const consumerDigest = hash(Buffer.from('consumer'));
+  let retained = buyerImage;
+  let verified = false;
+  const delegated = createDelegatedFleetApps(contract, { store } as unknown as KernelContext, scope, api, privateKey,
+    async ({ path }) => path.endsWith('/capacity') ? { status: 200, body: { relay: grant.relay, result: {
+      fleetId: grant.fleet, fleetRevision: 3, delegationRevision: grant.revision, managedPostgres: true,
+      appExecutionProfiles: [fleetRegistryProfile], appIngressDomain: domain,
+      desiredRelease: { integrationReleaseId: 'server-release', version: '0.13.19', protocol: '1', bundleDigest: digest,
+        nativeDescriptorDigest: digest, proxyDigest: digest },
+      candidates: [{ runnerId: 'runner', bindingRevision: 1, state: 'eligible' }],
+    } } } : { status: 404 }, async (images) => {
+      if (images.length) {
+        assert.deepEqual(images, [buyerImage]);
+        verified = true;
+      }
+      return origin;
+    }, async (acquisition) => {
+      assert.deepEqual(acquisition, record.acquisition);
+      return { state: 'ready', registry: origin, verifiedAt: receipt.acquiredAt, images: [{ published: upstream, retained }] };
+    });
+  assert.equal(await delegated.review(grant, target, plan, consumerDigest, 1), undefined);
+  retained = buyerImage.replace(registryTeamNamespace(teamId), registryTeamNamespace('foreign-team'));
+  const rejected = await delegated.review(grant, target, plan, consumerDigest, 1, receipt.id);
+  assert.ok(rejected && 'blocker' in rejected);
+  assert.equal(rejected.blocker.code, 'precondition_failed');
+  assert.equal(verified, false);
+  retained = buyerImage;
+  const selected = await delegated.review(grant, target, plan, consumerDigest, 1, receipt.id);
+  assert.ok(selected && 'placement' in selected && verified);
+  const { placement, evidence } = selected;
+  assert.equal(placement.appExecutionProfile, fleetRegistryProfile);
+  assert.equal(placement.consumerIntegrationDigest, consumerDigest);
+
+  const id = randomUUID();
+  const approvalId = randomUUID();
+  const createdAt = new Date().toISOString();
+  const source = acquiredDeployment(record)?.source;
+  assert.ok(source);
+  const review: DeploymentReview = { kind: 'deployment', mappingRevision: settings.draft.revision, providerPlan: plan, providerTarget: grant.fleet,
+    artifactReceiptId: receipt.id, appIntegrations: evidence, plan: { id, digest, scope: {
+      installationId: scope.installationId, teamId, appId: target.id, environment: environment.name,
+    }, action: 'deploy', approval: 'human', blockers: [], changes: [], proposed: source,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(), serverFabricPlacement: placement } };
+  assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey: randomUUID(), intentDigest: digest,
+    digest, expiresAt: review.plan.expiresAt, document: review }));
+  assert.ok(await store.approveWorkspaceReview(id, personId, digest, approvalId, createdAt));
+  const deployment = await store.reserveAppDeployment({ teamId, appId: target.id, environment: environment.name, id,
+    actorId: personId, approvalId, mappingRevision: settings.draft.revision, action: 'deploy', createdAt });
+  assert.ok(deployment);
+  assert.ok(await store.writeAppDeployment({ ...deployment, state: 'applying', revision: deployment.revision + 1 }));
+  const approved = await delegated.approvedRecipe(id);
+  assert.ok(approved);
+  assert.deepEqual(approved.recipe.services.map(({ image }) => image), [buyerImage, fleetPostgresImage]);
+  assert.deepEqual(approved.recipe.privateRegistryServices, [service.name]);
+  assert.equal(runnerDocumentDigest(approved.recipe), placement.servicePlanDigest);
+  retained = buyerImage.replace('/release/', '/other-release/');
+  assert.equal(await delegated.approvedRecipe(id), undefined);
+});
 
 test('a Compose app with an existing private image updates the existing staging placement through native review and apply', async t => {
   const store = new MemoryStore();
@@ -124,11 +222,15 @@ test('a Compose app with an existing private image updates the existing staging 
   const accepted = await store.approveWorkspaceReview(reviewed.id, personId, update.body.digest, approval, new Date().toISOString());
   assert.ok(accepted);
   let observedPredecessor: string | undefined;
+  let vaultAccess = false;
   let reportReady = false;
   const unavailable = async () => undefined;
   const execution = deploymentExecution(store, api, teamId, readConnection, {
     checkVolumes: async () => false, apply: unavailable, rollback: unavailable, restore: unavailable,
     stage: unavailable, stageBuild: unavailable, promote: unavailable, observe: unavailable, redeploy: unavailable,
+    async checkFleetVault() {
+      return vaultAccess ? undefined : { code: 'provider_authorization_required', message: 'Verify Vault access first.' };
+    },
     async serverApp(mode, target) {
       if (mode === 'apply') observedPredecessor = target.serverOperation?.previous;
       if (!reportReady) return 'pending';
@@ -142,6 +244,10 @@ test('a Compose app with an existing private image updates the existing staging 
     },
   });
   t.after(() => execution.close());
+  assert.deepEqual(await execution.apply(updateReview, accepted, approval), { status: 412, reason: 'Verify Vault access first.' });
+  assert.equal(await store.readAppDeployment(update.body.id), undefined);
+  assert.equal(observedPredecessor, undefined);
+  vaultAccess = true;
   const resultUpdate = await execution.apply(updateReview, accepted, approval);
   assert.equal(resultUpdate.status, 202);
   for (let attempt = 0; attempt < 50 && !observedPredecessor; attempt++) await delay(10);

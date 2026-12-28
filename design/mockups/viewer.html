@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Platfolio design viewer</title>
+<p>Run <code>pnpm run design</code> to <a href="http://127.0.0.1:4328/viewer">open the interactive viewer</a>.</p>
+<script>
+  const link = document.querySelector('a');
+  link.search = location.search;
+  link.hash = location.hash;
+  location.replace(link.href);
+</script>
+</html>

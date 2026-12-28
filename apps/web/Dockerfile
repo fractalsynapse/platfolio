@@ -15,8 +15,6 @@ COPY integrations/server/package.json integrations/server/
 RUN pnpm install --frozen-lockfile --filter @platfolio/web... --filter @platfolio/server...
 COPY apps/web ./apps/web
 COPY apps/identity/src/browser-identity.ts apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
-COPY apps/identity/themes/platfolio/login/resources/img ./apps/identity/themes/platfolio/login/resources/img
-COPY apps/identity/themes/platfolio/login/resources/css/brand.css ./apps/identity/themes/platfolio/login/resources/css/
 COPY packages/ui ./packages/ui
 COPY packages/kernel ./packages/kernel
 COPY packages/contracts/src/app-bucket-inputs.ts packages/contracts/src/installation-runtime.ts packages/contracts/src/support-attachment.ts ./packages/contracts/src/
@@ -30,8 +28,7 @@ COPY packages/catalog/src/help.ts ./packages/catalog/src/
 COPY integrations/server/src/fleet/server-runner-wire.ts integrations/server/src/fleet/installer-filename.ts ./integrations/server/src/fleet/
 COPY integrations/server/src/runner/installer.ts ./integrations/server/src/runner/
 COPY integrations/server/web ./integrations/server/web
-COPY docs/openapi.yaml ./docs/
-COPY docs/design/mockups/assets ./docs/design/mockups/assets
+COPY design/openapi.yaml ./design/
 RUN pnpm --filter @platfolio/web build
 
 FROM node:22-bookworm-slim

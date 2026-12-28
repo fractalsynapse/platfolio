@@ -1,0 +1,100 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import { randomUUID } from 'node:crypto';
+import FleetCertificates from '@platfolio/ui/components/fleet/FleetCertificates.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  installation: 'hub' | 'spoke';
+  error: undefined | string;
+  snapshot: undefined | Model['SharedServerFleetCertificates'];
+  href: string;
+  operation: undefined | Model['Operation'];
+  plan: undefined | Model['Plan'];
+  view: 'all' | 'due';
+  date: Intl.DateTimeFormat;
+  dnsBlocked: boolean;
+  rows: Array<Model['SharedServerFleetCertificate']>;
+  due: Array<Model['SharedServerFleetCertificate']>;
+  expired: Array<Model['SharedServerFleetCertificate']>;
+  unverified: Array<Model['SharedServerFleetCertificate']>;
+  remaining: Array<Model['SharedServerFleetCertificate']>;
+  nextQuery: URLSearchParams;
+}
+const {
+  team,
+  teams,
+  base,
+  installation,
+  error,
+  snapshot,
+  href,
+  operation,
+  plan,
+  view,
+  date,
+  dnsBlocked,
+  rows,
+  due,
+  expired,
+  unverified,
+  remaining,
+  nextQuery,
+} = Astro.props;
+---
+<Workspace title="Runner certificates" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Certificates</span></nav>
+  <WorkspaceHeading title="Runner certificates" description={installation === 'spoke' ?
+    'Marketplace DNS renews certificates automatically while the scoped connection is active.' :
+    'Review certificate expiration. Renew a hub certificate from its runner using temporary DNS consent.'}>
+    <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!snapshot && <section class="workspace-block workspace-full">
+    <h2>Certificate list needs to be refreshed</h2>
+    <p>The snapshot changed or is no longer available.</p>
+    <a class="button secondary" href={href}>Reload certificate list</a>
+  </section>}
+  {operation && <section class="workspace-block workspace-full">
+    <h2>{operation.state === 'succeeded' ? 'Certificate renewal verified' : operation.state === 'failed' ? 'Certificate renewal needs attention' : 'Certificate renewal is in progress'}</h2>
+    <ul>{operation.evidence.map(row => <li>{row.reference && <a href={base + '/' + encodeURIComponent(row.reference)}>Open runner</a>} · {row.result === 'verified' ? 'HTTPS verified' : row.result === 'failed' ? 'Needs attention' : 'Waiting for verification'}</li>)}</ul>
+    {operation.blockers.length > 0 && <ul>{operation.blockers.map(blocker => <li>{blocker.message}</li>)}</ul>}
+    <div class="workspace-actions"><a class="button secondary" href={href + '?operation=' + encodeURIComponent(operation.id)}>Refresh renewal status</a>
+      <a class="button secondary" href={href}>Back to certificates</a></div>
+  </section>}
+  {plan && snapshot && <section class="workspace-block workspace-full">
+    <h2>Review certificate renewal</h2>
+    <p>Authorize the spoke to renew the reviewed certificates through their saved DNS connections.</p>
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="digest" value={plan.digest} />
+      <a class="button secondary" href={href}>Cancel</a>
+      <button type="submit" class="button primary" name="action" value="approve">Authorize renewal</button>
+    </form>
+  </section>}
+  {snapshot && <section class="workspace-block workspace-full">
+    <h2>{view === 'due' ? 'Expiring in 30 days' : 'All certificates'}</h2>
+    {view === 'due' && <p>Through <time datetime={snapshot.expiresThrough}>{date.format(new Date(snapshot.expiresThrough))} UTC</time>.</p>}
+    {dnsBlocked && <p><a class="button secondary" href={base + '/tls-settings'}>Review DNS connections</a></p>}
+    {!rows.length && <p>{view === 'due' ? 'There are no certificates due for renewal.' : 'No runner certificate observations are available.'}</p>}
+    {!plan && !operation && <div class="workspace-actions">
+      <a class="button secondary" href={view === 'due' ? href + '?view=all' : href}>{view === 'due' ? 'All certificates' : 'Expiring in 30 days'}</a>
+      {installation === 'spoke' && snapshot.eligibleCount > 0 && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="asOf" value={snapshot.asOf} />
+        <input type="hidden" name="digest" value={snapshot.snapshotDigest} />
+        <button type="submit" class="button primary" name="action" value="preview">Renew due certificates ({snapshot.eligibleCount})</button>
+      </form>}
+    </div>}
+  </section>}
+  <FleetCertificates title="Due for renewal" rows={due} {base} {installation} />
+  <FleetCertificates title="Expired certificates" rows={expired} {base} {installation} />
+  <FleetCertificates title="Awaiting verification" rows={unverified} {base} {installation} />
+  <FleetCertificates title="Other certificates" rows={remaining} {base} {installation} />
+  {snapshot?.nextCursor && <a class="button secondary" href={href + '?' + nextQuery}>Next certificates</a>}
+</Workspace>

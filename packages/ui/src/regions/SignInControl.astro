@@ -1,0 +1,7 @@
+---
+import AccountMenu from '@platfolio/ui/regions/AccountMenu.astro';
+import type { WorkspaceProps } from '@platfolio/ui/layouts/page.ts';
+type Props = Pick<WorkspaceProps,'account'|'setup'|'administration'>;
+const menu = await Astro.locals.presentation.menu(Astro, Astro.props);
+---
+<AccountMenu {...menu} account={Astro.props.account} setup={Astro.props.setup} />

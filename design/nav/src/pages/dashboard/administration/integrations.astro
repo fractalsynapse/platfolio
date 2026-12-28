@@ -1,0 +1,41 @@
+---
+import InstalledIntegrationsView from '@platfolio/ui/views/pages/InstalledIntegrationsView.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+import { productClient } from '../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../apps/web/src/server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+if (Astro.locals.gateway.role !== 'spoke') return Astro.rewrite('/404');
+const base = '/dashboard/administration/integrations';
+const integrationId = Astro.url.searchParams.get('integration');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const client = productClient(Astro.request, identity.access);
+const [installed, catalog, releases] = await Promise.all([
+  client.GET('/workspace/integrations/installed', { params: { query: { limit: 30, ...(cursor ? { cursor } : {}) } } }).catch(() => undefined),
+  !integrationId ? client.GET('/integrations', { params: { query: { limit: 100 } } }).catch(() => undefined) : undefined,
+  integrationId ? client.GET('/integrations/{integrationId}/releases', { params: { path: { integrationId }, query: { limit: 30 } } })
+    .catch(() => undefined) : undefined,
+]);
+if ([403, 404].includes(installed?.response.status ?? 0)) return Astro.rewrite('/404');
+let error: string | undefined;
+if (installed?.data && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const value = (name: string) => String(form?.get(name) ?? '').trim();
+  const packageName = value('package');
+  const current = installed.data.items.find(item => item.package === packageName);
+  const releaseId = value('releaseId');
+  const action = value('action') as components['schemas']['IntegrationActivationPreview']['action'];
+  const response = await client.POST('/workspace/integrations/plans', {
+    params: { header: { 'Idempotency-Key': value('requestKey') } },
+    body: { package: packageName,
+      action: current?.state === 'enabled' && action === 'enable' ? 'update' : action,
+      expectedRevision: Number(value('revision') || current?.revision || 0), ...(releaseId ? { releaseId } : {}) },
+  }).catch(() => undefined);
+  if (response?.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
+  error = response?.error?.detail ?? 'Platfolio couldn’t prepare the workspace integration review.';
+}
+
+const pageProps = { error, installed, base, integrationId, releases, catalog } as const;
+---
+<InstalledIntegrationsView {...pageProps} />

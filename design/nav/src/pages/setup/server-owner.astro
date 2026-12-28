@@ -1,0 +1,7 @@
+---
+import OwnerAccess from '@platfolio/ui/views/OwnerAccess.astro';
+import { ownerAccess } from '../../../../../apps/web/src/server/owner-access.ts';
+const page = await ownerAccess(Astro);
+if (page instanceof Response) return page;
+---
+<OwnerAccess {...page} />

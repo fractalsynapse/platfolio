@@ -9,6 +9,4 @@ export function deploymentReturn(candidate: string | null, teamPath: string, ...
   }
 }
 
-export function withDeploymentReturn(path: string, href?: string) {
-  return href ? path + '?' + new URLSearchParams({ from: href }) : path;
-}
+export { withDeploymentReturn } from '@platfolio/ui/regions/deployment-history.ts';

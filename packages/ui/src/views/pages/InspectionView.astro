@@ -1,0 +1,10 @@
+---
+import type { ComponentProps } from 'astro/types';
+import InstallationAdministration from '../../layouts/InstallationAdministration.astro';
+import InstallationCheck from '../InstallationCheck.astro';
+
+type Props = ComponentProps<typeof InstallationCheck>;
+---
+<InstallationAdministration title={Astro.props.title}>
+  <InstallationCheck {...Astro.props} />
+</InstallationAdministration>

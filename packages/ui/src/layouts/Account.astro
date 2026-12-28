@@ -1,0 +1,16 @@
+---
+import Workspace from './WorkspacePage.astro';
+import ScopeHeader from '@platfolio/ui/regions/ScopeHeader.astro';
+import '@platfolio/ui/styles/account.css';
+interface Props { title: string; name?: string; avatar?: string }
+const { title } = Astro.props;
+const profile = !Astro.props.name ? await Astro.locals.presentation.account(Astro) : undefined;
+const name = Astro.props.name ?? profile?.displayName ?? 'Personal account';
+const avatar = Astro.props.avatar ?? profile?.avatarUrl;
+const scope = Astro.locals.gateway.accountScope;
+---
+<Workspace title={title} account={{ name, avatar }} accountLayout>
+  <ScopeHeader slot="scope" parent="Workspace" back="/dashboard" label="Account" {name} {avatar} personal
+    description={'Personal account · ' + scope} />
+  <slot />
+</Workspace>

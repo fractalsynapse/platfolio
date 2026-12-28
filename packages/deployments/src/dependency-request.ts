@@ -12,14 +12,13 @@ type DependencyRequests = Pick<Store, 'serviceRequests' | 'latestAppDeployment'>
 export type LocalIdentityReadiness = (scope: ServiceAddress, deploymentId: string) => Promise<boolean>;
 
 type LocalReviewStore = Partial<DependencyRequests & Pick<Store, 'getTeamMember' | 'withAppDeploymentExecution'>>;
-type ApprovedDependency = SharedDependencyApproval & {
-  local?: { publicationId: string; deploymentId: string; origin: string;
-    identityProvider?: { appId: string; environment: 'staging' | 'production' } };
-};
+type RetainedApproval = Omit<Extract<DependencyPlacement['placement'], { mode: 'shared' }>, 'mode' | 'omittedImage'>;
+type ApprovedDependency = RetainedApproval;
 export type LocalDependencyReview = {
   approval: ApprovedDependency;
   provider: ServiceEnvironment;
   revision: number;
+  credentials?: true;
   capability: string;
   name: string;
 };
@@ -36,10 +35,8 @@ export async function localDependencyService(store: LocalServices, scope: Servic
   return { service, deployment, origin: 'https://' + deployment.providerHostname, publicationId: service.publication.planId };
 }
 
-type RetainedApproval = Omit<Extract<DependencyPlacement['placement'], { mode: 'shared' }>, 'mode' | 'omittedImage'>;
-
 export async function approvedDependencyRequest(store: Partial<DependencyRequests>, scope: ServiceEnvironment,
-  requestId: string, capability: string, retained?: RetainedApproval): Promise<ApprovedDependency | undefined> {
+  requestId: string, capability: string, retained?: RetainedApproval, credentials = false): Promise<ApprovedDependency | undefined> {
   const requests = store.serviceRequests;
   const record = await requests?.get({ installationId: scope.installationId, id: requestId });
   if (!record || record.id !== requestId || record.direction !== 'outgoing' ||
@@ -48,7 +45,7 @@ export async function approvedDependencyRequest(store: Partial<DependencyRequest
       record.placement === 'revoking' || record.placement === 'revoked' || record.consumerWork?.revoke) return;
   const { serviceId, contractVersion, peerId: providerId, decision: { messageId: approvalId } } = record;
   const approval = { requestId, serviceId, providerId, contractVersion, approvalId };
-  if (providerId !== scope.installationId) return record.receipt ? approval : undefined;
+  if (providerId !== scope.installationId) return !credentials && record.receipt ? approval : undefined;
   if (!requests || !store.serviceDrafts || !store.latestAppDeployment || !store.hasAppRemovalFence) return;
 
   const providerRequest = await requests.get({ installationId: scope.installationId,
@@ -66,9 +63,9 @@ export async function approvedDependencyRequest(store: Partial<DependencyRequest
       providerRequest.decision.providerPublicationId !== provider.publicationId) return;
 
   if (!serviceMatchesDependency(provider.service.input.capability, contractVersion, capability)) return;
-  const current = withLocalProvider(approval, provider, capability);
+  const current = withLocalProvider(approval, provider, capability, credentials);
   const reviewed = providerRequest.decision.providerDeployment;
-  if (retained?.local && current.local && reviewed?.id === retained.local.deploymentId) {
+  if (!credentials && retained?.local && current.local && reviewed?.id === retained.local.deploymentId) {
     // Reuse installed credentials when the approved publication and endpoint are
     // still running. A fresh provisioning request still requires the current deployment.
     const observed = { ...current, local: { ...current.local, deploymentId: reviewed.id } };
@@ -79,16 +76,20 @@ export async function approvedDependencyRequest(store: Partial<DependencyRequest
 }
 
 function withLocalProvider(approval: SharedDependencyApproval, provider: NonNullable<Awaited<ReturnType<typeof localDependencyService>>>,
-  capability: string): ApprovedDependency {
+  capability: string, credentials: boolean): ApprovedDependency {
   const { appId, environment } = provider.service;
   const identityProvider = capability === 'oidc@1' && (environment === 'staging' || environment === 'production')
     ? { appId, environment } as const : undefined;
+  const { deployment } = provider;
+  const service = deployment.providerService ?? (deployment.observed?.length === 1 ? deployment.observed[0]?.service : undefined);
+  const credentialProvider = credentials && deployment.providerIssuesCredentials && service && (environment === 'staging' || environment === 'production') &&
+    deployment.observed?.some(entry => entry.service === service) ? { appId, environment, service } as const : undefined;
   return { ...approval, local: { publicationId: provider.publicationId, deploymentId: provider.deployment.id, origin: provider.origin,
-    ...(identityProvider ? { identityProvider } : {}) } };
+    ...(identityProvider ? { identityProvider } : {}), ...(credentialProvider ? { credentialProvider } : {}) } };
 }
 
 async function reviewLocalRequest(store: LocalReviewStore, scope: ServiceEnvironment, personId: string,
-  requestId: string, capability: string, approvalId: string) {
+  requestId: string, capability: string, approvalId: string, credentials: boolean) {
   const owner = await store.getTeamMember?.(scope.teamId, personId);
   if (!store.serviceRequests || !store.serviceDrafts || !store.latestAppDeployment || !store.hasAppRemovalFence ||
       !owner?.ok || owner.value.role !== 'owner') return;
@@ -116,7 +117,8 @@ async function reviewLocalRequest(store: LocalReviewStore, scope: ServiceEnviron
       decision.providerDeployment.revision !== current.deployment.revision))) return;
   const { appId, environment, teamId } = current.service;
   const review: LocalDependencyReview = {
-    approval: withLocalProvider({ requestId, serviceId, contractVersion, approvalId, providerId: installationId }, current, capability),
+    approval: withLocalProvider({ requestId, serviceId, contractVersion, approvalId, providerId: installationId }, current, capability, credentials),
+    ...(credentials ? { credentials: true } : {}),
     provider: { installationId, teamId, appId, environment }, revision: current.deployment.revision, capability,
     name: current.service.input.name,
   };
@@ -124,15 +126,15 @@ async function reviewLocalRequest(store: LocalReviewStore, scope: ServiceEnviron
 }
 
 export async function previewLocalDependencyReview(store: LocalReviewStore, scope: ServiceEnvironment, personId: string,
-  requestId: string, capability: string, approvalId: string) {
-  return (await reviewLocalRequest(store, scope, personId, requestId, capability, approvalId))?.review;
+  requestId: string, capability: string, approvalId: string, credentials = false) {
+  return (await reviewLocalRequest(store, scope, personId, requestId, capability, approvalId, credentials))?.review;
 }
 
 export async function applyLocalDependencyReview(store: LocalReviewStore, scope: ServiceEnvironment, personId: string,
   reviewed: LocalDependencyReview, identityReady?: LocalIdentityReadiness) {
   const { requestId, approvalId } = reviewed.approval;
   const approve = async () => {
-    const current = await reviewLocalRequest(store, scope, personId, requestId, reviewed.capability, approvalId);
+    const current = await reviewLocalRequest(store, scope, personId, requestId, reviewed.capability, approvalId, Boolean(reviewed.credentials));
     if (!current || !isDeepStrictEqual(current.review, reviewed) || !reviewed.approval.local) return false;
     const { requests, incoming, outgoing } = current;
     if (reviewed.capability === 'oidc@1' && (!identityReady ||

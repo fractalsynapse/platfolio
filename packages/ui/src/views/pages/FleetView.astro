@@ -1,0 +1,90 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import SharedFleetInventory from '@platfolio/ui/components/fleet/SharedFleetInventory.astro';
+import ConnectionRows from '@platfolio/ui/components/account/ConnectionRows.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  teamPath: string;
+  hub: boolean;
+  fabrics: null | ReadResult<Model['ServerFabricPage']>;
+  fleet: undefined | Model['SharedServerFleet'];
+  base: string;
+  certificates: null | ReadResult<Model['SharedServerFleetCertificates']>;
+  actionError: undefined | string;
+  discovered: null | ReadResult<Model['ServerRunnerDiscoveryPage']>;
+  inventory: null | ReadResult<Model['ServerRunnerPage']>;
+  status: {
+    checking: 'Checking host';
+    ready: 'Ready';
+    offline: 'Offline';
+    needs_attention: 'Needs attention';
+    revoked: 'Revoked';
+  };
+  tone: {
+    checking: 'info';
+    ready: 'success';
+    offline: 'attention';
+    needs_attention: 'attention';
+    revoked: 'neutral';
+  };
+  registrations: null | ReadResult<Model['ServerRunnerRegistrationPage']>;
+  registrationStatus: { pending: 'Pending approval'; approved: 'Approved'; rejected: 'Rejected' };
+}
+const {
+  team,
+  teams,
+  teamPath,
+  hub,
+  fabrics,
+  fleet,
+  base,
+  certificates,
+  actionError,
+  discovered,
+  inventory,
+  status,
+  tone,
+  registrations,
+  registrationStatus,
+} = Astro.props;
+---
+<Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
+  <WorkspaceHeading title="Server runners" description={hub ? "Manage the private servers that host this team’s workspaces." : "Manage the private servers that host this workspace’s apps."}>
+    {(fabrics?.data || fleet) && <div class="workspace-actions">
+      {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
+      {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+      {certificates?.data && <a class="button secondary" href={base + '/certificates'}>Certificates</a>}
+      {fleet && <a class="button secondary" href={base + '/access'}>Fleet access</a>}
+    </div>}
+  </WorkspaceHeading>
+  {actionError && <p class="workspace-error" role="alert">{actionError}</p>}
+  {fleet && <SharedFleetInventory {fleet} {base} registrations={discovered?.data?.items ?? []} />}
+  {!fleet && !inventory?.data && !fabrics?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this installation.</p>}
+  {!fleet && hub && <>
+  <section class="workspace-block workspace-full">
+    <h2>Server inventory</h2>
+    {inventory?.data?.items.length ? <ConnectionRows items={inventory.data.items.map(runner => ({
+      name: runner.host.hostname, glyph: '▣', description: runner.blockers?.[0]?.message ?? runner.workspaceCount + ' hosted workspaces',
+      status: status[runner.state], tone: tone[runner.state], action: 'View server', accessibleAction: 'View ' + runner.host.hostname,
+      href: base + '/' + encodeURIComponent(runner.id),
+    }))} /> : inventory?.data && <p>Approve a registered runner to add its server to the inventory.</p>}
+    {inventory?.data?.nextCursor && <a href={base + '?servers=' + encodeURIComponent(inventory.data.nextCursor)}>Next servers</a>}
+  </section>
+  <section class="workspace-block workspace-full">
+    <h2>Registration requests</h2>
+    {registrations?.data?.items.length ? <ConnectionRows items={registrations.data.items.map(row => ({
+      name: row.host.hostname, glyph: '↔', description: row.host.distribution + ' ' + row.host.distributionVersion + ' · ' + row.host.architecture,
+      status: registrationStatus[row.state], tone: row.state === 'pending' ? 'info' : row.state === 'approved' ? 'success' : 'neutral',
+      action: 'Review request', accessibleAction: 'Review ' + row.host.hostname,
+      href: base + '/registrations/' + encodeURIComponent(row.runnerId),
+    }))} /> : registrations?.data && <p>No registration requests.</p>}
+    {registrations?.data?.nextCursor && <a href={base + '?requests=' + encodeURIComponent(registrations.data.nextCursor)}>Next requests</a>}
+  </section>
+  <a class="button secondary" href={teamPath + '/spokes/new?provider=server'}>Launch private workspace</a>
+  </>}
+</Workspace>

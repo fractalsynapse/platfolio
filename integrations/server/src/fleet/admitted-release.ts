@@ -19,5 +19,7 @@ export function admittedFleetRelease(releaseId: string, evidence: IntegrationPac
     nativeDescriptorDigest: descriptorDigest, proxyDigest: nativeDistribution.proxyImage.split('@')[1]!,
     protocol: runnerDiscoveryProtocol };
   return { release, ...(release.version !== manifest.version ? { stagingCandidate: true as const } : {}), workspaceFeatures: nativeDistribution.workspaceFeatures,
-    appExecutionProfiles: nativeDistribution.appExecutionProfiles, native: Object.fromEntries(targets.map(target => [target.platform, target])) };
+    appExecutionProfiles: nativeDistribution.appExecutionProfiles,
+    ...(nativeDistribution.managedPostgres ? { managedPostgres: nativeDistribution.managedPostgres } : {}),
+    native: Object.fromEntries(targets.map(target => [target.platform, target])) };
 }

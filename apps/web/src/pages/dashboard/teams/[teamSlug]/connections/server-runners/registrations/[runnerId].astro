@@ -1,9 +1,6 @@
 ---
+import RunnerRegistrationView from '@platfolio/ui/views/pages/RunnerRegistrationView.astro';
 import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
-import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
-import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
 
@@ -35,31 +32,7 @@ if (Astro.request.method === 'POST' && runner.state === 'pending') {
   }
   error = decision?.error?.title ?? 'Platfolio couldn’t record the decision.';
 }
+
+const pageProps = { team, teams, base, runner, error } as const;
 ---
-<Workspace title="Review runner registration" {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Review registration</span></nav>
-  <WorkspaceHeading title="Review runner registration" description="Match the runner’s identity fingerprint with the one shown in the server terminal." />
-  <section class="workspace-block workspace-full">
-    <h2>Server checks</h2>
-    <WorkspaceFacts>{[
-      ['Host', runner.host.hostname], ['Operating system', runner.host.distribution + ' ' + runner.host.distributionVersion],
-      ['Runner version', runner.host.runnerVersion], ['Fingerprint', runner.keyFingerprint], ['Private domain', runner.host.workspaceDomain],
-      ...Object.entries(runner.preflight).map(([check, result]) => [check, result]),
-    ].map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</WorkspaceFacts>
-    {error && <p class="workspace-error" role="alert">{error}</p>}
-    {runner.state === 'pending' ? <div class="workspace-launch-layout">
-      <form method="post" class="workspace-form">
-        <input type="hidden" name="action" value="approve" /><input type="hidden" name="key" value={randomUUID()} />
-        <input type="hidden" name="digest" value={runner.reviewDigest} />
-        <input type="hidden" name="fingerprint" value={runner.keyFingerprint} />
-        <button type="submit" class="button primary">Approve runner</button>
-      </form>
-      <form method="post" class="workspace-form">
-        <input type="hidden" name="action" value="reject" /><input type="hidden" name="key" value={randomUUID()} />
-        <input type="hidden" name="digest" value={runner.reviewDigest} />
-        <label>Reason for rejection <input name="reason" required maxlength="400" /></label>
-        <button type="submit" class="button secondary">Reject runner</button>
-      </form>
-    </div> : <p>{runner.state === 'approved' ? 'This runner was approved.' : runner.reason ?? 'This request was rejected.'}</p>}
-  </section>
-</Workspace>
+<RunnerRegistrationView {...pageProps} />

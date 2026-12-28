@@ -1,0 +1,13 @@
+---
+import ProposalsView from '@platfolio/ui/views/pages/ProposalsView.astro';
+import { trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const query = trackerQuery(Astro.url.searchParams);
+const result = await productClient(Astro.request).GET('/proposals', { params: { query } }).catch(() => null);
+if (!result?.data) Astro.response.status = result?.response.status === 400 ? 400 : 503;
+
+const pageProps = { query, result } as const;
+---
+<ProposalsView {...pageProps} />

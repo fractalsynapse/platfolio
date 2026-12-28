@@ -1,0 +1,12 @@
+{
+  "realm": "platfolio",
+  "displayName": "Platfolio",
+  "sslRequired": "none",
+  "enabled": true,
+  "loginTheme": "platfolio",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "resetPasswordAllowed": true,
+  "clients": [{ "clientId": "review", "publicClient": true, "enabled": true, "baseUrl": "/sign-in" }],
+  "users": [{ "username": "reviewer@example.test", "email": "reviewer@example.test", "enabled": true }]
+}

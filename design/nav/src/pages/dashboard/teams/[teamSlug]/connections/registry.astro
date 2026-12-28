@@ -1,0 +1,102 @@
+---
+import RegistryView from '@platfolio/ui/views/pages/RegistryView.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections';
+const path = { teamId: team.id };
+const page = Astro.url.pathname;
+const attachMode = Astro.url.searchParams.has('connect');
+const cursor = Astro.url.searchParams.get('cursor');
+const [result, keyPage, vault] = await Promise.all([
+  client.GET('/teams/{teamId}/registry', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/registry/keys', { params: { path, query: { ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+  attachMode ? client.GET('/setup/vault').then(({ data }) => data).catch(() => null) : undefined,
+]);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+const selectedKey = (action: string) => keyPage?.data?.items.find(({ id, revokedAt }) =>
+  id === Astro.url.searchParams.get(action) && !revokedAt);
+const keyLink = (action: string, id: string) => page + '?' + new URLSearchParams({ [action]: id, ...(cursor ? { cursor } : {}) }) +
+  (action === 'rotate' ? '#create-key' : '#review-revoke-key');
+const rotate = selectedKey('rotate');
+let credential: components['schemas']['RegistryCredential'] | undefined;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'attach' && attachMode) {
+    const text = (name: string) => String(form.get(name) ?? '');
+    const result = await client.POST('/teams/{teamId}/registry/existing', { params: { path, header }, body: {
+      origin: text('origin'), repository: text('repository'), digest: text('digest'), encryptedHandoff: text('encryptedHandoff'),
+    } }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t submit this registry connection.';
+  } else if (form?.get('action') === 'verify') {
+    const result = await client.POST('/teams/{teamId}/registry/included', { params: { path, header } }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t start registry verification.';
+  } else if (form?.get('action') === 'revoke') {
+    const result = await client.DELETE('/teams/{teamId}/registry/keys/{registryKeyId}', {
+      params: { path: { ...path, registryKeyId: String(form.get('keyId') ?? '') }, header },
+    }).catch(() => null);
+    if (result?.response.status === 204) return redirect(page + '?revoked=1');
+    error = result?.error?.detail ?? 'Platfolio couldn’t revoke the key. Check the workspace worker and retry.';
+  } else if (form?.get('action') === 'issue' || form?.get('action') === 'rotate') {
+    const replacement = form.get('action') === 'rotate';
+    const expires = new Date(String(form.get('expiresAt') ?? '') + 'Z');
+    const access = rotate?.access ?? (form.get('access') === 'pull' ? 'pull' : 'push_pull');
+    if (replacement && !rotate) error = 'Open a current key from Workspace keys first.';
+    else if (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()) error = 'Choose a future expiry time.';
+    else {
+      const result = await client.POST('/teams/{teamId}/registry/keys', {
+        params: { path, header },
+        body: { repository: rotate?.repository ?? String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
+      }).catch(() => null);
+      credential = result?.data;
+      if (!credential) error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t create a registry key.';
+    }
+  }
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+if (!result?.data) Astro.response.status = 503;
+const registry = result?.data;
+const host = registry?.origin ? new URL(registry.origin).host : undefined;
+const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image pull pending' : 'Awaiting setup',
+  degraded: 'Storage endpoint unavailable', failed: 'Check failed' };
+const review = selectedKey('revoke');
+const defaultExpiry = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 16);
+const selectedRepository = Astro.url.searchParams.get('repository') ?? '';
+const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
+const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
+
+const pageProps = {
+  team,
+  teams,
+  base,
+  attachMode,
+  page,
+  error,
+  vault,
+  host,
+  credential,
+  rotate,
+  keyLink,
+  registry,
+  status,
+  latestCheck,
+  review,
+  keyPage,
+  expired,
+  teamPath,
+  selectedRepository,
+  defaultExpiry,
+} as const;
+---
+<RegistryView {...pageProps} />

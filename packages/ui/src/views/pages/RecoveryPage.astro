@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import RecoveryView from './RecoveryView.astro';
+import InspectionView from './InspectionView.astro';
+
+type Props =
+  | { recovery: ComponentProps<typeof RecoveryView> }
+  | { inspection: ComponentProps<typeof InspectionView> };
+const page = Astro.props;
+---
+{'inspection' in page ? <InspectionView {...page.inspection} /> : <RecoveryView {...page.recovery} />}

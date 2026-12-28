@@ -21,5 +21,5 @@ persistence:
   replay: A saved draft can be read after GitHub access is revoked.
   runtimeMutation: Requires a separate reviewed deployment
 productInterfaces:
-  openapi: ../../../docs/openapi.yaml
-  mcp: ../../../docs/mcp.yaml
+  openapi: ../../../design/openapi.yaml
+  mcp: ../../../design/mcp.yaml

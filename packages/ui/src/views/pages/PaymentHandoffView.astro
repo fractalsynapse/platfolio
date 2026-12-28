@@ -1,0 +1,23 @@
+---
+import type { Model } from './model.ts';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+
+interface Props {
+  title: string;
+  order: undefined | Model['Order'];
+  service: boolean;
+  onboard: boolean;
+}
+const { title, order, service, onboard } = Astro.props;
+---
+<Public {title}>
+  <section class="wrap panel panel-body">
+    <h1>{title}</h1>
+    <p>Local preview · No money or account details are transferred.</p>
+    {order && <p>Order {order.id} · USD {(order.price.amountMinor/100).toFixed(2)}</p>}
+    <form method="post" class="workspace-actions">
+      {!service && <button class="button primary" name="confirm" value="yes">{onboard?'Complete onboarding':'Confirm payment'}</button>}
+      <button class="button secondary">{service?'Back to orders':'Cancel'}</button>
+    </form>
+  </section>
+</Public>

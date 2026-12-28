@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { physicalServiceName, samplePlan, type StateSnapshot } from '@platfolio/contracts';
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { AppDeploymentRecordSchema, queuedAppDeployment } from '../../contracts/src/app-deployment.ts';
 import { deploymentEvidence, deploymentObservation } from '../src/deployment-evidence.ts';
 
@@ -82,12 +83,16 @@ test('private, pending, unrelated and ambiguous addresses do not become app link
   assert.equal(deploymentObservation(plan, snapshot)?.providerHostname, undefined);
 });
 
-test('Server HTTPS evidence survives durable serialization without adopting a Railway ingress', () => {
+test('Server HTTPS and managed database evidence survive durable serialization', () => {
   const { plan, snapshot, environment, primary } = fixture();
   plan.provider = 'server';
   const service = environment.services[0]!;
   snapshot.services[0]!.name = service.name;
   snapshot.domains = [{ ...primary, targetService: service.name, host: 'site.example.test' }];
+  environment.databases = [{ name: 'app-db', kind: 'postgres' }];
+  assert.equal(deploymentObservation(plan, snapshot), undefined);
+  snapshot.services.push({ name: 'app-db', environment: environment.name, externalId: 'fixture-fleet/app-db',
+    status: 'live', image: 'postgres:17', numReplicas: 1 });
   const observed = deploymentObservation(plan, snapshot);
   assert.ok(observed);
   const intent = { id: randomUUID(), appId: randomUUID(), teamId: plan.teamId, actorId: 'owner', environment: environment.name,
@@ -95,5 +100,18 @@ test('Server HTTPS evidence survives durable serialization without adopting a Ra
   const saved = AppDeploymentRecordSchema.parse(JSON.parse(JSON.stringify({ ...queuedAppDeployment(intent), ...observed, state: 'succeeded' })));
   assert.equal(saved.serverHostname, 'site.example.test');
   assert.equal(saved.providerHostname, undefined);
+  assert.deepEqual(saved.managedDatabases, [{
+    name: 'app-db', kind: 'postgres', instanceId: 'fixture-fleet/app-db', observedAt: snapshot.capturedAt,
+  }]);
   assert.equal(deploymentObservation(plan, { ...snapshot, domains: [] }), undefined);
+});
+
+test('a credential provider is recorded only with a verified public service', () => {
+  const { plan, snapshot, environment } = fixture();
+  assert.equal(deploymentObservation(plan, snapshot)?.providerIssuesCredentials, undefined);
+  environment.services[0]!.secrets.push({ name: sharedCredentialProvisionerInput, source: 'customer-held' });
+  const observed = deploymentObservation(plan, snapshot);
+  assert.equal(observed?.providerIssuesCredentials, true);
+  assert.equal(observed?.providerService, environment.services[0]!.name);
+  assert.equal(deploymentObservation(plan, { ...snapshot, domains: [] })?.providerIssuesCredentials, undefined);
 });

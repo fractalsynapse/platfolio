@@ -1,0 +1,15 @@
+---
+import type { ComponentProps } from 'astro/types';
+import Public from '../layouts/PublicPage.astro';
+import WorkspaceCredential from './WorkspaceCredential.astro';
+import WorkspacePassword from './WorkspacePassword.astro';
+
+type Props = { showPassword: true; error?: string | undefined } |
+  (ComponentProps<typeof WorkspaceCredential> & { showPassword: boolean; disclose: boolean });
+const props = Astro.props;
+---
+<Public title="Private workspace access" workspace setup>
+  {props.showPassword ? <WorkspacePassword error={props.error} /> :
+    <WorkspaceCredential site={props.site} admin={Boolean(props.admin)} credential={props.credential} back={props.back}
+      consoleUrl={props.consoleUrl} error={props.error ?? (!props.disclose ? 'Open a fresh setup handoff from the hub.' : undefined)} />}
+</Public>

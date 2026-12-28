@@ -1,0 +1,19 @@
+---
+import '../styles/workspace.css';
+interface Props { withRail: boolean; accountLayout?: boolean | undefined }
+const { withRail, accountLayout } = Astro.props;
+---
+  <div class:list={['wrap workspace-content', withRail && 'workspace-with-rail', accountLayout && 'account-layout']}>
+    {withRail && <div data-region="sidebar"><slot name="sidebar" /></div>}
+    <div class="workspace-page" data-region="content">
+      <slot name="context" />
+      <div class:list={[Astro.slots.has('aside') && 'page-columns']}>
+        <slot />
+        {Astro.slots.has('aside') && <aside data-region="aside"><slot name="aside" /></aside>}
+      </div>
+    </div>
+  </div>
+<style>
+  .page-columns { display: grid; gap: 1.5rem; }
+  @container (width >= 52rem) { .page-columns { grid-template-columns: minmax(0,1fr) 17rem; } }
+</style>

@@ -1,0 +1,120 @@
+---
+import LaunchWorkspaceView from '@platfolio/ui/views/pages/LaunchWorkspaceView.astro';
+import { installerLabel, installerChoice, readSpokePackages } from '../../../../../../../../apps/web/src/server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { openProviderFlow } from '../../../../../../../../apps/web/src/server/provider-flow.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const path = { teamId: team.id };
+const server = Astro.url.searchParams.get('provider') === 'server';
+const draftKey = 'platfolio-server-launch-' + team.slug;
+const previousDraft = (() => {
+  try { return Astro.cookies.get(draftKey)?.json() as { name?: string; installer?: string } | undefined; } catch { return; }
+})();
+const [packages, connected, inventory, fleetResponse] = await Promise.all([
+  readSpokePackages(client, team.id).catch(() => []),
+  server ? null : client.GET('/teams/{teamId}/connections', { params: { path, query: { integrationId: 'railway', limit: 100 } } }).catch(() => null),
+  server ? client.GET('/teams/{teamId}/server-runners', { params: { path, query: { limit: 100 } } }).catch(() => null) : null,
+  server ? client.GET('/extensions/server/teams/{teamId}/fleet', { params: { path, query: { limit: 100 } } }).catch(() => null) : null,
+]);
+const fleet = fleetResponse?.data;
+const fabricId = fleet?.id ?? (server ? Astro.url.searchParams.get('fabric') : undefined);
+const fabricRevision = fleet?.revision ?? Number(Astro.url.searchParams.get('revision'));
+const automatic = Boolean(fabricId && Number.isSafeInteger(fabricRevision) && fabricRevision > 0);
+const standard = packages[0];
+let installer = standard;
+const eligible = connected?.data?.items.filter(({ status, allowedResources }) => status === 'verified' && allowedResources?.length === 1) ?? [];
+let error: string | undefined;
+let name = server ? previousDraft?.name ?? '' : '';
+const runners = inventory?.data?.items.filter(runner => runner.canLaunch) ?? [];
+if (server && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  name = String(form?.get('name') ?? '').trim();
+  installer = packages.find(item => installerChoice(item) === form?.get('installer'));
+  if (form?.get('action') === 'setup') {
+    if (/^[a-z][a-z0-9-]{1,62}$/.test(name) && installer) {
+      Astro.cookies.set(draftKey, JSON.stringify({ name, installer: installerChoice(installer) }), {
+        path: base, maxAge: 1800, httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:',
+      });
+    }
+    return redirect(base + '/connections/server-runners/fabrics');
+  }
+  const target = runners.find(runner => runner.id === form?.get('runner'));
+  if (automatic && fabricId && installer) {
+    const expectedFabricRevision = Number(form?.get('fabricRevision'));
+    const resources = { cpuMillis: Math.round(Number(form?.get('cpu')) * 1000), memoryBytes: Math.round(Number(form?.get('memory')) * 1024 ** 3),
+      storageBytes: Math.round(Number(form?.get('storage')) * 1024 ** 3) };
+    const result = await client.POST('/teams/{teamId}/server-fabrics/{fabricId}/placement-plans', {
+      params: { path: { ...path, fabricId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+      body: { expectedFabricRevision, subject: { kind: 'workspace', name, packageReleaseId: installer.id,
+        ...(installer.buildEvidence ? { packageEvidenceDigest: installer.buildEvidence.digest } : {}) }, resources },
+    }).catch(() => null);
+    if (result?.data) {
+      Astro.cookies.delete(draftKey, { path: base });
+      return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+    }
+    error = result?.error?.detail ?? 'Platfolio couldn’t prepare placement. Check the fabric and workspace installer.';
+  } else if (target && installer) {
+    const reviewed = await client.POST('/teams/{teamId}/server-spoke-plans', { params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+      body: { action: 'launch', name, runnerId: target.id, expectedBindingRevision: target.bindingRevision, packageReleaseId: installer.id,
+        ...(installer.buildEvidence ? { packageEvidenceDigest: installer.buildEvidence.digest } : {}) } }).catch(() => null);
+    if (reviewed?.data) {
+      Astro.cookies.delete(draftKey, { path: base });
+      return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    }
+    error = reviewed?.error?.title ?? 'Platfolio couldn’t prepare the Server launch review.';
+  } else error = 'Choose an eligible server and installer.';
+} else if (Astro.request.method === 'POST' && installer && connected?.data) {
+  const values = await Astro.request.formData().catch(() => null);
+  const key = String(values?.get('requestKey') ?? '');
+  if (values?.get('action') === 'connect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'new-spoke' } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.title ?? 'Platfolio couldn’t open Railway authorization.';
+  } else {
+    name = String(values?.get('name') ?? '').trim();
+    installer = packages.find((item) => installerChoice(item) === values?.get('installer')) ??
+      (values?.get('installer') === null && packages.length === 1 && !standard?.buildEvidence ? standard : undefined);
+    const target = eligible.find(({ id }) => id === values?.get('connection'));
+    if (!installer) error = 'Choose an available installer.';
+    else if (target?.allowedResources?.[0]) {
+      const plan = await client.POST('/teams/{teamId}/spoke-plans', { params: { path, header: { 'Idempotency-Key': key } },
+        body: { action: 'launch', name, packageReleaseId: installer.id, hostingConnectionId: target.id,
+          ...(installer.buildEvidence ? { packageEvidenceDigest: installer.buildEvidence.digest } : {}),
+          providerWorkspace: target.allowedResources[0] } }).catch(() => null);
+      if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
+      error = plan?.error?.title ?? 'Platfolio couldn’t prepare the launch review.';
+    } else error = 'Choose a verified Railway workspace.';
+  }
+}
+
+const pageProps = {
+  team,
+  teams,
+  error,
+  base,
+  server,
+  fleet,
+  automatic,
+  inventory,
+  runners,
+  standard,
+  name,
+  installerChoice,
+  installerLabel,
+  packages,
+  previousDraft,
+  installer,
+  fabricRevision,
+  connected,
+  eligible,
+} as const;
+---
+<LaunchWorkspaceView {...pageProps} />

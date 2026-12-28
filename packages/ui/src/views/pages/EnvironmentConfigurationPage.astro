@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import EnvironmentConfigurationView from './EnvironmentConfigurationView.astro';
+import ProviderGrantView from './ProviderGrantView.astro';
+
+type Props =
+  | { configuration: ComponentProps<typeof EnvironmentConfigurationView> }
+  | { grant: ComponentProps<typeof ProviderGrantView> };
+const page = Astro.props;
+---
+{'grant' in page ? <ProviderGrantView {...page.grant} /> : <EnvironmentConfigurationView {...page.configuration} />}

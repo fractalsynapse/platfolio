@@ -1,6 +1,7 @@
 import { customerRailwayWorkspaceTokens } from '../../../packages/deployments/src/hosting/customer-railway-workspace-token.ts';
 import { hostingCapability } from '@platfolio/kernel';
 import { railwaySpokeWorker } from '@platfolio/deployments/hosting/railway-spoke-worker';
+import { sharedCredentialProvisionerInput } from '../../../packages/contracts/src/deployment-dependency.ts';
 import type { RailwayAuthorizationSession } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
 import { spokeRegistryPort } from '@platfolio/contracts/installation-runtime';
 import { mkdirSync } from 'node:fs';
@@ -131,6 +132,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
           }
           return;
         }
+        if (name === sharedCredentialProvisionerInput) return bao.appSecrets.provisioner({ appId, environment }, service);
         return bao.appSecrets.read({ appId, environment, name }, service);
       },
       upstream: upstreamRegistry,

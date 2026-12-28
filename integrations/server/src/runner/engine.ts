@@ -470,7 +470,6 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     destinations[host] = port;
     return { host, port, healthPath: service.healthPath ?? '/' };
   }
-  if (fleetId) for (const { recipe, ports } of await readActiveFleetApps(apps)) appDestination(recipe, ports);
   const peer = fleetId && runnerId && bindingRevision
     ? await localFleetPeer(contract, { ...config, fleetId, runnerId, bindingRevision }) : undefined;
   let current = await peer?.current();
@@ -526,7 +525,10 @@ export async function startManagedServerEngine(contract: SpecDocument) {
   }
   const proxy = fleetId ? {
     read: readProxy,
-    refresh: () => queue(() => refresh()),
+    refresh: () => queue(async () => {
+      for (const { recipe, ports } of await readActiveFleetApps(apps)) appDestination(recipe, ports);
+      await refresh();
+    }),
     ...(runnerId && bindingRevision ? { app: (input: string) => {
       const parsed = JSON.parse(input) as { signedAssignment?: string; observation?: unknown };
       if (!parsed.signedAssignment ||

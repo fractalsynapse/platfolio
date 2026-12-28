@@ -1,0 +1,50 @@
+---
+import ListingView from '@platfolio/ui/views/pages/ListingView.astro';
+import { readWorkspaceTeams } from '../../../../../../apps/web/src/server/team.ts';
+import { listingHref } from '@platfolio/ui/components/catalog.ts';
+import { productClient } from '../../../../../../apps/web/src/server/product.ts';
+import { applyPlatformFollow, readPlatformFollows } from '../../../../../../apps/web/src/server/notification-settings.ts';
+import { redirect } from '../../../../../../apps/web/src/server/session.ts';
+
+const listingId = Astro.params.listingId!;
+const sdk = productClient(Astro.request);
+const [record, versions] = await Promise.all([
+  sdk.GET('/platforms/{listingId}', { params: { path: { listingId } } }).catch(() => null),
+  sdk.GET('/platforms/{listingId}/releases', { params: { path: { listingId }, query: { limit: 3 } } }).catch(() => null),
+]);
+if (!record?.data) {
+  Astro.locals.catalogUnavailable = record?.response.status !== 404;
+  return Astro.rewrite('/404');
+}
+const listing = record.data;
+const operator = Astro.locals.identity;
+const followingClient = operator.state === 'authenticated' && listing.status === 'published' ? productClient(Astro.request, operator.access) : undefined;
+let followError: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (!followingClient) return redirect('/sign-in?next=' + encodeURIComponent(listingHref(listing.id)));
+  const result = await applyPlatformFollow(followingClient, Astro.request, listing.id).catch(() => undefined);
+  if (result?.response.ok) return redirect(listingHref(listing.id));
+  Astro.response.status = result?.response.status ?? 503;
+  followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
+}
+const [follows, offers] = await Promise.all([
+  followingClient && readPlatformFollows(followingClient),
+  Astro.locals.gateway.role === 'hub' && sdk.GET('/platforms/{listingId}/offers', { params: { path: { listingId } } }).catch(() => undefined),
+]);
+const listingOffers = offers ? offers.data?.items.filter(offer => !offer.releaseId) ?? [] : [];
+const owners = listingOffers.length && followingClient ? (await readWorkspaceTeams(followingClient))?.filter(team => team.role === 'owner') ?? [] : [];
+const followed = follows?.some(({ id }) => id === listing.id);
+const releaseList = versions?.data?.items ?? [];
+const steps = listing.kind === 'starter_template' ? [
+  ['Deploy a release', 'Start with the latest or choose a version from Releases.'],
+  ['Choose a repository', 'Set up the starter in a repository your team owns.'],
+  ['Review your deployment', 'Choose the environment and where its services run.'],
+] : [
+  ['Choose a release', 'Read the changelog and select the exact version.'],
+  ['Open your workspace', 'Use a private workspace you can deploy to.'],
+  ['Review your deployment', 'Check the selected environment, delivery, and version pin.'],
+];
+
+const pageProps = { listing, steps, listingOffers, owners, follows, followed, followError, releaseList } as const;
+---
+<ListingView {...pageProps} />

@@ -1,0 +1,41 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  rollout: Model['SharedServerFleetRollout'];
+  statuses: {
+    checking: string;
+    ready: string;
+    queued: string;
+    draining: string;
+    upgrading: string;
+    rolled_back: string;
+    blocked: string;
+    offline: string;
+    revoked: string;
+  };
+}
+const { team, teams, base, rollout, statuses } = Astro.props;
+---
+<Workspace title="Fleet update" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet update</span></nav>
+  <WorkspaceHeading title="Fleet update" description={'Desired Server release ' + rollout.desiredRelease.version} />
+  <section class="workspace-block workspace-full">
+    {rollout.firstBlocker && <p class="workspace-notice" role="status">{rollout.firstBlocker.message}</p>}
+    {rollout.servers.length ? <ul class="panel workspace-list">{rollout.servers.map(server => <li>
+      <h2>{server.hostname}</h2>
+      <WorkspaceFacts>
+        <div><dt>Update status</dt><dd>{statuses[server.state]}</dd></div>
+        <div><dt>Installed version</dt><dd>{server.observedRelease?.version ?? 'Waiting for readback'}</dd></div>
+        <div><dt>Proxy</dt><dd>{server.proxy?.state === 'verified' ? 'Verified' : 'Waiting for readback'}</dd></div>
+      </WorkspaceFacts>
+      {server.firstBlocker && <p>{server.firstBlocker.message}</p>}
+    </li>)}</ul> : <p>Enroll a server to follow its update status.</p>}
+  </section>
+</Workspace>

@@ -1,0 +1,37 @@
+---
+import EnvironmentDeployments from '@platfolio/ui/views/EnvironmentDeployments.astro';
+import { historyState } from '@platfolio/ui/regions/deployment-history.ts';
+import { appRoutes, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { readAppPage } from '../../../../../../../../../../../../apps/web/src/server/app.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readAppPage(Astro);
+const environment = Astro.params.environment;
+if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams, app } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const path = routes.environment(environment);
+const collection = path + '/deployments';
+const cursor = Astro.url.searchParams.get('cursor');
+const state = historyState(Astro.url.searchParams);
+const filters = state ? { state } : {};
+const filteredHref = state ? collection + '?' + new URLSearchParams({ state }) : collection;
+const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, cursor }) : filteredHref;
+const address = { teamId: team.id, appId: app.id, environment };
+const [response, snapshot] = await Promise.all([
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+    params: { path: address, query: { limit: 30, ...filters, ...(cursor ? { cursor } : {}) } },
+  }),
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path: address } }),
+]).catch(() => []);
+if (response?.response.status === 404 || snapshot?.response.status === 404) return Astro.rewrite('/404');
+if (cursor && response?.response.status === 400) return redirect(filteredHref);
+if (!response?.data || !snapshot?.data) return sessionUnavailable();
+const { items, nextCursor } = response.data;
+const active = lastProviderDeployment(snapshot.data)?.reference;
+---
+<Workspace title="Deployments" team={team} teams={teams}>
+  <EnvironmentDeployments {team} {items} {nextCursor} {cursor} {state} {collection} {returnTo} {app} {environment} {path} {routes} {filters} {filteredHref} {active} />
+</Workspace>

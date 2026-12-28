@@ -1,3 +1,4 @@
+import { presentation } from './server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
 import { serverOwnerHub } from './server/server-owner-setup.ts';
 import { webGateway } from './server/gateway.ts';
@@ -15,6 +16,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const origin = browserSiteOrigin(context.request);
   if (!origin) return new Response('This address is unavailable.', { status: 421, headers: { 'Cache-Control': 'no-store' } });
   context.locals.browserOrigin = origin;
+  context.locals.presentation = presentation;
   const serverOwnerHandoff = method === 'POST' && path === '/setup/server-owner' && gateway.role === 'spoke' &&
     headers.get('Origin') === serverOwnerHub();
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !serverOwnerHandoff &&

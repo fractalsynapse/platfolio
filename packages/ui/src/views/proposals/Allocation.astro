@@ -1,0 +1,40 @@
+---
+interface Props {
+  team:string;
+  available:number;
+  personal:number;
+  revision:string;
+  rows:{id:string; title:string; current:number; next:number}[];
+  stage:'edit'|'review'|'stale'|'saved';
+  source:'team'|'personal';
+  error?:string | undefined;
+  priorities:string;
+}
+const { team, available, personal, revision, rows, stage, source, error, priorities }=Astro.props;
+const remaining=source==='personal'?1-rows[0]!.next:available+rows.reduce((sum,row)=>sum+row.current-row.next,0);
+---
+<section class="panel panel-body">
+  <h2>{stage==='review'?'Review ballot':stage==='saved'?'Vote saved':stage==='stale'?'The ballot changed':'Allocate priority credits'}</h2>
+  <p>{team} · {available} team credits available · {1-personal} personal credit available</p>
+  {error && <p role="alert">{error}</p>}
+  {stage==='stale' && <p role="alert">Another owner saved a new ballot. Refresh before editing your allocation.</p>}
+  <form method="post">
+    <input type="hidden" name="revision" value={revision} />
+    {stage==='edit' ? <fieldset>
+      <legend>Credit source</legend>
+      <label><input type="radio" name="source" value="team" checked={source==='team'} /> {team}</label>
+      <label><input type="radio" name="source" value="personal" checked={source==='personal'} /> Personal · one credit on the first proposal</label>
+    </fieldset> : <input type="hidden" name="source" value={source} />}
+    {rows.map(row=><p>
+      {stage==='edit' ? <label>{row.title} <input type="number" min="0" max={available+rows.reduce((n,r)=>n+r.current,0)} name={row.id} value={row.next} required /></label>
+      : <>{row.title} · {stage==='review' && <>{row.current} → </>}{row.next}<input type="hidden" name={row.id} value={row.next} /></>}
+    </p>)}
+    {stage==='review' && <p>{remaining} {source} credits remaining</p>}
+    <div class="workspace-actions">
+      {stage==='edit' && <button class="button primary" name="action" value="review">Review ballot</button>}
+      {stage==='review' && <button class="button primary" name="action" value="save" disabled={remaining<0}>Save vote</button>}
+      {stage!=='edit' && <button class="button secondary" name="action" value="edit">{stage==='stale'?'Refresh ballot':'Edit allocation'}</button>}
+      <a href={priorities}>Team priorities</a>
+    </div>
+  </form>
+</section>

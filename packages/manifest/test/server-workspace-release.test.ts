@@ -64,7 +64,7 @@ test('publishes and registers the Railway build and hub artifact origin as a sig
     return execFileSync('git', ['-C', remote, 'show', commit + ':' + path]);
   };
   assert.deepEqual(retrieve(first.published.artifact), signed.bytes);
-  const spec = loadSpec(readFileSync(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(readFileSync(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const installer = { ...first.published, pin: bundle.pin };
   const config = { releaseKey: signed.publicKey } as ServerConfig;
   const fetchArtifact = t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {

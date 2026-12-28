@@ -1,0 +1,246 @@
+---
+import SpokeView from '@platfolio/ui/views/pages/SpokeView.astro';
+import { createHash, randomBytes } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import { recordedSpokePin } from '@platfolio/workspaces/spoke-pin';
+import { installerChoice, installerLabel, readSpokePackages, spokePackageLabel } from '../../../../../../../../apps/web/src/server/installation.ts';
+import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable, type FirstSignInPurpose } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { openProviderFlow } from '../../../../../../../../apps/web/src/server/provider-flow.ts';
+import { marketplaceWorkspaceHref, recalledMarketplaceSelection } from '../../../../../../../../apps/web/src/server/marketplace-deployment.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const result = await client.GET('/teams/{teamId}/spokes/{spokeId}', { params: {
+  path: { teamId: team.id, spokeId: Astro.params.spokeId! },
+} }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const spoke = result.data;
+const server = spoke.serverRunner;
+const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
+const removal = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-removal');
+const retired = removal?.result === 'verified';
+const owner = team.role === 'owner';
+const release = owner && !removal ? recalledMarketplaceSelection(Astro.cookies) : undefined;
+const deploymentUrl = release && spoke.site ? marketplaceWorkspaceHref(spoke.site, release) : undefined;
+const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
+  source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
+const setupKey = !server && owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
+  firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname);
+const adminSetupKey = !server && owner && spoke.site && !removal && spoke.state === 'succeeded' &&
+  firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, 'identity-admin');
+const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
+  source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
+const [installed, available, domains] = await Promise.all([
+  client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId }, query: { teamId: team.id } } }).then(({ data }) => data).catch(() => undefined),
+  owner && !removal && spoke.state === 'succeeded' ? readSpokePackages(client, team.id).catch(() => []) : [],
+  adminSetupKey ? client.GET('/teams/{teamId}/spokes/{spokeId}/domains', { params: { path: { teamId: team.id, spokeId: spoke.id } } })
+    .then(({ data }) => data).catch(() => undefined) : undefined,
+]);
+const identityAddress = domains?.activeAddresses?.find(({ service }) => service === 'identity')?.url;
+const siteCandidate = domains?.items.find(({ service, hostname }) => service === 'site' && 'https://' + hostname !== spoke.site);
+const consoleUrl = identityAddress ? new URL('/admin/master/console/', identityAddress).href : undefined;
+const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
+const installer = installed ? installerLabel(installed) : spokePackageLabel(spoke.spokePackage?.releaseTag, revision);
+const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeeded: 'Deployment verified', failed: 'Deployment failed',
+  cancelled: 'Deployment cancelled', uncertain: 'Deployment needs attention' };
+const deployment = retired ? 'Removed' : removal ? 'Removal in progress' : deploymentLabels[spoke.state] ?? 'Deployment in progress';
+const updates = available.filter(({ id }) => id !== spoke.packageReleaseId);
+const updateCookie = 'platfolio-railway-update';
+const updateCookieOptions = { path: Astro.url.pathname, secure: Astro.locals.browserOrigin.startsWith('https:'),
+  httpOnly: true, sameSite: 'lax' as const, maxAge: 15 * 60 };
+let selectedInstaller = owner ? Astro.cookies.get(updateCookie)?.value : undefined;
+let error: string | undefined;
+const railwayStatus = Astro.url.searchParams.get('railway');
+let reconnectUpdate = railwayStatus === 'project-expired' || railwayStatus === 'project-retry';
+let reconnect = owner && !retired && (railwayStatus === 'expired' || reconnectUpdate);
+let disclosure: {
+  admin: boolean;
+  credential?: components['schemas']['BootstrapCredential'] | components['schemas']['IdentityAdminBootstrap'] | undefined;
+  error?: string | undefined;
+} | undefined;
+const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, setupKey);
+const resumeAdmin = Astro.request.method === 'GET' && !!adminSetupKey &&
+  resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, adminSetupKey, 'identity-admin');
+const serverAddresses = server?.origins ? [
+  { label: 'Site', url: server.origins.site },
+  { label: 'API', url: server.origins.api },
+  { label: 'Identity', url: server.origins.identity },
+  { label: 'Registry', url: server.origins.registry },
+] : [];
+const ingressBlockers = {
+  pending_dns: 'Verify that the private wildcard DNS record points to the fleet address.',
+  pending_tls: 'Verify the fleet wildcard TLS certificate.',
+  unavailable: 'Check the fleet gateway and the workspace DNS mapping.',
+};
+const ingressBlocker = server?.ingress && server.ingress.state !== 'ready' ? ingressBlockers[server.ingress.state] : undefined;
+const rollbackLink = spoke.evidence?.find(item => item.link?.rel === 'server-rollback')?.link;
+const rollbackRelease = rollbackLink && new URL(rollbackLink.href).searchParams.get('release');
+const form = owner && Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
+const formAction = form?.get('action');
+const handoffs = [
+  { action: 'server-owner-credential', purpose: 'owner', ready: server?.credentialAccess?.owner === 'available' },
+  { action: 'server-admin-credential', purpose: 'identity_admin', ready: server?.credentialAccess?.identity_admin === 'available' },
+  { action: 'server-owner-setup', purpose: undefined, ready: server?.ownerSetup === 'available' },
+] as const;
+const handoff = owner && server?.origins ? handoffs.find(({ action }) => action === formAction || action === Astro.url.searchParams.get('resume')) : undefined;
+const handoffKey = handoff?.ready && firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, handoff.action);
+const handoffResume = !form && handoff && handoffKey &&
+  resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, handoffKey, handoff.action);
+let ownerHandoff: { setupUrl: string; ticket: string; verifier: string } | undefined;
+if (handoff && server?.origins && handoffKey && (handoffResume || formAction === handoff.action)) {
+  const verifierCookie = 'platfolio-' + handoff.action + '-verifier';
+  const cookieOptions = { path: Astro.url.pathname, httpOnly: true, secure: true, sameSite: 'lax' as const, maxAge: 300 };
+  const saved = Astro.cookies.get(verifierCookie)?.value;
+  const verifier = saved && /^[A-Za-z0-9_-]{43}$/.test(saved) ? saved : randomBytes(32).toString('base64url');
+  Astro.cookies.set(verifierCookie, verifier, cookieOptions);
+  const browserChallenge = 'sha256:' + createHash('sha256').update(verifier).digest('hex');
+  const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
+    params: { path: { teamId: team.id, spokeId: spoke.id }, header: {
+      'Idempotency-Key': createHash('sha256').update(handoffKey + browserChallenge).digest('hex'),
+    } },
+    body: { browserChallenge, ...(handoff.purpose ? { credentialPurpose: handoff.purpose } : {}) },
+  }).catch(() => null);
+  if (result?.error?.code === 'verification_required') {
+    return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, handoffKey, handoff.action);
+  }
+  const expected = new URL('/setup/server-owner', server.origins.site).href;
+  if (result?.data?.setupUrl === expected) {
+    Astro.cookies.delete(verifierCookie, cookieOptions);
+    // The private Site verifies the Origin of this cross-site form submission.
+    Astro.response.headers.set('Referrer-Policy', 'strict-origin');
+    ownerHandoff = { ...result.data, verifier };
+  } else {
+    disclosure = { admin: handoff.purpose === 'identity_admin',
+      error: result?.error?.detail ?? 'Platfolio couldn’t verify the workspace credential. Open a new handoff from the workspace record.' };
+  }
+} else if (handoff && (formAction || Astro.url.searchParams.has('resume'))) {
+  disclosure = { admin: handoff.purpose === 'identity_admin', error: 'Wait for the private workspace to verify the credential and open a new handoff.' };
+} else if (server && form) {
+  const rollback = form?.get('action') === 'rollback';
+  const selected = updates.find(item => installerChoice(item) === form?.get('installer'));
+  if (rollback && rollbackRelease && server.rollbackRecoveryPointId || !rollback && selected) {
+    const prepared = await client.POST('/teams/{teamId}/server-spoke-plans', {
+      params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
+      body: rollback ? { action: 'rollback', spokeId: spoke.id, expectedReleaseId: spoke.packageReleaseId,
+        packageReleaseId: rollbackRelease!, recoveryPointId: server.rollbackRecoveryPointId!,
+        ...(updates.find(item => item.id === rollbackRelease)?.buildEvidence ? {
+          packageEvidenceDigest: updates.find(item => item.id === rollbackRelease)!.buildEvidence!.digest } : {}) }
+        : { action: 'update', spokeId: spoke.id, expectedReleaseId: spoke.packageReleaseId, packageReleaseId: selected!.id,
+          ...(selected!.buildEvidence ? { packageEvidenceDigest: selected!.buildEvidence.digest } : {}) },
+    }).catch(() => null);
+    if (prepared?.data) return redirect('/dashboard/changes/' + encodeURIComponent(prepared.data.id));
+    error = prepared?.error?.title ?? 'Platfolio couldn’t prepare the Server workspace review.';
+  }
+} else if (owner && !server && (form || resume || resumeAdmin)) {
+  const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
+  const action = resumeAdmin ? 'identity-admin' : resume ? 'first-sign-in' : formAction;
+  if (firstSignInComplete && (action === 'first-sign-in' || action === 'confirm-identity')) {
+    if (Astro.request.headers.get('Accept') !== 'application/json') return redirect(Astro.url.pathname);
+    return Response.json({ error: 'The first sign-in password has been retired.' }, {
+      status: 409, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
+    });
+  }
+  const purpose: FirstSignInPurpose = action === 'identity-admin' || action === 'confirm-identity-admin' ? 'identity-admin' : 'first-sign-in';
+  const requestedKey = purpose === 'identity-admin' ? adminSetupKey : setupKey;
+  if ((action === 'confirm-identity' || action === 'confirm-identity-admin') && requestedKey) {
+    return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, requestedKey, purpose);
+  }
+  if (action === purpose) {
+    if (!requestedKey) return sessionUnavailable();
+    const params = { path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': requestedKey } };
+    const result = await (purpose === 'identity-admin'
+      ? client.POST('/teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in', { params })
+      : client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params })).catch(() => null);
+    const credential = result?.data;
+    const confirm = result?.error?.code === 'verification_required';
+    const disclosureError = credential ? undefined
+      : result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
+    if (Astro.request.headers.get('Accept') === 'application/json') {
+      return Response.json({ credential, error: disclosureError, confirm }, {
+        status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
+      });
+    }
+    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, requestedKey, purpose);
+    disclosure = { admin: purpose === 'identity-admin', credential, error: disclosureError };
+    Astro.response.headers.set('Cache-Control', 'no-store');
+    Astro.response.headers.set('Referrer-Policy', 'same-origin');
+  } else if (action === 'reconnect') {
+    reconnectUpdate = form?.get('purpose') === 'update';
+    const result = await client.POST('/teams/{teamId}/connections', { params,
+      body: { integrationId: 'railway', label: 'Railway', continuation: (reconnectUpdate ? 'workspace-update-' : 'workspace-') + spoke.id } }).catch(() => null);
+    const handoff = openProviderFlow(result?.data?.href);
+    if (handoff) return handoff;
+    error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+    reconnect = !retired;
+  } else if (action === 'reauthorize-marketplace') {
+    const key = sessionActionKey(Astro.cookies, 'reauthorize-marketplace:' + spoke.id);
+    if (!key) return sessionUnavailable();
+    const result = await client.POST('/teams/{teamId}/connections', {
+      params: { ...params, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource: spoke.id },
+    }).catch(() => null);
+    const handoff = openProviderFlow(result?.data?.href);
+    if (handoff) return handoff;
+    error = result?.error?.detail ?? 'Platfolio couldn’t authorize this workspace for marketplace access.';
+  } else if (action === 'remove' && !removal) {
+    const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'remove', spokeId: spoke.id, checkpointIds: [] } }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? review?.error?.title ?? 'Platfolio couldn’t verify the workspace for removal.';
+    reconnect = review?.error?.code === 'provider_authorization_required';
+  } else if (action === 'update') {
+    const selected = updates.find((item) => installerChoice(item) === form?.get('installer')) ??
+      (updates.length === 1 && !updates[0]?.buildEvidence && form?.get('proposed') === updates[0]?.id ? updates[0] : undefined);
+    const review = selected ? await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
+      spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: selected.id,
+      ...(selected.buildEvidence ? { packageEvidenceDigest: selected.buildEvidence.digest } : {}) } }).catch(() => null) : null;
+    if (review?.data) {
+      Astro.cookies.delete(updateCookie, updateCookieOptions);
+      return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    }
+    error = review?.error?.title ?? 'Platfolio couldn’t prepare the update.';
+    reconnect = reconnectUpdate = review?.error?.code === 'provider_authorization_required';
+    if (reconnectUpdate && selected) {
+      selectedInstaller = installerChoice(selected);
+      Astro.cookies.set(updateCookie, selectedInstaller, updateCookieOptions);
+    }
+  }
+}
+
+const pageProps = {
+  disclosure,
+  spoke,
+  error,
+  deploymentUrl,
+  server,
+  consoleUrl,
+  ownerHandoff,
+  team,
+  teams,
+  base,
+  deployment,
+  installer,
+  owner,
+  serverAddresses,
+  ingressBlocker,
+  updates,
+  installerChoice,
+  installerLabel,
+  rollbackRelease,
+  reconnect,
+  reconnectUpdate,
+  railwayStatus,
+  selectedInstaller,
+  removal,
+  firstSignInComplete,
+  siteCandidate,
+  marketplaceDisconnected,
+  progress,
+  retired,
+} as const;
+---
+<SpokeView {...pageProps} />

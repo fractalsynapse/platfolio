@@ -1,0 +1,40 @@
+---
+import DeployReleaseView from '@platfolio/ui/views/pages/DeployReleaseView.astro';
+import { releaseHref } from '@platfolio/ui/components/catalog.ts';
+import { readProductCollection } from '../../../../../../../../apps/web/src/server/collection.ts';
+import { marketplaceWorkspaceHref, marketplaceSelection, readMarketplaceRelease } from '../../../../../../../../apps/web/src/server/marketplace-deployment.ts';
+import { productClient } from '../../../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readWorkspaceTeams } from '../../../../../../../../apps/web/src/server/team.ts';
+
+const { listingId, releaseId } = Astro.params;
+const selection = marketplaceSelection(new URLSearchParams({ listing: listingId ?? '', release: releaseId ?? '' }));
+if (!selection) return Astro.rewrite('/404');
+const identity = Astro.locals.identity;
+if (identity.state === 'anonymous') return redirect('/sign-in?' + new URLSearchParams({ next: Astro.url.pathname }));
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const [catalog, teams] = await Promise.all([
+  readMarketplaceRelease(client, selection),
+  readWorkspaceTeams(client),
+]);
+if (catalog.state === 'hidden') return Astro.rewrite('/404');
+if (catalog.state !== 'ready' || !teams) return sessionUnavailable();
+const { listing: platform, release: selectedRelease } = catalog;
+if (!['published', 'unlisted'].includes(platform.status) || selectedRelease.status !== 'published') return Astro.rewrite('/404');
+const installed = await Promise.all(teams.map(async (team) => ({ team, spokes: await readProductCollection((cursor) =>
+  client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } } })) })));
+const destinations = installed.flatMap(({ team, spokes }) => (spokes ?? []).flatMap((spoke) => {
+  const url = spoke.site && spoke.state === 'succeeded' ? marketplaceWorkspaceHref(spoke.site, selection) : undefined;
+  return url ? [{ id: team.id + '/' + spoke.id, name: spoke.name, team: team.displayName, url }] : [];
+}));
+const workspace = Astro.url.searchParams.get('workspace');
+const target = workspace && destinations.find(({ id }) => id === workspace);
+if (target) return redirect(target.url);
+if (workspace) Astro.response.status = 404;
+const back = releaseHref(platform.id, selectedRelease.id);
+const launch = '/run-private?' + new URLSearchParams({ ...selection });
+
+const pageProps = { teams, platform, workspace, installed, destinations, back, launch, selectedRelease } as const;
+---
+<DeployReleaseView {...pageProps} />

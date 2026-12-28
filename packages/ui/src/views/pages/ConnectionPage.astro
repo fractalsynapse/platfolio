@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import ConnectionView from './ConnectionView.astro';
+import ConnectionAccess from './ConnectionAccess.astro';
+
+type Props =
+  | { connection: ComponentProps<typeof ConnectionView> }
+  | { access: ComponentProps<typeof ConnectionAccess> };
+const page = Astro.props;
+---
+{'access' in page ? <ConnectionAccess {...page.access} /> : <ConnectionView {...page.connection} />}

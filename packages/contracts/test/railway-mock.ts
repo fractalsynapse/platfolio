@@ -84,7 +84,7 @@ interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: n
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
   readonly placementWorkspaces = new Map<string, { id: string; name: string }>();
-  readonly projects = new Map<string, { id: string; name: string; description: string; workspaceId: string }>();
+  readonly projects = new Map<string, { id: string; name: string; description: string; workspaceId: string; deletedAt?: string }>();
   readonly environments = new Map<string, { id: string; projectId: string; name: string }>();
   readonly services = new Map<string, MockService>();
   readonly instances = new Map<string, MockInstance>();
@@ -108,7 +108,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   /** Which services see each environment-scoped variable: `${environmentId}:${name}` -> serviceIds. */
   readonly sharedAttachments = new Map<string, Set<string>>();
   readonly tokens = new Map<string, { id: string; projectId: string; environmentId: string; name: string }>;
-  readonly buckets = new Map<string, string>();
+  readonly buckets = new Map<string, { id: string; name: string; projectId: string }>();
   readonly certRetries: string[] = [];
   /** Hosts the availability check refuses, so a test can prove the create is never attempted. */
   readonly takenDomains = new Set<string>();
@@ -301,7 +301,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // The measured authorization split. Getting this wrong is how a provider "works" against a fake and
     // fails on the first real call.
     const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimits', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
-    const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
+    const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'projectScheduleDelete', 'projectScheduleDeleteForce', 'project.appRemoval', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
     if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
       throw new Error(`railway ${operation}: Not Authorized [INTERNAL_SERVER_ERROR]`);
@@ -405,6 +405,19 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         return { project: found ? { ...found, environments: { edges: [...this.environments.values()]
           .filter(({ projectId }) => projectId === found.id).map((node) => ({ node })) } } : null } as T;
       }
+      case 'project.appRemoval': {
+        const id = v.id as string;
+        const project = this.projects.get(id);
+        const page = (rows: { id: string }[]) => ({
+          edges: rows.map(({ id }) => ({ node: { id } })), pageInfo: { hasNextPage: false },
+        });
+        return { project: project ? { ...project, deletedAt: project.deletedAt ?? null,
+          environments: page([...this.environments.values()].filter(({ projectId }) => projectId === id)),
+          services: page([...this.services.values()].filter(({ projectId }) => projectId === id)),
+          volumes: page(this.volumes.filter(({ projectId }) => projectId === id)),
+          buckets: page([...this.buckets.values()].filter(({ projectId }) => projectId === id)),
+        } : null } as T;
+      }
       case 'project.placement': {
         const found = this.projects.get(v.id as string);
         return { project: found ? { ...found, workspace: this.placementWorkspaces.get(found.workspaceId) ?? null } : null } as T;
@@ -429,12 +442,24 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (project && input.description !== undefined) project.description = input.description;
         return { projectUpdate: project ? { id: project.id } : null } as T;
       }
+      case 'projectScheduleDelete': {
+        const project = this.projects.get(v.id as string);
+        if (!project || this.options.refuseProjectDelete) return { projectScheduleDelete: false } as T;
+        project.deletedAt = '2026-05-01T12:00:00Z';
+        return { projectScheduleDelete: true } as T;
+      }
+      case 'projectScheduleDeleteForce':
+        if (!this.projects.get(v.id as string)?.deletedAt) return { projectScheduleDeleteForce: false } as T;
+        // Fall through to the same project teardown as an ordinary deletion.
       case 'projectDelete': {
-        if (this.options.refuseProjectDelete) return { projectDelete: false } as T;
+        if (this.options.refuseProjectDelete) return { [operation]: false } as T;
         if (!this.options.keepProjectAfterDelete) {
           const id = v.id as string;
           this.projects.delete(id);
           this.volumes = this.volumes.filter((volume) => volume.projectId !== id);
+          for (const [bucketId, bucket] of this.buckets) {
+            if (bucket.projectId === id) this.buckets.delete(bucketId);
+          }
           for (const [serviceId, service] of this.services) {
             if (service.projectId === id) this.services.delete(serviceId);
           }
@@ -446,7 +471,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
             }
           }
         }
-        return { projectDelete: true } as T;
+        return { [operation]: true } as T;
       }
       case 'deploymentRemove': {
         const instance = [...this.instances.values()].find(({ deploymentId }) => deploymentId === v.id);
@@ -959,11 +984,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
       case 'bucketCreate': {
         const input = v.input as { projectId: string; environmentId: string; name: string };
         const id = `bkt-${this.sequence++}`;
-        this.buckets.set(id, input.name);
+        this.buckets.set(id, { id, name: input.name, projectId: input.projectId });
         return { bucketCreate: { id, name: input.name } } as T;
       }
       case 'project.bucketsList': {
-        const nodes = [...this.buckets.entries()].map(([id, name]) => ({ node: { id, name } }));
+        const nodes = [...this.buckets.values()].filter(({ projectId }) => projectId === v.projectId)
+          .map(({ id, name }) => ({ node: { id, name } }));
         return { project: { buckets: { edges: nodes } } } as T;
       }
       case 'projectTokenCreate': {

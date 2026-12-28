@@ -28,7 +28,7 @@ export function applyDeploymentDependencies(manifest: Manifest, mappings: Mappin
   }
 
   for (const dependency of dependencies) {
-    const { id, capability, bundledService, inputs } = dependency;
+    const { id, capability, bundledService, credentialOutputs, inputs } = dependency;
     const field = 'dependencies.' + id;
     const explicit = selected.get(id);
     const defaults = capability === 'oidc@1' && capabilities?.adapter(capability, provider, 'shared')?.adapter.defaultShared;
@@ -69,10 +69,10 @@ export function applyDeploymentDependencies(manifest: Manifest, mappings: Mappin
       manifest.spec.resources.volumes = manifest.spec.resources.volumes.filter(({ service }) => service !== bundledService);
     }
 
-    const registered = capabilities?.adapter(capability, provider, mode);
+    const registered = capabilities?.adapter(capability, provider, mode, credentialOutputs);
     if (registered && mode !== 'managed') {
       try {
-        const resolved = capabilities!.inputs(capability, mode, inputs, declared);
+        const resolved = capabilities!.inputs(capability, mode, inputs, declared, credentialOutputs);
         const service = resolved[0]?.service;
         const callbackPaths = dependency.callbackPaths;
         if (Boolean(callbackPaths) !== Boolean(registered.adapter.callback) ||
@@ -86,7 +86,7 @@ export function applyDeploymentDependencies(manifest: Manifest, mappings: Mappin
           : mode === 'shared' && requestId ? { mode, requestId, ...(omittedImage ? { omittedImage } : {}) } as const : undefined;
         if (!placement) throw new Error('Invalid placement');
         placements.push({ id, capability, adapterDigest: registered.digest, inputs, placement,
-          ...(callbackPaths ? { callbackPaths } : {}), ...(registered.adapter.renewable ? { renewable: true } : {}) });
+          ...(credentialOutputs ? { credentialOutputs } : {}), ...(callbackPaths ? { callbackPaths } : {}), ...(registered.adapter.renewable ? { renewable: true } : {}) });
       } catch {
         issues.push({ code: 'unsupported_capability', field, message: 'Check the dependency placement and its declared inputs and callbacks.' });
       }

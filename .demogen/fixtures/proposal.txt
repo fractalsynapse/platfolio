@@ -1,0 +1,1 @@
+Show the last successful release beside each application.

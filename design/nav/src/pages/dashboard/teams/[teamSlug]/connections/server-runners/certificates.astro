@@ -1,0 +1,89 @@
+---
+import FleetCertificatesView from '@platfolio/ui/views/pages/FleetCertificatesView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const installation = Astro.locals.gateway.role;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const href = base + '/certificates';
+const search = Astro.url.searchParams;
+const view = search.get('view') === 'all' ? 'all' : 'due';
+const cursor = search.get('cursor');
+const planId = search.get('plan');
+const operationId = search.get('operation');
+const path = { teamId: team.id };
+if (installation !== 'spoke' && (planId || operationId || Astro.request.method === 'POST')) return Astro.rewrite('/404');
+const [result, plan, operation] = await Promise.all([
+  client.GET('/extensions/server/teams/{teamId}/fleet/certificates', { params: { path, query: { view, ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+  planId ? client.GET('/plans/{planId}', { params: { path: { planId } } }).then(reply => reply.data).catch(() => undefined) : undefined,
+  operationId ? client.GET('/operations/{operationId}', { params: { path: { operationId } } }).then(reply => reply.data).catch(() => undefined) : undefined,
+]);
+if (result?.response.status === 404 || result?.response.status === 403 ||
+    planId && (plan?.action !== 'renew_server_certificates' || plan.scope.teamId !== team.id) ||
+    operationId && (operation?.action !== 'renew_server_certificates' || operation.scope.teamId !== team.id)) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const snapshot = result?.data;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('requestKey') ?? '');
+  if (form?.get('action') === 'preview' && !planId && !operationId) {
+    const reply = await client.POST('/extensions/server/teams/{teamId}/fleet/certificates/renewal-plans', {
+      params: { path, header: { 'Idempotency-Key': key } },
+      body: { asOf: String(form.get('asOf') ?? ''), snapshotDigest: String(form.get('digest') ?? '') },
+    }).catch(() => null);
+    if (reply?.data?.review) {
+      const review = new URL(reply.data.review.href);
+      if (review.pathname === href && review.searchParams.get('plan') === reply.data.id) return redirect(href + review.search);
+    }
+    error = reply?.error?.detail ?? 'Reload the certificate list before starting a renewal review.';
+  } else if (form?.get('action') === 'approve' && planId && plan && snapshot && form.get('digest') === plan.digest) {
+    const params = { path: { planId }, header: { 'Idempotency-Key': key } };
+    const approved = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
+    if (approved?.error?.code === 'verification_required') {
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, key, { digest: plan.digest }, 'certificate');
+    }
+    if (approved?.data) {
+      const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approved.data.id } }).catch(() => null);
+      if (applied?.data) return redirect(href + '?operation=' + encodeURIComponent(applied.data.id));
+      error = applied?.error?.detail ?? 'Check the current certificate and DNS policy before applying.';
+    } else error = approved?.error?.detail ?? 'Platfolio could not authorize this renewal.';
+  }
+}
+const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const rows = snapshot?.items ?? [];
+const due = rows.filter(row => row.status === 'expiring' || row.renewal === 'queued' || row.renewal === 'running');
+const expired = rows.filter(row => row.status === 'expired' && !due.includes(row));
+const unverified = rows.filter(row => row.status === 'unverified' && !due.includes(row));
+const remaining = rows.filter(row => !due.includes(row) && !expired.includes(row) && !unverified.includes(row));
+const dnsBlocked = installation === 'spoke' && rows.some(row => row.connectionId && row.firstBlocker?.code === 'provider_unavailable');
+const nextQuery = new URLSearchParams(search);
+if (snapshot?.nextCursor) nextQuery.set('cursor', snapshot.nextCursor);
+
+const pageProps = {
+  team,
+  teams,
+  base,
+  installation,
+  error,
+  snapshot,
+  href,
+  operation,
+  plan,
+  view,
+  date,
+  dnsBlocked,
+  rows,
+  due,
+  expired,
+  unverified,
+  remaining,
+  nextQuery,
+} as const;
+---
+<FleetCertificatesView {...pageProps} />

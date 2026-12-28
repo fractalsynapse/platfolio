@@ -1,0 +1,38 @@
+---
+import RunnerRegistrationView from '@platfolio/ui/views/pages/RunnerRegistrationView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, runnerId: Astro.params.runnerId! };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const current = await client.GET('/teams/{teamId}/server-runner-registrations/{runnerId}', { params: { path } }).catch(() => null);
+if (current?.response.status === 404) return Astro.rewrite('/404');
+if (!current?.data) return sessionUnavailable();
+const { data: runner } = current;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && runner.state === 'pending') {
+  const values = await Astro.request.formData().catch(() => null);
+  const digest = String(values?.get('digest') ?? '');
+  const approve = values?.get('action') === 'approve';
+  const key = String(values?.get('key') ?? '');
+  const body = approve ? { action: 'approve' as const, expectedDigest: digest, keyFingerprint: String(values?.get('fingerprint') ?? '').trim() }
+    : { action: 'reject' as const, expectedDigest: digest, reason: String(values?.get('reason') ?? '').trim() };
+  const decision = await client.POST('/teams/{teamId}/server-runner-registrations/{runnerId}/decision', {
+    params: { path, header: { 'Idempotency-Key': key } }, body,
+  }).catch(() => null);
+  if (decision?.data) return redirect(approve ? base + '/' + encodeURIComponent(runner.runnerId) : base);
+  if (decision?.response.status === 403 && decision.error?.code === 'verification_required') {
+    return confirmRunnerAction(Astro, team.id, 'decideServerRunnerRegistration', path, key, body);
+  }
+  error = decision?.error?.title ?? 'Platfolio couldn’t record the decision.';
+}
+
+const pageProps = { team, teams, base, runner, error } as const;
+---
+<RunnerRegistrationView {...pageProps} />

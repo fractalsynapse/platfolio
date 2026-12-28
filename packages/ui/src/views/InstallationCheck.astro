@@ -1,0 +1,31 @@
+---
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import StatusChip from '../regions/StatusChip.astro';
+import WorkspaceFacts from '../regions/WorkspaceFacts.astro';
+interface Props {
+  title:string;
+  status:string;
+  detail:string;
+  items:[string,string][];
+  blocked:boolean;
+  action:string;
+  confirmation?:string|undefined;
+  back:string;
+  error?:string|undefined;
+}
+const {title,status,detail,items,blocked,action,confirmation,back,error}=Astro.props;
+---
+<WorkspaceHeading {title} description={detail}>
+  <StatusChip slot="status" tone={blocked?'attention':'success'}>{status}</StatusChip>
+</WorkspaceHeading>
+<section class="workspace-block panel panel-body">
+  <WorkspaceFacts>{items.map(([key,value])=><div><dt>{key}</dt><dd class="workspace-wrap-code">{value}</dd></div>)}</WorkspaceFacts>
+  {error && <p role="alert" class="workspace-error">{error}</p>}
+  <form method="post" class="workspace-form">
+    {confirmation && <label><input type="checkbox" name="confirm" required/>{confirmation}</label>}
+    <div class="workspace-actions">
+      <button type="submit" class="button primary">{action}</button>
+      <a href={back}>Back to administration</a>
+    </div>
+  </form>
+</section>

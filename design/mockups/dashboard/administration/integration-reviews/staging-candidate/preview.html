@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/dashboard-administration-integration-reviews-store-pending-2462571f">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "import-light": "admin-staging-candidate-import-light.png",
+  "import-dark": "admin-staging-candidate-import-dark.png",
+  "blocked-light": "admin-staging-candidate-blocked-light.png",
+  "blocked-dark": "admin-staging-candidate-blocked-dark.png",
+  "review-light": "admin-staging-candidate-review-light.png",
+  "review-dark": "admin-staging-candidate-review-dark.png",
+  "admitted-light": "admin-staging-candidate-admitted-light.png",
+  "admitted-dark": "admin-staging-candidate-admitted-dark.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

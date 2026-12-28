@@ -1,0 +1,136 @@
+---
+import RolloutTargetView from '@platfolio/ui/views/pages/RolloutTargetView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { productClient } from '../../../../../../../../../../../../apps/web/src/server/product.ts';
+import { readTeamPage } from '../../../../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../../../apps/web/src/server/session.ts';
+import { loadSpec } from '@platfolio/api-contract';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '../../../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
+import runnerContract from '../../../../../../../../../../../openapi.yaml?raw';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, rolloutId: Astro.params.rolloutId! };
+const result = await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const rollout = result.data;
+const target = rollout.targets.find(row => row.target.targetId === Astro.params.targetId);
+if (!target) return Astro.rewrite('/404');
+const targetId = target.target.targetId;
+const back = base + '/rollouts/' + encodeURIComponent(rollout.id);
+const canDownload = ['eligible', 'installer_prepared'].includes(target.state);
+const ownerEmail = Astro.locals.identity.state === 'authenticated' ? Astro.locals.identity.session.verifiedPrimaryEmail : undefined;
+const needsEmail = target.target.scope.installationRole === 'hub' && !ownerEmail;
+const authorization = target.dnsAuthorization;
+const hubDns = target.target.tls.mode === 'dns_01' && target.target.tls.credentialMode === 'hub_oauth_bootstrap';
+const canAuthorize = hubDns && target.installProfileDigest && (['checking', 'ready'].includes(target.state) ||
+  authorization?.state === 'cleanup_pending');
+const consentInProgress = authorization?.state === 'authorized' || authorization?.state === 'awaiting_consent';
+const certificateExpiry = target.tls?.validUntil;
+const expiryLabel = certificateExpiry && new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+}).format(new Date(certificateExpiry)) + ' UTC';
+const authorizingRenewal = target.state === 'ready' && authorization?.state !== 'cleanup_pending';
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  const action = form?.get('action');
+  if ((action === 'authorize-dns' || action === 'clean-up-dns' || action === 'cancel-dns') &&
+      hubDns && Astro.locals.identity.state === 'authenticated') {
+    const dnsClient = productClient(Astro.request, Astro.locals.identity.access, 45_000);
+    const params = { path: { ...path, targetId }, header };
+    const cancelBody = action === 'cancel-dns' && authorization?.attemptId ? { expectedAttemptId: authorization.attemptId } : undefined;
+    const beginBody = canAuthorize && target.installProfileDigest && action !== 'cancel-dns' ?
+      { expectedRolloutRevision: rollout.revision, expectedInstallProfileDigest: target.installProfileDigest,
+        intent: action === 'clean-up-dns' ? 'clean_up' as const : 'issue_certificate' as const } : undefined;
+    const reply = cancelBody
+      ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation',
+        { params, body: cancelBody }).catch(() => null)
+      : beginBody ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization',
+        { params, body: beginBody }).catch(() => null) : null;
+    if (reply?.data) return redirect('href' in reply.data ? reply.data.href : Astro.url.pathname);
+    if (reply?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      cancelBody ? 'cancelServerRunnerDnsAuthorization' : 'beginServerRunnerDnsAuthorization',
+      params.path, header['Idempotency-Key'], cancelBody ?? beginBody);
+    error = reply?.error?.detail ?? reply?.error?.title ?? 'Platfolio couldn’t update the DNS authorization. Reload the target and try again.';
+  }
+  if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
+  if (action === 'download' && canDownload) {
+    try {
+      const settings = runnerNativeTrust(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
+      const pin = target.target.package;
+      const publisher = settings && nativePublisherForAsset(settings.publishers, pin.publisherKeyId, pin.launcher);
+      if (!publisher || !settings?.jobKey) throw new Error('This installation does not trust the native publisher');
+      const origin = new URL(publisher.origin);
+      const launcher = new URL(pin.launcher);
+      const response = await fetchNativeRunnerAsset(origin, launcher, AbortSignal.timeout(7000));
+      if (!response.ok || Number(response.headers.get('Content-Length') ?? '0') > 65536) throw new Error('Launcher download failed');
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('Launcher download failed');
+      const parts: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > 65536) { await reader.cancel(); throw new Error('Launcher download exceeded its limit'); }
+        parts.push(chunk.value);
+      }
+      const body = { expectedRolloutRevision: rollout.revision, targetIds: [targetId] };
+      const setup = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/installers', {
+        params: { path, header }, body,
+      });
+      if (setup.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+        'prepareServerRunnerInstallers', path, header['Idempotency-Key'], body);
+      const installer = setup.data?.installers[0];
+      if (!installer) throw new Error('Download preparation failed');
+      const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
+        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: publisher.key,
+          ...(ownerEmail ? { ownerEmail } : {}) });
+      return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
+        'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });
+    } catch {
+      error = 'Platfolio couldn’t prepare the verified installer. Check that the signed Server release is available.';
+    }
+  }
+  if ((action === 'approve' || action === 'reject') && target.state === 'pending_approval' && target.reviewDigest) {
+    const expectedDigest = String(form?.get('reviewDigest') ?? '');
+    const targetPath = { ...path, targetId };
+    const body = action === 'approve' ? { action: 'approve' as const, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+      : { action: 'reject' as const, expectedDigest, reason: String(form?.get('reason') ?? '').trim() };
+    const decision = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision', {
+      params: { path: targetPath, header }, body,
+    }).catch(() => null);
+    if (decision?.data) return redirect(Astro.url.pathname);
+    if (decision?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      'decideServerRunnerRolloutTarget', targetPath, header['Idempotency-Key'], body);
+    error = decision?.error?.detail ?? 'Platfolio couldn’t record the decision. Confirm the runner fingerprint.';
+  }
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const pageProps = {
+  target,
+  team,
+  teams,
+  base,
+  back,
+  certificateExpiry,
+  expiryLabel,
+  error,
+  canDownload,
+  needsEmail,
+  hubDns,
+  authorization,
+  canAuthorize,
+  consentInProgress,
+  authorizingRenewal,
+} as const;
+---
+<RolloutTargetView {...pageProps} />

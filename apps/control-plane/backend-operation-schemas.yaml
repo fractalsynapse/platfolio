@@ -6,7 +6,7 @@ info:
     Internal request and response validation for preserved backend operations.
     The paths identify the existing connector protocols and provide bindings in
     the backend test harness. The runtime exposes only operations marked
-    x-platfolio-ingress. Product contracts live in docs/openapi.yaml.
+    x-platfolio-ingress. Product contracts live in design/openapi.yaml.
 tags:
   - name: operational
     description: Unauthenticated liveness and build identity. Safe to probe; carries no tenant data.

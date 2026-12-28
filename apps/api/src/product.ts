@@ -125,7 +125,7 @@ import { teamBackups } from '@platfolio/deployments/backups';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import type { BuildDispatchInput } from '../../../packages/contracts/src/app-build.ts';
 import { bindRecordTool } from './record-tool.ts';
-import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { HostingVolumeChoicesSchema, PrivateRegistryReleaseStatusSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
@@ -177,7 +177,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const artifactOrigin = env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN && origin(env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN);
   if (!id) throw new Error('PLATFOLIO_INSTALLATION_ID is required for the product gateway');
   if (!config.role) throw new Error('Set PLATFOLIO_DEPLOY_PROFILE to start the product gateway');
-  const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
+  const read = (name: string) => readFileSync(new URL(`../../../design/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const acceptsProductContribution = productContributionPolicy(contract);
   const trust = IdentityConfigSchema.parse({ issuer: config.issuer, audience: new URL(MCP_PATH, apiOrigin).href });
@@ -223,8 +223,26 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (connectionId === 'server') return readServerConnection(scope.teamId, scope.appId);
         if (connectionId === 'railway') return spokeRailway?.status();
       };
-      const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan) => {
-        const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan) : undefined;
+      async function checkFleetVault(plan: InfraPlan): Promise<components['schemas']['Issue'] | undefined> {
+        if (plan.provider !== 'server' || !plan.environments.some(environment =>
+          environment.databases.some(database => database.kind === 'postgres'))) return;
+        const response = await worker?.call('setup', { vaultOnly: true, identityPolicy: true });
+        const status = response?.ok ? (response.body as { fleetPostgresPolicy?: unknown } | null)?.fleetPostgresPolicy : undefined;
+        if (status === 'ready') return;
+        if (status === 'stale') return { code: 'provider_authorization_required',
+          message: 'The workspace Vault worker lacks permission for managed PostgreSQL. Verify Vault access, then request a fresh deployment review.',
+          next: { rel: 'verify_vault', href: new URL('/dashboard/setup?repairVault=1', siteOrigin).href } };
+        if (status === 'sealed' || status === 'uninitialized' || status === 'setup-required') {
+          return { code: 'precondition_failed',
+            message: 'Secret storage is not ready. Check Vault in workspace setup, then request a fresh deployment review.',
+            next: { rel: 'vault_setup', href: new URL('/dashboard/setup', siteOrigin).href } };
+        }
+        return { code: 'provider_unavailable', message: 'Platfolio could not check the workspace Vault. Wait for the installation worker and Vault to be ready, then review again.' };
+      }
+      const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan, receiptId) => {
+        const blocker = await checkFleetVault(plan);
+        if (blocker) return { blocker };
+        const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan, receiptId) : undefined;
         if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
           message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
         if (selected && 'blocker' in selected) return selected;
@@ -336,7 +354,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       };
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages, async (acquisition) => {
+            const result = await worker?.call('registry-release-status', acquisition);
+            return result?.ok ? PrivateRegistryReleaseStatusSchema.safeParse(result.body).data : undefined;
+          }) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
@@ -406,7 +427,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const localIdentityReady = worker && identityProviderReadiness(contract, context, worker);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
-        checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
+        checkVolumes, serverApp, checkFleetVault, dependencyCapabilities: context.deploymentDependencies,
         ...(localIdentityReady ? { localIdentityReady } : {}),
         ...(appAccess ? { inviteFirstAdministrator: appAccess.inviteFirstAdministrator } : {}),
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
@@ -567,7 +588,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
         try {
           return bindServerRunners(contract, context, config, id, siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
+            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP || env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
         } catch {
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }
@@ -609,7 +630,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             const result = await worker.call('hosting-fleet-sealed-inputs', { teamId: recipe.scope.teamId, appId: recipe.appId,
               environment: recipe.environment, assignmentId: lease.id, placementId: lease.placementId, operationId: lease.operationId,
               servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt, ephemeralPublicKey: input.ephemeralPublicKey,
-              inputs: recipe.inputs, ...(r2 ? { r2 } : {}) }, recipe.appId);
+              inputs: recipe.inputs, ...(r2 ? { r2 } : {}),
+              ...(recipe.managedPostgres ? { managedPostgres: recipe.managedPostgres.service } : {}) }, recipe.appId);
             if (result.ok) return result.body;
           } : undefined;
           const broker = customer && delegatedApps && seal
@@ -902,6 +924,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken, spokeRailway.prepareToken, spokeRailway.decideToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
         ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
+        ...(deploymentExecutor ? [applications.confirmRailwayAppProjectRemoval] : []),
         ...(serverRunners?.routes ?? []), ...(managedServerRunners?.routes ?? []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(processingIngress ? [processingIngress] : []),

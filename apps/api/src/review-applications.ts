@@ -158,6 +158,13 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
+    confirmRailwayAppProjectRemoval: bindProtectedOperation(contract, context, 'confirmRailwayAppProjectRemoval', async ({ path, body, operator }) => {
+      if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+      const review = saved?.document as StoredReviewDocument | undefined;
+      if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
+      return await deployments?.confirmRailwayAppProjectRemoval(review, saved, (body as { projectName: string }).projectName) ?? { status: 503 };
+    }),
     cancel: bindProtectedOperation(contract, context, 'cancelOperation', async ({ path, operator }) => {
       if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('plan:cancel')) return { status: 403 };
       const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
