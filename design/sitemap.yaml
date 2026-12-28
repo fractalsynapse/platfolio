@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.48
+version: 0.1.49
 governance:
   state: versioned
   initialApproval:
@@ -729,7 +729,7 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getOperation, retryOperation, confirmRailwayAppProjectRemoval, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate ]
+    operations: [ getOperation, retryOperation, confirmRailwayAppProjectRemoval, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate, confirmHubWorkspaceUpdate ]
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
@@ -738,6 +738,7 @@ routes:
       configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
       build's release and locked profile from the saved attempt. Reopen the same spoke update operation
       after a restart. Show Railway recovery, provider readback and local owner verification as separate states.
+      The approving Hub owner can finish an already-applied Hub update on the same operation.
       When a Railway update pauses for access, reconnect the recorded project and resume the same approved
       pin and operation after reconciling existing work. Show a disk deletion hold on an app removal.
       For a reviewed dedicated project, offer the owner an interactive confirmation of the exact project name.

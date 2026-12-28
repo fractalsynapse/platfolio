@@ -1191,7 +1191,29 @@ export class PostgresStore implements Store {
   }
   readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
   approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
-  completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) { return this.workspaceReviews.completeWorkspaceReview(...args); }
+  async completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) {
+    const ordinary = await this.workspaceReviews.completeWorkspaceReview(...args);
+    if (ordinary) return ordinary;
+    const [id, actorId, approvalId, now] = args;
+    if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+    // A Hub-originated update already has an applied operation. Serialize the confirmation with
+    // the placement checkpoint and require the approving owner to remain authorized.
+    const completed = await this.pool.query(`WITH current_update AS (
+        SELECT j.id, j.team_id, j.version
+        FROM ${this.q('installation_journals')} j
+        JOIN ${this.q('team_members')} m ON m.team_id = j.team_id AND m.person_id = $2 AND m.role = 'owner'
+        WHERE j.document->>'updateOperationId' = $1::uuid::text
+          AND j.document->>'state' = 'ready' AND j.document->>'removedAt' IS NULL
+        FOR SHARE OF j, m
+      ) UPDATE ${this.q('workspace_reviews')} r SET completed_at = COALESCE(r.completed_at, $4::timestamptz)
+        FROM current_update j WHERE r.id = $1 AND r.actor_id = $2 AND r.approval_id = $3 AND r.team_id = j.team_id
+          AND r.managed_update_submission IS NULL AND r.document->'managedUpdate' IS NULL
+          AND r.document#>>'{intent,action}' = 'update' AND r.operation->>'state' = 'ready'
+          AND r.operation->>'id' = j.id::text AND r.operation->>'version' = j.version::text
+          AND r.operation->>'packageReleaseId' = r.document->'release'->>'id'
+        RETURNING r.id`, [id, actorId, approvalId, now]);
+    return completed.rowCount ? this.workspaceReviews.readWorkspaceReview(id, actorId) : undefined;
+  }
   recordAppDomainExecution(...args: Parameters<WorkspaceReviews['recordAppDomainExecution']>) { return this.workspaceReviews.recordAppDomainExecution(...args); }
   recordAppHealthExecution(...args: Parameters<WorkspaceReviews['recordAppHealthExecution']>) { return this.workspaceReviews.recordAppHealthExecution(...args); }
   recordAppAccessExecution(...args: Parameters<WorkspaceReviews['recordAppAccessExecution']>) { return this.workspaceReviews.recordAppAccessExecution(...args); }

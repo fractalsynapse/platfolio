@@ -5878,6 +5878,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace-updates/operations/{operationId}/owner-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the approving owner's checks on an applied Hub update
+         * @description The current Hub team owner who approved the exact Hub-originated update confirms local sign-in, Vault readiness and retained app pins. Verify the original Railway placement and running package before recording completion. Repeat confirmation returns the same record. This does not call Railway or apply an update. Spoke-originated updates use their own signed verification.
+         */
+        post: operations["confirmHubWorkspaceUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/managed-spoke-updates": {
         parameters: {
             query?: never;
@@ -9141,6 +9161,11 @@ export interface components {
             observed?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
             workspaceUpdate?: components["schemas"]["WorkspaceUpdateProgress"];
+            /**
+             * @description Owner confirmation for an already-applied Hub-originated workspace update.
+             * @enum {string}
+             */
+            hubWorkspaceOwnerCheck?: "awaiting_confirmation" | "confirmed";
             railwayAppRemoval?: components["schemas"]["RailwayAppRemovalProgress"];
             /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
             imagePreparation?: components["schemas"]["PreparedServiceImage"][];
@@ -22942,6 +22967,42 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmHubWorkspaceUpdate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagedWorkspaceUpdateVerification"];
+            };
+        };
+        responses: {
+            /** @description Completed verification of the original workspace update */
+            200: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.77
+  version: 0.1.78
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -13656,6 +13656,44 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /workspace-updates/operations/{operationId}/owner-confirmation:
+    post:
+      operationId: confirmHubWorkspaceUpdate
+      summary: Record the approving owner's checks on an applied Hub update
+      tags: [ Spokes ]
+      description: >-
+        The current Hub team owner who approved the exact Hub-originated update confirms local sign-in,
+        Vault readiness and retained app pins. Verify the original Railway placement and running package
+        before recording completion. Repeat confirmation returns the same record. This does not call Railway
+        or apply an update. Spoke-originated updates use their own signed verification.
+      x-installation: hub
+      security: [ { InteractiveOperator: [] } ]
+      x-policy: { actor: interactive_operator, scope: resolved_record, capability: plan:apply, effect: record }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManagedWorkspaceUpdateVerification" }
+      responses:
+        "200":
+          description: Completed verification of the original workspace update
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /managed-spoke-updates:
     get:
       operationId: getManagedWorkspaceUpdates
@@ -19484,6 +19522,10 @@ components:
         observed: { $ref: "#/components/schemas/Pin" }
         definitionDigest: { $ref: "#/components/schemas/Digest" }
         workspaceUpdate: { $ref: "#/components/schemas/WorkspaceUpdateProgress" }
+        hubWorkspaceOwnerCheck:
+          type: string
+          enum: [ awaiting_confirmation, confirmed ]
+          description: Owner confirmation for an already-applied Hub-originated workspace update.
         railwayAppRemoval: { $ref: "#/components/schemas/RailwayAppRemovalProgress" }
         imagePreparation:
           type: array
