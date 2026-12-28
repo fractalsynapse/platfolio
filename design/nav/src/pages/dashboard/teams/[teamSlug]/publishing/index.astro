@@ -11,7 +11,8 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
 const hub = Astro.locals.gateway.role === 'hub';
-const integrations = hub && Astro.locals.gateway.runtimeIntegrations
+const integrationTab = hub && Astro.locals.gateway.runtimeIntegrations && Astro.url.searchParams.get('view') === 'integrations';
+const integrations = integrationTab
   ? await integrationSubmissions(Astro.request, client, team.id, team.role === 'owner') : undefined;
 if (integrations?.created) return redirect(base + '?view=integrations&submission=' + encodeURIComponent(integrations.created));
 if (integrations?.selected?.response.status === 404) return Astro.rewrite('/404');
@@ -59,6 +60,9 @@ const nextCursor = result?.data?.nextCursor;
 const pageProps = {
   team,
   teams,
+  hub,
+  integrationTab: Boolean(integrationTab),
+  hasIntegrations: Boolean(hub && Astro.locals.gateway.runtimeIntegrations),
   seller,
   integrations,
   create,

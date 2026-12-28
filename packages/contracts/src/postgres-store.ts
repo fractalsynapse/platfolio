@@ -9,8 +9,8 @@ import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
 import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
 import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
 import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
-import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
-import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
+import { recordApprovedHubMarketplacePublication, recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
+import type { ApprovedHubMarketplacePublication, ApprovedHubMarketplaceSelection, TaggedComposeAutomation, ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
@@ -1505,6 +1505,25 @@ export class PostgresStore implements Store {
     });
   }
 
+  async readTaggedComposeAutomation(publisherTeamId: string, platformId: string): Promise<TaggedComposeAutomation | undefined> {
+    const { rows: [result] } = await this.pool.query<{ automation: TaggedComposeAutomation | null }>(
+      `SELECT listing.tagged_compose_automation AS automation FROM ${this.q('marketplace_listing_metadata')} listing
+       JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
+       WHERE platform.id = $1 AND platform.publisher_team_id = $2 AND listing.visibility IN ('published', 'unlisted')`,
+      [platformId, publisherTeamId]);
+    return result?.automation ?? undefined;
+  }
+
+  async recordApprovedHubMarketplacePublication(input: ApprovedHubMarketplacePublication) {
+    return recordApprovedHubMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
+    });
+  }
+  async findApprovedHubMarketplacePublication(selection: ApprovedHubMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const [row] = await this.marketplaceCatalogRows(selection);
+    return row && (row.matchesApproval ? row.publication : 'conflict');
+  }
+
   async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication) {
     return recordApprovedMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
       if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
@@ -1531,11 +1550,15 @@ export class PostgresStore implements Store {
     return row && (row.matchesApproval ? row.publication : 'conflict');
   }
 
-  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection) {
+  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection | ApprovedHubMarketplaceSelection) {
     const match = selection ? 'meta.approved_projection_digest = $4' : 'FALSE';
-    const filter = selection ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3
-      AND EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
-        WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)` : '';
+    const authority = selection && ('hubPersonId' in selection
+      ? { filter: `EXISTS (SELECT 1 FROM ${this.q('team_members')} AS member
+          WHERE member.team_id = $1 AND member.person_id = $5 AND member.role = 'owner')`, values: [selection.hubPersonId] }
+      : { filter: `EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
+          WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)`,
+        values: [selection.spokeId, selection.registryDigest] });
+    const filter = authority ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3 AND ${authority.filter}` : '';
     const result = await this.pool.query(
       `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
               publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
@@ -1549,8 +1572,8 @@ export class PostgresStore implements Store {
        JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
        WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL AND meta.preview_spoke_id IS NULL
          AND listing.published_at <= now() AND meta.published_at <= now() ${filter}`,
-      selection ? [selection.publisherTeamId, selection.platformId, selection.version, selection.publicationDigest,
-        selection.spokeId, selection.registryDigest] : [],
+      selection && authority ? [selection.publisherTeamId, selection.platformId, selection.version,
+        selection.publicationDigest, ...authority.values] : [],
     );
     return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }): {
       matchesApproval: boolean; publication: MarketplaceCatalogPublication;

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
+import { publication } from './projections.ts';
 import { recordDecision,submittedDecision } from './decisions.ts';
 import { denied,missing,ok,problem } from './response.ts';
 
@@ -53,6 +54,10 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
           reference:failed?'The upstream image could not be read.':'Recipe and image digests match.'}]});
     }
     const field=listings[0]!;
+    if (mode.startsWith('hub-tagged')) {
+      const tagged = publication('publish-treedx-tagged', ['Git-backed storage and search for structured data.', 'Use the exact public image.']);
+      listings.unshift({ ...field, ...tagged.listing, id: 'treedx', status: 'published' });
+    }
     listings.push({...field,id:'shared-identity',slug:'shared-identity',title:'Shared Identity',kind:'shared_service',summary:'Sign-in shared by linked applications.'});
     if (['edit','saved','preview'].includes(mode)) {
       field.status='draft';
@@ -174,7 +179,9 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
     case 'draftRelease': {
       if (!listing || listing.status==='retired') return missing;
       if (mode==='unavailable'||(mode==='ineligible'&&body.delivery==='public_upstream')) return conflict('Verify registry access or choose a private delivery method.');
-      const version=body.version||'0.2.4';
+      const tagged = (body as unknown as { taggedCompose?: Model['TaggedComposeSelection'] }).taggedCompose;
+      if (tagged && mode === 'hub-tagged-blocked') return problem(422, 'The pinned image could not be pulled from the public registry.');
+      const version=tagged?.tag||body.version||'0.2.4';
       if (releases.some(r=>r.listingId===listing.id && r.version===version)) return conflict('Choose a new version.');
       const release:Model['Release']={id:listing.id+'-'+version,listingId:listing.id,kind:listing.kind,version,
         delivery:body.delivery as NonNullable<Model['Release']['delivery']>,changes:body.changes??'',status:'draft',
@@ -185,11 +192,12 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
   }
   if (!listing) return missing;
   const publish=op==='planPublication';
+  const tagged = publish && listing.slug === 'treedx' && mode.startsWith('hub-tagged');
   if (publish && (!draft || draft.pin.digest!==body.expectedPinDigest)) return conflict('The selected release changed.');
   const access=op==='planCoverage';
   const target=access?body.buyerTeamId:publish?draft!.version:body.state;
   const label=access?body.action==='grant'?'Grant coverage':'Revoke coverage':publish?'Publish release':'Change visibility';
-  w.change=submittedDecision(w.installation,time,{id:listing.id+'-'+op+'-'+w.revision,action:op,scope,back:pub+'/'+listing.id,
+  w.change=submittedDecision(w.installation,time,{id:tagged?'publish-treedx-tagged':listing.id+'-'+op+'-'+w.revision,action:tagged?'publish_release':op,scope,back:pub+'/'+listing.id,
     record:{target:listing.title,submit:label,changes:[label+' · '+target,access && body.endsAt?'Ends '+body.endsAt:'Keep existing acquisition receipts.'],proof:'Verified '+target},
     complete:()=>{
       if (access) coverage.set(body.buyerTeamId!,{teamId:body.buyerTeamId!,listingId:listing.id,state:body.action==='grant'?'active':'revoked',...(body.endsAt?{endsAt:body.endsAt}:{})});
@@ -203,5 +211,6 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
         else w.listings.push(structuredClone(listing));
       }
     }});
+  if (tagged) w.change.plan.publication = publication('publish-treedx-tagged', [listing.summary ?? '', 'Use the exact public image.']);
   return ok(w.change.plan,201);
 }

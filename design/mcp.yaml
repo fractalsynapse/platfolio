@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.57
+version: 0.1.58
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -1152,10 +1152,10 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: spoke-domains
   platfolio_list_github_repository_tags:
-    description: List existing Git tags in a repository granted to the private workspace
+    description: List public Git tags on the hub or tags in a repository granted to the spoke
     audience: product
     operationId: listGithubRepositoryTags
-    installation: spoke
+    installation: both
     policy:
       scope: team
       actor: owner
@@ -2007,7 +2007,7 @@ tools:
     description: Read drafts and published listings belonging to the publisher
     audience: product
     operationId: listPublishingListings
-    installation: spoke
+    installation: both
     policy: { scope: team, actor: member, capability: publisher:read, effect: read }
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
@@ -2038,7 +2038,7 @@ tools:
     description: Read this publisher’s releases and release drafts
     audience: product
     operationId: listPublishingReleases
-    installation: spoke
+    installation: both
     policy: { scope: team, actor: member, capability: publisher:read, effect: read }
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
@@ -3042,12 +3042,12 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: dependencies
   platfolio_draft_release:
-    description: Draft a release privately from a verified deployment or tagged starter source. A verified
+    description: Draft a release from a verified deployment, tagged starter source, or public tagged Compose recipe. A verified
       file-based Fleet deployment requires an explicit version and hub registry delivery. Hosted drafts may
       request maintenance access, subject to the hub's publisher authorization and browser approval.
     audience: product
     operationId: draftRelease
-    installation: spoke
+    installation: both
     policy: { scope: team, actor: owner, capability: publisher:write, effect: record }
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
@@ -3078,14 +3078,14 @@ tools:
     description: Preview the exact tagged source materials or Compose recipe and images for an owner's publication review
     audience: product
     operationId: planPublication
-    installation: spoke
+    installation: both
     policy:
       {
         scope: team,
         actor: owner,
         capability: publisher:plan,
         effect: preview,
-        confirmation: Preview only. Show the spoke review link. A human must approve and apply publication in the browser.
+        confirmation: Preview only. Show the review link on the current installation. A human must approve and apply publication in the browser.
       }
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:

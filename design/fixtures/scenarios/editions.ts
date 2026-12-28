@@ -16,6 +16,8 @@ export const editions={
   'edition-identity':{world:'spoke'},
   'edition-ready-deploy':{world:'spoke'},
   'edition-hub':{world:'spoke'},
+  'edition-hub-tagged':{world:'hub'},
+  'edition-hub-tagged-blocked':{world:'hub'},
   'edition-hub-release':{world:'spoke'},
   'edition-list':{world:'spoke'},
   'edition-from-app':{world:'spoke'},

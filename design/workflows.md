@@ -604,6 +604,26 @@ Deliver Platfolio through the complete hub and spoke journey first. Use the main
 
 For hub delivery, the spoke worker copies only approved OCI content. For eligible upstream delivery, the hub verifies and records approved distribution references. One release can use both, with delivery shown beside each image. The buyer's spoke retains the released digests in its private registry and deploys with its own hosting settings and Vault values. Use the same workflow for each new tag. A changed package or expired, unused approval returns to review, and an interrupted transfer resumes the same approved release. **Done when** the hub resolves the exact approved recipe and images and a buyer can verify that release in their own registry. [Registry workflow](#sync-or-retain-an-acquired-release) · [Publication screens](mockups/README.md#compose-to-release-candidate)
 
+#### Publish an image-backed release from GitHub
+
+In the hub team’s **Publishing** area, choose **Platforms** and open the listing.
+An owner can select a public GitHub repository, its tag and the Compose file to
+use. Show the resolved commit, the service names and their exact registry
+digests in the existing **Review publication** screen. Use the same portable
+recipe, environment input inventory, approval and publication status as an
+image-backed release from a deployment. The hub checks the public Git tag, the
+exact recipe and anonymous pull for each digest. It checks them again before
+listing the release. A moved tag or changed artifact requires review again.
+This path needs no hosting connection or running instance.
+
+On a connected spoke, reuse the team’s GitHub integration for tag discovery.
+An automated release configuration binds the publisher team and listing to a
+specific repository and reviewed release policy. GitHub CI publishes the
+images and tags the Compose revision with the exact pins. A repository event
+can prepare the next candidate. Automatic publication requires an explicit
+publisher delegation scoped to that source and listing. Buyer deployments use
+the same catalog release and existing verification flow in either case.
+
 #### Source starter publication review candidate
 
 In **Publishing**, select the starter's existing Git tag. **Review source publication** shows the

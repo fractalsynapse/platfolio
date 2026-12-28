@@ -15,6 +15,7 @@ import { privateFleetReleasePin } from './deployment-evidence.ts';
 import { registryBuildNamespace } from '../../contracts/src/spoke-registry-key.ts';
 import { operationQueue } from './operation-queue.ts';
 import { verifiedBuildPin } from './verified-build.ts';
+import type { prepareTaggedPlatformRelease } from './tagged-platform-release.ts';
 
 type Model = components['schemas'];
 type ListingData = { listing: Model['ListingWrite']; request: string };
@@ -56,7 +57,12 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
   verifyPrivateImages?: (references: string[]) => Promise<string | undefined>;
   checkPublicImage?: (reference: string) => Promise<boolean>;
   readVisibility?: (teamId: string, listingId: string) => Promise<Model['Listing']['status'] | undefined>;
-  submit?: (input: MarketplacePublicationIntent) => Promise<{ status: number; release?: Model['Release'] }>;
+  submit?: (input: MarketplacePublicationIntent, scope: AppDraftScope) => Promise<{ status: number; release?: Model['Release'] }>;
+  prepareTagged?: typeof prepareTaggedPlatformRelease;
+  prepareAutomation?: (scope: AppDraftScope, source: Model['TaggedComposePin'], selection: Model['TaggedComposeAutomationSelection']) =>
+    Promise<Model['TaggedComposeAutomationPin'] | undefined>;
+  hubListings?: (teamId: string) => Promise<Model['Listing'][]>;
+  hubReleases?: (teamId: string, slug: string) => Promise<Model['Release'][]>;
   checkPublicSource?: (source: GithubPublicSourceRelease) => Promise<Model['SourceReleaseMaterials'] | undefined>;
   sourceCi?: {
     teamId?: string;
@@ -92,9 +98,20 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     if (idOnHub) return { title: listingData(record).listing.title, id: idOnHub };
   }
 
+  function catalogRecord(teamId: string, listing: Model['Listing']): PublicationDraftRecord {
+    const { slug, kind, title, summary, presentation, status } = listing;
+    const id = identity('listing', [teamId, slug]);
+    const document: ListingData = { request: '', listing: { slug, kind, title, summary: summary ?? "",
+      ...(presentation ? { presentation } : {}), ...(status === 'unlisted' ? { status } : {}) } };
+    return { id, teamId, kind: 'listing', revision: '"catalog-' + publicationDigest(document).slice(7) + '"', document };
+  }
+
   async function listingRecord(scope: AppDraftScope, id: string) {
     const found = await store.readPublicationDraft(scope.teamId, id);
-    return found?.kind === 'listing' ? found : undefined;
+    if (found?.kind === 'listing') return found;
+    const item = (await options.hubListings?.(scope.teamId))?.find(({ slug }) =>
+      id === identity('listing', [scope.teamId, slug]));
+    if (item && item.status !== 'retired') return catalogRecord(scope.teamId, item);
   }
   async function writeListing(scope: AppDraftScope, listing: Model['ListingWrite'], key: string,
     update?: { id: string; previousRevision: string }) {
@@ -103,6 +120,7 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const id = identity('listing', [scope.teamId, listing.slug]);
     if (update && update.id !== id) return invalid('Keep the saved listing URL when editing its details.');
     const previous = await listingRecord(scope, id);
+    if (previous && listingData(previous).request === '') return conflict;
     const request = publicationDigest([scope.personId, key, listing]);
     if (previous && listingData(previous).request === request) return { status: update ? 200 as const : 201 as const,
       body: await presentListing(scope, previous), etag: previous.revision };
@@ -121,6 +139,27 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const listing = await listingRecord(scope, input.listingId);
     if (!listing) return { status: 404 as const };
     const listingValue = withoutStatus(listingData(listing).listing);
+    if ('taggedCompose' in input) {
+      if (!options.prepareTagged) return invalid('Open Publishing on the hub to review a tagged Compose recipe.');
+      let prepared;
+      try {
+        prepared = await options.prepareTagged(input.taggedCompose, listingValue);
+        for (const reference of prepared.refs) {
+          if (!await options.checkPublicImage?.(reference)) return invalid('Verify public access to every pinned release image.');
+        }
+      } catch {
+        return invalid('Verify the exact GitHub tag, supported Compose recipe, and public image digests.');
+      }
+      const { taggedCompose, recipe, images } = prepared;
+      const automation = input.automation && await options.prepareAutomation?.(scope, taggedCompose, input.automation);
+      if (input.automation && !automation) return invalid('Enable the GitHub integration and select the release workflow from this exact tag.');
+      const visibility = listingData(listing).request === '' ? (listingData(listing).listing.status === 'unlisted' ? 'unlisted' : 'published') : input.visibility;
+      const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version: taggedCompose.tag, taggedCompose,
+        visibility, delivery: 'public_upstream', recipe, images, ...(automation ? { automation } : {}), ...(input.changes ? { changes: input.changes } : {}) };
+      return saveDraft(scope, listing, { kind: 'source', digest: publicationDigest(projection), sourceCommit: taggedCompose.commit,
+        sourceTag: taggedCompose.tag, composeDigest: taggedCompose.compose.digest, recipeDigest: recipe.digest,
+        images: images.map(({ service, digest, repository }) => ({ service, digest, repository })) }, projection, key, {});
+    }
     if (!('deploymentId' in input)) {
       const app = await store.findAppDraft(scope.teamId, { slug: listingValue.slug });
       const definition = app?.compose;
@@ -299,6 +338,9 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const back = publisher && new URL('/dashboard/teams/' + encodeURIComponent(publisher.slug) + '/publishing/' +
       encodeURIComponent(publisher.listingId), siteOrigin).href;
     const source = review.plan.publication?.sourceMaterials;
+    const tagged = review.plan.publication?.taggedCompose;
+    const listingLink = tagged && publisher && release && new URL('/dashboard/teams/' + encodeURIComponent(publisher.slug) +
+      '/marketplace?' + new URLSearchParams({ view: 'platforms', listing: release.listingId, release: release.id }), siteOrigin).href;
     const verifiedRun = submission.sourceRun?.status === 'verified';
     const runFailed = submission.sourceRun?.status === 'failed';
     const failed = conflicted || runFailed;
@@ -313,13 +355,15 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
         message: runFailed ? 'The reviewed GitHub Actions run failed or its source changed. Review the publication again.'
           : conflicted ? 'The hub rejected this listing, version or approval. Review the publication again.'
           : source && !verifiedRun ? 'Platfolio is waiting to confirm the exact GitHub Actions run. Retry its status check.'
-          : 'The hub has not confirmed this release. Check the marketplace connection and retry the approved submission.' }],
+          : 'The hub has not confirmed this release. Check artifact availability and retry the approved submission.' }],
       evidence: [
         ...(runLink ? [{ source: 'worker' as const, freshness: 'current' as const,
           result: verifiedRun ? 'verified' as const : runFailed ? 'failed' as const : 'pending' as const,
           reference: 'GitHub Actions run ' + run, link: runLink, observedAt: submission.sourceRun!.observedAt }] : []),
         ...(release ? [{ source: 'worker' as const, freshness: 'current' as const, result: 'verified' as const, reference: release.id,
-          ...(release.publishedAt ? { observedAt: release.publishedAt } : {}), ...(back ? { link: { href: back, rel: 'publishing' } } : {}) }] : []),
+          ...(release.publishedAt ? { observedAt: release.publishedAt } : {}), ...(back ? { link: { href: back, rel: 'publishing' } } : {}) },
+          ...(listingLink ? [{ source: 'platfolio' as const, freshness: 'current' as const, result: 'verified' as const,
+            reference: release.listingId, link: { rel: 'catalog_release', href: listingLink } }] : [])] : []),
       ],
     };
     return { status: 202, body, location: href } as const;
@@ -413,7 +457,7 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const draft = draftData(record).projection.sourceMaterials ? await checkSourceRun(record, saved, dispatch) : record;
     if (!draft) return;
     const active = draftData(draft);
-    const response = await options.submit!({ draftReleaseId: draft.id, planId: saved.id, digest: saved.digest, projection: active.projection });
+    const response = await options.submit!({ draftReleaseId: draft.id, planId: saved.id, digest: saved.digest, projection: active.projection }, { teamId: saved.teamId, personId: saved.actorId });
     const result = response.release;
     const sameSource = active.projection.sourceMaterials && result?.sourceMaterials && result.pin.kind === 'source' &&
       result.pin.sourceCommit === active.projection.sourceMaterials.commit && result.pin.composeDigest === active.projection.sourceMaterials.compose.digest &&
@@ -467,22 +511,40 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
       if (denied) return { status: denied };
       const record = await listingRecord(scope, id);
       if (!record) return { status: 404 as const };
-      return { status: 200 as const, body: await presentListing(scope, record), etag: record.revision };
+      const existing = listingData(record).request === '';
+      const catalog = existing && (await options.hubListings?.(scope.teamId))?.find(({ slug }) => slug === listingData(record).listing.slug);
+      const body = catalog ? { ...catalog, id } : await presentListing(scope, record);
+      if (options.prepareTagged) {
+        const candidates = (await store.listPublicationDrafts(scope.teamId, 'release')).map(draftData)
+          .filter(({ release, projection }) => release.listingId === id && release.status === 'published' && projection.taggedCompose)
+          .sort((left, right) => (right.submission?.startedAt ?? '').localeCompare(left.submission?.startedAt ?? ''));
+        const source = candidates[0]?.projection.taggedCompose;
+        if (source) body.publishingSource = { repository: source.repository, composePath: source.compose.path };
+      }
+      return { status: 200 as const, body, ...(existing ? {} : { etag: record.revision }) };
     },
     async listings(scope: AppDraftScope, limit: number, cursor?: string) {
       const denied = await hasRole(scope);
       if (denied) return { status: denied };
       const items = await store.listPublicationDrafts(scope.teamId, 'listing');
-      const page = paginateById(items, limit, cursor, [scope.teamId, scope.personId]);
-      return { status: 200 as const, body: { ...page, items: await Promise.all(page.items.map((item) => presentListing(scope, item))) } };
+      const drafts = await Promise.all(items.map((item) => presentListing(scope, item)));
+      const owned = (await options.hubListings?.(scope.teamId) ?? []).filter(({ status }) => status !== 'retired')
+        .map(item => ({ ...item, id: identity('listing', [scope.teamId, item.slug]) }));
+      const merged = new Map([...drafts, ...owned].map(item => [item.id, item]));
+      return { status: 200 as const, body: paginateById([...merged.values()], limit, cursor, [scope.teamId, scope.personId]) };
     },
     async releases(scope: AppDraftScope, listingId: string, limit: number, cursor?: string) {
       const denied = await hasRole(scope);
       if (denied) return { status: denied };
-      if (!await listingRecord(scope, listingId)) return { status: 404 as const };
-      const items = (await store.listPublicationDrafts(scope.teamId, 'release')).map(draftData)
+      const listing = await listingRecord(scope, listingId);
+      if (!listing) return { status: 404 as const };
+      const stored = (await store.listPublicationDrafts(scope.teamId, 'release')).map(draftData)
         .filter(({ release }) => release.listingId === listingId).map(publisherRelease);
-      return { status: 200 as const, body: paginateById(items, limit, cursor, [scope.teamId, scope.personId, listingId]) };
+      const published = await options.hubReleases?.(scope.teamId, listingData(listing).listing.slug) ?? [];
+      const items = new Map([...published.map(release => ({ ...release, listingId })), ...stored]
+        .map(release => [release.version, release]));
+      const ordered = [...items.values()].sort((left, right) => (right.publishedAt ?? '').localeCompare(left.publishedAt ?? ''));
+      return { status: 200 as const, body: paginateById(ordered, limit, cursor, [scope.teamId, scope.personId, listingId]) };
     },
   };
 }

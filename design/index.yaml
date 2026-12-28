@@ -4074,6 +4074,10 @@ workflows:
       - integration-reviews
     entry: dashboard-teams-product-engineering-publishing-d39e0da2
     screens:
+      - publishing-tagged-compose
+      - publishing-tagged-compose-blocked
+      - publishing-tagged-compose-review
+      - publishing-tagged-compose-verified
       - dashboard-teams-product-engineering-publishing-d39e0da2
       - dashboard-teams-product-engineering-publishing-from-app-9a7793ca
       - dashboard-teams-product-engineering-publishing-new-from-deployment-eb29b8c6
@@ -4169,6 +4173,7 @@ workflows:
       - draftRelease
       - planPublication
       - acceptPublication
+      - publishTaggedPlatformRelease
       - getPlatformRelease
       - getPlan
       - approvePlan
@@ -15306,6 +15311,66 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/orders/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/orders/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/orders/light.webp
+  publishing-tagged-compose:
+    page: listing-editor
+    title: Choose TreeDX source and tag
+    review: draft
+    implementation: interactive
+    scenario: edition-hub-tagged
+    url: /dashboard/teams/fractalsynapse/publishing/treedx?repository=fractalsynapse%2Ftreedx
+    state: tagged-compose
+    evidence:
+      - The hub owner selects a public Git tag and Compose path for the existing TreeDX listing.
+    actions:
+      - label: Review exact release
+        destination: publishing-tagged-compose-review
+        kind: submit
+    references: {}
+  publishing-tagged-compose-blocked:
+    page: listing-editor
+    title: Public image verification needs attention
+    review: draft
+    implementation: interactive
+    scenario: edition-hub-tagged-blocked
+    url: /dashboard/teams/fractalsynapse/publishing/treedx?repository=fractalsynapse%2Ftreedx
+    state: tagged-compose-blocked
+    evidence:
+      - An unavailable image prevents the release review and keeps the listing on the previous release.
+    actions:
+      - label: Review exact release
+        destination: publishing-tagged-compose-blocked
+        kind: recovery
+    references: {}
+  publishing-tagged-compose-review:
+    page: review-plan
+    title: Review TreeDX recipe and exact GHCR pin
+    review: draft
+    implementation: interactive
+    scenario: review-publish-treedx-tagged
+    url: /dashboard/changes/publish-treedx-tagged
+    state: review
+    evidence:
+      - Inspect the source commit, compiled Compose recipe and GHCR digest in the standard review.
+    actions:
+      - label: Approve and publish
+        destination: publishing-tagged-compose-verified
+        kind: submit
+    references: {}
+  publishing-tagged-compose-verified:
+    page: operation
+    title: TreeDX release published
+    review: draft
+    implementation: interactive
+    scenario: job-publish-treedx-tagged-verified
+    url: /dashboard/operations/publish-treedx-tagged
+    state: succeeded
+    evidence:
+      - The publication finishes without an application or workspace deployment.
+    actions:
+      - label: Back to Publishing
+        destination: dashboard-teams-fractalsynapse-publishing-2044df54
+        kind: open
+    references: {}
   dashboard-teams-fractalsynapse-publishing-2044df54:
     page: hub-publishing
     title: Publishing

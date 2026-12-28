@@ -1767,7 +1767,7 @@ export interface paths {
         };
         /**
          * List tags in an authorized GitHub repository
-         * @description Uses the private installation grant. Returns names for existing Git tags only.
+         * @description Uses the GitHub connection on a spoke. On the hub, reads tags in a public repository for publication.
          */
         get: operations["listGithubRepositoryTags"];
         put?: never;
@@ -4110,7 +4110,7 @@ export interface paths {
         /** Read drafts and published listings belonging to the publisher */
         get: operations["listPublishingListings"];
         put?: never;
-        /** Draft listing metadata on the publishing spoke */
+        /** Draft listing metadata for the publishing team */
         post: operations["createListing"];
         delete?: never;
         options?: never;
@@ -4167,7 +4167,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare the exact reviewed source revision or OCI digest set
-         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft.
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft. On the hub, a hosted application or shared service can use a verified public Git tag with an exact Compose recipe and image digest for each service.
          */
         post: operations["draftRelease"];
         delete?: never;
@@ -4224,6 +4224,26 @@ export interface paths {
         put?: never;
         /** Review a maintenance grant or revocation for a specific buyer team */
         post: operations["planCoverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publishing/github/platform-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish an exact tagged recipe under an approved automation policy
+         * @description A GitHub Actions workflow may publish for one delegated hub team and listing. Verify the current Cordis GitHub integration, workflow token, repository, tag, commit, workflow file and exact public images. Replay the same immutable release or report a conflict.
+         */
+        post: operations["publishTaggedPlatformRelease"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9162,6 +9182,11 @@ export interface components {
             technologies?: components["schemas"]["Slug"][];
         };
         Listing: {
+            /** @description Repository and Compose path saved by the publisher for the next tagged release. Only present in the publisher view. */
+            publishingSource?: {
+                repository: string;
+                composePath: string;
+            };
             id: components["schemas"]["Id"];
             slug: components["schemas"]["Slug"];
             kind: components["schemas"]["PlatformKind"];
@@ -9228,6 +9253,43 @@ export interface components {
             sourceConnectionId?: components["schemas"]["Id"];
             /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
             publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
+        } | {
+            listingId: components["schemas"]["Id"];
+            taggedCompose: components["schemas"]["TaggedComposeSelection"];
+            automation?: components["schemas"]["TaggedComposeAutomationSelection"];
+            /** @constant */
+            delivery: "public_upstream";
+            /** @enum {string} */
+            visibility: "published" | "unlisted";
+            changes?: string;
+        };
+        TaggedPlatformPublicationEvent: {
+            teamId: components["schemas"]["Id"];
+            platformId: components["schemas"]["Id"];
+            tag: components["schemas"]["GithubTagName"];
+        };
+        TaggedComposeAutomationSelection: {
+            workflow: components["schemas"]["SourceWorkflowPath"];
+            tagPrefix: string;
+        };
+        TaggedComposeAutomationPin: {
+            workflow: components["schemas"]["SourceWorkflowPath"];
+            workflowDigest: components["schemas"]["Digest"];
+            tagPrefix: string;
+            integrationRevision: number;
+            integrationDigest: components["schemas"]["Digest"];
+        };
+        TaggedComposeSelection: {
+            repository: string;
+            tag: components["schemas"]["GithubTagName"];
+            composePath: string;
+        };
+        TaggedComposePin: {
+            repository: string;
+            repositoryId: number;
+            tag: components["schemas"]["GithubTagName"];
+            commit: string;
+            compose: components["schemas"]["SourceReleaseFile"];
         };
         /**
          * @description Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
@@ -9556,6 +9618,8 @@ export interface components {
             offer?: components["schemas"]["ReleaseAccess"];
             /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
             sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
+            taggedCompose?: components["schemas"]["TaggedComposePin"];
+            automation?: components["schemas"]["TaggedComposeAutomationPin"];
             /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
             images?: components["schemas"]["ReleaseImage"][];
             recipe?: components["schemas"]["InstallRecipe"];
@@ -19345,6 +19409,37 @@ export interface operations {
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    publishTaggedPlatformRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaggedPlatformPublicationEvent"];
+            };
+        };
+        responses: {
+            /** @description Exact marketplace release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];

@@ -1628,3 +1628,36 @@ The script replaces loopback ports in a temporary override and uses a unique pro
 Provision the manual job on an ephemeral Linux Docker runner with the `demogen` label and access restricted to this approved workflow. Restrict the `demo-acceptance` environment to staging and main. Set its variables DEMOGEN_TARBALL to the preinstalled tarball path, DEMOGEN_SHA256 to the expected hash and DEMOGEN_IMAGE to the local immutable image ID. Keep the runner unavailable to pull requests. The runner requires no package or image publication access.
 
 The two projects prepare in parallel and queue their recording sessions to avoid encoder contention. The command fails on a source frame gap over 100 ms. Preserve the original sources privately using `DEMOGEN_EDIT_DIR` set to a fresh absolute path outside the checkout. After success, edit that copy's scenes and run `demogen composition build --all --format all --project "$DEMOGEN_EDIT_DIR"` with Platfolio stopped.
+
+### Publish a tagged Platforms release from GitHub
+
+Open **Publishing → Platforms** on the hub. Select the listing, find tags
+in its public GitHub repository, and review the tagged Compose file. GitHub
+Actions can build and push images first, write the exact public digests into
+Compose, then tag that revision. The marketplace pins the tag's resolved
+commit and verifies every image before adding the release. The first release
+and its authorization use the existing publication review.
+
+For automatic publication, activate the GitHub integration for the publisher
+team. In **Automatic publication**, select a workflow file already present at
+the tag and a prefix for eligible tags. The approved recipe fixes the GitHub
+repository ID, Compose path, workflow contents and integration revision.
+A later reviewed release with both automation fields empty disables the
+listing's authorization. Disabling or changing the publisher team's GitHub
+integration also suspends automatic publication until a new review.
+
+In the approved GitHub workflow, trigger on pushes of matching tags. Set
+`permissions: { contents: read, id-token: write }` on the publication job.
+After the images are reachable, request an OIDC token with audience
+`<hub-api-origin>/api/v2/publishing/github/platform-releases#<team-id>/<listing-id>`.
+Send a POST to the URL before the fragment with that token as the Bearer
+credential and JSON containing `teamId`, `platformId` (the listing ID),
+and `tag` (the exact Git tag). Both IDs appear in the first approved
+publication's operation. A successful response is the released version and
+pin. Retry with a fresh workflow token if the registry is temporarily
+unavailable. Existing release versions are immutable. A tag with changed
+images, source or workflow must go through a new review.
+
+The authorized job needs no marketplace credential or hosting access.
+The [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
+describes the GitHub workflow permissions and token request.

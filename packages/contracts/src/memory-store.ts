@@ -8,7 +8,7 @@ import { memorySpokePackages } from './memory-spoke-packages.ts';
 import type { MarketplacePairing } from './marketplace-pairing.ts';
 import { effectiveCoverage, nextCoverageGrant, publisherCoverage, type CoverageChange,
   type CoverageScope, type SavedCoverageGrant } from './marketplace-coverage.ts';
-import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
+import { initialMarketplaceListingRevision, marketplaceListingDecisionRevision, type ApprovedHubMarketplacePublication, type ApprovedHubMarketplaceSelection, type TaggedComposeAutomation, type ApprovedMarketplacePublication, type ApprovedMarketplaceResult,
   type ApprovedMarketplaceSelection, type MarketplaceListingScope, type MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { memoryNotificationInbox } from './memory-notification-inbox.ts';
 import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
@@ -1341,15 +1341,43 @@ export class MemoryStore implements Store {
     return 'created';
   }
 
+  private readonly taggedComposeAutomation = new Map<string, TaggedComposeAutomation>();
+
+  async readTaggedComposeAutomation(publisherTeamId: string, platformId: string) {
+    const platform = this.marketplacePlatforms.get(platformId);
+    const automation = this.taggedComposeAutomation.get(platformId);
+    if (platform?.publisherTeamId === publisherTeamId && !this.marketplaceListingRetired(platformId) && automation) return copy(automation);
+  }
+
   private readonly approvedCatalogDigests = new Map<string, string>();
 
   async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication): Promise<CatalogRecoveryResult> {
+    return this.recordApprovedPublication(input);
+  }
+
+  async recordApprovedHubMarketplacePublication(input: ApprovedHubMarketplacePublication): Promise<CatalogRecoveryResult> {
+    return this.recordApprovedPublication(input);
+  }
+
+  private async recordApprovedPublication(input: ApprovedMarketplacePublication | ApprovedHubMarketplacePublication) {
     const { platform, descriptor, publicationDigest, recipeDigest, visibility, summary, presentation, changes, delivery } = input;
     const { id, publisherTeamId, slug, variant } = platform;
-    const link = this.marketplaceLinks.get(input.spokeId);
     const publisher = this.teams.get(publisherTeamId);
-    if (this.closed || !publisher || !link || link.teamId !== publisherTeamId || link.disconnected ||
-        link.registryDigest !== input.registryDigest) return 'not-found';
+    if (this.closed || !publisher) return 'not-found';
+    let actorRef: string;
+    if ('hubApproval' in input) {
+      const { planId, personId, digest } = input.hubApproval;
+      const review = this.workspaceReviews.get(planId);
+      if (review?.teamId !== publisherTeamId || review.actorId !== personId || !review.approvalId || review.digest !== digest ||
+          (review.document as { kind?: string }).kind !== 'release-publication' ||
+          this.members.get(publisherTeamId + '\u0000' + personId)?.role !== 'owner') return 'not-found';
+      if (input.expectedAutomation && !isDeepStrictEqual(input.expectedAutomation, this.taggedComposeAutomation.get(id))) return 'not-found';
+      actorRef = personId;
+    } else {
+      const link = this.marketplaceLinks.get(input.spokeId);
+      if (!link || link.teamId !== publisherTeamId || link.disconnected || link.registryDigest !== input.registryDigest) return 'not-found';
+      actorRef = input.spokeId;
+    }
     const key = id + '@' + descriptor.version;
     const old = this.recoveredCatalog.get(key);
     if (old) return this.approvedCatalogDigests.get(key) === publicationDigest ? 'existing' : 'conflict';
@@ -1363,13 +1391,17 @@ export class MemoryStore implements Store {
     const first = [...this.recoveredCatalog.values()].find((record) => record.platform.id === id);
     if (first && (first.visibility !== visibility || first.summary !== summary ||
         !isDeepStrictEqual(first.presentation, presentation) || first.platform.title !== platform.title)) return 'conflict';
-    const record = this.recordAudit({ actorKind: 'controller', actorRef: input.spokeId, action: 'marketplace.platform.approved-publication',
+    const record = this.recordAudit({ actorKind: 'controller', actorRef, action: 'marketplace.platform.approved-publication',
       target: key, detail: { publisherTeamId, publicationDigest } });
     if (!record.ok) return 'conflict';
     this.marketplacePlatforms.set(id, copy(platform));
     releases.set(descriptor.version, copy(descriptor));
     this.platformReleases.set(id, releases);
     this.approvedCatalogDigests.set(key, publicationDigest);
+    if ('hubApproval' in input && !input.expectedAutomation) {
+      if (input.automation) this.taggedComposeAutomation.set(id, copy({ ...input.automation, grant: input.hubApproval }));
+      else this.taggedComposeAutomation.delete(id);
+    }
     this.recoveredCatalog.set(key, { platform: copy(platform), descriptor: copy(descriptor), visibility,
       publisher: publisher.name, summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
       releaseId: newId('release'), delivery, recipeDigest, acquisitions: 0,
@@ -1378,11 +1410,23 @@ export class MemoryStore implements Store {
   }
 
   async findApprovedMarketplacePublication(selection: ApprovedMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    return this.findApprovedPublication(selection);
+  }
+
+  async findApprovedHubMarketplacePublication(selection: ApprovedHubMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    return this.findApprovedPublication(selection);
+  }
+
+  private findApprovedPublication(selection: ApprovedMarketplaceSelection | ApprovedHubMarketplaceSelection): ApprovedMarketplaceResult {
     const key = selection.platformId + '@' + selection.version;
     const record = this.recoveredCatalog.get(key);
-    const link = this.marketplaceLinks.get(selection.spokeId);
-    if (this.closed || record?.platform.publisherTeamId !== selection.publisherTeamId ||
-        !link || link.teamId !== selection.publisherTeamId || link.disconnected || link.registryDigest !== selection.registryDigest) return;
+    if (this.closed || record?.platform.publisherTeamId !== selection.publisherTeamId) return;
+    if ('hubPersonId' in selection) {
+      if (this.members.get(selection.publisherTeamId + '\u0000' + selection.hubPersonId)?.role !== 'owner') return;
+    } else {
+      const link = this.marketplaceLinks.get(selection.spokeId);
+      if (!link || link.teamId !== selection.publisherTeamId || link.disconnected || link.registryDigest !== selection.registryDigest) return;
+    }
     return this.approvedCatalogDigests.get(key) === selection.publicationDigest ? copy(record) : 'conflict';
   }
 
