@@ -27,7 +27,9 @@ const ready = operation.state === 'succeeded';
 const latest = operation.evidence.at(-1);
 const targetChecked = ready || operation.evidence.some(({ reference }) => reference?.startsWith('Update '));
 const installerApplied = ready || latest?.result === 'verified' && latest.reference === 'Update private-site-production';
-const stage: Tone = ready || !working ? 'attention' : 'neutral';
+const ownerConfirmed = operation.hubWorkspaceOwnerCheck === 'confirmed';
+const canConfirmOwner = operation.hubWorkspaceOwnerCheck === 'awaiting_confirmation' && operation.observed?.digest;
+const stage: Tone = ownerConfirmed ? 'success' : ready || !working ? 'attention' : 'neutral';
 const steps: ProgressMilestone[] = [
   { title: 'Check the original target', description: 'Railway / ' + spoke.name,
     status: targetChecked ? 'Verified' : 'Waiting', tone: targetChecked ? 'success' : 'neutral' },
@@ -36,9 +38,11 @@ const steps: ProgressMilestone[] = [
   { title: 'Verify site, API, and private role', description: ready ? 'The site and API report the reviewed build and private role.' : 'Waiting for the replacement services.',
     status: ready ? 'Verified' : installerApplied && working ? 'Verifying' : 'Waiting', tone: ready ? 'success' : 'neutral' },
   { title: 'Verify in the private workspace', description: 'Local sign-in, Vault access, and existing app pins',
-    status: ready ? 'Needs owner check' : 'Waiting', tone: ready ? 'attention' : 'neutral' },
+    status: ownerConfirmed ? 'Confirmed' : ready ? 'Needs owner check' : 'Waiting',
+    tone: ownerConfirmed ? 'success' : ready ? 'attention' : 'neutral' },
 ];
-const title = ready ? 'Verify the updated workspace' : working ? 'Updating ' + spoke.name : 'Workspace update needs attention';
+const title = ownerConfirmed ? 'Workspace update verified' : ready ? 'Verify the updated workspace'
+  : working ? 'Updating ' + spoke.name : 'Workspace update needs attention';
 const blocker = error ?? operation.blockers[0]?.message;
 const reference = 'Operation ' + operation.id.slice(0, 8);
 ---
@@ -48,13 +52,14 @@ const reference = 'Operation ' + operation.id.slice(0, 8);
   <li aria-current="page">Update operation</li>
 </ol>
 <WorkspaceHeading {title} stackStatus>
-  <StatusChip slot="status" tone={stage}>{ready ? 'Needs owner check' : working ? 'Applying' : 'Needs attention'}</StatusChip>
+  <StatusChip slot="status" tone={stage}>{ownerConfirmed ? 'Verified' : ready ? 'Needs owner check' : working ? 'Applying' : 'Needs attention'}</StatusChip>
   <Fragment slot="description">{spoke.name} · Production · <span title={operation.id}>{reference}</span></Fragment>
 </WorkspaceHeading>
 <OperationProgress {working} {revision} watch={canRetry} quiet />
 <p class="workspace-notice update-notice" data-tone={stage}>
   <strong>{ready ? 'Site and API are ready' : working ? 'Applying the approved package' : 'The update paused'}</strong><br />
-  {ready ? 'Verify local owner access, Vault readiness, and release pins in the private workspace.' : working
+  {ownerConfirmed ? 'The owner confirmed local access, Vault readiness, and the existing app pins.'
+    : ready ? 'Verify local owner access, Vault readiness, and release pins in the private workspace.' : working
     ? 'Platfolio checks the deployed builds in the existing project before recording the update.'
     : blocker ?? 'Resume from this operation to verify the existing deployment.'}
 </p>
@@ -62,9 +67,18 @@ const reference = 'Operation ' + operation.id.slice(0, 8);
   <h2 id="workspace-update-progress">Update progress</h2>
   <ProgressMilestones label="Update progress" {steps} />
 </section>
+{error && <p role="alert" class="workspace-error">{error}</p>}
+{canConfirmOwner && <form class="workspace-form" method="post">
+  <input type="hidden" name="requestKey" value={randomUUID()} />
+  <input type="hidden" name="packageDigest" value={canConfirmOwner} />
+  <label><input name="localOwnerAccess" type="checkbox" required /> Local owner sign-in works</label>
+  <label><input name="vaultReady" type="checkbox" required /> Vault reports Ready</label>
+  <label><input name="appPinsRetained" type="checkbox" required /> Existing app release pins match</label>
+  <button name="action" value="confirm-owner-check" type="submit" class="button primary">Confirm owner checks</button>
+</form>}
 <div class="workspace-actions update-actions">
   {working && <a class="button primary" href={operationUrl}>Refresh update status</a>}
-  {ready && spoke.site && <a class="button primary" href={spoke.site} target="_blank" rel="noreferrer">Verify in {spoke.name} <span aria-hidden="true">↗</span></a>}
+  {ready && spoke.site && <a class="button primary" href={spoke.site} target="_blank" rel="noreferrer">{ownerConfirmed ? 'Open' : 'Verify in'} {spoke.name} <span aria-hidden="true">↗</span></a>}
   {canRetry && <>
     <form method="post"><input name="requestKey" type="hidden" value={randomUUID()} />
       <button type="submit" class="button primary">Resume update</button></form>

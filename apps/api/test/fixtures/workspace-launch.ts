@@ -37,6 +37,12 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
+const spokeOrigins = {
+  site: 'https://staged-fixture-site.up.railway.app',
+  api: 'https://staged-fixture-api.up.railway.app',
+  identity: 'https://staged-fixture-identity.up.railway.app',
+  registry: 'https://staged-fixture-registry.up.railway.app',
+};
 const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; endpointChecked?: boolean; providerDenied?: boolean; canonical?: boolean }>();
 const domainReconnect = candidate === 'domain-reconnect';
 const domainSignIn = candidate === 'domain-sign-in' || domainReconnect;
@@ -78,8 +84,9 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         await observe.step('Check the earlier deployment of production', 'WORKING');
         await wait(3_500);
         await observe.step('Check the earlier deployment of production', 'READY');
-        recovery.observeApiOrigin?.('production', 'https://staged-fixture-api.up.railway.app');
-        await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+        recovery.observeApiOrigin?.('production', spokeOrigins.api);
+        await observe.environment('production', spokeOrigins.site);
+        await observe.addresses?.('production', spokeOrigins);
       },
       async maintain(target, action, observe, beforeWrite) {
         if (candidate === 'removal' && action.action === 'wipe') {
@@ -110,7 +117,8 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         await wait(4_000);
         await observe.step('Update private-site-production', 'READY');
         await wait(4_000);
-        await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+        await observe.environment('production', spokeOrigins.site);
+        await observe.addresses?.('production', spokeOrigins);
       },
       async inspectRemoval(target) {
         if (candidate !== 'removal' || target.projectId !== fixtureProjectId(target.id) || target.workspaceId !== 'local-workspace' ||
@@ -162,9 +170,24 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
     .end('<a href="' + target.href.replaceAll('&', '&amp;') + '">Authorize local workspace</a>');
 });
 
-const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
-  ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
-  : fetch(url, options);
+const fixtureRequest: typeof fetch = async (url, options) => {
+  switch (String(url)) {
+    case spokeOrigins.api + '/api/v1/setup':
+      return Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' });
+    case spokeOrigins.site + '/status':
+      return Response.json({ status: 'ok' });
+    case spokeOrigins.site + '/version.json':
+      return Response.json({ commit: revision });
+    case spokeOrigins.api + '/version':
+      return Response.json({ commit: revision, installationRole: 'private' });
+    case spokeOrigins.api + '/readyz':
+      return Response.json({ status: 'ready', checks: [{ name: 'database', status: 'ok' }, { name: 'identity', status: 'ok' }] });
+    case spokeOrigins.identity + '/realms/platfolio/.well-known/openid-configuration':
+      return Response.json({ issuer: spokeOrigins.identity + '/realms/platfolio' });
+    default:
+      return fetch(url, options);
+  }
+};
 const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? { endpoint: async (_host, _origin, _pin, id, service) => {
   const domain = domains.get(id);
   if (!domain?.checked) return { reachable: false };

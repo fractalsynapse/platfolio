@@ -230,6 +230,17 @@ to Hub-managed installations. [Repository CI deployment guide](../../docs/MAINTA
   Repeated approvals or a lost reply recover the same operation. Reuse the
   existing reconciler and its original pin for an approved retry.
 
+### Finish a Hub-originated update
+
+An older update approved from the Hub can already be applied without a local
+managed review. The still-authorized approving Hub team owner opens that
+operation and confirms local owner access, Vault readiness and the app pins
+after checking the private workspace. The Hub reads the exact running site and
+API revision again and records the owner's confirmation against the saved
+operation and package. This path changes only the verification record and does
+not need Railway permission or a new installer. The spoke-originated signed
+verification flow keeps its existing checks.
+
 ### Contract and acceptance
 
 This workflow reuses the Administration, review and operation routes. Verify

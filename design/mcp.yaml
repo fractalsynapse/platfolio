@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.58
+version: 0.1.59
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -161,6 +161,7 @@ bindings:
     - revokeServerRunner
     - planWorkspaceUpdate
     - verifyWorkspaceUpdate
+    - confirmHubWorkspaceUpdate
     - approvePlan
     - revealSpokeBootstrap
     - beginServerSpokeOwnerSetup

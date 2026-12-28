@@ -214,7 +214,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         bind('marketplace-spoke', () => bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys)),
       ].filter((binding) => binding !== undefined);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
-        customDomainsEnabled, domainChecks);
+        customDomainsEnabled, domainChecks, fetchKeys);
       const customer = localHosting;
       const worker = customer && customerLaunch(customer, fetchKeys);
       const readServerConnection = async (teamId: string, appId?: string) =>

@@ -273,6 +273,20 @@ if (managed && team && Astro.request.method === 'POST') {
     if (saved?.data) return redirect(Astro.url.pathname);
     error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t confirm the workspace update.';
   }
+} else if (update && operation.hubWorkspaceOwnerCheck === 'awaiting_confirmation' && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('action') === 'confirm-owner-check') {
+    const packageDigest = String(form.get('packageDigest') ?? '');
+    if (packageDigest === operation.observed?.digest && form.get('localOwnerAccess') === 'on' &&
+        form.get('vaultReady') === 'on' && form.get('appPinsRetained') === 'on') {
+      const confirmed = await client.POST('/workspace-updates/operations/{operationId}/owner-confirmation', {
+        params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { packageDigest, localOwnerAccess: true, vaultReady: true, appPinsRetained: true },
+      }).catch(() => null);
+      if (confirmed?.data) return redirect(Astro.url.pathname);
+      error = confirmed?.error?.detail ?? 'Platfolio couldn’t confirm the workspace update.';
+    } else error = 'Check local owner access, Vault readiness, and the existing app pins before confirming.';
+  }
 } else if (handoverAddress && handoverData && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const identity = form?.get('identity');
