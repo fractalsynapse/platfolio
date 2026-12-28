@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
-import type { InstallationProvider } from '@platfolio/contracts/installation-provider';
+import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
@@ -76,6 +76,7 @@ test('the approving owner can confirm a legacy Hub update without Railway access
     id: operationId, teamId, actorId: reviewerId, installationId, release: { id: pin.releaseId, version: '0.13.21', pin },
     intent: { action: 'update', spokeId, expectedReleaseId: 'fixture-prior', packageReleaseId: pin.releaseId },
     target: { id: spokeId, projectId, workspaceId: 'fixture-placement', name: 'fixture-spoke', requested: ['production'] },
+    hostingConnectionId: 'former-railway-connection',
     expected: { ...pin, releaseId: 'fixture-prior', sourceCommit: previous }, workspaceName: 'Fixture workspace', createdAt,
   });
   assert.ok(await store.reserveWorkspaceReview({ id: operationId, actorId: reviewerId, teamId,
