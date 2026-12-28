@@ -23,3 +23,7 @@ playwright-report
 packages/plugin-sdk/dist
 .platfolio/plugins/.build-*
 .demogen
+
+# The identity image copies the canonical assets from packages/ui.
+apps/identity/themes/platfolio/login/resources/img/favicon.ico
+apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
