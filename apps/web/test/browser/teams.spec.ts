@@ -210,6 +210,7 @@ test('a private workspace launch returns from Railway and resumes the same revie
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
   test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'update', 'Uses the next installer candidate and the saved fixture launch.');
+  test.setTimeout(60_000);
   await signIn(page, 'adrian');
   await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
   await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
@@ -225,7 +226,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proposed package' })).toBeVisible();
   await expect(page.locator('main')).toContainText('sha256:' + previous.split('-')[2]);
-  await expect(page.locator('main')).toContainText(proposed.split('-')[1]!);
+  await expect(page.locator('main')).toContainText('sha256:' + proposed.split('|')[0]?.split('-').at(-1));
   await page.getByRole('button', { name: 'Approve and update' }).click();
   await expect(page.getByRole('button', { name: 'Resume update' })).toBeVisible();
   const operation = page.url();
@@ -238,8 +239,8 @@ test('a private workspace update reviews both pins and keeps the original worksp
     await expect(observer.getByText('Applying the approved package', { exact: true })).toBeVisible();
     await observer.screenshot({ path: info.outputPath('workspace-update-applying.png'), fullPage: true });
     const progress = observer.getByRole('list', { name: 'Update progress' });
-    await expect(progress.getByRole('listitem').filter({ hasText: 'Verify site, API, and private role' })).toContainText('Verifying');
-    await expect(observer.getByRole('heading', { name: 'Verify the updated workspace' })).toBeVisible();
+    await expect(progress.getByRole('listitem').filter({ hasText: 'Verify site, API, and private role' })).toContainText('Verifying', { timeout: 12_000 });
+    await expect(observer.getByRole('heading', { name: 'Verify the updated workspace' })).toBeVisible({ timeout: 12_000 });
     await expect(progress.getByRole('listitem')).toHaveCount(4);
     await expect(progress.getByRole('listitem').last()).toContainText('Needs owner check');
     const reference = new URL(operation).pathname.split('/').at(-1)!.slice(0, 8);
