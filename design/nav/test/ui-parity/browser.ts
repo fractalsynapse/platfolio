@@ -1,3 +1,4 @@
+import { syntheticDisplay } from '../../../fixtures/runtime/display.ts';
 import { issuer } from '../issuer/server.ts';
 import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
 import { feedbackReady, settledInputs } from './ready.ts';
@@ -22,13 +23,20 @@ const output = process.argv[2]!;
 const options = process.argv.slice(3);
 const control = options[0] === '--controls';
 const replay = options[0] === '--states';
-const selected = new Set(options.slice(control || replay ? 1 : 0));
+const journey = options[0] === '--journeys';
+const selected = new Set(options.slice(control || replay || journey ? 1 : 0));
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
   throw Error('Unknown screen selection');
 function needsControl(id: string) {
   const file = join(output, 'screens', id + '.json');
-  return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).status === 'different';
+  if (!existsSync(file)) return false;
+  const entry = original(id);
+  return entry.status === 'different' || (entry.results.some(changed) && needsJourney(id));
+}
+function needsJourney(id: string) {
+  const policy = entries[id]?.parity;
+  return !!policy && !['route', 'outcome'].includes(policy.journey);
 }
 function original(id: string) {
   return JSON.parse(readFileSync(join(output, 'screens', id + '.json'), 'utf8')) as Result;
@@ -75,13 +83,16 @@ const paused = new WeakSet<Page>();
 async function settle(p: Page) {
   if (paused.has(p)) {
     await p.evaluate(async () => {
+      document.documentElement.getBoundingClientRect();
       await document.fonts.ready;
     });
     return p.clock.runFor(32);
   }
   await p.evaluate(async () => {
+    document.documentElement.getBoundingClientRect();
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await document.fonts.ready;
   });
 }
 
@@ -107,7 +118,12 @@ async function sample(
   );
   const [a, b] = await Promise.all([inspect(web, ''), inspect(nav, prefix)]);
   const diffs = compare(a, b);
-  const label = [control ? id + '-control' : replay ? id + '-state' : id, width, theme, state].join('-');
+  const label = [
+    control ? id + '-control' : journey ? id + '-journey' : replay ? id + '-state' : id,
+    width,
+    theme,
+    state,
+  ].join('-');
   const [left, right] = await Promise.all(
     [web, nav].map((p) =>
       p.screenshot({ animations: 'disabled', caret: 'hide', fullPage: true, timeout: 10000 }),
@@ -136,6 +152,8 @@ async function runCase(
   const observations = new Set<string>();
   const record = {
     id,
+    ...(s.resultActivityTeam && { steps: [] as string[] }),
+    ...(journey && { mode: 'journey' as const, steps: [] as string[] }),
     proposed,
     results,
     notes: [] as string[],
@@ -217,13 +235,9 @@ async function runCase(
     (needsServerInputs(s) ||
       dock ||
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
-  const mode = !replay ? 'entry' : inputs ? 'inputs' : 'controls';
-  const { origin, signedIn, role, notes, run, destination, prepared } = await service.prepare(
-    sessionScreen(id),
-    s.scenario!,
-    path,
-    mode,
-  );
+  const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
+  const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared } =
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode);
   if (replay) {
     record.notes.push(
       inputs
@@ -245,6 +259,18 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   try {
+    if (
+      dock &&
+      /^(unsupported|unavailable|redacted|dock-attachment|expand|preview|dock-preview)$/.test(run.state.mode)
+    )
+      await live.addInitScript({
+        content:
+          '(() => { const __name = f => f; (' +
+          syntheticDisplay.toString() +
+          ')(' +
+          JSON.stringify(run.state.mode) +
+          '); })()',
+      });
     let removed = 0;
     const operation = path.startsWith('/dashboard/operations/');
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
@@ -258,6 +284,11 @@ async function runCase(
         } else await ctx.clock.setFixedTime(new Date(timestamp));
         if (signedIn && ctx === live)
           await ctx.addCookies([{ name: 'platfolio-session', value: handle, url: origin }]);
+        ctx.on('requestfailed', (request) => {
+          const reason = request.failure()?.errorText;
+          if (reason && reason !== 'net::ERR_ABORTED')
+            observations.add((ctx === live ? 'web' : 'design') + ' ' + request.resourceType() + ' ' + reason);
+        });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
           // A second, separate run isolates fixture-driven focus, prefill and auto-open
@@ -414,6 +445,52 @@ async function runCase(
         return response?.status();
       }),
     );
+    if (journey) {
+      // Use independent Playwright actions on apps/web/dist. No preview
+      // initializer, page-input middleware or feedback endpoint interception.
+      const { follow } = await import('./reach.ts');
+      live.on('response', (response) => {
+        if (!response.request().isNavigationRequest()) return;
+        const status = response.status();
+        record.notes.push('Journey navigation HTTP ' + status);
+        if (status >= 400) observations.add('Web journey returned HTTP ' + status);
+      });
+      live.on('page', (p) =>
+        p.on('pageerror', (e) => observations.add('Web popup: ' + e.message.slice(0, 200))),
+      );
+      web = await follow(web, s, record.steps!, async () => {
+        const { dispatch } = await import('../../../fixtures/operations/product.ts');
+        const { budget } = run.state.commerce;
+        const allocations = Array.from(run.state.priorities.allocations, ([proposalId, credits]) => ({
+          proposalId,
+          credits,
+        }));
+        // A second client reconfirms the allocation while the first still has an unsaved draft.
+        const response = await dispatch(
+          run.state,
+          new Request(
+            origin +
+              '/api/v2/teams/' +
+              run.state.commerce.teamId +
+              '/projects/' +
+              budget.projectId +
+              '/ballot',
+            {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'If-Match': '"' + run.state.revision + '"',
+                'Idempotency-Key': crypto.randomUUID(),
+              },
+              body: JSON.stringify({ periodId: budget.periodId, allocations }),
+            },
+          ),
+        );
+        if (!response.ok) throw Error('Concurrent ballot save failed ' + response.status);
+      });
+      pages[0] = web;
+      if (prepared()) observations.add('Unexpected state injection during a web journey');
+    }
     if (disclosure) {
       web = await disclosure;
       await web.waitForLoadState('load');
@@ -516,9 +593,102 @@ async function runCase(
           }
         }
       }
+    if (Boolean(s.resultActivityTeam) !== Boolean(expectedOutcome))
+      throw Error('Result record and required activity journey disagree');
+    // A receipt must be discoverable on the ordinary authenticated gateway.
+    // Independently reopen the verified result via the operator's activity.
+    if (s.resultActivityTeam && control === !!s.parity && !journey && !replay) {
+      const team = s.resultActivityTeam;
+      if (!/^[a-z0-9-]+$/.test(team)) throw Error('Invalid result team');
+      const target = origin + s.url;
+      const receipt = web.locator('[data-region=outcome]');
+      for (const page of [web, nav]) {
+        const outcome = page.locator('[data-region=outcome]');
+        await outcome.waitFor();
+        if ((await outcome.innerText()).trim() !== expectedOutcome)
+          throw Error('Missing verified result at entry');
+      }
+      await web.setViewportSize({ width: 1440, height: 950 });
+      await web.emulateMedia({ colorScheme: 'light' });
+      const activity = await web.goto(origin + '/dashboard/teams/' + team + '/activity');
+      if (activity?.status() !== 200 || (await receipt.count()))
+        throw Error('Outcome leaked or activity unavailable');
+      const [filtered] = await Promise.all([
+        web.waitForResponse(
+          (r) => r.request().isNavigationRequest() && new URL(r.url()).searchParams.get('type') === 'action',
+        ),
+        web.locator('form[aria-label="Activity filters"] select[name=type]').selectOption('action'),
+      ]);
+      if (filtered.status() !== 200) throw Error('Activity filter unavailable');
+      await web.waitForURL((url) => url.searchParams.get('type') === 'action');
+      if (await receipt.count()) throw Error('Outcome leaked onto filtered activity');
+      record.steps!.push('Filter completed actions');
+      const link = web.locator('main tbody a[href="' + s.url + '"]');
+      const href = await link.getAttribute('href');
+      if (!href || new URL(href, origin).href !== target) throw Error('Incorrect activity destination');
+      const [response] = await Promise.all([
+        web.waitForResponse((r) => r.request().isNavigationRequest() && r.url() === target),
+        link.click(),
+      ]);
+      if (response.status() !== 200) throw Error('Result unavailable from activity');
+      await web.waitForURL(target, { waitUntil: 'load' });
+      await web.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' });
+      await receipt.waitFor();
+      if ((await receipt.innerText()).trim() !== expectedOutcome)
+        throw Error('Wrong result on return from activity');
+      if (run.state.traces.some((t) => t.issue)) throw Error('Missing operation on return from activity');
+      await web.mouse.move(0, 0);
+      record.steps!.push('Open verified result from ' + team + ' activity');
+      for (const theme of themes)
+        for (const width of widths) results.push(await sample(web, nav, prefix, id, width, theme, 'receipt'));
+    }
+    // The managed repair also needs a usable worker key. A filled field alone
+    // cannot prove the real client can seal and confirm a replacement.
+    if (journey && id === 'managed-app-hosting-repair') {
+      for (const [button, state] of [
+        ['Check token', 'token-review'],
+        ['Save replacement token', 'token-saved'],
+      ] as const) {
+        await Promise.all(
+          pages.map(async (page) => {
+            await page.setViewportSize({ width: 1440, height: 950 });
+            // The previous matrix ended with compact dark media. Restore
+            // the same initial OS preference before the next document loads.
+            await page.emulateMedia({colorScheme:'light'});
+            await page.getByRole('button', { name: button, exact: true }).click();
+            if (state === 'token-review')
+              await page.getByRole('button', { name: 'Save replacement token', exact: true }).waitFor();
+            else await page.locator('main').filter({ hasText: 'Verified' }).waitFor();
+            await page.waitForLoadState('load');
+            await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached'});
+            await page.mouse.move(0, 0);
+          }),
+        );
+        record.steps!.push(button);
+        for (const theme of themes)
+          for (const width of widths) results.push(await sample(web, nav, prefix, id, width, theme, state));
+      }
+      if (
+        !run.state.access.byTeam
+          .get('product-engineering')
+          ?.some((c) => c.id === 'railway' && c.status === 'verified') ||
+        run.state.access.reviews.size
+      )
+        throw Error('Unconfirmed Railway replacement');
+    }
+    // Preserve both raw matrices. A named fixture exception earns a separate
+    // proof only after the ordinary gateway has completed the indexed task.
+    if (journey && s.parity?.exception && results.some(changed)) {
+      const { isolate } = await import('./reach.ts');
+      await isolate(nav, s.parity.exception);
+      record.steps!.push('Isolate ' + s.parity.exception);
+      for (const theme of themes)
+        for (const width of widths)
+          results.push(await sample(web, nav, prefix, id, width, theme, 'isolated'));
+    }
     if (statuses[0] === statuses[1] && statuses[0] && statuses[0] >= 400 && statuses[0] < 500)
       record.notes.push('Both builds returned the same blocker status.');
-    if (replay && run.state.traces.some((t) => t.issue))
+    if ((replay || journey) && run.state.traces.some((t) => t.issue))
       observations.add('State replay used an unsupported operation');
     if (control && removed !== 1) observations.add('Could not isolate exactly one preview initializer');
     const drift = results.some(changed);
@@ -528,9 +698,13 @@ async function runCase(
           statuses[0] !== statuses[1] ||
           redirect
         ? 'routing'
-        : proposed && !replay
+        : proposed && !replay && !control && !journey
           ? 'proposed'
-          : drift && !replay && notes.some((note) => !note.startsWith('Operation polling'))
+          : drift &&
+              !replay &&
+              !control &&
+              !journey &&
+              notes.some((note) => !note.startsWith('Operation polling'))
             ? 'seeded'
             : drift
               ? 'different'
@@ -539,6 +713,17 @@ async function runCase(
                 : 'match';
     return { ...record, role, statuses, mode };
   } catch (error) {
+    for (const ctx of [live, preview]) {
+      const page = ctx.pages()[0];
+      if (page && !page.isClosed()) {
+        const alert = await page
+          .locator('main [role=alert]')
+          .first()
+          .textContent({ timeout: 300 })
+          .catch(() => undefined);
+        if (alert) observations.add((ctx === live ? 'web' : 'design') + ' alert · ' + alert.slice(0, 150));
+      }
+    }
     observations.add(String(error).replaceAll(prefix, '').split('\n')[0]!.slice(0, 250));
     return record;
   } finally {
@@ -550,12 +735,14 @@ async function runCase(
 
 const jobs = control
   ? screens.filter(([id]) => needsControl(id))
-  : replay
-    ? screens.filter(([id]) => original(id).results.some(changed))
-    : screens;
+  : journey
+    ? screens.filter(([id]) => needsJourney(id) && original(id).results.some(changed))
+    : replay
+      ? screens.filter(([id]) => original(id).results.some(changed))
+      : screens;
 if (!jobs.length) process.exit(0);
 const total = jobs.length;
-for (const dir of ['images', 'details', 'screens', 'controls', 'states'])
+for (const dir of ['images', 'details', 'screens', 'controls', 'states', 'journeys'])
   mkdirSync(join(output, dir), { recursive: true });
 const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
 // Reusing partially painted tiles can round the same antialiased border
@@ -576,11 +763,20 @@ try {
         for (let item = jobs.shift(); item; item = jobs.shift()) {
           const result = await runCase(browser, service, design.origin, item);
           writeFileSync(
-            join(output, control ? 'controls' : replay ? 'states' : 'screens', result.id + '.json'),
+            join(
+              output,
+              control ? 'controls' : journey ? 'journeys' : replay ? 'states' : 'screens',
+              result.id + '.json',
+            ),
             JSON.stringify(result, null, 2),
           );
           if (++count % 25 === 0 || count === total)
-            console.log(control ? 'UI control' : replay ? 'UI states' : 'UI parity', count, '/', total);
+            console.log(
+              control ? 'UI control' : journey ? 'UI journey' : replay ? 'UI states' : 'UI parity',
+              count,
+              '/',
+              total,
+            );
         }
       } finally {
         service.stop();

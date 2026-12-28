@@ -1,3 +1,4 @@
+import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { providerPath, providerTask, startProvider } from '../../../fixtures/operations/providers.ts';
@@ -24,7 +25,7 @@ export async function grantInputs(Astro: Pick<AstroGlobal, 'url' | 'request' | '
       ? 'Access to ' + task.resource + ' is required before this task can continue.'
       : task.changes[1];
 
-  const pageProps = { title, team, task, error, guidance, providerPath, teams: state.teams } as const;
+  const pageProps = { title, team, task, error, guidance, providerPath, teams: orderedTeams(state.teams) } as const;
   const view = { grant: pageProps };
   return view;
 }

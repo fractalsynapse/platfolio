@@ -89,6 +89,9 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
         else prepare();
       }
       if (location.pathname + location.search !== base + start) return;
+      if (state === 'admin-key-issued') {
+        document.querySelector<HTMLButtonElement>('main button[name=action][value=issue]')?.click();
+      }
       if (state === 'domains-details' || state === 'domains-workspace-records') {
         document.querySelector('.domain-records-block, .domain-records')?.scrollIntoView({ block: 'start' });
       }
@@ -151,7 +154,10 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             publicDescription: 'Share verified sign-in with approved applications.',
           })) {
             const input = form.elements.namedItem(key) as HTMLInputElement;
-            if (input) input.value = value;
+            if (input) {
+              input.value = value;
+              if (input instanceof HTMLSelectElement) input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
           }
       }
       if (state === 'launch-configure') {
@@ -191,6 +197,8 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
           if (field) {
             field.value = value;
             field.dispatchEvent(new Event('input', { bubbles: true }));
+            if (field instanceof HTMLSelectElement && name === 'tag')
+              field.dispatchEvent(new Event('change', { bubbles: true }));
           }
         }
       }
@@ -200,7 +208,8 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       ) {
         document.querySelector<HTMLInputElement>('main input[name=displayName]')?.form?.requestSubmit();
       }
-      if (state.startsWith('edition-')) {
+      // Never overwrite the response to a failed submission with the initial draft.
+      if (state.startsWith('edition-') && !document.querySelector('main [role=alert]')) {
         const mode = state.slice(8);
         const values: Record<string, string> = {};
         if (mode.startsWith('package-') && mode !== 'package-submit') {
@@ -242,7 +251,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
           });
         if (mode === 'buyer') Object.assign(values, { buyerTeamId: '', localEnd: '' });
         if (mode === 'upload') values.changes = '';
-        if (mode === 'package-verify') values.proof = '';
+        if (mode === 'package-verify') values.proof = 'provenance';
         if (mode.startsWith('review-') && mode !== 'review-scope')
           values.reason = 'The release matches the declared capabilities and verified digest.';
         for (const [key, value] of Object.entries(values)) {
@@ -308,7 +317,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       const token = document.querySelector<HTMLInputElement>(
         '[aria-label="Railway workspace token"] input[type=password]',
       );
-      if (token) {
+      if (token && !document.querySelector(".workspace-error")) {
         const fill = () => {
           token.value = 'example-only-workspace';
           // React can still be attaching the server-rendered form when Astro
@@ -319,9 +328,13 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             token.form &&
             !document.querySelector('.workspace-error')
           ) {
-            const envelope = token.form.querySelector<HTMLInputElement>('input[name=encryptedHandoff]')!;
-            envelope.value = 'example-railway';
-            token.form.submit();
+            // Let the hydrated product form seal the synthetic value for this worker.
+            const button = token.form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+            const observer = new MutationObserver(() => {
+              if (!button.disabled) { observer.disconnect(); button.click(); }
+            });
+            if (!button.disabled) button.click();
+            else observer.observe(button, {attributes:true,attributeFilter:['disabled']});
           }
         };
         const island = token.closest('astro-island');

@@ -36,7 +36,7 @@ const starterMaterials = {
 };
 
 export function composePublicationWorker(teamId: string) {
-  const provider = sourcePromotionProvider();
+  const provider = sourcePromotionProvider('compose');
   const decisions = listingDecisionWorker();
   const builds = new Map<string, string>();
   let gathers = 0;

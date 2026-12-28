@@ -1,3 +1,4 @@
+import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import type { Model } from './contracts.ts';
@@ -15,12 +16,11 @@ export async function agentInputs(Astro: Pick<AstroGlobal, 'url' | 'request' | '
   let issued: Model['AgentApiKeyIssued'] | undefined;
   const grantUrl = '/teams/{teamId}/agent-grants/{agentGrantId}/keys';
   const expiresAt = '2027-01-25T15:24:00Z';
-  const first = view === 'key-issued' && !state.admin.visited.has(view);
-  if (first || Astro.request.method === 'POST') {
-    const form = first ? new FormData() : await Astro.request.formData();
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData();
     const value = (key: string) => String(form.get(key) ?? '');
-    const action = first ? 'issue' : value('action');
-    const agentGrantId = first ? 'gr-061' : value('grant');
+    const action = value('action');
+    const agentGrantId = value('grant');
     const header = { 'Idempotency-Key': value('key') || crypto.randomUUID() };
     const path = { teamId, agentGrantId };
     if (action === 'issue') {
@@ -74,8 +74,8 @@ export async function agentInputs(Astro: Pick<AstroGlobal, 'url' | 'request' | '
   ).flat();
   const settingsPage = {
     team: team,
-    teams: state.teams,
-    agents: { back, grants, keys, view, issued, error },
+    teams: orderedTeams(state.teams),
+    agents: { back, grants, keys, view: view === 'key-issued' && !state.admin.visited.has(view) ? 'issue' : view, issued, error },
   };
   return settingsPage;
 }

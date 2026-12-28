@@ -51,6 +51,11 @@ methods manually and keep review-only routes under `design/nav/src/review`.
 Before merging a parity repair, use `pnpm run ui:check --against origin/staging`
 to compare the committed file inventories and the local checkout in one report.
 Use `pnpm run ui:check` for UI regressions and [compare affected screens](docs/MAINTAINING.md#investigate-ui-parity) with `pnpm run ui:parity --workflow <id>`.
+Use `pnpm run ui:verify` for full UI parity. Use `--recorded` only to re-evaluate
+unchanged captures and `--compare-run path/to/report.json` to account for earlier
+failures. Derive parity claims from these commands. When a deviation requires a
+manual search, recount or browser check to detect, add a regression test and
+extend the validator before reporting parity.
 Run `pnpm run design:verify` for the shared UI and `pnpm run mockups:verify` for archive integrity.
 For visual acceptance, record the comparison basis and finding under `visualReview` in the index.
 Keep proposed capability labels independent of visual review. Never regenerate the archive from current pages.

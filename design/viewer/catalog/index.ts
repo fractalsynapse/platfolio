@@ -4,6 +4,8 @@ import { readProductContract } from '../../nav/src/server/contracts.ts';
 import type { Scenario } from '../../fixtures/scenarios/index.ts';
 
 export interface Screen {
+  resultActivityTeam?: string;
+  parity?: { journey: string; region: string; exception?: 'synthetic-password' | 'chat-registration' | 'provider-handoff'; reason: string };
   page: string;
   title: string;
   review: string;

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.75
+  version: 0.1.76
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -14609,6 +14609,17 @@ components:
       additionalProperties: false
       required: [ installationId, subjectId, issuer ]
       properties:
+        activeTeamId:
+          description: Last team selected by this operator. Check membership and role before use.
+          $ref: "#/components/schemas/Id"
+        recentResult:
+          description: Reference to the operator's recent completed activity. The reference grants no access. Reauthorize activity and check its destination before display.
+          type: object
+          additionalProperties: false
+          required: [ eventId, teamId ]
+          properties:
+            eventId: { $ref: "#/components/schemas/Id" }
+            teamId: { $ref: "#/components/schemas/Id" }
         installationId: { $ref: "#/components/schemas/Id" }
         subjectId: { $ref: "#/components/schemas/Id" }
         issuer: { $ref: "#/components/schemas/WebUrl" }
@@ -14872,6 +14883,29 @@ components:
       additionalProperties: false
       required: [ required, currentStep, marketplace, vault, mail ]
       properties:
+        inspection:
+          description: Current owner-only installation diagnostic. An advisory step never authorizes a change.
+          type: object
+          additionalProperties: false
+          required: [ step, subject, status, blocked, detail, facts, recommendation ]
+          properties:
+            step: { type: string, maxLength: 64 }
+            subject: { type: string, maxLength: 256 }
+            status: { type: string, maxLength: 128 }
+            blocked: { type: boolean }
+            detail: { type: string, maxLength: 1024 }
+            facts:
+              type: array
+              maxItems: 50
+              items:
+                type: object
+                additionalProperties: false
+                required: [ name, value ]
+                properties:
+                  name: { type: string, maxLength: 128 }
+                  value: { type: string, maxLength: 512 }
+            recommendation: { type: string, maxLength: 256 }
+            confirmation: { type: string, maxLength: 512 }
         required: { type: boolean }
         currentStep:
           type: string
@@ -17474,6 +17508,19 @@ components:
       additionalProperties: false
       required: [ id, integrationId, teamId, status ]
       properties:
+        enrollment:
+          description: Owner-visible step in the host credential lifecycle. Excludes key material and registration tokens.
+          type: object
+          additionalProperties: false
+          required: [ step, instruction, detail, observation, expired ]
+          properties:
+            step: { type: string, maxLength: 64 }
+            instruction: { type: string, maxLength: 256 }
+            detail: { type: string, maxLength: 512 }
+            observation: { type: string, maxLength: 512 }
+            expired: { type: boolean }
+            next: { type: string, maxLength: 64 }
+            action: { type: string, maxLength: 128 }
         id: { $ref: "#/components/schemas/Id" }
         integrationId: { $ref: "#/components/schemas/Id" }
         teamId: { $ref: "#/components/schemas/Id" }
@@ -18542,6 +18589,19 @@ components:
       additionalProperties: false
       required: [ nonsecretValues, secrets ]
       properties:
+        resourceRequirement:
+          type: object
+          description: Resource the owner must authorize before continuing the scoped plan.
+          additionalProperties: false
+          required: [ task, subject, resource, reason, requirement, status, planId ]
+          properties:
+            task: { $ref: "#/components/schemas/Id" }
+            subject: { type: string, maxLength: 240 }
+            resource: { type: string, maxLength: 500 }
+            reason: { type: string, maxLength: 500 }
+            requirement: { type: string, maxLength: 500 }
+            status: { type: string, enum: [ needed, blocked, pending, verified ] }
+            planId: { $ref: "#/components/schemas/Id" }
         nonsecretValues:
           type: array
           maxItems: 100
@@ -19182,6 +19242,20 @@ components:
       additionalProperties: false
       required: [ id, digest, scope, action, approval, expiresAt, blockers, changes ]
       properties:
+        decision:
+          description: Scoped decision for a plan with an explicit approval intent. The API still enforces approval policy, digest, expiration and role.
+          type: object
+          additionalProperties: false
+          required: [ subject, target, intent, approved ]
+          properties:
+            subject: { type: string, minLength: 1, maxLength: 300 }
+            target: { type: string, minLength: 1, maxLength: 500 }
+            intent: { type: string, minLength: 1, maxLength: 160 }
+            approved: { type: boolean }
+            requester: { type: string, maxLength: 200 }
+            instruction: { type: string, maxLength: 1000 }
+            returnPath: { type: string, maxLength: 2048 }
+            operationId: { $ref: "#/components/schemas/Id" }
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverRunnerRollout: { $ref: "#/components/schemas/ServerRunnerRolloutPlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
@@ -19337,6 +19411,11 @@ components:
       additionalProperties: false
       required: [ id, scope, action, state, createdAt, evidence, blockers, link ]
       properties:
+        decisionSubject:
+          description: Current outcome of the linked decision. Read the authorized plan for the approved scope and changes.
+          type: string
+          minLength: 1
+          maxLength: 300
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
         integrationContribution: { $ref: "#/components/schemas/RuntimeProductPlan" }
@@ -20677,6 +20756,21 @@ components:
       additionalProperties: false
       required: [ budget, allocations, shortlistedCount ]
       properties:
+        draft:
+          description: Authorized review of proposed allocations in this period. Does not modify the accepted ballot.
+          type: object
+          additionalProperties: false
+          required: [ proposalId, stage, source, personalCredits, allocations ]
+          properties:
+            proposalId: { $ref: "#/components/schemas/Id" }
+            stage: { type: string, enum: [ edit, stale, saved, review ] }
+            source: { type: string, enum: [ personal, team ] }
+            personalCredits: { type: integer, minimum: 0 }
+            allocations:
+              type: array
+              minItems: 1
+              maxItems: 10
+              items: { $ref: "#/components/schemas/TeamBallotAllocation" }
         shortlistedCount: { type: integer, minimum: 0 }
         budget: { $ref: "#/components/schemas/Credits" }
         allocations:
@@ -20976,6 +21070,9 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        keyManagement:
+          description: The team owner can review grants and request fallback API keys. Each operation independently authorizes the caller.
+          type: boolean
         items:
           type: array
           maxItems: 100
@@ -21087,6 +21184,17 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        dnsChoice:
+          description: Owner's pending DNS verification for this environment.
+          type: object
+          additionalProperties: false
+          required: [ mode, hostname, provider ]
+          properties:
+            mode:
+              type: string
+              enum: [ wrong-zone, missing, managed, needed, failed, review, verified, manual, delegation, return, provider-review, choose, changed, switch, authorize ]
+            hostname: { type: string, maxLength: 253 }
+            provider: { type: string, maxLength: 128 }
         items:
           type: array
           maxItems: 100
@@ -21154,6 +21262,7 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        deploymentActivity: { type: boolean, description: Recent deployment activity available for this team. }
         items:
           type: array
           maxItems: 100
@@ -21288,6 +21397,7 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        checkoutPaused: { type: boolean }
         items:
           type: array
           maxItems: 100

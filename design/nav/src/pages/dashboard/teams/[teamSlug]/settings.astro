@@ -1,4 +1,5 @@
 ---
+import { agentAccess } from '../../../../../../../apps/web/src/server/agent-access.ts';
 import SettingsPage from '@platfolio/ui/views/pages/SettingsPage.astro';
 import { randomUUID } from 'node:crypto';
 import { readTeamPage } from '../../../../../../../apps/web/src/server/team.ts';
@@ -13,9 +14,11 @@ const path = { teamId: team.id };
 const current = await client.GET('/teams/{teamId}', { params: { path } }).catch(() => null);
 const revision = current?.response.headers.get('ETag');
 if (!current?.data || !revision) return sessionUnavailable();
+const agents = Astro.locals.pageInputs?.settings ?? await agentAccess(Astro, scope);
+if (agents instanceof Response) return agents;
 let profile = current.data.profile;
 let error: string | undefined;
-if (Astro.request.method === 'POST') {
+if (!agents && Astro.request.method === 'POST') {
   const values = await Astro.request.formData().catch(() => null);
   const text = (name: string) => String(values?.get(name) ?? '').trim();
   const displayName = text('displayName');
@@ -31,6 +34,6 @@ if (Astro.request.method === 'POST') {
   Astro.response.status = result?.response.status ?? 503;
   error = result?.error?.title ?? 'Platfolio couldn’t save the team settings.';
 }
-const view = Astro.locals.pageInputs?.settings ?? { team: team, teams: teams, settings: { base, revision, profile, error, requestKey:randomUUID(), saved:Astro.url.searchParams.get('saved') === '1' } };
+const view = agents ?? { team: team, teams: teams, settings: { base, revision, profile, error, requestKey:randomUUID(), saved:Astro.url.searchParams.get('saved') === '1' } };
 ---
 <SettingsPage {...view} />

@@ -1,4 +1,5 @@
 ---
+import { integrationSelection } from '../../../../../apps/web/src/server/selection.ts';
 import IntegrationPage from '@platfolio/ui/views/pages/IntegrationPage.astro';
 import { productClient } from '../../../../../apps/web/src/server/product.ts';
 
@@ -15,6 +16,6 @@ const releases = item ? (await client.GET('/integrations/{integrationId}/release
 }).catch(() => undefined))?.data?.items ?? [] : [];
 
 const pageProps = { item, railway, action, releases } as const;
-const view = Astro.locals.pageInputs?.integration ?? { listing: pageProps };
+const view = Astro.locals.pageInputs?.integration ?? (item && await integrationSelection(Astro, item)) ?? { listing: pageProps };
 ---
 <IntegrationPage {...view} />

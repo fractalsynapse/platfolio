@@ -1,4 +1,5 @@
 import { expect,type Page } from '@playwright/test';
+import { attachScreenshot } from './ui-parity/ready.ts';
 
 export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   const product=page.frameLocator('#product');
@@ -24,6 +25,5 @@ export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   await expect(product.locator('.capture-image canvas')).toBeVisible();
   await zoom.click();
   await expect(zoom).toHaveAttribute('aria-pressed','false');
-  await product.getByRole('button',{name:'Attach screenshot'}).click();
-  await expect(widget.locator('[data-feedback-screenshot]')).toBeVisible();
+  await attachScreenshot(page, product);
 }

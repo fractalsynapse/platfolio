@@ -1,3 +1,5 @@
+import {workerPublicKey} from './railway-review.ts';
+import {installationCheck} from '../scenarios/inspection.ts';
 import type { Scenario } from '../scenarios/index.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
@@ -46,6 +48,15 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       if (setup.currentStep==='connect_services' || setup.currentStep==='ready') {
         setup.next={rel:'marketplace-connection',href:w.installation.origin+'/api/v2/teams/product-engineering/marketplace-connection'};
       }
+      if (w.scenario.startsWith('admin-')) {
+        const step=w.scenario.slice('admin-'.length);
+        const check=installationCheck(w,step);
+        if (check) return ok({...setup,inspection:{
+          step,subject:check.title,status:check.status,detail:check.detail,blocked:check.blocked,
+          facts:check.items.map(([name,value])=>({name,value})),recommendation:check.action,
+          ...(check.confirmation && {confirmation:check.confirmation}),
+        }});
+      }
       return ok(setup);
     case 'getMail': return ok(relay);
     case 'verifyMail':
@@ -55,7 +66,7 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       if (!w.scenario.startsWith('admin-')) setup.currentStep='prepare_vault';
       return ok(finish('verify_mail'),202);
     case 'getVault':
-      return ok({state:setup.vault,autoUnseal:setup.vault!=='sealed',workerPublicKey:'example-only'.repeat(45),
+      return ok({state:setup.vault,autoUnseal:setup.vault!=='sealed',workerPublicKey:workerPublicKey(w),
         ...(setup.vault==='sealed' && {recovery:{rel:'recovery',href:w.installation.origin+'/api/v2/setup/vault/recovery/'+recoveryId}})});
     case 'runVaultRecovery':
       if (body.encryptedHandoff!=='example-'+body.action || setup.currentStep!=='prepare_vault') return invalid;

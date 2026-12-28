@@ -23,7 +23,10 @@ export async function issuer() {
     };
     process.once('exit', close);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => process.exit(1));
-    for (let attempt = 0; attempt < 120; attempt++) {
+    // A cold realm import can still be migrating its schema after one minute
+    // on a busy builder. Gate on the actual rendered challenge, with a deadline.
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
       const response = await fetch(origin + '/realms/platfolio/design/login', {
         redirect: 'error',
         signal: AbortSignal.timeout(3000),

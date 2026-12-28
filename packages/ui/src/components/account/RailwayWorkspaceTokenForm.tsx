@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { encryptRailwayWorkspaceTokenReview } from '@platfolio/workspaces/recovery-crypto';
 
 type Props = {
@@ -9,6 +9,9 @@ type Props = {
 export function RailwayWorkspaceTokenForm({ workerKey, installationId, teamId, requestKey, replace, returnTo, cancelTo }: Props) {
   const token = useRef<HTMLInputElement>(null);
   const envelope = useRef<HTMLInputElement>(null);
+  const [ready, setReady] = useState(false);
+  // A native POST before hydration would have an empty sealed handoff.
+  useEffect(() => setReady(true), []);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,7 +45,7 @@ export function RailwayWorkspaceTokenForm({ workerKey, installationId, teamId, r
       <input type="password" ref={token} autoComplete="new-password" minLength={16} maxLength={2048} required />
     </label>
     <div className="workspace-actions">
-      <button type="submit" className="button primary" disabled={working}>
+      <button type="submit" className="button primary" disabled={!ready || working}>
         {working ? 'Checking token…' : 'Check token'}
       </button>
       <a className="button secondary" href={cancelTo}>Cancel</a>

@@ -1,3 +1,4 @@
+import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { randomUUID } from 'node:crypto';
 import { current } from '../../../fixtures/runtime/session.ts';
@@ -90,7 +91,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
   return {
     title,
     team,
-    teams: state.teams,
+    teams: orderedTeams(state.teams),
     record: {
       title,
       description: change.summary ?? record.target,

@@ -160,6 +160,13 @@ const pageProps = {
   disconnect,
   start,
 } as const;
-const view = Astro.locals.pageInputs?.connection ?? { connection: pageProps };
+const step = item.enrollment;
+const access = step && item.teamId === team.id && item.id === path.connectionId && step.step === Astro.url.searchParams.get('step')
+  ? { access: { team, teams, review: {
+      title: step.instruction, description: step.detail, evidence: step.observation, next: step.next,
+      label: step.action, back: base + '/connections', error: step.expired,
+    } } }
+  : undefined;
+const view = Astro.locals.pageInputs?.connection ?? access ?? { connection: pageProps };
 ---
 <ConnectionPage {...view} />

@@ -23,7 +23,7 @@ interface Props {
 }
 const { team, apps, members, events, base, path, includeApps, filters, fromDeployments, clearHref, firstHref, nextHref } = Astro.props;
 const { appId, environment, type } = filters;
-const labels = { deployment: 'Deployment activity', build: 'Build activity', approval: 'Approvals', connection: 'Connections' };
+const labels = { deployment: 'Deployment activity', build: 'Build activity', approval: 'Approvals', connection: 'Connections', ...(events.some(e=>e.link?.rel==='result') || type==='action' ? { action: 'Completed actions' } : {}) };
 const environments = [...new Set(apps.flatMap((app) => app.environments))].sort();
 const byApp = new Map(apps.map((app) => [app.id, app]));
 const byMember = new Map(members.map((member) => [member.id, member.displayName]));
