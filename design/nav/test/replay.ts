@@ -42,6 +42,10 @@ const errors = new Set<string>();
 try {
   const browser = await chromium.launch().catch((error: unknown) => {
     if (!(error instanceof Error) || !error.message.includes("Executable doesn't exist at")) throw error;
+    if (process.env.CI === 'true') {
+      execFileSync('pnpm', ['exec', 'playwright', 'install', 'chromium', '--only-shell'], { stdio: 'inherit' });
+      return chromium.launch();
+    }
     return chromium.launch({ channel: 'chrome' });
   });
   try {
