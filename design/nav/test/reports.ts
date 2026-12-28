@@ -1,4 +1,5 @@
 import { expect,type Page } from '@playwright/test';
+import { attachScreenshot } from './ui-parity/ready.ts';
 
 export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   const product=page.frameLocator('#product');
@@ -24,16 +25,5 @@ export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   await expect(product.locator('.capture-image canvas')).toBeVisible();
   await zoom.click();
   await expect(zoom).toHaveAttribute('aria-pressed','false');
-  // Fitting the full-size canvas changes the scroll extent of the nested dock.
-  // Confirm the button is in view before using the keyboard, then check
-  // both ends of the asynchronous screenshot handoff.
-  const attach=product.getByRole('button',{name:'Attach screenshot'});
-  await attach.scrollIntoViewIfNeeded();
-  await expect(attach).toBeInViewport();
-  await attach.focus();
-  await expect(attach).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(product.locator('[data-feedback-dock] > [role=status]')).toHaveText('Redacted screenshot ready for your report.');
-  await expect(product.locator('[data-capture-preview]')).toBeHidden();
-  await expect(widget.locator('[data-feedback-screenshot]')).toBeVisible();
+  await attachScreenshot(page, product);
 }

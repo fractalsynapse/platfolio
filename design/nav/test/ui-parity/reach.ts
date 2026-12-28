@@ -2,7 +2,7 @@
 // never DOM from the preview. Do not import initialControls or write browser state.
 import type { Locator, Page } from '@playwright/test';
 import type { Screen } from '../../../viewer/catalog/index.ts';
-import { feedbackReady, settledInputs } from './ready.ts';
+import { attachScreenshot, feedbackReady, settledInputs } from './ready.ts';
 
 export const regions = {
   search: 'header',
@@ -119,7 +119,7 @@ async function feedbackTask(page: Page, scenario: string, steps: string[]) {
       steps.push('Capture the synthetic tab through the product redaction pipeline');
       if (mode === 'expand') await page.locator('[data-zoom-capture]').click();
       if (['redacted', 'dock-attachment'].includes(mode)) {
-        await page.locator('[data-approve-capture]').press('Enter');
+        await attachScreenshot(page);
         steps.push('Approve the masked capture');
       }
     }

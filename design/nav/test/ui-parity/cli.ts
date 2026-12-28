@@ -337,6 +337,8 @@ async function main() {
       if (s.assessment.disposition !== 'resolve') continue;
       console.log(s.assessment.verdict + ' · ' + s.id + ' · ' + s.assessment.explanation);
       for (const phase of [s.control, s.replay, s.journey]) {
+        if (phase?.errors.length && phase.steps?.length)
+          console.log('  Completed actions · ' + phase.steps.join(' → '));
         for (const problem of phase?.errors ?? []) console.log('  ' + problem);
       }
       if (s.remainingFields.length) console.log('  Differences · ' + s.remainingFields.join(', '));

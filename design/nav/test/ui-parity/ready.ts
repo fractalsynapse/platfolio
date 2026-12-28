@@ -1,5 +1,26 @@
 import { expect, type Page, type FrameLocator } from '@playwright/test';
 
+// The dock has just reopened and the embedded document can still be laying
+// out its attachments. Confirm focus before Enter and verify both sides of
+// the asynchronous handoff before recording an approval.
+export async function attachScreenshot(page: Page, product: Page | FrameLocator = page) {
+  const attach = product.getByRole('button', { name: 'Attach screenshot', exact: true });
+  await attach.scrollIntoViewIfNeeded();
+  await expect(attach).toBeInViewport();
+  await attach.focus();
+  await expect(attach).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    product.locator('[data-feedback-dock] > [role=status]'),
+    'The dock must finish encoding the approved capture',
+  ).toHaveText('Redacted screenshot ready for your report.');
+  await expect(product.locator('[data-capture-preview]')).toBeHidden();
+  await expect(
+    product.frameLocator('[data-dock-app=feedback]').locator('[data-feedback-screenshot]'),
+    'The feedback document must confirm the screenshot attachment',
+  ).toBeVisible();
+}
+
 // Await user-visible outcomes, including secondary documents and asynchronous
 // operations. Equal blank frames or two spinners must not count as a match.
 export async function feedbackReady(page: Page, scenario: string) {
