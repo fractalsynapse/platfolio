@@ -105,6 +105,32 @@ export async function captureHost(host: HTMLElement): Promise<HTMLCanvasElement>
   }
 }
 
+// Main-thread canvas.toBlob can leave the callback queued under load.
+// Snapshot only the reviewed pixels, and stop the encoder if the review ends.
+async function encodePreview(canvas: HTMLCanvasElement, signal: AbortSignal): Promise<Blob | null> {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' ||
+      typeof createImageBitmap === 'undefined' || !OffscreenCanvas.prototype.convertToBlob) {
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  }
+  const bitmap = await createImageBitmap(canvas);
+  try {
+    if (signal.aborted) return null;
+    const worker = new Worker(new URL('./capture-encoder.ts', import.meta.url), { type: 'module' });
+    try {
+      return await new Promise<Blob | null>(resolve => {
+        signal.addEventListener('abort', () => resolve(null), { once: true });
+        worker.onerror = worker.onmessageerror = () => resolve(null);
+        worker.onmessage = ({ data }) => resolve(data instanceof Blob && data.type === 'image/png' ? data : null);
+        worker.postMessage(bitmap, [bitmap]);
+      });
+    } finally {
+      worker.terminate();
+    }
+  } finally {
+    bitmap.close();
+  }
+}
+
 export function previewCapture(root: HTMLElement, captured: HTMLCanvasElement, accept: (blob: Blob) => void,
   notify: (message: string) => void) {
   const preview = root.querySelector<HTMLCanvasElement>('canvas')!;
@@ -160,16 +186,20 @@ export function previewCapture(root: HTMLElement, captured: HTMLCanvasElement, a
   preview.addEventListener('pointercancel', () => { start = undefined; }, { signal });
   root.querySelector('[data-undo-mask]')!.addEventListener('click', () => { masks.pop(); draw(); }, { signal });
   root.querySelector('[data-discard-capture]')!.addEventListener('click', discard, { signal });
-  root.querySelector('[data-approve-capture]')!.addEventListener('click', () => {
-    preview.toBlob(blob => {
-      if (signal.aborted) return;
-      if (!blob || blob.size > fileLimit) {
-        notify('This redacted image exceeds the attachment limit. Discard it or attach another file.');
-        return;
-      }
-      accept(blob);
-      discard();
-    }, 'image/png');
+  const approve = root.querySelector<HTMLButtonElement>('[data-approve-capture]')!;
+  approve.disabled = false;
+  approve.addEventListener('click', async () => {
+    approve.disabled = true;
+    const blob = await encodePreview(preview, signal).catch(() => null);
+    if (signal.aborted) return;
+    approve.disabled = false;
+    if (!blob || !blob.size || blob.size > fileLimit) {
+      notify(blob?.size ? 'This redacted image exceeds the attachment limit. Discard it or attach another file.'
+        : 'The screenshot could not be encoded. Discard it or attach another file.');
+      return;
+    }
+    accept(blob);
+    discard();
   }, { signal });
   return discard;
 }
