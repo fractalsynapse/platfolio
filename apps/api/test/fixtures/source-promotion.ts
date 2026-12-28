@@ -9,7 +9,7 @@ import { proveBuildReview } from './source-build-acceptance.ts';
 import type { GithubComposeRead } from '../../../../packages/contracts/src/github-connection.ts';
 import { draftCompose } from './compose-draft.ts';
 
-export function sourcePromotionProvider() {
+export function sourcePromotionProvider(source: 'starter' | 'compose') {
   let snapshot: StateSnapshot | undefined;
   let applications = 0;
   let stageApplications = 0;
@@ -37,7 +37,13 @@ export function sourcePromotionProvider() {
     reply(command: CustomerHostingCommand) {
       if (command.action === 'hosting-apply' && command.body.target.build) {
         const { plan, target } = command.body;
-        assert.equal(plan.environments[0]?.name, target.build!.environment);
+        const destination = plan.environments[0]!;
+        if (source === 'starter' && destination.name === 'production') {
+          assert.equal(target.build!.environment, 'staging');
+          const staged = snapshot?.services.find(({ environment, name }) => environment === 'staging' && name === physicalServiceName('web', environment));
+          assert.ok(staged);
+          assert.equal(destination.services.find(({ name }) => name === 'web')?.digest, staged.deployedDigest);
+        } else assert.equal(destination.name, target.build!.environment);
         const started = update(plan);
         return Response.json({ instanceId: started.instanceId, services: started.services, domains: started.domains,
           planHash: plan.planHash, verified: true, failures: [], noop: false });
@@ -169,8 +175,11 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
   }
 
   assert.equal(stage.proposed?.sourceCommit, commit);
-  const old = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
-  const previous = await proveBuildReview(client, mcp, headers, production, old);
+  const unstaged = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
+  // A newer successful build in Production cannot displace the starter image
+  // that actually passed deployment in Staging.
+  assert.notEqual(unstaged.digest, stage.proposed!.digest);
+  const previous = await proveBuildReview(client, mcp, headers, production, stage.proposed!);
   await apply(previous);
   const stageScope = { ...app, environment: 'staging' };
   const next = await requestBuild(newerSourceTag, header(), stageScope);
