@@ -38,11 +38,12 @@ export async function railwayToken(request: typeof fetch, clientId: string, body
   const project = requiredScope === 'project:member';
   if (typeof data.access_token !== 'string' || !data.access_token || !Number.isFinite(Number(data.expires_in)) ||
       !(Number(data.expires_in) > 0) || (data.scope && !granted.includes(requiredScope)) ||
-      (project && (data.refresh_token || !granted.includes(requiredScope) ||
+      (project && (!granted.includes(requiredScope) ||
         granted.some(scope => !['openid', 'email', 'profile', requiredScope].includes(scope))))) {
     throw new Error('Railway did not authorize deployment');
   }
-  return { access: data.access_token, refresh: data.refresh_token,
+  // Railway can supply a refresh token even when project consent did not request offline access.
+  return { access: data.access_token, refresh: project ? undefined : data.refresh_token,
     expires: Date.now() + (project ? Math.min(Number(data.expires_in), 3600) : Number(data.expires_in)) * 1000 };
 }
 

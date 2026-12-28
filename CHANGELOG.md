@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Reconnect an existing Railway project when Railway supplies an unsolicited refresh token. The built-in installer keeps only the short-lived project access grant and still verifies the original project and production environment (#288).
+
 - Add local Demogen acceptance scenes for marketplace discovery and signed-in feedback (#752).
 
 - Mirror the web page tree in the design app. The UI validator reports missing files, handler drift and mismatched endpoint methods. Workflow 3.5 uses the platform pages and sign-in comparisons use the pinned Keycloak theme.
