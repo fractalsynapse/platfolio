@@ -1004,8 +1004,18 @@ export class MemoryStore implements Store {
 
   async completeWorkspaceReview(id: string, actorId: string, approvalId: string, now: string) {
     const row = this.workspaceReviews.get(id);
-    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || row.operation ||
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId ||
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    if (row.operation) {
+      const review = row.document as { managedUpdate?: unknown; intent?: { action?: string }; release?: { id?: string } };
+      const placement = this.installationJournals.get(row.operation.id);
+      if (!placement || placement.teamId !== row.teamId || placement.version !== row.operation.version ||
+          placement.updateOperationId !== id || placement.removedAt || placement.state !== 'ready' ||
+          row.operation.state !== 'ready' || row.managedUpdateSubmission || review.managedUpdate ||
+          review.intent?.action !== 'update' || row.operation.packageReleaseId !== review.release?.id) return;
+      row.completedAt ??= now;
+      return copy(row);
+    }
     if (!row.completedAt) {
       row.completedAt = now;
       this.recordTeamWork(reviewTeamActivity(row, 'connection_completed', now));

@@ -219,7 +219,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await page.getByRole('button', { name: 'Review update' }).click();
   await page.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
-  await expect(page).toHaveURL(workspace);
+  await expect(page).toHaveURL(workspace + '?railway=connected');
   await page.getByRole('button', { name: 'Review update' }).click();
   await expect(page.getByRole('heading', { name: 'Review workspace update' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
@@ -262,6 +262,16 @@ test('a private workspace update reviews both pins and keeps the original worksp
     await expect(serviceDetails).not.toHaveAttribute('open');
     await serviceDetails.locator('summary').click();
     await expect(serviceDetails.getByRole('list')).toBeVisible();
+    await observer.getByRole('checkbox', { name: 'Local owner sign-in works' }).check();
+    await observer.getByRole('checkbox', { name: 'Vault reports Ready' }).check();
+    await observer.getByRole('checkbox', { name: 'Existing app release pins match' }).check();
+    await observer.getByRole('button', { name: 'Confirm owner checks' }).click();
+    await expect(observer).toHaveURL(operation);
+    await expect(observer.getByRole('heading', { name: 'Workspace update verified' })).toBeVisible();
+    await expect(progress.getByRole('listitem').last()).toContainText('Confirmed');
+    await observer.reload();
+    await expect(observer.getByRole('heading', { name: 'Workspace update verified' })).toBeVisible();
+    await expect(observer.getByRole('button', { name: 'Resume update' })).toHaveCount(0);
   } finally { await observer.close(); }
   await page.bringToFront();
   await page.getByRole('link', { name: 'Back to workspace record' }).click();
