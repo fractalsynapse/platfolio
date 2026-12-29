@@ -351,7 +351,7 @@ export async function feedbackProject() {
   if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:['https://studio.example'],
     hubOrigin:installation.origin,intakeOrigin:installation.origin};
   return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
-    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: [{id:'chat',label:'Chat',src:'/chat'}] };
+    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: current().dock==='feedback' ? [] : [{id:'chat',label:'Chat',src:'/chat'}] };
 }
 
 export async function retainedFeedback(_request:Request, path:string) {

@@ -16,7 +16,9 @@ export function destination(action: Action, path: string, heading: string, scree
 // Use fresh, isolated clients for each edge. Never follow an expected URL on
 // behalf of the control or treat a preview reset as a product transition.
 type Receipt = { id: string; digest: string; changes: string[]; operationId: string };
-async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt) {
+type Reports = Array<{message:string;status:string}>;
+const widget = (page: Page) => page.locator('[data-dock-app=feedback]');
+async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports) {
   const before = new URL(page.url());
   const walkthrough = page.getByRole('region', { name: 'Marketplace walkthrough', exact: true });
   const pause = walkthrough.getByRole('button', { name: 'Pause walkthrough', exact: true });
@@ -30,7 +32,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       ? (['button'] as const)
       : (['link', 'button', 'tab', 'menuitem'] as const);
   const { menu, region, navigation } = action.control ?? {};
-  const scope = region ? page.locator('[data-region="' + region + '"]') : page;
+  const feedback = widget(page).contentFrame();
+  const list = feedback.locator('[data-feedback-list]');
+  const inDock = action.control?.frame === 'feedback';
+  if (inDock && (!(await widget(page).isVisible()) || (await list.locator('article button').first().isVisible() && !(await list.locator('h2').count()))))
+    return {status:'wrong initial feedback state'};
+  const scope = inDock ? feedback : region ? page.locator('[data-region="' + region + '"]') : page;
   const container = menu ? scope.locator('details:has(> summary[aria-label="' + menu + '"])') : scope;
   if (menu) {
     const toggle = container.locator(':scope > summary:visible');
@@ -133,6 +140,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     (await pause.isVisible()) &&
     !(await play.count()) &&
     (await clicked.jsonValue().catch(() => null))?.activated;
+  if (inDock) {
+    if (before.href !== after.href || beforeHeading.trim() !== heading || path !== catalog.screens[action.destination]?.url ||
+        action.expectedState !== 'feedbackList' || !reports || reports.length < 3 ||
+        !(await clicked.jsonValue()).activated)
+      return {status:'wrong feedback transition'};
+    await list.locator('article button').first().waitFor({state:'visible', timeout:5000});
+    const rows = list.locator('article');
+    if ((await rows.count()) !== reports.length || (await list.locator('h2').count()) ||
+        (await control.getAttribute('aria-pressed')) !== 'true' || (await feedback.locator('[data-feedback-submit]').isVisible()))
+      return {status:'wrong feedback list'};
+    for (const [i, report] of reports.entries()) {
+      const row = rows.nth(i);
+      const open = row.getByRole('button',{name:report.message, exact:true});
+      if (!(await open.isVisible()) || !(await open.isEnabled()) || (await row.locator('p').innerText()) !== report.status)
+        return {status:'wrong feedback record',index:i};
+    }
+    return {status:'reached', heading, path, requests, state:action.expectedState};
+  }
   if (before.href === after.href && beforeHeading?.trim() === heading && !started)
     return { status: 'no proven change', requests, click: await clicked.jsonValue().catch(() => undefined) };
   if (action.expectedState) {
@@ -264,10 +289,10 @@ export function uniqueState(
   );
 }
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports) {
   const [left, right] = await Promise.all([
-    follow(web, '', action, receipt),
-    follow(nav, prefix, action, receipt),
+    follow(web, '', action, receipt, reports),
+    follow(nav, prefix, action, receipt, reports),
   ]);
   const ambiguous = left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
@@ -301,6 +326,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       left.status = right.status = 'reached';
       reached = true;
     }
+  }
+  if (reached && diffs && action.control?.frame === 'feedback') {
+    const frames = await Promise.all([web,nav].map(async (page,i) => {
+      const frame = await (await widget(page).elementHandle())?.contentFrame();
+      if (!frame) throw Error('Feedback document disappeared');
+      return inspect(frame, i ? prefix : '');
+    }));
+    diffs.push(...compare(frames[0]!,frames[1]!).map(d => ({...d, path:'feedback/' + d.path})));
   }
   const differences = diffs?.length ?? null;
   return {

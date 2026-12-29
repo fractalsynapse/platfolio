@@ -494,6 +494,12 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
+    if (action?.control?.frame === 'feedback') {
+      const installed = await fetch(design + prefix + '/fixtures/dock', {
+        method:'POST', headers:{origin:design}, body:'feedback',
+      });
+      if (installed.status !== 204) throw Error('Cannot configure matching dock applications');
+    }
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
@@ -693,7 +699,10 @@ async function runCase(
               changes: change.plan.changes,
             }
           : undefined;
-      record.transition = await transition(web, nav, prefix, action, receipt);
+      const reports = action.expectedState === 'feedbackList'
+        ? Array.from(run.state.reports.values(), r => ({message:r.message, status:r.status.replaceAll('_', ' ')}))
+        : undefined;
+      record.transition = await transition(web, nav, prefix, action, receipt, reports);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

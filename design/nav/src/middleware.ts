@@ -33,6 +33,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  // Select the installed dock applications before visiting the source page.
+  // This fixture option never changes the reports or the active conversation.
+  if (path === '/fixtures/dock' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
+    if (!screen.actions?.some(a=>a.control?.frame==='feedback') || await ctx.request.text()!=='feedback')
+      return new Response(null,{status:400});
+    run.dock='feedback';
+    return new Response(null,{status:204});
+  }
   if (path === '/events/publication' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null, {status:403});
     const status = await ctx.request.text();

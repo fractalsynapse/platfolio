@@ -1,8 +1,8 @@
-import type { Page } from '@playwright/test';
+import type { Frame, Page } from '@playwright/test';
 
 // Capture semantic and visual information separately. Never collect submitted values,
 // hidden inputs, script bodies, session keys, generated classes or Astro's serialized props.
-export async function inspect(page: Page, prefix: string) {
+export async function inspect(page: Page | Frame, prefix: string) {
   const regions = await page.evaluate(
     async ({ prefix }) => {
       const normalize = (value: string) =>

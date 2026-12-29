@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { reset, session } from '../../fixtures/runtime/session.ts';
+import { context, reset, session } from '../../fixtures/runtime/session.ts';
 import { world } from '../../fixtures/entities/world.ts';
 
 test('a home session survives fixture additions when opening sign-in after a development reload', async t => {
@@ -28,4 +28,21 @@ test('a home session survives fixture additions when opening sign-in after a dev
   assert.equal(resumed.state.teams, teams);
   assert.equal(resumed.state.teams[0]!.displayName, 'Edited before reload');
   assert.equal(resumed.state.account.email, false);
+});
+
+test('a Feedback-only installation preserves reports and never changes the multi-app default', async t => {
+  const { feedbackProject } = await import('../../fixtures/operations/product.ts');
+  const id = crypto.randomUUID();
+  const open = () => session(id, 'report', 'report-list', 'http://127.0.0.1:4328');
+  t.after(() => reset(id));
+  const run = open();
+  const reports = structuredClone(run.state.reports);
+  assert.equal(reports.size, 3);
+  const apps = async () => (await context.run(open(), feedbackProject)).applications?.map(a => a.id);
+  assert.deepEqual(await apps(), ['chat']);
+  run.dock = 'feedback';
+  assert.deepEqual(await apps(), []);
+  assert.deepEqual(open().state.reports, reports);
+  reset(id);
+  assert.deepEqual(await apps(), ['chat']);
 });

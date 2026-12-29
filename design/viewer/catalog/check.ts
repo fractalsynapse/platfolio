@@ -150,7 +150,13 @@ for (const [id,s] of Object.entries(screens)) {
     if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
     if (action.control?.region !== undefined) assert.match(action.control.region,/^[a-z0-9-]+$/,id);
     if (action.control?.intro !== undefined) assert.equal(action.control.intro,true,id);
-    if (action.expectedState!==undefined) {
+    if (action.control?.frame || action.expectedState==='feedbackList') {
+      assert.deepEqual(action.control,{frame:'feedback',role:'button',name:'My feedback'},id);
+      assert.equal(action.expectedState,'feedbackList',id);
+      assert.ok(s.scenario?.startsWith('report-') && s.url?.endsWith('/domains'),id);
+      assert.equal(s.url,screens[action.destination]?.url,id);
+      assert.ok(['report-list','report-dock-list'].includes(screens[action.destination]!.scenario!),id);
+    } else if (action.expectedState!==undefined) {
       const target=screens[action.destination]!;
       const overview='dashboard-teams-fractalsynapse-c58a1a61';
       if (action.destination===overview) {

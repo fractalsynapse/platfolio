@@ -52,15 +52,13 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       },
       true,
     );
-    document.addEventListener(
-      'submit',
-      (e) => {
-        if (e.target instanceof HTMLFormElement) e.target.target = '_self';
-        if (e.target instanceof HTMLFormElement)
-          e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
-      },
-      true,
-    );
+    // Let islands handle local submissions first. Rewriting a cancelled
+    // submit leaves a synthetic action on the shared form after validation.
+    document.addEventListener('submit', (e) => {
+      if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) return;
+      e.target.target = '_self';
+      e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
+    });
     document.addEventListener('DOMContentLoaded', () => {
       if (window.parent !== window) window.parent.postMessage('preview-ready', location.origin);
     });
