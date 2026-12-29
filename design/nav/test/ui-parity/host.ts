@@ -27,6 +27,31 @@ export async function lane() {
     if (!row) return json(null, 503);
     const { origin } = row.state.installation;
     try {
+      // Local provider for a web checkout. The return is derived from the actual
+      // order created by the gateway. Confirmation is not a settlement event.
+      if (interaction && request.url === '/pay/development-inv-1042') {
+        const { commerce, teams, installation } = row.state;
+        const order = commerce.orders.get('development-inv-1042');
+        if (installation.role !== 'hub' || !teams.some(t => t.id === commerce.teamId && t.role === 'owner') ||
+            order?.teamId !== commerce.teamId || order?.state !== 'checkout_open' ||
+            order.checkout?.href !== 'https://checkout.stripe.com' + request.url ||
+            order.developmentCredits?.paidCreditQuantity !== 50 || order.price.currency !== 'usd' ||
+            commerce.budget.paidCredits !== 0 || order.receiptId) return json(null,403);
+        if (request.method === 'GET') {
+          response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(
+            '<h1>Confirm payment</h1><p>Order '+order.id+' · USD '+(order.price.amountMinor/100).toFixed(2)+
+            '</p><form method="post"><button name="confirm" value="yes">Confirm payment</button></form>');
+          return;
+        }
+        if (request.method !== 'POST' || request.headers.origin !== url) return json(null,403);
+        let answer = '';
+        for await (const chunk of request) answer += chunk;
+        if (answer !== 'confirm=yes') return json(null,400);
+        order.state = 'processing';
+        delete order.checkout;
+        response.writeHead(303,{location:origin+'/dashboard/teams/'+encodeURIComponent(order.teamId)+'/orders/'+order.id}).end();
+        return;
+      }
       if (request.url === '/inputs' && request.method === 'POST' && injected) {
         let path = '';
         for await (const chunk of request) path += chunk;

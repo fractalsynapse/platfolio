@@ -221,6 +221,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (summary && (await evidence.evaluate(el=>el.hasAttribute('open')))===expanding)
     return {status:'wrong initial disclosure'};
   await control.click({ timeout: 3000 });
+  if (action.label === 'Continue to Stripe') {
+    const handoff = new URL(page.url());
+    if (handoff.hostname !== '127.0.0.1' || handoff.protocol !== 'http:' ||
+        handoff.pathname !== (prefix ? prefix+'/payments/' : '/pay/')+'development-inv-1042' ||
+        !(await page.getByRole('heading',{name:'Confirm payment',exact:true}).isVisible()) ||
+        !(await page.getByText('Order development-inv-1042 · USD 25.00',{exact:true}).isVisible()))
+      return {status:'wrong checkout handoff'};
+    await page.getByRole('button',{name:'Confirm payment',exact:true}).click({timeout:3000});
+    if (methods.join() !== 'POST,GET,POST,GET' || requests.join() !== '303,200,303,200' ||
+        !(await page.getByText('Verifying payment',{exact:true}).isVisible()) ||
+        !(await page.getByText('development-inv-1042',{exact:true}).isVisible()) ||
+        await page.getByText('Receipt',{exact:true}).count())
+      return {status:'incorrect payment return',methods,requests};
+  }
   if (summary) {
     await page.waitForURL(url => url.pathname===before.pathname &&
       (expanding ? url.searchParams.get('verification')==='1' : !url.searchParams.has('verification')), {timeout:3000});

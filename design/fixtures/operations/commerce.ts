@@ -60,7 +60,8 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
       const price=body.expectedPrice as unknown as Model['Price'];
       if (terms.eligibility!=='eligible' || Number(body.offerRevision)!==terms.offerRevision ||
         price.amountMinor!==terms.price.amountMinor || price.currency!==terms.price.currency) return stale;
-      const id='pf-'+(1100+orders.size);
+      const id=terms.developmentCredits && !orders.has('development-inv-1042')
+        ? 'development-inv-1042' : 'pf-'+(1100+orders.size);
       const created:Model['Order']={teamId,id,offerId,offerRevision:1,state:'checkout_open',price,
         checkout:{rel:'checkout',href:'https://checkout.stripe.com/pay/'+id},
         ...(terms.developmentCredits && {developmentCredits:terms.developmentCredits})};

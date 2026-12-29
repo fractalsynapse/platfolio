@@ -393,6 +393,20 @@ async function runCase(
         });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
+          if (ctx === live && action?.label === 'Continue to Stripe' && route.request().isNavigationRequest()) {
+            const payment = '/pay/development-inv-1042';
+            if (url.href === service.apiOrigin + payment) return route.continue();
+            if (url.origin === origin && route.request().method() === 'POST') {
+              // Chromium follows redirects without invoking the route handler again.
+              const response = await route.fetch({ maxRedirects: 0 });
+              const headers = response.headers();
+              if (response.status() !== 303 || headers.location !== 'https://checkout.stripe.com' + payment) {
+                observations.add('Unexpected checkout response ' + response.status());
+                return route.abort();
+              }
+              return route.fulfill({response, headers:{...headers,location:service.apiOrigin + payment}});
+            }
+          }
           // A second, separate run isolates fixture-driven focus, prefill and auto-open
           // from product differences. Never alter the web response or the primary capture.
           if (
