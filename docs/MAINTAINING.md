@@ -1663,6 +1663,17 @@ with `--write` to apply the suggestions to the unchanged catalog. The planner
 cannot certify a transition. Run `pnpm run ui:repair actions --from <original-run> --out <actions>`
 for paired clicks and `progress.json`. The comparison rejects missing original
 actions. Run the complete gate for acceptance.
+
+On Linux, the repair command uses the same network split as the full gate
+when user namespaces are available. Run it from the host so the issuer can
+publish its temporary Keycloak port on host loopback. The validator runs
+the remaining browsers and gateways together on isolated loopback.
+
+Use `ui:diagnose --page <page-id>` to see shared buttons and matching links
+by page, or `--label <action-label>` to see the source, destination and
+regions containing potential navigation steps. Supply both the inventory
+and the action run. A candidate from discovery still needs a paired replay.
+
 Use `--full test-results/ui-parity` on the actions command to compare the
 fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
 groups unresolved tasks with controls and outcomes from the two applications.

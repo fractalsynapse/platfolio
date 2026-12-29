@@ -57,6 +57,9 @@ for (const [id, s] of Object.entries(catalog.screens)) {
     const shared = web.controls.filter((c) =>
       design.controls.some((d) => d.name === c.name && d.role === c.role && d.region === c.region),
     );
+    if (values.label) console.log(id, s.url, '→',target.url, '·',
+      shared.filter(c=>c.role==='link' && !c.disabled && c.targets.length)
+        .map(c=>[c.region,c.name,c.targets.includes(a.destination)?'target':''].filter(Boolean).join('/')).join(' · '));
     const controls = shared
       .filter(
         (c) =>
