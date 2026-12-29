@@ -1,3 +1,4 @@
+import { editShortlist } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
@@ -65,6 +66,27 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  if (action.returnToShortlist) {
+    const filtered=new URL(page.url());
+    const form=page.locator('form.priority-filters');
+    const name=world?.scenario==='priorities-search'?'q':'state';
+    const value=name==='q'?'DNS':'delivered';
+    if (filtered.searchParams.get(name)!==value || await form.locator('[name='+name+']').inputValue()!==value)
+      return {status:'incorrect starting filter'};
+    const back=page.getByRole('link',{name:'Proposal priorities',exact:true}).filter({visible:true});
+    if (await back.count()!==1) return {status:'missing priorities navigation'};
+    await back.click({timeout:3000});
+    await page.waitForLoadState('load');
+    if (page.url()!==filtered.origin+filtered.pathname || await form.locator('[name='+name+']').inputValue()!=='')
+      return {status:'failed to return to unfiltered priorities'};
+  }
+  if (action.ballotStep) {
+    const start=new URL(page.url());
+    const invalid=world ? await editShortlist(page,world,action.ballotStep) : 'missing fixture';
+    if (invalid || page.url()!==start.href || start.pathname.slice(prefix.length)+start.search!==catalog.screens[action.destination]?.url)
+      return {status:'incorrect ballot draft',invalid};
+    return {status:'ballot changed',state:action.ballotStep};
+  }
   if (action.searchStep) {
     const invalid=world ? await searchStep(page,prefix,world,action.searchStep) : 'fixture';
     if (invalid) return {status:'wrong search transition',invalid};
@@ -617,7 +639,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && (action.kind==='submit' || action.progressEvent) && source!==action.destination &&
+  if (source && (action.kind==='submit' || action.ballotStep || action.progressEvent) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -629,7 +651,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   ]);
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && action.progressEvent && left.status==='progress read' && right.status==='progress read');
-  const ambiguous = posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
+  const ambiguous = drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(
@@ -664,12 +687,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((posted || refreshed) && {beforeHashes}),
+      ...((posted || refreshed || drafted) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };
-    const initialProven = !(posted || refreshed) || (source && beforeHashes?.every(hash =>
+    const initialProven = !(posted || refreshed || drafted) || (source && beforeHashes?.every(hash =>
       uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
     if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';

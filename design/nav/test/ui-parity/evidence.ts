@@ -232,6 +232,7 @@ export function inputs() {
       'instant',
       'inventory',
       'queue',
+      'ballot',
       'installed',
       'connections',
       'search',

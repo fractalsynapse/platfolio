@@ -19172,6 +19172,8 @@ screens:
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
+        control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
+        returnToShortlist: true
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/archive/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/archive/compact-light.webp
@@ -19195,6 +19197,18 @@ screens:
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
         control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
+      - label: "Collapse shortlist"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-shortlist-collapsed-eaba0dab
+        kind: open
+        ballotStep: collapse
+      - label: "Remove funded proposal"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-remove-361407b9
+        kind: open
+        ballotStep: remove
+      - label: "Redistribute credits"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f
+        kind: open
+        ballotStep: redistribute
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp
@@ -19240,6 +19254,8 @@ screens:
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
+        control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
+        returnToShortlist: true
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/find/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/find/compact-light.webp
@@ -19430,6 +19446,10 @@ screens:
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
         control: {"role":"link","name":"Guide custom domain setup"}
+      - label: "Expand shortlist"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+        kind: open
+        ballotStep: expand
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/compact-light.webp
@@ -19453,6 +19473,7 @@ screens:
       - label: "Discard draft"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
         kind: recovery
+        ballotStep: discard
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/stale/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/stale/compact-light.webp

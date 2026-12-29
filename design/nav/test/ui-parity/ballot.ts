@@ -1,0 +1,65 @@
+import type { Page } from '@playwright/test';
+import type { World } from '../../../fixtures/entities/world.ts';
+
+export type BallotStep = 'collapse' | 'expand' | 'remove' | 'redistribute' | 'discard';
+
+export async function editShortlist(page:Page, world:World, step:BallotStep) {
+  const view=page.locator('[data-priority-workspace]');
+  const panel=view.locator('details');
+  const toggle=panel.locator('summary');
+  const save=panel.getByRole('button',{name:'Save team ballot',exact:true});
+  const status=view.locator('[data-draft-status]');
+  const ids=['guided-custom-domains','dns-alert'];
+  const {allocations,shortlist}=world.priorities;
+  if (world.installation.role!=='hub' || !world.teams.some(t=>t.id==='harbor-studio'&&t.role==='owner') ||
+      shortlist.size!==2 || allocations.size!==2 || allocations.get(ids[0]!)!==5 || allocations.get(ids[1]!)!==4 ||
+      !(await toggle.isVisible()) || (await toggle.innerText()).trim()!=='Shortlisted proposals (2)') return 'budget scope';
+
+  async function check(mode:'clean'|'collapsed'|'removed'|'changed'|'stale') {
+    const closed=mode==='collapsed';
+    const dirty=mode==='changed'||mode==='removed';
+    const stale=mode==='stale';
+    const values=dirty&&mode==='removed'?[0,4]:dirty||stale?[7,2]:[5,4];
+    if ((await panel.evaluate(el=>el.hasAttribute('open')))===closed ||
+        (await status.isVisible())!==(dirty||stale) || (await panel.locator('form').isVisible())===closed)
+      return 'disclosure';
+    if (!closed && (await save.isEnabled())!==dirty) return 'submission guard';
+    if (stale && !(await status.innerText()).includes('The team ballot changed.')) return 'stale notice';
+    if (dirty && (await status.innerText())!==(world.commerce.budget.usable+(mode==='removed'?5:0))+' credits available after your changes.')
+      return 'balance';
+    for (const [i,id] of ids.entries()) {
+      const selected=mode!=='removed'||i!==0;
+      for (const section of [panel,view.getByRole('region',{name:'Find proposals'})]) {
+        const credit=section.locator('[data-credits="'+id+'"]');
+        const interest=section.locator('[data-interest="'+id+'"]');
+        if ((await credit.inputValue())!==String(values[i]) || (await credit.isEnabled())!==selected ||
+            (await interest.isChecked())!==selected) return 'selection '+id;
+      }
+    }
+    const persisted=await view.evaluate(node=>{
+      const draft=JSON.parse(sessionStorage.getItem('platfolio.priority-draft.'+node.getAttribute('data-scope'))??'null');
+      return draft && {current:draft.revision===node.getAttribute('data-revision'),entries:draft.entries};
+    });
+    if (!persisted || persisted.current===stale || Object.keys(persisted.entries).length!==(mode==='removed'?1:dirty||stale?2:0))
+      return 'draft storage';
+    if (dirty||stale) for (const [id,row] of Object.entries(persisted.entries)) {
+      if ((row as {credits:number}).credits!==values[ids.indexOf(id)]) return 'draft amount';
+    }
+  }
+  const invalid=await check(step==='discard'?'stale':step==='expand'?'collapsed':'clean');
+  if (invalid) return 'before '+invalid;
+  if (step==='discard') await panel.getByRole('button',{name:'Discard draft',exact:true}).click();
+  else if (step==='expand'||step==='collapse') await toggle.click();
+  else if (step==='remove') await panel.locator('[data-interest=guided-custom-domains]').uncheck();
+  else {
+    for (const [i,id] of ids.entries()) {
+      const credit=panel.locator('[data-credits="'+id+'"]');
+      await credit.fill(i===0?'7':'2');
+      await credit.press('Tab');
+    }
+    if (!(await save.evaluate(el=>el.matches(':focus-visible')))) return 'missing keyboard focus on Save';
+    await view.getByRole('heading',{name:'Team budget',exact:true}).click();
+    if (await save.evaluate(el=>el.matches(':focus'))) return 'save retained focus';
+  }
+  return check(step==='collapse'?'collapsed':step==='remove'?'removed':step==='redistribute'?'changed':'clean');
+}
