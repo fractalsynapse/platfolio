@@ -1,3 +1,4 @@
+import { planSubject } from '../../../fixtures/operations/decision-context.ts';
 import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { randomUUID } from 'node:crypto';
@@ -79,7 +80,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
         : record.target
       : entry.page === 'review-plan' && !change.approval
         ? entry.title
-        : 'Review change';
+        : entry.page === 'operation' ? planSubject(change.decision.id) : 'Review change';
   const retry = agent
     ? 'Retry readiness check'
     : plan.action === 'retain_release'

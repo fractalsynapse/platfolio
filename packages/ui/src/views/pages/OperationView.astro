@@ -1,5 +1,6 @@
 ---
 import type { Model, ReadResult } from './model.ts';
+import OperationPlanLink from '@platfolio/ui/regions/OperationPlanLink.astro';
 import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import OperationProgress from '@platfolio/ui/regions/OperationProgress.astro';
@@ -281,6 +282,7 @@ const {
       {workspacePage && <a class="button secondary" href={workspacePage}>Workspace details</a>}
     </div>
   </section>
+  <OperationPlanLink {operation} />
 </Workspace> : (serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
   <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} {...(serverSpoke ? { description: serverSpoke.origins.site } : {})} />
   <section class="workspace-block workspace-full">
@@ -303,18 +305,23 @@ const {
       {operation.retryable && <button type="submit" name="action" value="retry" class="button secondary">Check reconciliation</button>}
     </form>}
   </section>
+  <OperationPlanLink {operation} />
 </Workspace> : managed ? <InstallationAdministration title="Private workspace update">
   <ManagedWorkspaceUpdateProgress {operation} plan={managedReview} hub={managedHub} {revision} {error} />
+  {!managedHub && <OperationPlanLink {operation} />}
 </InstallationAdministration> : federation ? <InstallationAdministration title={federationTitle(operation.action,operation.state)}>
   <FederationProgress title={federationTitle(operation.action,operation.state)} {operation} {working} {revision} />
+  <OperationPlanLink {operation} />
 </InstallationAdministration>
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
+  <OperationPlanLink {operation} />
 </Workspace>
 : developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={base + '/development'}>
   <WorkspaceHeading title="Development renewal verified" />
   <p>Stripe confirmed the reviewed renewal settings.</p>
   <a class="button secondary" href={base + '/development'}>Return to development subscriptions</a>
+  <OperationPlanLink {operation} />
 </Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
@@ -324,18 +331,21 @@ const {
   </WorkspaceHeading>
   <ListingDecisionDetails plan={reviewed.data} publisher={team.displayName} verified />
   <div class="workspace-actions"><a class="button primary" href={sellerBack}>Back to listing</a></div>
+  <OperationPlanLink {operation} />
 </Workspace>
 : launch && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceLaunchProgress {operation} workspace={workspace.name} railway={(launchConnection && launchConnection.label) || 'Railway'}
     installer={workspacePackage} {workspacePage} teamPage={base} {operationUrl} {revision}
     {working} canRetry={canRetry && team.role === 'owner'} {error} />
   {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
+  <OperationPlanLink {operation} />
 </Workspace>
 : update && team && workspace && workspacePage ? <Workspace {title} {team} teams={teams ?? []} {navigationPath}>
   <WorkspaceUpdateProgress {operation} spoke={workspace} team={{ displayName: team.displayName, href: base }} {workspacePage} {operationUrl}
     packageLabel={workspacePackage} {revision} {working} {...(error ? { error } : {})}
     canRetry={canRetry === true && team.role === 'owner'} />
   {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
+  <OperationPlanLink {operation} />
 </Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{accountRecovery ? 'Sign-in recovery' : appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
@@ -354,6 +364,7 @@ const {
     <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={environmentPage + '/configuration?view=app-access'}>Back to app access</a>
     {registration && <a href={registration.href} target="_blank" rel="noreferrer">View registration ↗</a>}
   </div>
+  <OperationPlanLink {operation} />
 </Workspace> : retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Service retirement</span></nav>
@@ -369,6 +380,7 @@ const {
     </form>}
     <a class:list={[ready && 'button primary']} href={environmentPage + '/dependencies'}>{ready ? 'View retired service' : 'Back to provided service'}</a>
   </div>
+  <OperationPlanLink {operation} />
 </Workspace> : publication && team && routes && app && app.data && environmentPage ? <Workspace title={publicationTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Publication record</span></nav>
@@ -392,12 +404,14 @@ const {
     </form>}
     <a class:list={[publicationComplete && 'button primary']} href={environmentPage + '/dependencies'}>Open provided service</a>
   </div>
+  <OperationPlanLink {operation} />
 </Workspace> : handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
   {team} teams={teams ?? []} navigationPath={routes.apps}>
   <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
     apps={routes.apps} app={routes.app} {environmentPage} lifecycle={environmentPage + '/lifecycle'}
     registry={team.role === 'owner' ? base + '/connections/registry#pull-instructions' : undefined}
     recipientName={(nextOperator && nextOperator.data?.displayName) || 'the approved operator'} {error} />
+  <OperationPlanLink {operation} />
 </Workspace> : <Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
   {(rollback || restore || retained || removing || binding) && environmentPage && app && app.data ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={base + '/apps'}>Apps</a> / <a href={base + '/apps/' + encodeURIComponent(app.data.slug)}>{app.data.displayName}</a> /
@@ -494,6 +508,7 @@ const {
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}
+      {!(starter && !ready) && !(deployment && !restore && !removing) && <OperationPlanLink {operation} />}
       {starter && !ready && operation.planId && <a class="button primary" href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>Review starter import</a>}
       {receiptLink && <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={new URL(receiptLink.href).pathname}>Back to acquired release</a>}
       {(registrySetup || registryAttach) && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}

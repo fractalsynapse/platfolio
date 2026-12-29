@@ -61,3 +61,11 @@ export function decisionRecord(
     },
   };
 }
+
+// Never join an operation from another scope to a submitted plan.
+export function matchesSubmittedPlan(plan: Model['Plan'], job: Model['Operation']) {
+  return job.id === plan.id && job.planId === plan.id && job.action === plan.action &&
+    job.scope.installationId === plan.scope.installationId && job.scope.teamId === plan.scope.teamId &&
+    job.scope.appId === plan.scope.appId && job.scope.environment === plan.scope.environment &&
+    job.scope.spokeId === plan.scope.spokeId;
+}

@@ -1,11 +1,13 @@
 ---
 import type { ComponentProps } from 'astro/types';
 import ChangeReviewView from './ChangeReviewView.astro';
+import RecordedPlanView from './RecordedPlanView.astro';
 import DecisionView from './DecisionView.astro';
 
 type Props =
+  | { recorded: ComponentProps<typeof RecordedPlanView> }
   | { review: ComponentProps<typeof ChangeReviewView> }
   | { decision: ComponentProps<typeof DecisionView> };
 const page = Astro.props;
 ---
-{'decision' in page ? <DecisionView {...page.decision} /> : <ChangeReviewView {...page.review} />}
+{'recorded' in page ? <RecordedPlanView {...page.recorded} /> : 'decision' in page ? <DecisionView {...page.decision} /> : <ChangeReviewView {...page.review} />}

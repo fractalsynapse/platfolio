@@ -4,6 +4,14 @@ import { decisions, gatewayDecision } from '../scenarios/decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
 
+// The plan retains its original subject after approval, even when opened
+// from an operation or a recovery screen instead of the review form.
+export function planSubject(id: string) {
+  return Object.values(catalog.screens).find(screen =>
+    screen.page === 'review-plan' && screen.scenario === 'review-' + id &&
+    screen.url === '/dashboard/changes/' + encodeURIComponent(id))?.title ?? 'Review change';
+}
+
 export function recordedDecision(w: World) {
   const change = w.change;
   const seed = change?.decision;
@@ -24,7 +32,7 @@ export function recordedDecision(w: World) {
       ? record.submit
       : entry?.page === 'review-plan' && !change.approval
         ? entry.title
-        : 'Review change',
+        : entry?.page === 'operation' ? planSubject(seed.id) : 'Review change',
     target: change.summary ?? record.target,
     intent: record.submit,
     approved: !!change.approval,

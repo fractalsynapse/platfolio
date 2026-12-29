@@ -14,6 +14,8 @@ const { positionals, values } = parseArgs({
     from: { type: 'string', default: 'test-results/ui-parity' },
     out: { type: 'string', default: 'test-results/ui-repair' },
     workflow: { type: 'string' },
+    label: { type: 'string' },
+    page: { type: 'string' },
     screen: { type: 'string' },
     recorded: { type: 'boolean' },
     full: { type: 'string' },
@@ -27,6 +29,8 @@ const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json
 const ids = Object.keys(catalog.screens).filter(
   (id) =>
     (!values.screen || id === values.screen) &&
+    (!values.label || catalog.screens[id]!.actions?.some((a) => a.label === values.label)) &&
+    (!values.page || catalog.screens[id]!.page === values.page) &&
     (!values.workflow || catalog.workflows[values.workflow]?.screens.includes(id)) &&
     (kind !== 'accessibility' || before.screens[id]!.issues),
 );
