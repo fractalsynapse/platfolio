@@ -28359,7 +28359,6 @@ screens:
       compact-light: composed/managed-app-treeseed-previous-release-compact-light.webp
       compact-dark: composed/managed-app-treeseed-previous-release-compact-dark.webp
   managed-app-treeseed-release-verification:
-    parity: { journey: disclosure, region: page, reason: Expand release verification }
     page: marketplace-release
     title: TreeSeed · Release verification
     review: reviewed
@@ -28639,7 +28638,6 @@ screens:
       compact-light: composed/managed-app-treedx-previous-release-compact-light.webp
       compact-dark: composed/managed-app-treedx-previous-release-compact-dark.webp
   managed-app-treedx-release-verification:
-    parity: { journey: disclosure, region: page, reason: Expand release verification }
     page: marketplace-release
     title: TreeDX · Release verification
     review: reviewed

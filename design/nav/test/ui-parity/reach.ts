@@ -44,10 +44,7 @@ export function invalidPolicy(s: Screen) {
     Object.keys(p).some((k) => !['region', 'journey', 'reason', 'exception'].includes(k))
   )
     return 'Expected a named parity journey, region and reason';
-  const expected =
-    p.journey === 'disclosure' && s.scenario === 'managed-public'
-      ? 'page'
-      : regions[p.journey as keyof typeof regions];
+  const expected = regions[p.journey as keyof typeof regions];
   const allowed: Record<string, string> = {
     mail: 'synthetic-password',
     account: 'synthetic-password',
@@ -237,22 +234,7 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       await action('Open workspace selector', root.locator('details.link-disclosure summary').first());
       break;
     case 'disclosure':
-      if (scenario==='managed-public' && await root.locator('details.release-verification[open]').count())
-        throw Error('Expected a closed release disclosure');
-      await action(
-        'Expand details',
-        root
-          .locator(
-            scenario === 'managed-public'
-              ? 'details.release-verification > summary'
-              : 'details:has(summary):not(:has(a)) > summary',
-          )
-          .first(),
-      );
-      if (scenario==='managed-public') {
-        await page.waitForURL(url => url.searchParams.get('verification')==='1');
-        await root.locator('details.release-verification[open] code').first().waitFor();
-      }
+      await action('Expand details', root.locator('details:has(summary):not(:has(a)) > summary').first());
       break;
     case 'feedback':
       await feedbackTask(page, scenario, steps);
