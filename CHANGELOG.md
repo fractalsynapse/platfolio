@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Serve the Hub Publishing entry with its published release list and wire the product checkout and signed webhook to the same scoped live Stripe provider (#288).
+
 - Use the published Demogen 0.1.5 package and matching pinned container by default for local and manual acceptance runs (#752).
 
 - Let the configured first-party publisher review one-time paid release offers while Stripe is off or checkout is paused (#288).
