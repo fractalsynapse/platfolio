@@ -26973,12 +26973,16 @@ screens:
     actions:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Integrations
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
       - label: Installed
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-catalog-desktop-light.webp
@@ -27001,18 +27005,25 @@ screens:
     actions:
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Deploy
         destination: managed-app-install
+        kind: open
       - label: Latest release
         destination: managed-app-treeseed-release
+        kind: open
       - label: Releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: 0.0.9
         destination: managed-app-treeseed-previous-release
+        kind: open
       - label: View changelog
         destination: managed-app-treeseed-releases
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treeseed-listing-desktop-light.webp
@@ -27035,24 +27046,34 @@ screens:
     actions:
       - label: Deploy 0.1.0
         destination: managed-app-install
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Overview
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: 0.0.9
         destination: managed-app-treeseed-previous-release
+        kind: open
       - label: Release 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
+        kind: open
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treeseed-releases-desktop-light.webp
@@ -27075,24 +27096,34 @@ screens:
     actions:
       - label: Deploy
         destination: managed-app-install
+        kind: open
       - label: Release verification
         destination: managed-app-treeseed-release-verification
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Overview
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
+        kind: open
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treeseed-release-desktop-light.webp
@@ -27115,22 +27146,31 @@ screens:
     actions:
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Overview
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treeseed-previous-release-desktop-light.webp
@@ -27154,26 +27194,37 @@ screens:
     actions:
       - label: Deploy
         destination: managed-app-install
+        kind: open
       - label: Release verification
         destination: managed-app-treeseed-release
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Overview
         destination: managed-app-treeseed-listing
+        kind: open
       - label: Releases
         destination: managed-app-treeseed-releases
+        kind: open
       - label: Release 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
+        kind: open
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treeseed-release-verification-desktop-light.webp
@@ -27196,18 +27247,25 @@ screens:
     actions:
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Deploy
         destination: managed-app-provider-configure
+        kind: open
       - label: Latest release
         destination: managed-app-treedx-release
+        kind: open
       - label: Releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: 0.2.0
         destination: managed-app-treedx-previous-release
+        kind: open
       - label: View changelog
         destination: managed-app-treedx-releases
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treedx-listing-desktop-light.webp
@@ -27230,24 +27288,34 @@ screens:
     actions:
       - label: Deploy 0.3.0
         destination: managed-app-provider-configure
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Overview
         destination: managed-app-treedx-listing
+        kind: open
       - label: 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: 0.2.0
         destination: managed-app-treedx-previous-release
+        kind: open
       - label: Release 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
+        kind: open
       - label: TreeDX README
         destination: managed-app-treedx-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treedx-releases-desktop-light.webp
@@ -27270,24 +27338,34 @@ screens:
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
+        kind: open
       - label: Release verification
         destination: managed-app-treedx-release-verification
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Overview
         destination: managed-app-treedx-listing
+        kind: open
       - label: Releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
+        kind: open
       - label: TreeDX README
         destination: managed-app-treedx-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treedx-release-desktop-light.webp
@@ -27310,22 +27388,31 @@ screens:
     actions:
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Overview
         destination: managed-app-treedx-listing
+        kind: open
       - label: Releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: Release 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: TreeDX README
         destination: managed-app-treedx-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treedx-previous-release-desktop-light.webp
@@ -27349,26 +27436,37 @@ screens:
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
+        kind: open
       - label: Release verification
         destination: managed-app-treedx-release
+        kind: open
       - label: Marketplace
         destination: managed-app-catalog
+        kind: open
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Back to releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: Overview
         destination: managed-app-treedx-listing
+        kind: open
       - label: Releases
         destination: managed-app-treedx-releases
+        kind: open
       - label: Release 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
+        kind: open
       - label: TreeDX README
         destination: managed-app-treedx-listing
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-treedx-release-verification-desktop-light.webp
@@ -27391,6 +27489,7 @@ screens:
     actions:
       - label: Review starter deployment
         destination: managed-app-starter-review
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-starter-configure-desktop-light.webp
@@ -27413,8 +27512,10 @@ screens:
     actions:
       - label: Edit starter configuration
         destination: managed-app-starter-configure
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-starter-review-desktop-light.webp
@@ -27437,16 +27538,22 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: Continue to workspace services
         destination: managed-app-configure-services
+        kind: open
       - label: Workspace services
         destination: managed-app-configure-services
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-install-desktop-light.webp
@@ -27469,18 +27576,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: Review deployment
         destination: managed-app-review
+        kind: open
       - label: Back to app and target
         destination: managed-app-install
+        kind: open
       - label: App and target
         destination: managed-app-install
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-configure-services-desktop-light.webp
@@ -27503,18 +27617,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: Request Archives access
         destination: managed-app-storage-wait
+        kind: open
       - label: Back to workspace services
         destination: managed-app-configure-services
+        kind: open
       - label: App and target
         destination: managed-app-install
+        kind: open
     state: blocked
     references:
       desktop-light: composed/managed-app-storage-choice-desktop-light.webp
@@ -27537,8 +27658,10 @@ screens:
     actions:
       - label: Choose another service
         destination: managed-app-configure-services
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-storage-wait-desktop-light.webp
@@ -27561,18 +27684,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: View TreeDX release
         destination: managed-app-treedx-release
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
       - label: App and target
         destination: managed-app-install
+        kind: open
     state: blocked
     references:
       desktop-light: composed/managed-app-storage-missing-desktop-light.webp
@@ -27595,14 +27725,19 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: Release notes
         destination: managed-app-treedx-release
+        kind: open
       - label: Review TreeDX deployment
         destination: managed-app-provider-review
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-provider-configure-desktop-light.webp
@@ -27625,14 +27760,19 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeDX
         destination: managed-app-treedx-listing
+        kind: open
       - label: 0.3.0
         destination: managed-app-treedx-release
+        kind: open
       - label: Approve and deploy TreeDX
         destination: managed-app-provider-ready
+        kind: open
       - label: Edit TreeDX configuration
         destination: managed-app-provider-configure
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-provider-review-desktop-light.webp
@@ -27655,8 +27795,10 @@ screens:
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-configure-services
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-provider-ready-desktop-light.webp
@@ -27679,18 +27821,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: Repair Railway connection
         destination: managed-app-hosting-repair
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
       - label: Workspace services
         destination: managed-app-configure-services
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-hosting-blocked-desktop-light.webp
@@ -27714,8 +27863,10 @@ screens:
     actions:
       - label: Check replacement grant
         destination: managed-app-hosting-restored
+        kind: open
       - label: Back to saved install
         destination: managed-app-hosting-blocked
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-hosting-repair-desktop-light.webp
@@ -27738,6 +27889,7 @@ screens:
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-install
+        kind: open
     state: verified
     references:
       desktop-light: composed/managed-app-hosting-restored-desktop-light.webp
@@ -27760,18 +27912,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Release notes
         destination: managed-app-treeseed-release
+        kind: open
       - label: Open Shared Identity setup
         destination: managed-app-identity-setup
+        kind: open
       - label: Back to Platforms
         destination: managed-app-catalog
+        kind: open
       - label: App and target
         destination: managed-app-install
+        kind: open
     state: blocked
     references:
       desktop-light: composed/managed-app-identity-blocked-desktop-light.webp
@@ -27794,8 +27953,10 @@ screens:
     actions:
       - label: Provision application realm
         destination: managed-app-configure-services
+        kind: open
       - label: Back to saved install
         destination: managed-app-identity-blocked
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-identity-setup-desktop-light.webp
@@ -27818,18 +27979,25 @@ screens:
     actions:
       - label: Platforms
         destination: managed-app-catalog
+        kind: open
       - label: TreeSeed
         destination: managed-app-treeseed-listing
+        kind: open
       - label: 0.1.0
         destination: managed-app-treeseed-release
+        kind: open
       - label: Configure deployment
         destination: managed-app-install
+        kind: open
       - label: Edit app and target
         destination: managed-app-install
+        kind: open
       - label: Edit workspace services
         destination: managed-app-configure-services
+        kind: open
       - label: Approve and deploy
         destination: managed-app-progress
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-review-desktop-light.webp
@@ -27852,6 +28020,7 @@ screens:
     actions:
       - label: Check deployment status
         destination: managed-app-ready
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-progress-desktop-light.webp
@@ -27874,8 +28043,10 @@ screens:
     actions:
       - label: Manage app access
         destination: managed-app-access
+        kind: open
       - label: View storage connection
         destination: managed-app-dependencies
+        kind: open
     state: verified
     references:
       desktop-light: composed/managed-app-ready-desktop-light.webp
@@ -27898,12 +28069,16 @@ screens:
     actions:
       - label: Invite app user
         destination: managed-app-invite
+        kind: open
       - label: Review sign-in recovery
         destination: managed-app-reset-review
+        kind: open
       - label: Review removal
         destination: managed-app-remove-review
+        kind: open
       - label: View storage connection
         destination: managed-app-dependencies
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-access-desktop-light.webp
@@ -27926,12 +28101,16 @@ screens:
     actions:
       - label: Send invitation
         destination: managed-app-invited
+        kind: open
       - label: Cancel
         destination: managed-app-access
+        kind: open
       - label: Review sign-in recovery
         destination: managed-app-reset-review
+        kind: open
       - label: Review removal
         destination: managed-app-remove-review
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-invite-desktop-light.webp
@@ -27954,10 +28133,13 @@ screens:
     actions:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
+        kind: open
       - label: Review removal
         destination: managed-app-remove-review
+        kind: open
       - label: Back to app access
         destination: managed-app-access
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-invited-desktop-light.webp
@@ -27980,8 +28162,10 @@ screens:
     actions:
       - label: Send reset link
         destination: managed-app-reset-sent
+        kind: open
       - label: Cancel
         destination: managed-app-access
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-reset-review-desktop-light.webp
@@ -28004,10 +28188,13 @@ screens:
     actions:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
+        kind: open
       - label: Review removal
         destination: managed-app-remove-review
+        kind: open
       - label: Back to app access
         destination: managed-app-access
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-reset-sent-desktop-light.webp
@@ -28030,8 +28217,10 @@ screens:
     actions:
       - label: Remove app access
         destination: managed-app-removed
+        kind: open
       - label: Cancel
         destination: managed-app-access
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-remove-review-desktop-light.webp
@@ -28054,6 +28243,7 @@ screens:
     actions:
       - label: Back to app access
         destination: managed-app-access
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-removed-desktop-light.webp
@@ -28076,6 +28266,7 @@ screens:
     actions:
       - label: Review memory change
         destination: managed-app-resize-review
+        kind: open
     state: editing
     references:
       desktop-light: composed/managed-app-resize-service-desktop-light.webp
@@ -28098,8 +28289,10 @@ screens:
     actions:
       - label: Approve memory change
         destination: managed-app-resize-verified
+        kind: open
       - label: Back to configuration
         destination: managed-app-resize-service
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-resize-review-desktop-light.webp
@@ -28122,6 +28315,7 @@ screens:
     actions:
       - label: Back to configuration
         destination: managed-app-resize-service
+        kind: open
     state: verified
     references:
       desktop-light: composed/managed-app-resize-verified-desktop-light.webp
@@ -28144,8 +28338,10 @@ screens:
     actions:
       - label: Review credential rotation
         destination: managed-app-rotation-review
+        kind: open
       - label: Manage app access
         destination: managed-app-access
+        kind: open
     state: ready
     references:
       desktop-light: composed/managed-app-dependencies-desktop-light.webp
@@ -28168,8 +28364,10 @@ screens:
     actions:
       - label: Approve rotation
         destination: managed-app-rotation-verified
+        kind: open
       - label: Cancel
         destination: managed-app-dependencies
+        kind: open
     state: review
     references:
       desktop-light: composed/managed-app-rotation-review-desktop-light.webp
@@ -28192,8 +28390,10 @@ screens:
     actions:
       - label: Retry verification
         destination: managed-app-rotation-verified
+        kind: open
       - label: Back to Dependencies
         destination: managed-app-dependencies
+        kind: open
     state: blocked
     references:
       desktop-light: composed/managed-app-rotation-retry-desktop-light.webp
@@ -28216,6 +28416,7 @@ screens:
     actions:
       - label: Back to Dependencies
         destination: managed-app-dependencies
+        kind: open
     state: verified
     references:
       desktop-light: composed/managed-app-rotation-verified-desktop-light.webp

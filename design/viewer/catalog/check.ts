@@ -144,8 +144,14 @@ for (const [id,s] of Object.entries(screens)) {
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   assert.ok(s.actions?.length,'Missing workflow transition for '+id);
   coverage[s.implementation]!.push(id);
+  const edges = new Set<string>();
   for (const action of s.actions ?? []) {
-    assert.ok(action.label && (!action.kind || ['open','submit','recovery'].includes(action.kind)),id);
+    assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
+    if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
+    if (action.expectedHeading !== undefined) assert.ok(action.expectedHeading.trim(),id);
+    const edge=JSON.stringify([action.label,action.destination]);
+    assert.ok(!edges.has(edge),'Duplicate transition '+id+' '+edge);
+    edges.add(edge);
     has(screens,action.destination);
   }
   for (const [variant,reference] of Object.entries(s.references)) {

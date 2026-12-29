@@ -1,0 +1,349 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { catalog } from '../../../viewer/catalog/index.ts';
+import { classify } from './policy.ts';
+import type { Audit } from './audit.ts';
+import type { Action, transition } from './transitions.ts';
+import type { Quality } from './quality.ts';
+import type { Variant } from './evidence.ts';
+
+type Signature = { pixels: string; semantics: string };
+type Baseline = Record<string, Signature>;
+type Edge = { action: Action; errors: string[]; result?: Awaited<ReturnType<typeof transition>> };
+type Cell = Variant & { audit: Signature & { web: Quality; design: Quality } };
+type Capture = { results: Cell[]; contracts: { web: string[]; design: string[] } };
+const reference = 'design/ui-approved.json';
+
+export function regression(before: Baseline, after: Baseline) {
+  const differences: Record<string, string[]> = {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const prior = before[key],
+      next = after[key];
+    const fields = !prior
+      ? ['new']
+      : !next
+        ? ['removed']
+        : ['pixels', 'semantics'].filter(
+            (field) => prior[field as keyof Signature] !== next[field as keyof Signature],
+          );
+    if (fields.length) differences[key] = fields;
+  }
+  return differences;
+}
+
+export function accepted(edge: Edge) {
+  return (
+    edge.errors.length === 0 &&
+    edge.result?.passed === true &&
+    edge.result.differences === 0 &&
+    edge.result.web.status === 'reached' &&
+    edge.result.design.status === 'reached'
+  );
+}
+
+export function diagnosis(e: Edge) {
+  const { web, design } = e.result ?? {};
+  const options = web?.candidates?.filter((name) => name && design?.candidates?.includes(name)) ?? [];
+  return accepted(e)
+    ? 'confirmed'
+    : e.errors.length
+      ? 'browser or fixture failure'
+      : !web || !design
+        ? 'missing evidence'
+        : web.status !== design.status
+          ? 'different outcomes'
+          : web.status === 'missing control' && options.length
+            ? 'missing name, matching address on both sides'
+            : web.status === 'reached'
+              ? 'different rendered results'
+              : web.status;
+}
+
+// Independent edge proofs form a graph, not a continuous authenticated
+// session. Never attribute a direct preview or an unrelated workflow to it.
+export function reachable(entry: string, members: string[], next: (id: string) => string[]) {
+  const allowed = new Set(members);
+  const visited = new Set([entry]);
+  for (const id of visited) for (const target of next(id)) if (allowed.has(target)) visited.add(target);
+  return members.filter((id) => !visited.has(id));
+}
+
+export function readiness(output: string, a: Audit) {
+  const write = (name: string, data: unknown) =>
+    writeFileSync(join(output, name + '.json'), JSON.stringify(data, null, 2) + '\n');
+  const read = (file: string) => JSON.parse(readFileSync(join(output, file + '.json'), 'utf8'));
+  const candidate: Baseline = {};
+  const findings = a.findings.map((f) => ({
+    ...f,
+    category:
+      f.rule === 'route.no-entry' && !a.screens.some((s) => s.probe && s.web === f.file)
+        ? 'unclassified'
+        : classify(f),
+  }));
+  const missing: string[] = [];
+  const responsive = new Map<string, Set<string>>(),
+    accessibility = new Map<string, Set<string>>();
+  const states = new Map<string, Set<string>>();
+  const mark = (map: Map<string, Set<string>>, key: string, id: string) => {
+    const ids = map.get(key) ?? new Set<string>();
+    ids.add(id);
+    map.set(key, ids);
+  };
+  const inventory = (map: Map<string, Set<string>>) =>
+    Object.fromEntries([...map].map(([k, set]) => [k, [...set]]));
+  const screens: Record<
+    string,
+    { actions: Edge[]; passed: number; contracts: Capture['contracts']; proposed: boolean; issues: number }
+  > = {};
+  let passed = 0,
+    actions = 0;
+  for (const [id, screen] of Object.entries(catalog.screens)) {
+    const capture: Capture = read('screens/' + id);
+    if (!Array.isArray(capture.contracts?.design) || !Array.isArray(capture.contracts?.web))
+      missing.push(id + '/contracts');
+    const edges: Edge[] = read('actions/' + id);
+    if (
+      !isDeepStrictEqual(
+        edges.map((e) => e.action),
+        screen.actions,
+      )
+    )
+      throw Error('Changed transition inventory ' + id);
+    const covered = edges.filter(accepted).length;
+    passed += covered;
+    actions += edges.length;
+    let issues = 0;
+    for (const width of [1440, 768, 360])
+      for (const theme of ['light', 'dark']) {
+        const key = id + '/' + width + '/' + theme;
+        const cells = capture.results.filter(
+          (v) => v.state === 'entry' && v.width === width && v.theme === theme,
+        );
+        const audit = cells[0]?.audit;
+        if (
+          cells.length !== 1 ||
+          !audit ||
+          ![audit.pixels, audit.semantics].every((v) => /^[a-f0-9]{64}$/.test(v))
+        ) {
+          missing.push(key);
+          continue;
+        }
+        candidate[key] = { pixels: audit.pixels, semantics: audit.semantics };
+        for (const side of ['design', 'web'] as const) {
+          const data = audit[side];
+          for (const problem of data.problems) {
+            mark(problem.startsWith('access:') ? accessibility : responsive, problem, key + '/' + side);
+            issues++;
+          }
+          for (const state of Object.keys(data.controls)) mark(states, side + '/' + state, id);
+        }
+      }
+    screens[id] = {
+      actions: edges,
+      passed: covered,
+      contracts: capture.contracts,
+      proposed: !!screen.proposed || screen.state === 'proposed',
+      issues,
+    };
+  }
+  const workflows = Object.fromEntries(
+    Object.entries(catalog.workflows).map(([id, w]) => {
+      const edges = w.screens.flatMap((key) => screens[key]!.actions);
+      const pending = w.screens.filter((key) => screens[key]!.actions.some((e) => !accepted(e)));
+      const unreachable = reachable(w.entry, w.screens, (key) =>
+        screens[key]!.actions.filter(accepted).map((e) => e.action.destination),
+      );
+      const disconnected = reachable(w.entry, w.screens, (key) =>
+        screens[key]!.actions.map((e) => e.action.destination),
+      );
+      const recovery = edges.filter((e) => e.action.kind === 'recovery');
+      return [
+        id,
+        {
+          screens: w.screens.length,
+          actions: edges.length,
+          passed: edges.filter(accepted).length,
+          recovery: recovery.length,
+          recovered: recovery.filter(accepted).length,
+          pending,
+          unreachable,
+          disconnected,
+        },
+      ];
+    }),
+  );
+  const approved = existsSync(reference);
+  const baseline = approved ? JSON.parse(readFileSync(reference, 'utf8')) : null;
+  if (approved && !/^[0-9a-f]{40}$/.test(baseline.revision)) throw Error('Invalid UI reference revision');
+  const changes = baseline ? regression(baseline.cells, candidate) : null;
+  const failures: Record<string, number> = {};
+  for (const edge of Object.values(screens)
+    .flatMap((s) => s.actions)
+    .filter((e) => !accepted(e))) {
+    const reason = edge.errors.length
+      ? 'browser or fixture error'
+      : edge.result?.differences
+        ? 'outcome differs'
+        : edge.result?.web.status + ' / ' + edge.result?.design.status;
+    failures[reason] = (failures[reason] ?? 0) + 1;
+  }
+  const unknown = findings.filter((f) => f.category === 'unclassified');
+  const diagnoses: Record<string, number> = {};
+  const csv = [
+    [
+      'Screen',
+      'Workflows',
+      'Kind',
+      'Label',
+      'Expected screen',
+      'Diagnosis',
+      'Web',
+      'Design',
+      'Web target alternatives',
+      'Design target alternatives',
+      'Errors',
+    ],
+  ];
+  for (const [id, s] of Object.entries(screens)) {
+    const owners = Object.entries(catalog.workflows)
+      .filter(([, w]) => w.screens.includes(id))
+      .map(([id]) => id)
+      .join(' ');
+    for (const edge of s.actions) {
+      const reason = diagnosis(edge);
+      diagnoses[reason] = (diagnoses[reason] ?? 0) + 1;
+      const { web, design } = edge.result ?? {};
+      csv.push([
+        id,
+        owners,
+        edge.action.kind,
+        edge.action.label,
+        edge.action.destination,
+        reason,
+        web?.status ?? '',
+        design?.status ?? '',
+        web?.candidates?.join(' | ') ?? '',
+        design?.candidates?.join(' | ') ?? '',
+        edge.errors.join(' | '),
+      ]);
+    }
+  }
+  writeFileSync(
+    join(output, 'actions.csv'),
+    csv
+      .map(
+        (row) =>
+          row.map((value) => '"' + value.replace(/^[=+@-]/, "'$&").replaceAll('"', '""') + '"').join(',') +
+          '\r\n',
+      )
+      .join(''),
+  );
+  const summary = {
+    screens: Object.keys(screens).length,
+    workflows: Object.keys(workflows).length,
+    reference: baseline?.revision ?? 'missing',
+    matrix: Object.keys(candidate).length,
+    missing: missing.length,
+    actions,
+    passed,
+    unresolved: actions - passed,
+    disconnectedWorkflows: Object.values(workflows).filter((w) => w.disconnected.length).length,
+    workflowsFullyConnected: Object.values(workflows).filter((w) => !w.unreachable.length).length,
+    workflowsWithAllActions: Object.values(workflows).filter((w) => !w.pending.length).length,
+    screensWithLayoutOrAccessIssues: Object.values(screens).filter((s) => s.issues > 0).length,
+    accessFindings: accessibility.size,
+    layoutFindings: responsive.size,
+    observedStates: states.size,
+    unclassified: unknown.length,
+    regressions: changes ? Object.keys(changes).length : 'missing approved reference',
+  };
+  write('candidate', candidate);
+  write('readiness', {
+    summary,
+    failures,
+    diagnoses,
+    missing,
+    workflows,
+    screens,
+    architecture: findings,
+    accessibility: inventory(accessibility),
+    responsive: inventory(responsive),
+    states: inventory(states),
+    changes,
+  });
+  const rows = [
+    '# Viewer readiness',
+    '',
+    ...Object.entries(summary).map(([key, value]) => '- ' + key + ' — ' + value),
+    '',
+    'See [detailed evidence](readiness.json) and [candidate fingerprints](candidate.json). A direct visit never counts as a control activation.',
+    '',
+    '## Action diagnoses',
+    '',
+    '[Action inventory](actions.csv) includes both outcomes and candidate link names. Candidates cannot establish acceptance.',
+    '',
+    ...Object.entries(diagnoses).map(([name, n]) => '- ' + name + ' — ' + n),
+    '',
+    '|Workflow|Screens|Confirmed actions|Recovery actions|Disconnected in index|Unreachable from entry|',
+    '|---|---:|---:|---:|---:|---:|',
+    ...Object.entries(workflows).map(
+      ([id, w]) =>
+        '|' +
+        id +
+        '|' +
+        w.screens +
+        '|' +
+        w.passed +
+        '/' +
+        w.actions +
+        '|' +
+        w.recovered +
+        '/' +
+        w.recovery +
+        '|' +
+        w.disconnected.length +
+        '|' +
+        w.unreachable.length +
+        '|',
+    ),
+    '',
+    '## Unresolved transitions',
+    '',
+    ...Object.entries(failures).map(([kind, count]) => '- ' + kind + ' — ' + count),
+    '',
+  ];
+  for (const [id, s] of Object.entries(screens))
+    for (const e of s.actions.filter((x) => !accepted(x)))
+      rows.push(
+        '- [' +
+          id +
+          '](actions/' +
+          id +
+          '.json) · ' +
+          e.action.label +
+          ' → ' +
+          e.action.destination +
+          ' · ' +
+          (e.errors[0] ??
+            (e.result
+              ? e.result.web.status +
+                ' / ' +
+                e.result.design.status +
+                ' · differences ' +
+                e.result.differences
+              : 'missing proof')),
+      );
+  writeFileSync(join(output, 'readiness.md'), rows.join('\n') + '\n');
+  console.log('Viewer readiness', summary, join(output, 'readiness.md'));
+  const ok =
+    !missing.length &&
+    passed === actions &&
+    summary.workflowsFullyConnected === summary.workflows &&
+    !accessibility.size &&
+    !responsive.size &&
+    !unknown.length &&
+    changes !== null &&
+    !Object.keys(changes).length;
+  return { ok, summary, workflows, screens };
+}

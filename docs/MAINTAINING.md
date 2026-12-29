@@ -1418,7 +1418,7 @@ Use these checks from the repository root with the repository's Chromium install
 | `pnpm run ui:test` | Test source rules, route priority, comparison logic, baseline and evidence handling. |
 | `pnpm run ui:parity` | Build the design site, ordinary web gateway and isolated web gateway with simulated inputs. Compare indexed screens and supplemental routes in Chromium and write a report. Use `--no-build` only with current outputs. |
 | `pnpm run ui:report` | Regrade the last matching browser evidence and verify the generated report. |
-| `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate, a fresh full browser comparison and report verification. Use `--recorded` to regrade existing full captures when the measured inputs and actions are unchanged. |
+| `pnpm run ui:verify` | Run design verification, validator tests, source checks, a fresh full browser comparison, indexed actions and viewer readiness. Use `--recorded` to regrade existing paired captures when the measured inputs and actions are unchanged. Design replay still runs. |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
 | `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
@@ -1624,6 +1624,75 @@ such as shared breakpoint values remain visible. Run `pnpm run ui:check --strict
 to check the whole source inventory, including any recorded errors. The full
 browser comparison exits nonzero for remaining differences, missing evidence,
 unverified screens and routing discrepancies. `ui:report` checks the recorded results and returns the same failure status.
+
+### Viewer readiness
+
+Run `pnpm run ui:verify` locally from the repository root. This includes
+`design:verify` once. It does not run the repository backend suite or use deployed
+services. The existing local Keycloak theme renderer still requires Docker.
+A full run starts isolated fixture sessions for indexed actions separately
+from the screenshot comparisons. No action is retried to clear a failure.
+
+An action in `design/index.yaml` requires a label, destination screen and kind
+(`open`, `submit` or `recovery`). By default the label is the exact accessible name.
+Use `control: { role: link, name: "Your workspaces" }` when the displayed name
+differs from the action description. Supported roles are link, button, menuitem
+and tab. Submissions default to button. An ambiguous address needs a distinguishing
+`expectedHeading`. Missing, disabled and ambiguous controls remain unresolved.
+An alternate link is a diagnostic hint only. The validator never follows the
+expected address to manufacture an arrival.
+
+Open `test-results/ui-parity/report.html` and filter by **Unconfirmed actions**
+or **Layout or accessibility**. The visual verdict alone cannot establish
+workflow completion. Filter by **Disconnected in index** to see missing paths
+before execution, or **No confirmed path** for the recorded outcomes. The sibling
+`readiness.md` lists every unresolved edge. The `actions.csv` inventory includes
+both outcomes and candidate link names.
+`readiness.json` separates graph gaps present in the index itself (`disconnected`)
+from missing paths through successful interactions (`unreachable`). Both graphs
+start at the workflow entry and stay within its membership. Independent action
+tests do not prove a continuous journey. Retain the multi-step design replays.
+
+Run `pnpm run ui:impact` for a changed-file inventory in
+`test-results/design/changes.json`. Use `--base <ref>` to change the Git base.
+Use `pnpm run ui:parity --component <name>` for focused fresh paired captures.
+After a complete run the following commands filter the current measurements
+without starting servers. Each accepts `--workflow <id>` or `--screen <id>`.
+
+- `pnpm run ui:interactions` lists failed actions and unreachable members.
+- `pnpm run ui:responsive` lists measured layout defects.
+- `pnpm run ui:accessibility` lists automated accessibility findings. Text contrast
+  checks apply to sampled text on known opaque solid backgrounds.
+- `pnpm run ui:regression` compares the candidate with the approved reference.
+
+The control state inventory records visible roles, regions and observed states.
+It cannot infer which unobserved product states should exist. Declare new scenarios,
+distinguishing comparisons and workflows in the index. Keep action-specific
+setup, recovery and focus checks in the browser journeys.
+
+The parity servers pin the JavaScript date to the approved staging capture
+instant, independently of the fixture event timestamps. Real network timers are unaffected. `pnpm run ui:clock` requires the
+built design site. It compares key creation and rotation in two isolated
+sessions and verifies that a one-minute offset changes the accessible expiry.
+
+The source error baseline remains empty. The separate `design/ui-approved.json`
+holds design pixel and semantic fingerprints for each screen, theme and width.
+`pnpm run ui:reference <approved-commit> --check-source` checks product files
+against Git. The initial import allows only explicit default action kinds, type-only
+catalog edits and verification changes. Without the flag, the command requires
+a complete capture and creates the reference exclusively. It cannot overwrite it.
+Use `--candidate` for a verified candidate under `test-results/ui-parity/` instead.
+For later approvals review the affected entries of `candidate.json` against the
+previous reference. Do not promote captures from a failing workflow to silence
+a discrepancy. The regression comparison is sensitive to rendering environment,
+including fonts and browser version.
+
+To measure repeatability, keep the entire first results directory and use
+`pnpm run ui:verify --compare-run path/to/first/report.json`. With matching
+input and journey signatures the validator also writes `stability.json`.
+Changed outcomes, fingerprints, visual verdicts, observed states or layout
+and accessibility findings fail the comparison. Preserve both runs. A second
+measurement cannot clear a failed first observation.
 
 ## Demogen acceptance
 

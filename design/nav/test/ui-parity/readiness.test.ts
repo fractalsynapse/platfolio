@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { accepted, regression, reachable } from './readiness.ts';
+import { classify, signatures } from './policy.ts';
+import { destination, type Action } from './transitions.ts';
+import { catalog } from '../../../viewer/catalog/index.ts';
+
+const action: Action = { label: 'Home', kind: 'open', destination: 'home' };
+const screen = { ...catalog.screens['home-c14cecec']!, url: '/' };
+test('require a unique route or an explicit expected heading for shared routes', () => {
+  const shared = { home: screen, other: screen };
+  assert.equal(destination(action, '/', 'Home', shared), 'ambiguous destination');
+  assert.equal(destination(action, '/', 'Home', { home: screen }), 'reached');
+  assert.equal(destination({ ...action, expectedHeading: 'Home' }, '/', 'Other', shared), 'wrong heading');
+  assert.equal(
+    destination({ ...action, expectedHeading: 'Home' }, '/wrong', 'Home', shared),
+    'wrong destination',
+  );
+});
+test('a declared success cannot conceal a browser failure or an outcome mismatch', () => {
+  const result = {
+    web: { status: 'reached', path: '/', requests: [200] },
+    design: { status: 'reached', path: '/', requests: [200] },
+    passed: true,
+    differences: 0,
+  };
+  assert.ok(accepted({ action, errors: [], result }));
+  assert.ok(!accepted({ action, errors: ['blocked'], result }));
+  assert.ok(!accepted({ action, errors: [], result: { ...result, differences: 1 } }));
+  assert.ok(!accepted({ action, errors: [] }));
+});
+test('regression requires the exact semantic and pixel inventory', () => {
+  const row = { pixels: '1', semantics: '2' };
+  assert.deepEqual(regression({ x: row, y: row }, { x: { ...row, pixels: '3' }, z: row }), {
+    x: ['pixels'],
+    y: ['removed'],
+    z: ['new'],
+  });
+  assert.deepEqual(regression({ x: row }, { x: { ...row, semantics: '4' } }), { x: ['semantics'] });
+});
+test('contract traces reject unknown operations and retain no values', () => {
+  const row = { operation: 'getSession', method: 'GET', status: 200, path: '/example/private' };
+  assert.ok(!JSON.stringify(signatures([row])).includes('private'));
+  assert.throws(() => signatures([{ ...row, operation: 'unknown' }]));
+  assert.throws(() => signatures([{ ...row, method: 'DELETE' }]));
+});
+test('a local page style cannot be classified as a shared dimension', () => {
+  assert.equal(
+    classify({
+      rule: 'css.dimension',
+      severity: 'review',
+      file: 'apps/web/src/pages/index.astro',
+      detail: 'width: 30rem',
+      line: 1,
+    }),
+    'unclassified',
+  );
+});
+
+import { chromium } from '@playwright/test';
+import { quality } from './quality.ts';
+import { transition } from './transitions.ts';
+
+test('the browser flags identical layout and naming defects on either side independently', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 360, height: 640 } });
+    await page.evaluate('window.__name = fn => fn');
+    await page.setContent(
+      '<html lang="en"><title>Test</title><main><h1>Title</h1><h3>Jump</h3><p style="color:#aaa;background:white">Low contrast</p><button></button><button disabled>Save</button><div style="width:800px">Wide content</div></main></html>',
+    );
+    const result = await quality(page);
+    assert.equal(result.controls['document/button disabled'], 1);
+    assert.ok(result.problems.includes('layout: document overflow'));
+    assert.ok(result.problems.some((p) => p.startsWith('access: text contrast')));
+    assert.ok(result.problems.some((p) => p.startsWith('access: skipped heading')));
+    assert.deepEqual(
+      result.problems.filter((p) => p.startsWith('access: unnamed')),
+      ['access: unnamed button in document'],
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
+test('trusted clicks must reach both intended addresses with equivalent content', async () => {
+  const browser = await chromium.launch();
+  const prefix = '/preview/synthetic/test';
+  try {
+    const web = await browser.newPage(),
+      design = await browser.newPage();
+    for (const page of [web, design]) {
+      await page.addInitScript('window.__name = fn => fn');
+      const base = page === web ? '' : prefix;
+      await page.route('**/*', (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: route.request().url().endsWith('/start')
+            ? '<main><h1>Start</h1><a href="' + base + '/">Home</a><button disabled>Submit</button></main>'
+            : '<main><h1>Home</h1></main>',
+        }),
+      );
+      await page.goto('http://127.0.0.1' + base + '/start');
+    }
+    const missing = await transition(web, design, prefix, {
+      ...action,
+      destination: 'home-c14cecec',
+      label: 'Absent',
+    });
+    assert.equal(missing.design.status, 'missing control');
+    assert.equal(missing.passed, false);
+    const disabled = await transition(web, design, prefix, { ...action, label: 'Submit', kind: 'submit' });
+    assert.equal(disabled.web.status, 'disabled control');
+    const click = await transition(web, design, prefix, {
+      ...action,
+      destination: 'home-c14cecec',
+      expectedHeading: 'Home',
+    });
+    assert.equal(click.passed, true, JSON.stringify(click));
+  } finally {
+    await browser.close();
+  }
+});
+
+import { inspect } from './inspect.ts';
+test('hydration input shapes compare nested types without retaining values or field names', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript('window.__name = fn => fn');
+    await page.route('**/*', (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<astro-island></astro-island>' }),
+    );
+    await page.goto('http://127.0.0.1/');
+    async function sample(value: unknown) {
+      await page
+        .locator('astro-island')
+        .evaluate(
+          (node, value) => node.setAttribute('props', JSON.stringify({ privateKey: [0, value] })),
+          value,
+        );
+      return JSON.stringify(await inspect(page, ''));
+    }
+    const first = await sample('synthetic-alpha');
+    assert.ok(!first.includes('privateKey') && !first.includes('synthetic-alpha'));
+    assert.equal(await sample('synthetic-beta'), first);
+    assert.notEqual(await sample(12345), first);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('reachability excludes paths through unrelated workflows and terminates at cycles', () => {
+  const graph: Record<string, string[]> = { a: ['b', 'outside'], b: ['a'], outside: ['c'], c: [] };
+  assert.deepEqual(
+    reachable('a', ['a', 'b', 'c'], (id) => graph[id]!),
+    ['c'],
+  );
+});
+
+import { changes } from './stability.ts';
+
+test('a second observation cannot hide a changed verdict, missing edge or extra state', () => {
+  assert.deepEqual(changes({ a: 'missing', b: true, c: ['same'] }, { a: 'reached', c: ['same'], d: 1 }), [
+    'a',
+    'b',
+    'd',
+  ]);
+});

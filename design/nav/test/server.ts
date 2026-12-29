@@ -1,3 +1,4 @@
+import { observationTime } from './ui-parity/instant.ts';
 import { strict as assert } from 'node:assert';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
@@ -16,11 +17,19 @@ export async function listen(server: Server) {
   return 'http://' + host + ':' + address.port;
 }
 
-export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false) {
+export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false, clock = observationTime) {
   const probe = createServer();
   const origin = await listen(probe);
   await new Promise<void>(resolve=>probe.close(()=>resolve()));
-  const child = spawn(process.execPath,[entry],{stdio:'inherit',env:{
+  const args = [entry];
+  // Align server-rendered defaults with the fixture browser. Only Date is
+  // fixed in the disposable child. Network timeouts and timers remain real.
+  {
+    assert.ok(Number.isSafeInteger(clock));
+    const module = "import {mock} from 'node:test';mock.timers.enable({apis:['Date'],now:"+clock+"});";
+    args.unshift('--import','data:text/javascript,'+encodeURIComponent(module));
+  }
+  const child = spawn(process.execPath,args,{stdio:'inherit',env:{
     NODE_ENV:'production',
     ...(localIssuer && profile==='spoke' && {PLATFOLIO_SERVER_OWNER_SETUP:JSON.stringify({hubSite:'https://hub.example'})}), HOST:host, PORT:new URL(origin).port,
     ...(api && {PLATFOLIO_DEPLOY_PROFILE:profile, PLATFOLIO_INTEGRATION_MARKETPLACE:marketplace?'on':'off', PLATFOLIO_SITE_ORIGIN:origin,

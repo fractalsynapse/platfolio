@@ -1,3 +1,5 @@
+import { stability } from './stability.ts';
+import { readiness } from './readiness.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -144,6 +146,26 @@ async function main() {
       console.log(issue.file + ' · ' + issue.rule + ' · ' + issue.detail);
   }
   const scope = select(a, filters);
+  if (values.changed) {
+    const affected = a.screens.filter((s) => scope.ids.has(s.id));
+    const controls = a.screens.filter((s) => !s.probe && !scope.ids.has(s.id)).slice(0, 2);
+    const impact = {
+      changed: filters.changed,
+      affected: affected.map((s) => s.id),
+      controls: controls.map((s) => s.id),
+      workflows: [...new Set(affected.flatMap((s) => s.workflows))],
+      pages: [...new Set(affected.map((s) => s.page))],
+    };
+    mkdirSync('test-results/design', { recursive: true });
+    writeFileSync('test-results/design/changes.json', JSON.stringify(impact, null, 2));
+    console.log(
+      'UI impact',
+      affected.length,
+      'screens',
+      impact.workflows.length,
+      'workflows · test-results/design/changes.json',
+    );
+  }
   if (values['record-baseline'] && a.tree.issues.length)
     throw Error('Page tree differences must be fixed before recording a baseline.');
   const file = 'design/ui-baseline.json';
@@ -178,6 +200,7 @@ async function main() {
     throw Error(
       'The comparison report would be overwritten. Use a previous report outside the output directory.',
     );
+  let fullViewer = command === 'verify';
   const results: Result[] = [];
   const revision = git('rev-parse', '--short', 'HEAD') + (git('status', '--short') ? ' + local changes' : '');
   if (!check) {
@@ -259,6 +282,12 @@ async function main() {
       writeFileSync(join(output, 'report.json'), JSON.stringify({ revision, status: 'incomplete', ids }));
       for (const dir of [
         'screens',
+        'actions',
+        'candidate.json',
+        'actions.csv',
+        'readiness.md',
+        'readiness.json',
+        'stability.json',
         'details',
         'images',
         'controls',
@@ -275,6 +304,7 @@ async function main() {
     requireInventory('Recorded browser selection', ids, prior.ids);
     if (prior.signature !== inputs() || JSON.stringify(prior.ids) !== JSON.stringify(ids))
       throw Error('Comparison inputs or selection changed. Run ui:parity with this selection.');
+    if (mode === 'report' && prior.viewer && !filtered) fullViewer = true;
     // Refresh independent journeys without repeating identical entry captures.
     // Never accept saved results after changing the browser actions.
     const journeySource = () =>
@@ -285,9 +315,13 @@ async function main() {
     if (mode === 'parity' && !values['repeat-entry']) {
       rmSync(join(output, 'journeys'), { recursive: true, force: true });
       capture(output, ['--journeys']);
+      if (command === 'verify') capture(output, ['--actions']);
       if (signature !== inputs() || journeys !== journeySource())
         throw Error('Journey inputs changed during comparison');
-      writeFileSync(manifest, JSON.stringify({ ids, signature, journeys: digest(journeys) }));
+      writeFileSync(
+        manifest,
+        JSON.stringify({ ids, signature, journeys: digest(journeys), viewer: fullViewer }),
+      );
     } else if (prior.journeys !== digest(journeys))
       throw Error('Journey actions changed. Run ui:parity --recheck-journeys.');
     if (values['repeat-entry']) {
@@ -309,7 +343,8 @@ async function main() {
     }
     for (const id of ids) results.push(withState(output, id, entries[id]?.parity?.journey));
   }
-  const review = report(output, focused, results, debt, revision, values['compare-run']);
+  const viewer = fullViewer ? readiness(output, a) : undefined;
+  const review = report(output, focused, results, debt, revision, values['compare-run'], viewer);
   const { summary } = review;
   if (summary.changes) {
     console.log('Previous run comparison', summary.changes);
@@ -386,6 +421,8 @@ async function main() {
   if (results.length) {
     verifyArtifacts(output, review, results);
     await verifyDashboard(output, review);
+    if (viewer && !viewer.ok) process.exitCode = 1;
+    if (viewer && values['compare-run'] && stability(output, values['compare-run'])===false) process.exitCode=1;
     console.log('Verified report · JSON, CSV inventories, summary links and offline browser filters');
     console.log(
       summary.screens +
@@ -395,8 +432,11 @@ async function main() {
         summary.changedScreens +
         ' initial differences · ' +
         summary.unresolved +
-        ' unresolved cases',
+        ' unresolved visual comparisons',
     );
+    if(viewer) console.log('Viewer readiness ·',viewer.ok?'passed':'failed','·',viewer.summary.unresolved,
+      'unconfirmed actions ·',viewer.summary.disconnectedWorkflows,'workflows with index gaps ·',
+      viewer.summary.screensWithLayoutOrAccessIssues,'screens with layout or accessibility findings ·',join(output,'readiness.md'));
   }
   if (
     a.tree.issues.length ||

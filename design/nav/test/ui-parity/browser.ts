@@ -1,3 +1,7 @@
+import { quality } from './quality.ts';
+import { createHash } from 'node:crypto';
+import { signatures } from './policy.ts';
+import { transition, type Action } from './transitions.ts';
 import { syntheticDisplay } from '../../../fixtures/runtime/display.ts';
 import { issuer } from '../issuer/server.ts';
 import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
@@ -21,10 +25,11 @@ import { lane, handle } from './host.ts';
 
 const output = process.argv[2]!;
 const options = process.argv.slice(3);
+const actions = options[0] === '--actions';
 const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
-const selected = new Set(options.slice(control || replay || journey ? 1 : 0));
+const selected = new Set(options.slice(actions || control || replay || journey ? 1 : 0));
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
   throw Error('Unknown screen selection');
@@ -138,7 +143,16 @@ async function sample(
     counts[key] = (counts[key] ?? 0) + 1;
   }
   if (diffs.length) writeFileSync(join(output, 'details', label + '.json'), JSON.stringify(diffs, null, 2));
-  return { label, width, theme, state, changed, counts, examples };
+  const audit =
+    !control && !journey && !replay && state === 'entry'
+      ? {
+          web: await quality(web),
+          design: await quality(nav),
+          pixels: createHash('sha256').update(right!).digest('hex'),
+          semantics: createHash('sha256').update(JSON.stringify(b)).digest('hex'),
+        }
+      : undefined;
+  return { label, width, theme, state, changed, counts, examples, audit };
 }
 
 async function runCase(
@@ -146,6 +160,7 @@ async function runCase(
   service: Awaited<ReturnType<typeof lane>>,
   design: string,
   [id, s]: (typeof screens)[number],
+  action?: Action,
 ) {
   const results: Awaited<ReturnType<typeof sample>>[] = [];
   const proposed = !!s.proposed || s.state === 'proposed';
@@ -156,6 +171,8 @@ async function runCase(
     ...(journey && { mode: 'journey' as const, steps: [] as string[] }),
     proposed,
     results,
+    contracts: { web: [] as string[], design: [] as string[] },
+    transition: undefined as Awaited<ReturnType<typeof transition>> | undefined,
     notes: [] as string[],
     errors: [] as string[],
     status: 'unverified',
@@ -212,6 +229,10 @@ async function runCase(
           return resp.status();
         }),
       );
+      if (action) {
+        record.transition = await transition(pages[0]!, pages[1]!, prefix, action);
+        return record;
+      }
       for (const theme of themes)
         for (const width of widths)
           results.push(await sample(pages[0]!, pages[1]!, prefix, id, width, theme));
@@ -576,6 +597,10 @@ async function runCase(
           if (parent.scrollTop) parent.scrollTo({ top: 0, behavior: 'instant' });
       });
     }
+    if (action) {
+      record.transition = await transition(web, nav, prefix, action);
+      return record;
+    }
     for (const theme of themes)
       for (const width of widths) {
         results.push(await sample(web, nav, prefix, id, width, theme));
@@ -727,6 +752,14 @@ async function runCase(
     observations.add(String(error).replaceAll(prefix, '').split('\n')[0]!.slice(0, 250));
     return record;
   } finally {
+    try {
+      const trace = await fetch(design + prefix + '/trace');
+      if (!trace.ok) throw Error('Missing fixture trace');
+      record.contracts.web = signatures(run.state.traces);
+      record.contracts.design = signatures((await trace.json()).http);
+    } catch (error) {
+      observations.add(String(error));
+    }
     record.errors.push(...observations);
     await Promise.all([live.close(), preview.close()]);
     await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } }).catch(() => {});
@@ -742,7 +775,7 @@ const jobs = control
       : screens;
 if (!jobs.length) process.exit(0);
 const total = jobs.length;
-for (const dir of ['images', 'details', 'screens', 'controls', 'states', 'journeys'])
+for (const dir of ['actions', 'images', 'details', 'screens', 'controls', 'states', 'journeys'])
   mkdirSync(join(output, dir), { recursive: true });
 const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
 // Reusing partially painted tiles can round the same antialiased border
@@ -761,6 +794,21 @@ try {
       const service = await lane();
       try {
         for (let item = jobs.shift(); item; item = jobs.shift()) {
+          if (actions) {
+            const rows = [];
+            for (const action of catalog.screens[item[0]]?.actions ?? []) {
+              const result = await runCase(browser, service, design.origin, item, action);
+              rows.push({
+                action,
+                errors: result.errors,
+                contracts: result.contracts,
+                result: result.transition,
+              });
+            }
+            writeFileSync(join(output, 'actions', item[0] + '.json'), JSON.stringify(rows, null, 2));
+            if (++count % 50 === 0 || count === total) console.log('UI actions', count, '/', total);
+            continue;
+          }
           const result = await runCase(browser, service, design.origin, item);
           writeFileSync(
             join(
