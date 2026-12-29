@@ -2426,28 +2426,28 @@
       "semantics": "655ff15d96f22cf071782f310b5390c13640921ac17dc58c81e6367ef211f0fc"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/1440/light": {
-      "pixels": "c57122f937bbd2a30f747b8d08c66bb32ef0c12cf87e7f43be226b5963ab5fd6",
-      "semantics": "3b02627c30c04a01ecbe035485ec50adad14f98f9e77db0e38f8f616aa931900"
+      "pixels": "1f78a08806a34928e155edc7eaff8f1ecd3ca2d25d7f2b98fe97e7cf4fc93eb6",
+      "semantics": "d1f347158ae11a910ecf8ac3cd8f7ffaa33655dbd309370d95c04692bd33f6d4"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/1440/dark": {
-      "pixels": "dbfe98cdac0afd73564609498c16b71be7faa136d420b316b89f7829db0950dc",
-      "semantics": "e1bdf01cf7a4cebf460fe6a8d29cea130bdfc832285d56164f0d9c4c01a9666b"
+      "pixels": "4626deeb0091deade92383c4629f39e8c6273a04ad11c6611dd143031d50d830",
+      "semantics": "5de19b3a2cabc5392194584b0b54f93f5e59fbd0a2c43cbc4ca4d79ae98b6f96"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/768/light": {
-      "pixels": "d4615e2aafd6eb7efa8fc9e3bf685869acfa60de75b0e0fa3200463bee3272b5",
-      "semantics": "9376fda7036c6f8c3765bdd2620119e74d4f0aa85a0d4e6da38ec1d1f5c20909"
+      "pixels": "8c0560e3a2889d93794a071974f42ddc08f1955f0357481ec03c28840e78168b",
+      "semantics": "935aa289e41fcd0c6b707f3bdc9428254208ae90bc90a78e75513d2ef78092bb"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/768/dark": {
-      "pixels": "9d4b8f6c11b87cace8c33d7a17c41d81417e40d6a831d88be13e4a9b717d3adc",
-      "semantics": "34790953d658941490683ff130fb86c0cf95ef5faf2c86207e7e8d35550d8faf"
+      "pixels": "3c6eda93b5a14133d53a326a21b7422c594c9e0380dff0377f7d2c66381fb777",
+      "semantics": "d20ecda62d29f857f1d399d27f70aaca3b586a72cd346d5885fd34402bea4af3"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/360/light": {
-      "pixels": "7695e661f1717cf252eede264eeb360b619de87e47cfb88d193ac52b5b65d37f",
-      "semantics": "0bd96c813ca09110270476a14403cd97466ace18d4edd8672acf54a2428c73f2"
+      "pixels": "6d3375a29889549201fd83a3941a3fd5b90c5c51ec41f71c856299c93eca5e0c",
+      "semantics": "b598904b10e29b548f1b2fd0ef9156da21f2be2e68bde335fc5ce5075b93c817"
     },
     "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7/360/dark": {
-      "pixels": "aa3661c5c00847fff9bce7c8a3d7193c778b89f402de5254c020ff7926eb39c0",
-      "semantics": "365ecf27333a032f234ae2920b80e80a5541dd6822b32f0594622e6aca302c2d"
+      "pixels": "d155db9d7cecbfafe16275a81b017f8f65b446acb6fbf38bb5f6beb57d7b0b9a",
+      "semantics": "368e9414d22467f5259e2b76c74a83bef2040a3359e364f9493b7ca961d36f66"
     },
     "dashboard-changes-deploy-workbench-staging-041-reuse-railway-6342b866/1440/light": {
       "pixels": "c57122f937bbd2a30f747b8d08c66bb32ef0c12cf87e7f43be226b5963ab5fd6",
@@ -26217,6 +26217,13 @@
         "proposals-guided-custom-domains-vote-saved-3f846b1e",
         "proposals-guided-custom-domains-vote-2994880d",
         "proposals-keep-dns-verification-status-duplicate-vote-6e88b909"
+      ]
+    },
+    {
+      "revision": "46032e54b24b44e428d660c91a881bc931d50c78",
+      "reason": "Show verified provider recovery evidence on the resumed staging plan. Removing only that status restores the prior pixels and semantics.",
+      "screens": [
+        "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7"
       ]
     }
   ]
