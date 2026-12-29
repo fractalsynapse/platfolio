@@ -734,7 +734,7 @@ async function runCase(
         if (!result.passed) throw Error('Inspection failed: '+JSON.stringify(result));
       }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state,
-        explain ? join(output, 'details', action.destination + '.entry.json') : undefined);
+        explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

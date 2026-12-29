@@ -159,9 +159,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (!(await control.isEnabled())) return { status: 'disabled control' };
   const beforeHeading = await page.locator('main h1, #kc-page-title').first().innerText({ timeout: 3000 });
   const requests: number[] = [];
+  const methods: string[] = [];
   page.on('response', (r) => {
     const request = r.request();
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) requests.push(r.status());
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      requests.push(r.status());
+      methods.push(request.method());
+    }
   });
   const clicked = await control.evaluateHandle((element) => {
     const events: string[] = [String(element.getBoundingClientRect().y)];
@@ -267,7 +271,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'reached', heading, path, requests, state:action.expectedState};
   }
   if (before.href === after.href && beforeHeading?.trim() === heading && !started)
-    return { status: 'no proven change', requests, click: await clicked.jsonValue().catch(() => undefined) };
+    return { status: 'no proven change', requests, methods, path, heading, click: await clicked.jsonValue().catch(() => undefined) };
   if (action.expectedState) {
     const state = action.expectedState;
     const validRoute = catalog.screens[action.destination]?.url === path;
@@ -434,13 +438,41 @@ export function uniqueState(
     ids.every((key) => !!cell(key) && (key === id || cell(key) !== hash))
   );
 }
+export function postedHere(result: {status:string; path?:string; methods?:string[]; requests?:number[]}, path:string) {
+  return result.status==='no proven change' && result.path===path &&
+    result.methods?.join(',')==='POST,GET' && result.requests?.join(',')==='303,200';
+}
+
+async function lightSamples(web: Page, nav: Page, prefix: string,
+  trees: [Awaited<ReturnType<typeof inspect>>, Awaited<ReturnType<typeof inspect>>]) {
+  if (!trees.every(tree => tree.theme === 'light dark')) return trees;
+  await Promise.all([web,nav].map(page=>page.evaluate(() => {
+    if (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: light)').matches)
+      document.documentElement.dataset.theme = 'light';
+  })));
+  return Promise.all([inspect(web,''), inspect(nav,prefix)]);
+}
+const semanticHash = (tree: Awaited<ReturnType<typeof inspect>>) =>
+  createHash('sha256').update(JSON.stringify(tree)).digest('hex');
+
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string) {
+  // A POST can change state without changing either the address or heading.
+  // Require exact unique approved trees on BOTH sides of such a transition.
+  const url = catalog.screens[action.destination]?.url;
+  let beforeHashes: string[] | undefined;
+  if (source && action.kind==='submit' && source!==action.destination &&
+      url && catalog.screens[source]?.url===url && !action.expectedState && !action.expectedHeading) {
+    const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (!compare(...initial).length)
+      beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+  }
   const [left, right] = await Promise.all([
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
-  const ambiguous = left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
+  const ambiguous = posted || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(
@@ -468,27 +500,21 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // Preserve the live comparison above, including every ThemeControl
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
-    const system = trees.every(tree => tree.theme === 'light dark');
-    if (system) {
-      await Promise.all([web,nav].map(page=>page.evaluate(() => {
-        if (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: light)').matches)
-          document.documentElement.dataset.theme = 'light';
-      })));
-    }
-    const samples = system ? await Promise.all([inspect(web,''), inspect(nav,prefix)]) : trees;
-    if (system) diffs.push(...compare(...samples));
-    const hashes = samples.map(tree=>createHash('sha256').update(JSON.stringify(tree)).digest('hex'));
-    // Diagnostic only. Compare to a separate entry capture after proving it
-    // matches the approved tree. Never use a direct load to accept a click.
+    const samples = await lightSamples(web,nav,prefix,trees);
+    if (samples !== trees) diffs.push(...compare(...samples));
+    const hashes = samples.map(semanticHash);
     const entry = entryFile && readFileSync(entryFile, 'utf8');
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
+      ...(posted && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };
-    if (hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
+    const initialProven = !posted || (source && beforeHashes?.every(hash =>
+      uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
+    if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';
       reached = true;
     }

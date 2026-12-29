@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accepted, regression, reachable } from './readiness.ts';
 import { classify, signatures } from './policy.ts';
-import { uniqueState, destination, type Action } from './transitions.ts';
+import { postedHere, uniqueState, destination, type Action } from './transitions.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 
 const action: Action = { label: 'Home', kind: 'open', destination: 'home' };
@@ -223,4 +223,14 @@ test('matching host pages and statuses cannot hide a difference inside the Feedb
   } finally {
     await browser.close();
   }
+});
+
+test('same-address form evidence requires the local POST, redirect and successful document', () => {
+  const post = {status:'no proven change',path:'/op',methods:['POST','GET'],requests:[303,200]};
+  assert.ok(postedHere(post,'/op'));
+  assert.ok(!postedHere(post,'/other'));
+  assert.ok(!postedHere({...post,methods:['GET','GET']},'/op'));
+  assert.ok(!postedHere({...post,requests:[303,403]},'/op'));
+  assert.ok(!postedHere({...post,requests:[303,303,200]},'/op'));
+  assert.ok(!postedHere({...post,status:'missing control'},'/op'));
 });
