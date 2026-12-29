@@ -35,7 +35,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const feedback = widget(page).contentFrame();
   const list = feedback.locator('[data-feedback-list]');
   const inDock = action.control?.frame === 'feedback';
-  if (inDock && (!(await widget(page).isVisible()) || (await list.locator('article button').first().isVisible() && !(await list.locator('h2').count()))))
+  const thread = action.expectedState === 'feedbackThread';
+  const reply = action.expectedState === 'feedbackReply';
+  const question = 'Support: Does the status change when you reopen record details, or only after you reload the whole page?';
+  const answer = 'Only after reloading the whole page.';
+  const subject = 'DNS verification status disappears after I reopen Domains';
+  const title = list.getByRole('heading',{name:subject, exact:true});
+  const support = list.getByText(question,{exact:true});
+  const sent = list.getByText('You: ' + answer,{exact:true});
+  const editor = list.getByLabel('Reply',{exact:true});
+  if (inDock && (!(await widget(page).isVisible()) ||
+      (thread !== ((await list.locator('article button').first().isVisible()) && !(await list.locator('h2').count())))))
     return {status:'wrong initial feedback state'};
   const scope = inDock ? feedback : region ? page.locator('[data-region="' + region + '"]') : page;
   const container = menu ? scope.locator('details:has(> summary[aria-label="' + menu + '"])') : scope;
@@ -120,6 +130,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     );
     return outcome;
   });
+  if (reply) {
+    if (!(await title.isVisible()) || !(await support.isVisible()) || (await sent.count()) || !(await editor.isEditable()))
+      return {status:'wrong initial conversation'};
+    await editor.fill(answer);
+  }
   await control.click({ timeout: 3000 });
   await page.waitForLoadState('load', { timeout: 5000 });
   await page
@@ -142,9 +157,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     (await clicked.jsonValue().catch(() => null))?.activated;
   if (inDock) {
     if (before.href !== after.href || beforeHeading.trim() !== heading || path !== catalog.screens[action.destination]?.url ||
-        action.expectedState !== 'feedbackList' || !reports || reports.length < 3 ||
+        !action.expectedState ||
         !(await clicked.jsonValue()).activated)
       return {status:'wrong feedback transition'};
+    if (thread || reply) {
+      await (reply ? sent : title).waitFor({state:'visible', timeout:5000});
+      if (!(await title.isVisible()) || !(await support.isVisible()) || !(await editor.isEditable()) ||
+          (await editor.inputValue()) !== '' || (await sent.count()) !== (reply ? 1 : 0) ||
+          !(await list.getByRole('button',{name:'Back to my feedback', exact:true}).isVisible()) ||
+          (reply && !(await feedback.getByText('Reply sent.',{exact:true}).isVisible())))
+        return {status:'wrong feedback conversation'};
+      return {status:'reached',heading,path,requests,state:action.expectedState};
+    }
+    if (action.expectedState !== 'feedbackList' || !reports || reports.length < 3)
+      return {status:'missing feedback records'};
     await list.locator('article button').first().waitFor({state:'visible', timeout:5000});
     const rows = list.locator('article');
     if ((await rows.count()) !== reports.length || (await list.locator('h2').count()) ||

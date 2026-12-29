@@ -150,12 +150,17 @@ for (const [id,s] of Object.entries(screens)) {
     if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
     if (action.control?.region !== undefined) assert.match(action.control.region,/^[a-z0-9-]+$/,id);
     if (action.control?.intro !== undefined) assert.equal(action.control.intro,true,id);
-    if (action.control?.frame || action.expectedState==='feedbackList') {
-      assert.deepEqual(action.control,{frame:'feedback',role:'button',name:'My feedback'},id);
-      assert.equal(action.expectedState,'feedbackList',id);
+    if (action.control?.frame || action.expectedState==='feedbackReply' || action.expectedState==='feedbackThread' || action.expectedState==='feedbackList') {
+      const thread=action.expectedState==='feedbackThread';
+      const reply=action.expectedState==='feedbackReply';
+      assert.ok(thread || reply || action.expectedState==='feedbackList',id);
+      assert.equal(action.kind,reply?'submit':'open',id);
+      const name=thread?'DNS verification status disappears after I reopen Domains':reply?'Send reply':'My feedback';
+      assert.deepEqual(action.control,{frame:'feedback',role:'button',name},id);
       assert.ok(s.scenario?.startsWith('report-') && s.url?.endsWith('/domains'),id);
       assert.equal(s.url,screens[action.destination]?.url,id);
-      assert.ok(['report-list','report-dock-list'].includes(screens[action.destination]!.scenario!),id);
+      const allowed=thread?['report-question','report-clarification']:reply?['report-replied']:['report-list','report-dock-list'];
+      assert.ok(allowed.includes(screens[action.destination]!.scenario!),id);
     } else if (action.expectedState!==undefined) {
       const target=screens[action.destination]!;
       const overview='dashboard-teams-fractalsynapse-c58a1a61';

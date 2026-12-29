@@ -192,3 +192,35 @@ test('identical URL demands complete and unique destination evidence', () => {
   assert.ok(!uniqueState('a', ['a', 'b', 'c'], evidence, 'A'));
   assert.ok(!uniqueState('a', ['a', 'b'], { ...evidence, 'b/1440/light': { semantics: 'A' } }, 'A'));
 });
+
+test('matching host pages and statuses cannot hide a difference inside the Feedback frame', async () => {
+  const browser = await chromium.launch();
+  try {
+    const web = await browser.newPage(), design = await browser.newPage();
+    const prefix = '/preview/test/report';
+    const destination = 'embed-support-platfolio-feedback-4ef6cd44';
+    const reports = ['One','Two','Three'].map(message => ({ message, status:'received' }));
+    const cards = reports.map(r => '<article><button>' + r.message + '</button><p>received</p></article>').join('');
+    for (const page of [web,design]) {
+      await page.addInitScript('window.__name = fn => fn');
+      await page.route('**/*', route => route.fulfill({
+        contentType: 'text/html',
+        body: route.request().url().endsWith('/widget')
+          ? `<button onclick="this.setAttribute('aria-pressed','true');document.querySelector('section').hidden=false">My feedback</button>
+             <section hidden data-feedback-list>${cards}<p>${page===web?'Original':'Different'}</p></section>`
+          : '<main><h1>Domains</h1></main><iframe data-dock-app="feedback" src="/widget"></iframe>',
+      }));
+      await page.goto('http://127.0.0.1' + (page===web?'':prefix) + catalog.screens[destination]!.url);
+    }
+    const click = await transition(web,design,prefix,{
+      destination, label:'My feedback', kind:'open', expectedState:'feedbackList',
+      control:{name:'My feedback', role:'button', frame:'feedback'},
+    },undefined,reports);
+    assert.equal(click.web.status,'reached');
+    assert.equal(click.design.status,'reached');
+    assert.equal(click.passed,false);
+    assert.ok(click.examples?.some(diff => diff.path.startsWith('feedback/')));
+  } finally {
+    await browser.close();
+  }
+});

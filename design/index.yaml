@@ -15374,6 +15374,8 @@ screens:
       - label: "Send reply"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
         kind: submit
+        expectedState: feedbackReply
+        control: {"role":"button","name":"Send reply","frame":"feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/thread/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/thread/compact-light.webp
@@ -15394,7 +15396,8 @@ screens:
       - label: "Open conversation"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042
         kind: open
-        control: {"role":"link","name":"Domains"}
+        expectedState: feedbackThread
+        control: {"role":"button","name":"DNS verification status disappears after I reopen Domains","frame":"feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/track/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/track/compact-light.webp
@@ -25404,7 +25407,8 @@ screens:
       - label: "Open report"
         destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
         kind: open
-        control: {"role":"link","name":"Domains"}
+        expectedState: feedbackThread
+        control: {"role":"button","name":"DNS verification status disappears after I reopen Domains","frame":"feedback"}
     references:
       compact-dark: embed/support/platfolio/feedback/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/compact-light.webp
@@ -25468,6 +25472,8 @@ screens:
       - label: "Send reply"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
         kind: submit
+        expectedState: feedbackReply
+        control: {"role":"button","name":"Send reply","frame":"feedback"}
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/compact-light.webp
@@ -25881,7 +25887,8 @@ screens:
       - label: "Open report"
         destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
         kind: open
-        control: {"role":"link","name":"Domains"}
+        expectedState: feedbackThread
+        control: {"role":"button","name":"DNS verification status disappears after I reopen Domains","frame":"feedback"}
     references:
       compact-dark: embed/support/platfolio/feedback/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/team-credits-draft/compact-light.webp
