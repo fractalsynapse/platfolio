@@ -15,6 +15,7 @@ const { values } = parseArgs({
     kind: { type: 'string' },
     screen: { type: 'string' },
     partial: { type: 'boolean' },
+    reason: { type: 'string' },
   },
 });
 if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
@@ -31,6 +32,7 @@ for (const [id, s] of Object.entries(catalog.screens)) {
   for (const edge of actions) {
     const { action: a } = edge;
     if (path ? accepted(edge) : a.control) continue;
+    if (values.reason && diagnosis(edge) !== values.reason) continue;
     if ((values.label && values.label !== a.label) || (values.kind && values.kind !== a.kind)) continue;
     const target = catalog.screens[a.destination]!;
     const shared = web.controls.filter((c) =>
@@ -76,4 +78,10 @@ writeFileSync(
   JSON.stringify(Object.fromEntries(rows), null, 2),
 );
 for (const [name, items] of rows.slice(0, 30))
-  console.log(name, items.length, JSON.stringify(items[0]).slice(0, 1500));
+  console.log(
+    name,
+    items.length,
+    values.reason === 'browser or fixture failure'
+      ? JSON.stringify(items[0]).slice(0, 320)
+      : JSON.stringify(items[0]).slice(0, 1500),
+  );

@@ -110,6 +110,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       [web, nav].map(async (page) => {
         await page.mouse.move(0, 0);
         await page.evaluate(async () => {
+          // Keycloak obtains the review theme from its host. Use the
+          // same explicit light preset as the entry capture on each form.
+          if (document.body.classList.contains('platfolio-auth'))
+            document.documentElement.dataset.theme = 'light';
           document.body.getBoundingClientRect();
           await document.fonts.ready;
         });

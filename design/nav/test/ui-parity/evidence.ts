@@ -231,6 +231,7 @@ export function inputs() {
       'policy',
       'instant',
       'inventory',
+      'issuer-navigation',
     ].map((name) => 'design/nav/test/ui-parity/' + name + '.ts'),
     'design/nav/routes.mjs',
     'design/nav/astro.config.mjs',

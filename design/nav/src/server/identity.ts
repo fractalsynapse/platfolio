@@ -82,9 +82,9 @@ export function identityPage(
         ${submit};
       });
       const destinations = {
-        'reset-credentials': '/identity/forgot-password',
-        registration: '/identity/register',
-        authenticate: '/sign-in', restart: '/sign-in'
+        'reset-credentials': '/identity/forgot-password?step=recovery',
+        registration: '/identity/register?step=register',
+        authenticate: '/sign-in', restart: '/sign-in?step=resume'
       };
       document.addEventListener('click',event=>{
         const a=event.target.closest('a');

@@ -1,3 +1,4 @@
+import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
 import { quality } from './quality.ts';
 import { createHash } from 'node:crypto';
@@ -189,7 +190,14 @@ async function runCase(
       url.pathname as keyof typeof initialIdentity,
       url.searchParams.get('step') ?? '',
     );
-    const challenge = new URL('/realms/platfolio/design/' + step, keycloak.origin);
+    let site: Promise<string> | undefined;
+    const broker = action
+      ? await issuerNavigation(
+          keycloak.origin,
+          () => (site ??= service.prepare(id, 'public', '/').then((p) => p.origin)),
+        )
+      : undefined;
+    const challenge = new URL('/realms/platfolio/design/' + step, broker?.origin ?? keycloak.origin);
     if (step === 'hub')
       challenge.search = new URLSearchParams({
         platfolio_hub_sign_in: '1',
@@ -256,6 +264,7 @@ async function runCase(
       record.errors.push(String(error));
       return record;
     } finally {
+      broker?.stop();
       await Promise.all(pages.map((p) => p.close()));
       await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } });
     }
