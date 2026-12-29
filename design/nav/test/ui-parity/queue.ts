@@ -28,3 +28,38 @@ export async function supportQueue(page: Page, world: World, path: string) {
   }
   return true;
 }
+
+// Returning to the ranked queue must preserve the decision and evidence of
+// the selected proposal. Replacing the queue with its initial seed loses both.
+export async function technicalQueue(page: Page, world: World, path: string) {
+  const states: Record<string,string> = {
+    accepted:'accepted', risks:'under_review', released:'delivered', implementing:'implementing',
+    overlap:'under_review', revised:'staging', returned:'implementing', first:'staging',
+    ranked:'ready', delivery:'delivered',
+  };
+  const records=world.triage.reviews;
+  if (path!=='/dashboard/teams/fractalsynapse/support/platfolio/reviews' ||
+      world.installation.role!=='spoke' ||
+      !world.teams.some(t=>t.slug==='fractalsynapse' && t.role==='owner') ||
+      records.length!==2 || records[0]?.id!=='review-dns' ||
+      records[0].publicProposalId!=='guided-custom-domains' ||
+      records[0].state!==states[world.triage.mode] ||
+      records[1]?.id!=='review-alerts' || records[1].state!=='ready') return false;
+  const main=page.locator('main');
+  const tab=main.getByRole('navigation',{name:'Project support',exact:true})
+    .getByRole('link',{name:'Technical review',exact:true});
+  const rows=main.locator('ul.workspace-list > li');
+  if (!(await tab.isVisible()) || await tab.getAttribute('aria-current')!=='page' ||
+      await tab.getAttribute('href')!==path || await rows.count()!==records.length ||
+      await main.locator('[role=alert], [role=status]').count()) return false;
+  for (const [i,item] of records.entries()) {
+    const name=item.evidence?.[0]?.reference;
+    if (!name || item.rank!==i+1 || item.projectId!=='platfolio') return false;
+    const row=rows.nth(i);
+    const link=row.getByRole('link',{name,exact:true});
+    const rank='Rank '+item.rank+' · '+item.state.replaceAll('_',' ');
+    if (!(await link.isVisible()) || await link.getAttribute('href')!==path+'/'+item.id ||
+        !(await row.getByText(rank,{exact:true}).isVisible())) return false;
+  }
+  return true;
+}

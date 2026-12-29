@@ -18190,6 +18190,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-light.webp
@@ -18211,6 +18212,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/compact-light.webp
@@ -18232,6 +18234,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/delivered/compact-light.webp
@@ -18252,6 +18255,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-light.webp
@@ -18292,6 +18296,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/compact-light.webp
@@ -18332,6 +18337,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/compact-light.webp
@@ -18353,6 +18359,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-light.webp
@@ -18373,6 +18380,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-light.webp
@@ -18419,6 +18427,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/compact-light.webp
@@ -18442,6 +18451,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
         kind: open
         control: {"role":"link","name":"Technical review"}
+        expectedState: technicalQueue
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/delivered/compact-light.webp

@@ -3,7 +3,7 @@ import { leaveSearch, searchResults, searchStep } from './search.ts';
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
 import { installed, storefront } from './installed.ts';
-import { supportQueue } from './queue.ts';
+import { supportQueue, technicalQueue } from './queue.ts';
 import type { World } from '../../../fixtures/entities/world.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -495,6 +495,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       const invalid = world ? await installed(page, world, path, state === 'hubPins' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong integration pins',invalid};
       matched = heading === 'Marketplace';
+    } else if (state === 'technicalQueue') {
+      matched = !!world && heading==='Technical review' && methods.join()==='GET' && requests.join()==='200' &&
+        before.pathname===prefix+path+'/review-dns' && await technicalQueue(page,world,path);
     } else if (state === 'supportQueue') {
       matched = !!world && heading === 'Support' && await supportQueue(page, world, path);
     } else if (state === 'hubDashboard' || state === 'inviteeDashboard') {
