@@ -27,12 +27,15 @@ import { lane, handle } from './host.ts';
 
 const output = process.argv[2]!;
 const options = process.argv.slice(3);
+const linkStudy = options[0] === '--link-study';
 const discovering = options[0] === '--inventory';
 const actions = options[0] === '--actions';
 const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
-const selected = new Set(options.slice(discovering || actions || control || replay || journey ? 1 : 0));
+const selected = new Set(
+  options.slice(linkStudy || discovering || actions || control || replay || journey ? 1 : 0),
+);
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
   throw Error('Unknown screen selection');
@@ -155,6 +158,45 @@ async function sample(
           semantics: createHash('sha256').update(JSON.stringify(b)).digest('hex'),
         }
       : undefined;
+  // Separate migration evidence. Ordinary parity runs never edit the DOM.
+  if (linkStudy && audit) {
+    const links = pages.map((p) => p.getByRole('link', { name: 'View plan', exact: true }));
+    const cardinality = await Promise.all(links.map((link) => link.count()));
+    if (cardinality.some((n) => n !== 0)) {
+      if (cardinality.some((n) => n !== 1)) throw Error('Non-unique plan link ' + id);
+      const paths = await Promise.all(
+        links.map(async (link, i) => {
+          const href = await link.evaluate((a) => new URL((a as HTMLAnchorElement).href).pathname);
+          return i && href.startsWith(prefix + '/') ? href.slice(prefix.length) : href;
+        }),
+      );
+      if (paths[0] !== paths[1] || !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
+        throw Error('Unexpected plan targets ' + id);
+      const anchor = links[1]!;
+      const marker = await anchor.evaluateHandle((a) => {
+        const placeholder = document.createComment('plan link');
+        a.replaceWith(placeholder);
+        return { a, placeholder };
+      });
+      await settle(nav);
+      const original = await inspect(nav, prefix);
+      const prior = await nav.screenshot({
+        animations: 'disabled',
+        caret: 'hide',
+        fullPage: true,
+        timeout: 10000,
+      });
+      const previous = {
+        semantics: createHash('sha256').update(JSON.stringify(original)).digest('hex'),
+        pixels: createHash('sha256').update(prior).digest('hex'),
+        design: await quality(nav),
+      };
+      await marker.evaluate(({ a, placeholder }) => placeholder.replaceWith(a));
+      await marker.dispose();
+      await settle(nav);
+      return { label, width, theme, state, changed, counts, examples, audit, previous, href: paths[0] };
+    }
+  }
   return { label, width, theme, state, changed, counts, examples, audit };
 }
 
