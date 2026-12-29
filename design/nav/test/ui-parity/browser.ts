@@ -338,8 +338,15 @@ async function runCase(
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
   // Cookies are scoped to a host, not a port. Keep the web session cookie
   // out of the design middleware even though both origins use 127.0.0.1.
-  const createContext = () =>
+  const createContext = (site:string) =>
     browser.newContext({
+      // The approved 1440/light reference is an explicit theme, not the
+      // browser default ("light dark"). Supply the actual user preference
+      // once, before entry. The product must apply it through navigation.
+      ...(action && {storageState: {cookies:[], origins:[{
+        origin:new URL(site).origin,
+        localStorage:[{name:'platfolio.theme',value:'light'}],
+      }]}}),
       viewport: { width: 1440, height: 950 },
       locale: 'en-US',
       timezoneId: 'UTC',
@@ -347,7 +354,7 @@ async function runCase(
       serviceWorkers: 'block',
       colorScheme: 'light',
     });
-  const [live, preview] = await Promise.all([createContext(), createContext()]);
+  const [live, preview] = await Promise.all([createContext(origin), createContext(design)]);
   try {
     if (
       dock &&

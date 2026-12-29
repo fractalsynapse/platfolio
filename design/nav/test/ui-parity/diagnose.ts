@@ -14,6 +14,8 @@ const { values } = parseArgs({
     label: { type: 'string' },
     kind: { type: 'string' },
     screen: { type: 'string' },
+    workflow: { type: 'string' },
+    destination: { type: 'string' },
     partial: { type: 'boolean' },
     reason: { type: 'string' },
   },
@@ -22,7 +24,11 @@ if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
 const groups = new Map<string, unknown[]>();
 const read = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 type Edge = ReturnType<typeof readiness>['screens'][string]['actions'][number];
+const workflow = values.workflow && catalog.workflows[values.workflow];
+if (values.workflow && !workflow) throw Error('Unknown workflow');
+const arrivals: Record<string, string[]> = {};
 for (const [id, s] of Object.entries(catalog.screens)) {
+  if (workflow && !workflow.screens.includes(id)) continue;
   if (values.screen && id !== values.screen) continue;
   const row = read(join(values.inventory, 'inventory', id + '.json'));
   const { web, design }: { web: Inventory; design: Inventory } = row.discovery;
@@ -31,10 +37,19 @@ for (const [id, s] of Object.entries(catalog.screens)) {
   const actions: Edge[] = path ? read(path) : s.actions!.map((action) => ({ action, errors: [] }));
   for (const edge of actions) {
     const { action: a } = edge;
+    if (values.destination && a.destination !== values.destination) continue;
     if (path ? accepted(edge) : a.control) continue;
     if (values.reason && diagnosis(edge) !== values.reason) continue;
     if ((values.label && values.label !== a.label) || (values.kind && values.kind !== a.kind)) continue;
     const target = catalog.screens[a.destination]!;
+    const audit = edge.result?.destinationAudit;
+    if (audit) {
+      const reason = audit.matches.includes(a.destination)
+        ? 'duplicate state'
+        : audit.matches.length ? 'different indexed state' : 'no exact indexed state';
+      (arrivals[reason] ??= []).push(id+' · '+a.label+' → '+a.destination+' · '+audit.matches.join(', '));
+    }
+    if (workflow) console.log(id, s.scenario, '·', a.label, '→', a.destination, target.scenario, '·',diagnosis(edge));
     const shared = web.controls.filter((c) =>
       design.controls.some((d) => d.name === c.name && d.role === c.role && d.region === c.region),
     );
@@ -83,7 +98,11 @@ writeFileSync(
   join(values.actions ?? values.inventory, 'groups.json'),
   JSON.stringify(Object.fromEntries(rows), null, 2),
 );
-for (const [name, items] of rows.slice(0, 30))
+if (Object.keys(arrivals).length) {
+  writeFileSync(join(values.actions!, 'arrivals.json'),JSON.stringify(arrivals,null,2));
+  for (const [reason,items] of Object.entries(arrivals)) console.log(reason,items.length);
+}
+for (const [name, items] of rows.slice(0, workflow ? 0 : 30))
   console.log(
     name,
     items.length,

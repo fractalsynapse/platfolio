@@ -427,17 +427,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     );
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
   const diffs = trees ? compare(...trees) : null;
+  let destinationAudit;
   if (ambiguous && trees && diffs?.length === 0) {
     const id = action.destination;
     const siblings = Object.keys(catalog.screens).filter(
       (k) => catalog.screens[k]!.url === catalog.screens[id]!.url,
     );
     const reference = (baseline ??= JSON.parse(readFileSync('design/ui-approved.json', 'utf8')).cells);
-    if (
-      trees.every((tree) =>
-        uniqueState(id, siblings, reference, createHash('sha256').update(JSON.stringify(tree)).digest('hex')),
-      )
-    ) {
+    const hashes = trees.map(tree=>createHash('sha256').update(JSON.stringify(tree)).digest('hex'));
+    destinationAudit = {
+      theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
+      matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
+    };
+    if (hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';
       reached = true;
     }
@@ -454,6 +456,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   return {
     web: left,
     design: right,
+    ...(destinationAudit && { destinationAudit }),
     differences,
     ...(diffs?.length ? { examples: diffs.slice(0, 3) } : {}),
     passed: reached && differences === 0,
