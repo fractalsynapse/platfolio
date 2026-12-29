@@ -21,8 +21,23 @@ export async function installed(page: Page, w: World, path: string, role: 'hub'|
   if (role === 'spoke' ? !(await add.isVisible()) || await add.getAttribute('href') !== base+'?view=integrations&add=1'
                       : await add.count()) return 'package installation capability';
   const rows = section.locator(':scope > ul').first().locator(':scope > li');
-  if (candidates.length || await section.getByRole('heading',{name:'Staging candidates'}).count())
-    return 'separate candidate history';
+  const builds = section.locator(':scope > ul').nth(1).locator(':scope > li');
+  if (await builds.count() !== candidates.length ||
+      await section.getByRole('heading',{name:'Staging candidates'}).count() !== Number(candidates.length>0))
+    return 'candidate count';
+  for (const [i,record] of candidates.entries()) {
+    const row = builds.nth(i);
+    const delivery = record.delivery;
+    if (!delivery || !['verified','blocked'].includes(delivery.state) ||
+        !(await row.getByText(record.package+'@'+record.version,{exact:true}).isVisible()) ||
+        !(await row.getByText(record.candidate.commit.slice(0,12),{exact:true}).isVisible()) ||
+        !(await row.getByText(delivery.state==='verified'?'Staging delivery verified':'Staging delivery paused',{exact:true}).isVisible()) ||
+        !(await row.locator('a[href="/dashboard/operations/'+delivery.operationId+'"]').isVisible()))
+      return 'staging delivery';
+    if (delivery.state==='blocked' ? !delivery.firstBlocker ||
+        !(await row.getByText(delivery.firstBlocker.message,{exact:true}).isVisible())
+        : !!(await row.getByRole('status').count())) return 'delivery blocker';
+  }
   if (await rows.count() !== pins.length) return 'pin count';
   if (!pins.length) {
     const browse = section.getByRole('link',{name:'Browse integrations',exact:true});

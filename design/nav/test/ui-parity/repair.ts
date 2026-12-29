@@ -17,7 +17,7 @@ const { positionals, values } = parseArgs({
     workflow: { type: 'string' },
     destination: { type: 'string' },
     label: { type: 'string' },
-    state: { type: 'string' },
+    state: { type: 'string', multiple: true },
     page: { type: 'string' },
     screen: { type: 'string' },
     recorded: { type: 'boolean' },
@@ -34,7 +34,7 @@ const ids = Object.keys(catalog.screens).filter(
     (!values.screen || id === values.screen) &&
     (!values.destination || catalog.screens[id]!.actions?.some((a) => a.destination === values.destination)) &&
     (!values.label || catalog.screens[id]!.actions?.some((a) => a.label === values.label)) &&
-    (!values.state || catalog.screens[id]!.state === values.state) &&
+    (!values.state || values.state.includes(catalog.screens[id]!.state)) &&
     (!values.page || catalog.screens[id]!.page === values.page) &&
     (!values.workflow || catalog.workflows[values.workflow]?.screens.includes(id)) &&
     (kind !== 'accessibility' || before.screens[id]!.issues),
@@ -92,6 +92,12 @@ for (const id of ids) {
         }
         if (kind === 'matrix' && (cells[0].changed !== 0 || Object.keys(cells[0].counts).length))
           mark('unequal paired entry', key);
+        if (kind === 'matrix' && catalog.screens[id]!.resultActivityTeam) {
+          const receipts = row.results.filter((r: { width: number; theme: string; state: string }) =>
+            r.width===width && r.theme===theme && r.state==='receipt');
+          if (receipts.length!==1 || receipts[0].changed !== 0 || Object.keys(receipts[0].counts).length)
+            mark('missing or unequal activity return', key);
+        }
         const audit = cells[0].audit;
         for (const side of ['design', 'web'])
           for (const problem of (audit[side] as Quality).problems) mark(problem, key + '/' + side);

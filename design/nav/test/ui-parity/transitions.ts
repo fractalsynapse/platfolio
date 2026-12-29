@@ -61,6 +61,19 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  if (action.inspectPin) {
+    const pin = world?.store.pins.find(p => p.id === action.inspectPin);
+    if (!pin || pin.scope !== 'team') return {status:'missing owner pin'};
+    const row = page.locator('main .workspace-list > li').filter({has:page.getByText(pin.package,{exact:true})});
+    const panel = row.locator('details');
+    if (!(await row.getByText(pin.version+' · Team',{exact:true}).isVisible()) ||
+        await panel.getAttribute('data-activation') !== pin.id || await panel.evaluate(el=>el.hasAttribute('open')))
+      return {status:'wrong initial package'};
+    await panel.locator('summary').click({timeout:3000});
+    await page.waitForURL(url=>url.searchParams.get('manage')===pin.id,{timeout:3000});
+    if (!(await panel.getByRole('button',{name:'Review disable',exact:true}).isVisible()))
+      return {status:'unavailable pin controls'};
+  }
   const before = new URL(page.url());
   const walkthrough = page.getByRole('region', { name: 'Marketplace walkthrough', exact: true });
   const pause = walkthrough.getByRole('button', { name: 'Pause walkthrough', exact: true });

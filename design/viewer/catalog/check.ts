@@ -183,6 +183,12 @@ for (const [id,s] of Object.entries(screens)) {
       const expected={hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
     }
+    if (action.inspectPin !== undefined) {
+      assert.equal(action.expectedState,'hubPins',id);
+      assert.equal(action.kind,'open',id);
+      assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
+      assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
+    }
     if (action.publisherEvent !== undefined) {
       assert.ok(['retired','unlisted'].includes(action.publisherEvent) && s.url==='/marketplace',id);
       assert.equal(screens[action.destination]?.scenario,action.publisherEvent,id);

@@ -18,7 +18,7 @@ export interface Screen {
   state: string;
   proposed?: boolean;
   scenario?: Scenario;
-  actions?: {label: string; destination: string; kind: 'open' | 'submit' | 'recovery'; control?: {releaseMenu?:string; frame?:'feedback'; role:'summary'|'link'|'button'|'tab'|'menuitem'; name:string; region?:string; intro?:boolean; navigation?:string; menu?:string}; expectedState?:'hubPins'|'spokePins'|'supportQueue'|'inviteeDashboard'|'hubDashboard'|'feedbackReply'|'feedbackThread'|'feedbackList'|'memberOverview'|'activeOverview'|'launchedOverview'|'teamOverview'|'catalog'|'release'|'home'|'walkthrough'|'published'|'retired'|'unlisted'; publisherEvent?:'retired'|'unlisted'; expectedHeading?:string}[];
+  actions?: {label: string; destination: string; kind: 'open' | 'submit' | 'recovery'; control?: {releaseMenu?:string; frame?:'feedback'; role:'summary'|'link'|'button'|'tab'|'menuitem'; name:string; region?:string; intro?:boolean; navigation?:string; menu?:string}; expectedState?:'hubPins'|'spokePins'|'supportQueue'|'inviteeDashboard'|'hubDashboard'|'feedbackReply'|'feedbackThread'|'feedbackList'|'memberOverview'|'activeOverview'|'launchedOverview'|'teamOverview'|'catalog'|'release'|'home'|'walkthrough'|'published'|'retired'|'unlisted'; inspectPin?:string; publisherEvent?:'retired'|'unlisted'; expectedHeading?:string}[];
 }
 export interface Workflow {
   title: string;

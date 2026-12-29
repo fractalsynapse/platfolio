@@ -275,10 +275,6 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       }
       if (state.startsWith('store-')) {
         const mode = state.split('-').slice(3).join('-');
-        if (['masked', 'inherited', 'active', 'disabled'].includes(mode)) {
-          const controls = document.querySelector<HTMLDetailsElement>('main .workspace-list details');
-          if (controls) controls.open = true;
-        }
         if (['enable', 'validated', 'imported', 'sdk', 'blocked-package'].includes(mode)) {
           const platform = document.querySelector<HTMLSelectElement>('main select[name=platformId]');
           if (platform) platform.value = 'product-engineering-workbench';

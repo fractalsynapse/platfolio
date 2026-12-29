@@ -15683,6 +15683,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
         expectedState: hubPins
+        inspectPin: railway-pin
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-dark.webp
@@ -15704,6 +15705,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
         expectedState: hubPins
+        inspectPin: railway-pin
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/withdrawal-blocked/compact-dark.webp
@@ -15750,6 +15752,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
         expectedState: hubPins
+        inspectPin: server-pin
         control: {"role":"link","name":"Installed"}
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png
@@ -15775,6 +15778,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
         expectedState: hubPins
+        inspectPin: server-pin
         control: {"role":"link","name":"Installed"}
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png
@@ -22553,13 +22557,12 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disabled-4deae90d:
-    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Disabled · Connection and release evidence retained
     review: historical
     implementation: interactive
     scenario: store-spoke-cloudflare-disabled
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin"
     state: disabled
     evidence:
       - "Disabled · Connection and release evidence retained · Check the release and its available actions in this context."
@@ -22593,14 +22596,13 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-cloudflare-enabled-cf8e7188:
-    parity: { journey: marketplace, region: content, reason: Expand the changed integration after the completed action }
     resultActivityTeam: product-engineering
     page: team-marketplace
     title: Cloudflare enabled with a scoped next action
     review: historical
     implementation: interactive
     scenario: store-spoke-cloudflare-active
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin"
     state: active
     evidence:
       - "Cloudflare enabled with a scoped next action · Check the release and its available actions in this context."
@@ -24778,14 +24780,13 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/light.webp
   dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30:
-    parity: { journey: marketplace, region: content, reason: Expand the changed integration after the completed action }
     resultActivityTeam: product-engineering
     page: team-marketplace
     title: Cloudflare · An explicit app disable masks the workspace default
     review: historical
     implementation: interactive
     scenario: store-spoke-cloudflare-masked
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin"
     state: masked
     evidence:
       - "Cloudflare · An explicit app disable masks the workspace default · Check the release and its available actions in this context."
@@ -25034,13 +25035,12 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/light.webp
   dashboard-teams-workspace-marketplace-integrations-railway-spoke-inherited-5d14f359:
-    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Railway spoke · Manage the inherited workspace pin
     review: historical
     implementation: interactive
     scenario: store-spoke-railway-inherited
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=railway-pin"
     state: inherited
     evidence:
       - "Railway spoke · Manage the inherited workspace pin · Check the release and its available actions in this context."

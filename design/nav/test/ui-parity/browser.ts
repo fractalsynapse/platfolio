@@ -625,7 +625,7 @@ async function runCase(
     await Promise.all(
       pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
     );
-    if (/^store-(hub|spoke)-.*-managed$/.test(s.scenario!)) {
+    if (/^store-(hub|spoke)-.*-(managed|active|masked|disabled|inherited)$/.test(s.scenario!)) {
       const id = new URL(s.url!, origin).searchParams.get('manage');
       const pin = run.state.store.pins.find(item => item.id === id);
       if (!id || !pin) throw Error('Missing indexed activation');
@@ -643,7 +643,7 @@ async function runCase(
         if (await details.evaluate(el => el.hasAttribute('open'))) throw Error('Pin remained expanded');
         await summary.click();
         await page.waitForURL(url => url.searchParams.get('manage') === id);
-        await details.getByRole('button',{name:'Review disable',exact:true}).waitFor();
+        await details.getByRole('button',{name:pin.state==='disabled'?'Review re-enable':'Review disable',exact:true}).waitFor();
         await summary.blur();
         await page.mouse.move(0,0);
         await page.evaluate(() => window.scrollTo(0,0));
