@@ -149,6 +149,7 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
     if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
     if (action.control?.region !== undefined) assert.match(action.control.region,/^[a-z0-9-]+$/,id);
+    if (action.control?.navigation !== undefined) assert.match(action.control.navigation,/^[a-zA-Z0-9 -]+$/,id);
     if (action.control?.menu !== undefined) assert.match(action.control.menu,/^[a-zA-Z0-9 -]+$/,id);
     if (action.expectedHeading !== undefined) assert.ok(action.expectedHeading.trim(),id);
     const edge=JSON.stringify([action.label,action.destination]);

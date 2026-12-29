@@ -664,8 +664,19 @@ async function runCase(
       return record;
     }
     if (action) {
+      await Promise.all([settle(web),settle(nav)]);
       beginInteraction();
-      record.transition = await transition(web, nav, prefix, action);
+      const change = run.state.change;
+      const receipt =
+        change?.operation && change.operation.planId === change.plan.id
+          ? {
+              id: change.plan.id,
+              operationId: change.operation.id,
+              digest: change.plan.digest,
+              changes: change.plan.changes,
+            }
+          : undefined;
+      record.transition = await transition(web, nav, prefix, action, receipt);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

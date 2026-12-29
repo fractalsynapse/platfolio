@@ -96,7 +96,11 @@ const binding = successor || plan.action === 'bind_service' || plan.action === '
 const dependencyChange = binding || retiring;
 const revokingBinding = plan.action === 'revoke_service_binding';
 const system = dependencyChange ? await client.GET('/system').catch(() => null) : undefined;
-if ((publication || releasePublication || dependencyChange || appAccessChange || sellerDecision || developmentRenewal || coverageRenewal || supportDecision || connectedSellerDecision) && Astro.request.method === 'GET') {
+const launch = plan.action === 'launch_private_workspace';
+const update = plan.action === 'update_private_workspace';
+const submittedReview = !managed && !plan.decision &&
+  (handover || launch || update || removingSpoke || plan.action === 'deploy' || redeploy || imageUpdate);
+if ((submittedReview || publication || releasePublication || dependencyChange || appAccessChange || sellerDecision || developmentRenewal || coverageRenewal || supportDecision || connectedSellerDecision) && Astro.request.method === 'GET') {
   const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
   const job = operation?.data;
   if (job?.action === plan.action) {
@@ -115,8 +119,6 @@ const app = appScopedReview && appId ? await client.GET('/teams/{teamId}/apps/{a
 if (appScopedReview && app?.response.status === 404) return Astro.rewrite('/404');
 if (appScopedReview && !app?.data) return sessionUnavailable();
 const starter = plan.action === 'prepare_starter';
-const launch = plan.action === 'launch_private_workspace';
-const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);

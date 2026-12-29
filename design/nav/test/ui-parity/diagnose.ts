@@ -57,7 +57,13 @@ for (const [id, s] of Object.entries(catalog.screens)) {
           .filter(Boolean)
           .join(' '),
       );
-    const label = a.kind + ' ' + a.label + ' · ' + (path ? diagnosis(edge) : 'unbound');
+    const label =
+      a.kind +
+      ' ' +
+      a.label +
+      ' · ' +
+      (path ? diagnosis(edge) : 'unbound') +
+      (edge.result?.web.heading ? ' · ' + edge.result.web.heading : '');
     const items = groups.get(label) ?? [];
     items.push({
       id,

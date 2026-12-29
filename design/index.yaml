@@ -10976,6 +10976,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-bind-northline-workbench-staging-4099a34e
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/bind-northline-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/bind-northline-workbench-staging/compact-light.webp
@@ -11037,6 +11038,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-connect-workbench-staging-96249213
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/connect-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/connect-workbench-staging/compact-light.webp
@@ -11057,6 +11059,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-connect-workbench-staging-96249213
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/connect-workbench-staging/network/compact-dark.webp
       compact-light: dashboard/operations/connect-workbench-staging/network/compact-light.webp
@@ -11077,6 +11080,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-connect-workbench-staging-96249213
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/connect-workbench-staging/sign-in-ready/compact-dark.webp
       compact-light: dashboard/operations/connect-workbench-staging/sign-in-ready/compact-light.webp
@@ -11097,6 +11101,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-deploy-field-notes-021-81617a18
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/deploy-field-notes-021/compact-dark.webp
@@ -11118,6 +11123,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-deploy-field-notes-23a8e93c
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/deploy-field-notes/authorized/compact-dark.webp
@@ -11139,6 +11145,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-deploy-studio-web-first-0f861b43
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/deploy-studio-web-first/compact-dark.webp
@@ -11160,6 +11167,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-deploy-studio-web-retried-42bbecb7
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/deploy-studio-web-retried/compact-dark.webp
@@ -11181,6 +11189,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-deploy-studio-workbench-6fd495af
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/deploy-studio-workbench/applying/compact-dark.webp
@@ -11282,6 +11291,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-enable-workbench-app-registration-be8707a3
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/enable-workbench-app-registration/verified/compact-dark.webp
       compact-light: dashboard/operations/enable-workbench-app-registration/verified/compact-light.webp
@@ -11323,6 +11333,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/compact-light.webp
@@ -11343,6 +11354,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/cutover-checklist/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/cutover-checklist/compact-light.webp
@@ -11363,6 +11375,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/destination-checklist/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/destination-checklist/compact-light.webp
@@ -11383,6 +11396,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/destination-checks-complete/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/destination-checks-complete/compact-light.webp
@@ -11403,6 +11417,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/handover-verified/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/handover-verified/compact-light.webp
@@ -11423,6 +11438,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/package-ready/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/package-ready/compact-light.webp
@@ -11443,6 +11459,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/export-workbench-staging/recipient-view/compact-dark.webp
       compact-light: dashboard/operations/export-workbench-staging/recipient-view/compact-light.webp
@@ -11463,6 +11480,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       desktop-dark: dashboard/operations/export-workbench-staging/registry-handover/dark.png
       desktop-light: dashboard/operations/export-workbench-staging/registry-handover/light.png
@@ -11481,6 +11499,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-field-notes-listing-visibility-retired-977dd959
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/field-notes-listing-visibility/retired/compact-dark.webp
       compact-light: dashboard/operations/field-notes-listing-visibility/retired/compact-light.webp
@@ -11501,6 +11520,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-field-notes-listing-visibility-unlisted-1b2e01b6
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/field-notes-listing-visibility/unlisted/compact-dark.webp
       compact-light: dashboard/operations/field-notes-listing-visibility/unlisted/compact-light.webp
@@ -11521,6 +11541,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-grant-field-notes-harbor-coverage-5950b00b
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/grant-field-notes-harbor-coverage/compact-dark.webp
       compact-light: dashboard/operations/grant-field-notes-harbor-coverage/compact-light.webp
@@ -12085,6 +12106,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-020-ebbba615
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-020/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-020/compact-light.webp
@@ -12105,6 +12127,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-020-ebbba615
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-020/digest-mismatch/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-020/digest-mismatch/compact-light.webp
@@ -12125,6 +12148,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-020-ebbba615
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-020/published/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-020/published/compact-light.webp
@@ -12145,6 +12169,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-020-ebbba615
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-020/upload-expired/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-020/upload-expired/compact-light.webp
@@ -12165,6 +12190,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-020-ebbba615
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-020/verifying/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-020/verifying/compact-light.webp
@@ -12185,6 +12211,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-023-upstream-af2b1f2a
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-023-upstream/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-023-upstream/compact-light.webp
@@ -12205,6 +12232,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-023-upstream-hub-registry-75b97cb5
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-023-upstream/hub-registry-verified/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-023-upstream/hub-registry-verified/compact-light.webp
@@ -12225,6 +12253,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-field-notes-023-upstream-af2b1f2a
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-field-notes-023-upstream/verified/compact-dark.webp
       compact-light: dashboard/operations/publish-field-notes-023-upstream/verified/compact-light.webp
@@ -12245,6 +12274,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-northline-identity-46c15268
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-northline-identity/compact-dark.webp
       compact-light: dashboard/operations/publish-northline-identity/compact-light.webp
@@ -12265,6 +12295,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-shared-identity-public-upstream-d8f6c036
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-shared-identity-public-upstream/verified/compact-dark.webp
       compact-light: dashboard/operations/publish-shared-identity-public-upstream/verified/compact-light.webp
@@ -12285,6 +12316,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-starter-web-source-8441f212
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-starter-web-source/compact-dark.webp
       compact-light: dashboard/operations/publish-starter-web-source/compact-light.webp
@@ -12305,6 +12337,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-publish-starter-web-source-8441f212
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/publish-starter-web-source/verified/compact-dark.webp
       compact-light: dashboard/operations/publish-starter-web-source/verified/compact-light.webp
@@ -12409,6 +12442,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-refund-pf-1048-39a8db45
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/refund-pf-1048/compact-dark.webp
       compact-light: dashboard/operations/refund-pf-1048/compact-light.webp
@@ -12429,6 +12463,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-refund-pf-1048-39a8db45
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/refund-pf-1048/fee-pending/compact-dark.webp
       compact-light: dashboard/operations/refund-pf-1048/fee-pending/compact-light.webp
@@ -12449,6 +12484,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/remove-studio-sandbox/compact-dark.webp
       compact-light: dashboard/operations/remove-studio-sandbox/compact-light.webp
@@ -12469,6 +12505,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/remove-studio-sandbox/inventory-unavailable/compact-dark.webp
       compact-light: dashboard/operations/remove-studio-sandbox/inventory-unavailable/compact-light.webp
@@ -12489,6 +12526,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/remove-studio-sandbox/verified/compact-dark.webp
       compact-light: dashboard/operations/remove-studio-sandbox/verified/compact-light.webp
@@ -12947,6 +12985,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-retire-northline-identity-a03d3b73
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/retire-northline-identity/verified/compact-dark.webp
       compact-light: dashboard/operations/retire-northline-identity/verified/compact-light.webp
@@ -12988,6 +13027,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-revoke-field-notes-harbor-grant-39dbc0b1
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/revoke-field-notes-harbor-grant/compact-dark.webp
       compact-light: dashboard/operations/revoke-field-notes-harbor-grant/compact-light.webp
@@ -13008,6 +13048,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-revoke-old-northline-workbench-client-f89ae64d
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/revoke-old-northline-workbench-client/compact-dark.webp
       compact-light: dashboard/operations/revoke-old-northline-workbench-client/compact-light.webp
@@ -13028,6 +13069,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-revoke-workbench-app-user-cbba2239
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/revoke-workbench-app-user/verified/compact-dark.webp
       compact-light: dashboard/operations/revoke-workbench-app-user/verified/compact-light.webp
@@ -13089,6 +13131,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-stage-field-notes-022-ed442cfc
         kind: open
+        expectedHeading: "Recorded plan"
         control: {"role":"link","name":"View deployment review"}
     references:
       compact-dark: dashboard/operations/stage-field-notes-022/compact-dark.webp
@@ -13110,6 +13153,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-launch-studio-sandbox-d3d879fb
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/studio-sandbox-launch/compact-dark.webp
       compact-light: dashboard/operations/studio-sandbox-launch/compact-light.webp
@@ -13130,6 +13174,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-launch-studio-sandbox-d3d879fb
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/studio-sandbox-launch/reconciling/compact-dark.webp
       compact-light: dashboard/operations/studio-sandbox-launch/reconciling/compact-light.webp
@@ -13154,6 +13199,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-team-development-credits-team-credits-draft-5e077b55
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/team-development-credits/team-credits-draft/compact-dark.webp
       compact-light: dashboard/operations/team-development-credits/team-credits-draft/compact-light.webp
@@ -13174,6 +13220,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-ed9133f9
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/compact-light.webp
@@ -13194,6 +13241,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-ed9133f9
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/complete/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/complete/compact-light.webp
@@ -13214,6 +13262,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/from-spoke/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/from-spoke/compact-light.webp
@@ -13234,6 +13283,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/from-spoke/complete/compact-light.webp
@@ -13254,6 +13304,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/from-spoke/reauthorize/compact-light.webp
@@ -13274,6 +13325,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/from-spoke/verify-local/compact-light.webp
@@ -13294,6 +13346,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-update-studio-sandbox-ed9133f9
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/update-studio-sandbox/verify-local/compact-dark.webp
       compact-light: dashboard/operations/update-studio-sandbox/verify-local/compact-light.webp
@@ -13503,6 +13556,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-replace-workbench-identity-staging-c1a415a8
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/verify-workbench-identity-next/compact-dark.webp
       compact-light: dashboard/operations/verify-workbench-identity-next/compact-light.webp
@@ -13523,6 +13577,7 @@ screens:
       - label: "View plan"
         destination: dashboard-changes-replace-workbench-identity-staging-c1a415a8
         kind: open
+        expectedHeading: "Recorded plan"
     references:
       compact-dark: dashboard/operations/verify-workbench-identity-next/role-mismatch/compact-dark.webp
       compact-light: dashboard/operations/verify-workbench-identity-next/role-mismatch/compact-light.webp
@@ -26079,6 +26134,7 @@ screens:
       - label: "Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        control: {"name":"Field Notes","role":"link","navigation":"Breadcrumb"}
     references:
       compact-dark: marketplace/field-notes/releases/0.2.0/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.0/compact-light.webp
@@ -26118,6 +26174,7 @@ screens:
       - label: "Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        control: {"name":"Field Notes","role":"link","navigation":"Breadcrumb"}
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.1/compact-light.webp
@@ -26527,6 +26584,7 @@ screens:
       - label: "Releases"
         destination: marketplace-starter-web-releases-c33766dc
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
     references:
       compact-dark: marketplace/starter-web/releases/0.1.0/compact-dark.webp
       compact-light: marketplace/starter-web/releases/0.1.0/compact-light.webp
@@ -28018,6 +28076,7 @@ screens:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
+        control: {"name":"TreeSeed","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treeseed-listing
         kind: open
@@ -28082,6 +28141,7 @@ screens:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
+        control: {"name":"TreeSeed","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treeseed-listing
         kind: open
@@ -28089,6 +28149,7 @@ screens:
       - label: Releases
         destination: managed-app-treeseed-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
         kind: open
@@ -28130,6 +28191,7 @@ screens:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
+        control: {"name":"TreeSeed","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treeseed-listing
         kind: open
@@ -28137,6 +28199,7 @@ screens:
       - label: Releases
         destination: managed-app-treeseed-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: 0.1.0
         destination: managed-app-treeseed-release
         kind: open
@@ -28190,6 +28253,7 @@ screens:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
+        control: {"name":"TreeSeed","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treeseed-listing
         kind: open
@@ -28197,6 +28261,7 @@ screens:
       - label: Releases
         destination: managed-app-treeseed-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: Release 0.1.0
         destination: managed-app-treeseed-release
         kind: open
@@ -28286,6 +28351,7 @@ screens:
       - label: TreeDX
         destination: managed-app-treedx-listing
         kind: open
+        control: {"name":"TreeDX","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treedx-listing
         kind: open
@@ -28350,6 +28416,7 @@ screens:
       - label: TreeDX
         destination: managed-app-treedx-listing
         kind: open
+        control: {"name":"TreeDX","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treedx-listing
         kind: open
@@ -28357,6 +28424,7 @@ screens:
       - label: Releases
         destination: managed-app-treedx-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
         kind: open
@@ -28398,6 +28466,7 @@ screens:
       - label: TreeDX
         destination: managed-app-treedx-listing
         kind: open
+        control: {"name":"TreeDX","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treedx-listing
         kind: open
@@ -28405,6 +28474,7 @@ screens:
       - label: Releases
         destination: managed-app-treedx-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: 0.3.0
         destination: managed-app-treedx-release
         kind: open
@@ -28458,6 +28528,7 @@ screens:
       - label: TreeDX
         destination: managed-app-treedx-listing
         kind: open
+        control: {"name":"TreeDX","role":"link","navigation":"Breadcrumb"}
       - label: Overview
         destination: managed-app-treedx-listing
         kind: open
@@ -28465,6 +28536,7 @@ screens:
       - label: Releases
         destination: managed-app-treedx-releases
         kind: open
+        control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
       - label: Release 0.3.0
         destination: managed-app-treedx-release
         kind: open

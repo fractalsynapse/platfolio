@@ -15,7 +15,8 @@ export function destination(action: Action, path: string, heading: string, scree
 
 // Use fresh, isolated clients for each edge. Never follow an expected URL on
 // behalf of the control or treat a preview reset as a product transition.
-async function follow(page: Page, prefix: string, action: Action) {
+type Receipt = { id: string; digest: string; changes: string[]; operationId: string };
+async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt) {
   const before = new URL(page.url());
   const name = action.control?.name ?? action.label;
   const roles = action.control
@@ -23,7 +24,7 @@ async function follow(page: Page, prefix: string, action: Action) {
     : action.kind === 'submit'
       ? (['button'] as const)
       : (['link', 'button', 'tab', 'menuitem'] as const);
-  const { menu, region } = action.control ?? {};
+  const { menu, region, navigation } = action.control ?? {};
   const scope = region ? page.locator('[data-region="' + region + '"]') : page;
   const container = menu ? scope.locator('details:has(> summary[aria-label="' + menu + '"])') : scope;
   if (menu) {
@@ -32,7 +33,8 @@ async function follow(page: Page, prefix: string, action: Action) {
     if (!(await toggle.evaluate((el) => el.parentElement?.hasAttribute('open'))))
       await toggle.click({ timeout: 3000 });
   }
-  const candidates = roles.map((role) => container.getByRole(role, { name, exact: true }));
+  const group = navigation ? container.getByRole('navigation', { name: navigation, exact: true }) : container;
+  const candidates = roles.map((role) => group.getByRole(role, { name, exact: true }));
   const control = candidates.reduce((a, b) => a.or(b)).filter({ visible: true });
   const count = await control.count();
   if (count !== 1) {
@@ -66,6 +68,42 @@ async function follow(page: Page, prefix: string, action: Action) {
     const request = r.request();
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) requests.push(r.status());
   });
+  const clicked = await control.evaluateHandle((element) => {
+    const events: string[] = [String(element.getBoundingClientRect().y)];
+    for (const type of ['pointerdown', 'pointerup', 'click'])
+      document.addEventListener(
+        type,
+        (event) => {
+          const target = event.target as Element;
+          events.push(
+            type +
+              ' ' +
+              (event as PointerEvent).clientY +
+              ' / ' +
+              element.getBoundingClientRect().y +
+              ' ' +
+              target.localName +
+              ' ' +
+              (element.contains(target) ? 'inside' : 'outside'),
+          );
+        },
+        { capture: true, once: true },
+      );
+    const outcome = {
+      events,
+      activated: false,
+      kind: element.localName,
+      wrapped: element.getClientRects().length > 1,
+    };
+    element.addEventListener(
+      'click',
+      (event) => {
+        outcome.activated = event.isTrusted;
+      },
+      { once: true },
+    );
+    return outcome;
+  });
   await control.click({ timeout: 3000 });
   await page.waitForLoadState('load', { timeout: 5000 });
   await page
@@ -81,8 +119,36 @@ async function follow(page: Page, prefix: string, action: Action) {
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
-  if (before.href === after.href && beforeHeading?.trim() === heading) return { status: 'no proven change' };
-  return { status: destination(action, path, heading), path: after.pathname.slice(prefix.length), requests };
+  if (before.href === after.href && beforeHeading?.trim() === heading)
+    return { status: 'no proven change', requests, click: await clicked.jsonValue().catch(() => undefined) };
+  if (heading === 'Recorded plan') {
+    if (
+      !receipt ||
+      before.pathname !== prefix + '/dashboard/operations/' + encodeURIComponent(receipt.operationId) ||
+      path !== '/dashboard/changes/' + encodeURIComponent(receipt.id)
+    )
+      return { status: 'wrong plan scope', heading };
+    const values = await page.locator('main dd code').allInnerTexts();
+    const changes = await page.locator('main .workspace-block li').allInnerTexts();
+    const back = page.getByRole('link', { name: 'View operation', exact: true });
+    if (
+      values.length !== 2 ||
+      values[0] !== receipt.id ||
+      values[1] !== receipt.digest ||
+      JSON.stringify(changes) !== JSON.stringify(receipt.changes) ||
+      (await back.count()) !== 1 ||
+      (await back.getAttribute('href')) !==
+        '/dashboard/operations/' + encodeURIComponent(receipt.operationId) ||
+      (await page.locator('main form[method=post]').count())
+    )
+      return { status: 'invalid submitted plan', heading };
+  }
+  return {
+    status: destination(action, path, heading),
+    ...(heading ? { heading } : {}),
+    path: after.pathname.slice(prefix.length),
+    requests,
+  };
 }
 
 // A shared URL alone is insufficient. Accept a specific state only when both
@@ -101,8 +167,11 @@ export function uniqueState(
   );
 }
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action) {
-  const [left, right] = await Promise.all([follow(web, '', action), follow(nav, prefix, action)]);
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt) {
+  const [left, right] = await Promise.all([
+    follow(web, '', action, receipt),
+    follow(nav, prefix, action, receipt),
+  ]);
   const ambiguous = left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
