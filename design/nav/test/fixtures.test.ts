@@ -380,3 +380,11 @@ test('a publisher can withdraw a visible listing once without changing the visit
     assert.deepEqual(state.session, visitor);
   }
 });
+
+test('the setup owner can inspect backup coverage after the workspace becomes ready', async () => {
+  const ready = fixture('setup-ready');
+  const result = await ready.client.GET('/recovery/backup-status');
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.data, ready.state.admin.backup);
+  assert.equal((await fixture('setup-mail').client.GET('/recovery/backup-status')).response.status, 403);
+});

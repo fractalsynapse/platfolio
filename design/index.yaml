@@ -6653,6 +6653,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
       - label: "View public profile "
         destination: people-adrianwebb-b3795514
@@ -10607,6 +10608,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/create-team/compact-dark.webp
@@ -10691,6 +10693,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/continue-to-app/compact-dark.webp
@@ -10712,6 +10715,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/empty/compact-dark.webp
@@ -10732,6 +10736,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: inviteeDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/expired/compact-dark.webp
@@ -10752,6 +10757,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: inviteeDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/review/compact-dark.webp
@@ -10772,6 +10778,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: inviteeDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/unavailable/compact-dark.webp
@@ -10812,6 +10819,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/notifications/caught-up/compact-dark.webp
@@ -10832,6 +10840,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/notifications/compact-dark.webp
@@ -10852,6 +10861,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/notifications/hub/compact-dark.webp
@@ -10872,6 +10882,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/notifications/unread-marketplace/compact-dark.webp
@@ -13853,6 +13864,7 @@ screens:
       - label: "Open workspace"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/setup/ready/compact-dark.webp
@@ -13928,6 +13940,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/teams/design-studio/compact-dark.webp
@@ -14091,6 +14104,7 @@ screens:
       - label: "Workspace overview"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/production/invitation-accepted/compact-dark.webp
@@ -14193,6 +14207,7 @@ screens:
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
+        expectedState: hubDashboard
         control: {"role":"link","name":"Platfolio home"}
       - label: "Members"
         destination: dashboard-teams-fractalsynapse-members-da19bf52

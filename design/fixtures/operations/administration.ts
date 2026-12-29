@@ -84,6 +84,8 @@ export function administrationOperation(w:World,op:string,path:Record<string,str
     key.state='revoked';
     return empty;
   }
+  if (op==='getSpokeBackupStatus' && w.scenario.startsWith('setup-'))
+    return w.owner && w.installation.role==='spoke' && w.owner.setup.currentStep==='ready' ? ok(a.backup) : denied;
   if (!w.owner || !w.scenario.startsWith('admin-')) return;
   if (op==='getWorkspaceUpdates') return ok(a.updates);
   if (op==='planWorkspaceUpdate') {

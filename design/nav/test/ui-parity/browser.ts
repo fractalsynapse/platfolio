@@ -702,7 +702,7 @@ async function runCase(
       const reports = action.expectedState === 'feedbackList'
         ? Array.from(run.state.reports.values(), r => ({message:r.message, status:r.status.replaceAll('_', ' ')}))
         : undefined;
-      record.transition = await transition(web, nav, prefix, action, receipt, reports);
+      record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

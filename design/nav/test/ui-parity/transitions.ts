@@ -1,3 +1,4 @@
+import type { World } from '../../../fixtures/entities/world.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
@@ -18,7 +19,46 @@ export function destination(action: Action, path: string, heading: string, scree
 type Receipt = { id: string; digest: string; changes: string[]; operationId: string };
 type Reports = Array<{message:string;status:string}>;
 const widget = (page: Page) => page.locator('[data-dock-app=feedback]');
-async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports) {
+// A return to the hub must keep the source session's records. A matching
+// title is also used on spokes, first sign-in and pages with search open.
+async function hubDashboard(page: Page, w: World, invitee: boolean) {
+  if (w.installation.role!=='hub' || w.teams.some(t=>t.id==='fractalsynapse')===invitee ||
+      await page.locator('dialog[open], [data-dock-app]:visible, details.link-disclosure[open]').count()) return 'installation, team or open overlay';
+  const main = page.locator('main');
+  const teams = [...w.teams].sort((a,b)=>a.displayName.localeCompare(b.displayName));
+  const invites = w.invitations.filter(i=>i.status==='pending' && i.address===w.session.verifiedPrimaryEmail);
+  const unread = w.notifications.filter(n=>!n.read).length;
+  const org = main.locator('.destination-copy');
+  const visibleSpokes = invitee ? [] : w.spokes;
+  if (invitee && (teams.length!==1 || teams[0]!.slug!=='design-studio' || teams[0]!.role!=='member' ||
+      invites.length!==(w.scenario==='review'?1:0) ||
+      !(await main.getByText('Open a team to manage or launch its private workspaces.',{exact:true}).isVisible())))
+    return 'unaccepted invitation scope';
+  const spokes = main.locator('.spoke-summary');
+  const invitations = main.getByRole('link',{name:'Review invitation',exact:true});
+  if (!(await main.getByRole('heading',{name:'Your teams',exact:true}).isVisible()) ||
+      !(await main.getByRole('heading',{name:'Private workspaces',exact:true}).isVisible()) ||
+      !(await main.getByText(unread+' unread',{exact:true}).isVisible()) ||
+      (await org.count())!==teams.length || (await spokes.count())!==visibleSpokes.length ||
+      (await invitations.count())!==invites.length) return 'dashboard sections or totals';
+  for (const [i,t] of teams.entries()) {
+    const link=org.nth(i).getByRole('link',{name:t.displayName, exact:true});
+    if (!(await link.isVisible()) || (await link.getAttribute('href'))!=='/dashboard/teams/'+t.slug ||
+        (await org.nth(i).locator('.role').innerText())!==(t.role==='owner'?'Owner':'Member')) return 'team or membership';
+  }
+  for (const [i,record] of visibleSpokes.entries()) {
+    const link=spokes.nth(i).getByRole('link',{name:record.name,exact:true});
+    if (!(await link.isVisible()) || (await link.getAttribute('href'))!=='/dashboard/teams/fractalsynapse/spokes/'+record.id)
+      return 'workspace link';
+  }
+  for (const [i,item] of invites.entries()) {
+    if (!(await invitations.nth(i).isVisible()) ||
+        (await invitations.nth(i).getAttribute('href'))!=='/dashboard/invitations?invitationId='+encodeURIComponent(item.id))
+      return 'invitation link';
+  }
+  return null;
+}
+async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
   const before = new URL(page.url());
   const walkthrough = page.getByRole('region', { name: 'Marketplace walkthrough', exact: true });
   const pause = walkthrough.getByRole('button', { name: 'Pause walkthrough', exact: true });
@@ -223,6 +263,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'hubDashboard' || state === 'inviteeDashboard') {
+      const invalid = world ? await hubDashboard(page, world, state==='inviteeDashboard') : 'absent installation';
+      if (invalid) return {status:'wrong dashboard records', invalid};
+      matched = path === '/dashboard' && heading === 'Your workspaces';
     } else if (state.endsWith('Overview')) {
       const owner = page.getByRole('link', { name: 'Launch private workspace', exact: true });
       const ready = state === 'activeOverview' || state === 'launchedOverview';
@@ -339,10 +383,10 @@ export function uniqueState(
   );
 }
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
   const [left, right] = await Promise.all([
-    follow(web, '', action, receipt, reports),
-    follow(nav, prefix, action, receipt, reports),
+    follow(web, '', action, receipt, reports, world),
+    follow(nav, prefix, action, receipt, reports, world),
   ]);
   const ambiguous = left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
