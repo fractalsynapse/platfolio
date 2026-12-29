@@ -18194,6 +18194,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accept-8a57c7ce
         kind: open
         control: {"role":"link","name":"Guide custom domain setup"}
+        reviewDraft: decision
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/compact-light.webp
@@ -18214,6 +18215,7 @@ screens:
       - label: "Accept for implementation"
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accepted-3835539b
         kind: submit
+        control: {role: button, name: Save technical decision}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accept/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accept/compact-light.webp
@@ -18235,6 +18237,10 @@ screens:
         kind: open
         control: {"role":"link","name":"Technical review"}
         expectedState: technicalQueue
+      - label: "Enter implementation URL"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-link-implementation-c7fa5afd
+        kind: open
+        reviewDraft: link
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-light.webp
@@ -18320,6 +18326,7 @@ screens:
       - label: "Record implementation"
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-implementing-cb165619
         kind: submit
+        control: {role: button, name: Track implementation}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/link-implementation/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/link-implementation/compact-light.webp
@@ -18425,6 +18432,14 @@ screens:
         kind: open
         control: {"role":"link","name":"Technical review"}
         expectedState: technicalQueue
+      - label: "Describe required revisions"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-return-for-revisions-7e5f20ac
+        kind: open
+        reviewDraft: return
+      - label: "Identify the published release"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-candidate-e21f9cd1
+        kind: open
+        reviewDraft: candidate
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-light.webp
@@ -18448,6 +18463,8 @@ screens:
       - label: "Verify release"
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-delivered-d830aa40
         kind: submit
+        control: {role: button, name: Verify delivery}
+        approveCandidate: true
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/candidate/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/candidate/compact-light.webp
@@ -18519,6 +18536,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accept-8a57c7ce
         kind: open
         control: {"role":"link","name":"Guide custom domain setup"}
+        reviewDraft: decision
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-light.webp

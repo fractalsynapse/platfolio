@@ -66,6 +66,40 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  async function draftReview() {
+    const {follow:prepare}=await import('./reach.ts');
+    const target=catalog.screens[action.destination]!;
+    await prepare(page,target,[],async()=>{throw Error('Unexpected ballot mutation')});
+    if (new URL(page.url()).pathname!==prefix+target.url) throw Error('Wrong review address');
+  }
+  if (action.reviewDraft && action.reviewDraft!=='decision') {
+    const at=page.url();
+    await draftReview();
+    if (at!==page.url()) throw Error('Review draft left the page');
+    return {status:'review draft edited',draft:action.reviewDraft};
+  }
+  if (action.approveCandidate) {
+    const start=page.url();
+    const main=page.locator('main');
+    const approve=main.getByRole('button',{name:'Approve candidate',exact:true});
+    if (!await main.getByText('Candidate 1 · DNS status verified on staging.',{exact:true}).isVisible() ||
+        await main.locator('#listing').inputValue()!=='field-notes' ||
+        await main.locator('#release').inputValue()!=='0.2.1') throw Error('Unexpected candidate before approval');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),approve.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom()?.method()!=='POST' || page.url()!==start ||
+        !await main.getByText('Candidate approved for release.',{exact:true}).isVisible())
+      throw Error('Missing candidate approval');
+    // The preview restores the published IDs on the approval redirect.
+    // Re-enter the same details on the unmodified production form.
+    if (!prefix) {
+      if (await main.locator('#listing').inputValue() || await main.locator('#release').inputValue())
+        throw Error('Unexpected prefilled release');
+      await main.locator('#listing').fill('field-notes');
+      await main.locator('#release').fill('0.2.1');
+    }
+    if (await main.locator('#listing').inputValue()!=='field-notes' || await main.locator('#release').inputValue()!=='0.2.1')
+      throw Error('Wrong publication identifiers');
+  }
   if (action.returnToShortlist) {
     const filtered=new URL(page.url());
     const form=page.locator('form.priority-filters');
@@ -376,6 +410,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         (blocked ? await approve.count()!==0 : !await approve.isVisible() || !await approve.isEnabled()))
       return {status:'wrong promotion evidence'};
     return {status:'reached',path,heading,requests,methods,phase,expected,staged,id};
+  }
+  if (action.reviewDraft==='decision') {
+    if (methods.join()!=='GET' || requests.join()!=='200' || heading!=='Review and delivery' ||
+        path!==catalog.screens[action.destination]?.url || !await page.getByText('Rank 1 · ready',{exact:true}).isVisible())
+      return {status:'incorrect proposal selection'};
+    await draftReview();
   }
   const started =
     stopped &&
@@ -723,7 +763,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && (action.kind==='submit' || action.ballotStep || action.progressEvent) && source!==action.destination &&
+  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.progressEvent) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -736,7 +776,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && action.progressEvent && left.status==='progress read' && right.status==='progress read');
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
-  const ambiguous = drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
+  const ambiguous = edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(
@@ -771,12 +812,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((posted || refreshed || drafted) && {beforeHashes}),
+      ...((posted || refreshed || drafted || edited) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };
-    const initialProven = !(posted || refreshed || drafted) || (source && beforeHashes?.every(hash =>
+    const initialProven = !(posted || refreshed || drafted || edited) || (source && beforeHashes?.every(hash =>
       uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
     if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';

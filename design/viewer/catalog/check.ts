@@ -154,6 +154,22 @@ for (const [id,s] of Object.entries(screens)) {
       const base=s.url!.split('?')[0]!;
       assert.equal(screens[action.destination]?.url,s.url===base?base+'?verification=1':base,id);
     }
+    if (action.reviewDraft!==undefined) {
+      const source={decision:['triage-technical','triage-priority'],link:['triage-accepted'],return:['triage-first'],candidate:['triage-first']};
+      assert.ok(source[action.reviewDraft].includes(s.scenario!),id);
+      assert.equal(screens[action.destination]?.scenario,'triage-'+action.reviewDraft,id);
+      assert.equal(screens[action.destination]?.parity?.journey,'support',id);
+      assert.equal(action.kind,'open',id);
+      if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
+      else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
+    }
+    if (action.approveCandidate!==undefined) {
+      assert.equal(action.approveCandidate,true,id);
+      assert.equal(action.kind,'submit',id);
+      assert.equal(s.scenario,'triage-candidate',id);
+      assert.equal(screens[action.destination]?.scenario,'triage-delivery',id);
+      assert.equal(action.control?.name,'Verify delivery',id);
+    }
     if (action.promotionReview!==undefined) {
       const phase=action.promotionReview;
       assert.ok(['new','race','reopen','replace'].includes(phase),id);

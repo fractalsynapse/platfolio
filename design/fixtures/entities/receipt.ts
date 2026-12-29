@@ -7,6 +7,8 @@ import { context } from '../runtime/session.ts';
 // Persist a domain event only if the related record supports its outcome. Do
 // not synthesize an event for an arbitrary route or for a later mutation.
 export function receipt(w: World): Model['Event'] | undefined {
+  if (w.triage.revisionResult && w.session.recentResult?.eventId===w.triage.revisionResult.id)
+    return w.triage.revisionResult;
   if (w.commerce.paymentResult) return w.commerce.paymentResult;
   const run = context.getStore();
   if (!run || run.state !== w || w.writes.size) return;

@@ -1,3 +1,4 @@
+import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
 import { ok,empty,denied,missing,problem } from './response.ts';
@@ -60,7 +61,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
       ...(mode==='returned'?[stage,observation('Status resets when reopening Domains.')]:state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
   const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
     rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
-  return {mode,agent,queue,messages,reviews,stage,release,file,approved:false};
+  return {mode,agent,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
 }
 const supported=new Set(['listTriageReports','getTriageReport','listTriageMessages','sendClarification','triageFeedback',
   'getSupportAgent','configureSupportAgent','authorizeSupportAgent','disconnectSupportAgent','listReviewQueue','getReview','setTechnicalReview','trackProposalDelivery']);
@@ -117,7 +118,17 @@ export function triageOperation(w:World,op:string,path:Record<string,string>,bod
         state.approved=false;
       } else if (action==='return_for_revision' && review.state==='staging' && body.reason) {
         review.state='implementing';
+        review.evidence![0]!.reference='Guide custom domain setup · Returned for revision';
         review.evidence!.push(observation(body.reason));
+        const teamId=path.teamId;
+        const eventId='returned-'+review.id+'-'+w.revision;
+        state.revisionResult={
+          id:eventId,recordedAt:time,type:'action_completed',actor:w.session.subjectId,
+          target:{teamId,installationId:w.installation.id},summary:outcomes.returned(body.reason),
+          link:{rel:'result',href:w.installation.origin+'/dashboard/teams/fractalsynapse/support/platfolio/reviews/'+encodeURIComponent(review.id)},
+          evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:time},
+        };
+        w.session.recentResult={teamId,eventId};
         state.approved=false;
       } else if (action==='approve_candidate' && review.state==='staging') {
         state.approved=true;

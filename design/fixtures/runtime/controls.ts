@@ -390,7 +390,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             kind: 'substantive',
             message: 'We reproduced the missing status and are checking the refresh.',
           });
-        if (['decision', 'risks'].includes(mode))
+        if (['decision', 'risks'].includes(mode) && !document.querySelector('main input[name=pullRequest]'))
           Object.assign(draft, {
             decision: 'accepted',
             rationale: 'The verified status must survive navigation.',
