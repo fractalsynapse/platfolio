@@ -451,3 +451,25 @@ test('promotion observations require the matching approval and cannot skip stage
   assert.deepEqual(change.environment.applied,change.plan.proposed);
   assert.equal(promotionObservation(world('promotion-cancelled',origin).change,'applying'),false);
 });
+
+test('the initial credit checkout has a stable return, never replaces an order or grants paid capacity', async () => {
+  const {client,state}=fixture('commerce-development-credits-purchase');
+  const path={teamId:'harbor-studio'};
+  const body={
+    offerId:'development-platfolio',offerRevision:1,paidCreditQuantity:50,
+    expectedCreditPeriodStart:'2027-01-01T00:00:00Z',expectedPrice:{currency:'usd',amountMinor:2500},
+  };
+  const checkout=async (key:string)=>client.POST('/teams/{teamId}/orders',{
+    params:{path,header:{'Idempotency-Key':key}},body,
+  });
+  const original=await checkout(params.header['Idempotency-Key']);
+  assert.equal(original.data?.checkout?.href,'https://checkout.stripe.com/pay/development-inv-1042');
+  assert.equal(original.data?.state,'checkout_open');
+  assert.equal(original.data?.developmentCredits?.paidCreditQuantity,50);
+  assert.deepEqual((await checkout(params.header['Idempotency-Key'])).data,original.data);
+  const next=await checkout('12345678-1234-4234-8234-123456789abd');
+  assert.ok(next.data);
+  assert.notEqual(next.data.id,original.data.id);
+  assert.deepEqual(state.commerce.orders.get('development-inv-1042'),original.data);
+  assert.equal(state.commerce.budget.paidCredits,0);
+});
