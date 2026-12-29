@@ -50,8 +50,8 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
 // Public navigation does not sign out an operator. Keep the identity bound
 // to the precise fixture installation, including across preview reloads.
 // An embedded app has its own session and cannot sign in its parent.
-export function operatorSession(run: Run, installation: World, path: string) {
-  if (path === '/dashboard' || path.startsWith('/dashboard/')) run.operator = installation;
+export function operatorSession(run: Run, installation: World, path: string, query = new URLSearchParams()) {
+  if ((path.startsWith('/proposals/') && query.has('ballot')) || path === '/dashboard' || path.startsWith('/dashboard/')) run.operator = installation;
   return run.operator === installation;
 }
 export function reset(id: string) { runs.delete(id); }

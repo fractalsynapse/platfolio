@@ -63,3 +63,14 @@ test('public navigation preserves the current operator only in the same fixture 
   const fresh = open();
   assert.equal(operatorSession(fresh, fresh.state, profile), false);
 });
+
+test('returning from a ballot preserves the operator only on its own installation',t=>{
+  const origin='http://127.0.0.1:4328';
+  const run=session(crypto.randomUUID(),'proposals-guided-custom-domains-converted-761a54b9','priorities-converted',origin);
+  t.after(()=>reset(run.id));
+  const detail='/proposals/guided-custom-domains';
+  assert.equal(operatorSession(run,run.state,detail),false);
+  assert.equal(operatorSession(run,run.state,detail,new URLSearchParams('ballot=converted')),true);
+  assert.equal(operatorSession(run,run.state,'/proposals'),true);
+  assert.equal(operatorSession(run,world('spoke',origin),'/proposals'),false);
+});

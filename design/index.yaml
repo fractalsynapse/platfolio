@@ -27207,6 +27207,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/dns-alert/team-credits-draft/compact-dark.webp
       compact-light: proposals/dns-alert/team-credits-draft/compact-light.webp
@@ -27247,6 +27248,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/converted/compact-dark.webp
       compact-light: proposals/guided-custom-domains/converted/compact-light.webp
@@ -27306,6 +27308,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/merged-public/compact-dark.webp
       compact-light: proposals/guided-custom-domains/merged-public/compact-light.webp
@@ -27346,6 +27349,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/personal-saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/personal-saved/compact-light.webp
@@ -27406,6 +27410,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/saved/compact-light.webp
@@ -27450,6 +27455,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/ballot/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/ballot/compact-light.webp
@@ -27472,6 +27478,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/compact-light.webp
@@ -27518,6 +27525,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/saved/compact-light.webp
@@ -27581,6 +27589,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/guided-custom-domains/vote-saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote-saved/compact-light.webp
@@ -27621,6 +27630,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/keep-dns-verification-status/duplicate-vote/compact-dark.webp
       compact-light: proposals/keep-dns-verification-status/duplicate-vote/compact-light.webp
@@ -27643,6 +27653,7 @@ screens:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/restore-diff/team-credits-draft/compact-dark.webp
       compact-light: proposals/restore-diff/team-credits-draft/compact-light.webp
@@ -27710,6 +27721,7 @@ screens:
       - label: "Active"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
     references:
       compact-dark: proposals/team-credits-draft/filtered/compact-dark.webp
       compact-light: proposals/team-credits-draft/filtered/compact-light.webp
@@ -27732,6 +27744,8 @@ screens:
       - label: "Active"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open
+        expectedState: activeProposals
+        control: {"role":"link","name":"Clear filters"}
     references:
       compact-dark: proposals/team-credits-draft/no-results/compact-dark.webp
       compact-light: proposals/team-credits-draft/no-results/compact-light.webp

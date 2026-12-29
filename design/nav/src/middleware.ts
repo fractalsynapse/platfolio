@@ -94,8 +94,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
-  const authenticated = operatorSession(run, w, path) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
-    (path.startsWith('/proposals/') && url.searchParams.has('ballot')) ||
+  const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;

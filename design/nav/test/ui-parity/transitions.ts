@@ -354,7 +354,40 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const state = action.expectedState;
     const validRoute = catalog.screens[action.destination]?.url === path;
     let matched = false;
-    if (state === 'walkthrough' || state === 'home') {
+    if (state === 'activeProposals') {
+      // A detail return preserves the ballot actor and current allocations.
+      // Require the entire directory, including merged and delivered exclusions.
+      if (!world || !world.scenario.startsWith('priorities-') || world.installation.role!=='hub' ||
+          methods.join()!=='GET' || requests.join()!=='200' || heading!=='Proposals' || path!=='/proposals')
+        return {status:'wrong proposal navigation'};
+      const directory = page.locator('main');
+      const tabs=directory.getByRole('navigation',{name:'Proposal delivery'});
+      const active=tabs.getByRole('link',{name:'Active',exact:true});
+      const delivered=tabs.getByRole('link',{name:'Delivered',exact:true});
+      const rows=directory.locator('.proposal-results > li');
+      const records=world.priorities.proposals.filter(p=>p.state!=='delivered')
+        .sort((a,b)=>b.totalCredits!-a.totalCredits!);
+      const ballot=before.searchParams.has('ballot');
+      const signedOut=page.getByRole('link',{name:'Sign in',exact:true});
+      const feedbackButton=page.getByRole('button',{name:'Feedback',exact:true});
+      if (await feedbackButton.isVisible()!==ballot || await signedOut.isVisible()===ballot ||
+          !(await active.isVisible()) || await active.getAttribute('aria-current')!=='page' ||
+          await active.getAttribute('href')!=='/proposals' || await delivered.getAttribute('href')!=='/proposals?delivery=delivered' ||
+          await delivered.getAttribute('aria-current')!==null || await rows.count()!==records.length || records.length!==4 ||
+          await directory.locator('[name=delivery]').inputValue()!=='active' || await directory.locator('[name=sort]').inputValue()!=='priority')
+        return {status:'wrong active proposal context',ballot};
+      for (const key of ['state','q','topic','changedSince'])
+        if (await directory.locator('[name='+key+']').inputValue()!=='') return {status:'unexpected proposal filter',key};
+      for (const [i,p] of records.entries()) {
+        const row=rows.nth(i);
+        const link=row.getByRole('link',{name:p.title,exact:true});
+        const label=p.state[0]!.toUpperCase()+p.state.slice(1)+' · '+p.topicLabel;
+        if (!(await link.isVisible()) || await link.getAttribute('href')!=='/proposals/'+encodeURIComponent(p.id) ||
+            JSON.stringify(await row.locator('p').allInnerTexts())!==JSON.stringify([p.summary,label]))
+          return {status:'wrong proposal record',index:i};
+      }
+      matched=true;
+    } else if (state === 'walkthrough' || state === 'home') {
       matched =
         path === '/' &&
         heading.replace(/\s+/g, ' ') === 'Bring your apps. Run them privately.' &&
