@@ -8178,6 +8178,7 @@ screens:
       - label: "Apply header label to staging"
         destination: dashboard-operations-apply-studio-web-header-label-96662a0c
         kind: submit
+        observeThrough: verifying
         expectedHeading: "Verify the setting on the running app"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -8314,6 +8315,7 @@ screens:
       - label: "Connect and verify"
         destination: dashboard-operations-connect-workbench-staging-c8952af8
         kind: submit
+        observeThrough: verifying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8363,6 +8365,7 @@ screens:
         destination: dashboard-operations-deploy-field-notes-authorized-84786c05
         kind: submit
         control: {"role":"button","name":"Approve and deploy"}
+        observeThrough: verifying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8433,6 +8436,7 @@ screens:
         destination: dashboard-operations-deploy-studio-web-retried-38e4c8ae
         kind: submit
         control: {"role":"button","name":"Approve and deploy"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8779,6 +8783,7 @@ screens:
         destination: dashboard-operations-enable-workbench-app-registration-verified-81b55c60
         kind: submit
         control: {"role":"button","name":"Apply enrollment policy"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8853,6 +8858,7 @@ screens:
         destination: dashboard-operations-export-workbench-staging-b641525e
         kind: submit
         control: {"role":"button","name":"Approve handover"}
+        observeThrough: verifying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8900,6 +8906,7 @@ screens:
         destination: dashboard-operations-field-notes-listing-visibility-retired-5cb20906
         kind: submit
         control: {"role":"button","name":"Approve visibility change"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -8926,6 +8933,7 @@ screens:
         destination: dashboard-operations-field-notes-listing-visibility-unlisted-29bb3fe5
         kind: submit
         control: {"role":"button","name":"Approve visibility change"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -8952,6 +8960,7 @@ screens:
         destination: dashboard-operations-grant-field-notes-harbor-coverage-4917f522
         kind: submit
         control: {"role":"button","name":"Approve coverage change"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -9003,6 +9012,7 @@ screens:
       - label: "Link reports"
         destination: dashboard-operations-link-dns-feedback-6ad4f549
         kind: submit
+        observeThrough: applying
         expectedHeading: "Linking to existing issue and proposal"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -9153,6 +9163,7 @@ screens:
       - label: "Merge proposals"
         destination: dashboard-operations-merge-dns-proposals-813457ab
         kind: submit
+        observeThrough: verifying
         expectedHeading: "Confirm the hub settled the merge"
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
@@ -9247,6 +9258,7 @@ screens:
       - label: "Approve and create project"
         destination: dashboard-operations-prepare-studio-web-repository-71097396
         kind: submit
+        observeThrough: verifying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9339,6 +9351,7 @@ screens:
       - label: "Approve publication"
         destination: dashboard-operations-publish-environment-proposal-published-fb8becd1
         kind: submit
+        observeThrough: succeeded
         expectedHeading: "Proposal publication confirmed"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -9443,6 +9456,7 @@ screens:
         destination: dashboard-operations-publish-field-notes-023-upstream-hub-registry-verified-3953685e
         kind: submit
         control: {"role":"button","name":"Approve and publish"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9468,6 +9482,7 @@ screens:
         destination: dashboard-operations-publish-northline-identity-7f914aa0
         kind: submit
         control: {"role":"button","name":"Publish service contract"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9566,6 +9581,7 @@ screens:
         destination: dashboard-operations-redeploy-studio-web-staging-0f96e3ad
         kind: submit
         control: {"role":"button","name":"Redeploy the current pin"}
+        observeThrough: verifying
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/compact-light.webp
@@ -9814,6 +9830,7 @@ screens:
       - label: "Verify successor connection"
         destination: dashboard-operations-verify-workbench-identity-next-0d1056df
         kind: submit
+        observeThrough: verifying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9907,6 +9924,7 @@ screens:
       - label: "Approve restore"
         destination: dashboard-operations-restore-studio-workspace-a8d26ea7
         kind: submit
+        observeThrough: applying
         expectedHeading: "Restore operation progress"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -10094,6 +10112,7 @@ screens:
         destination: dashboard-operations-revoke-field-notes-harbor-grant-d202d377
         kind: submit
         control: {"role":"button","name":"Approve coverage change"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -10120,6 +10139,7 @@ screens:
         destination: dashboard-operations-revoke-old-northline-workbench-client-46aab65f
         kind: submit
         control: {"role":"button","name":"Approve revocation"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -10393,6 +10413,7 @@ screens:
       - label: "Approve and update"
         destination: dashboard-operations-update-studio-sandbox-d127e7de
         kind: submit
+        observeThrough: applying
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -10419,6 +10440,7 @@ screens:
         destination: dashboard-operations-update-studio-sandbox-from-spoke-ae6cf34e
         kind: submit
         control: {"role":"button","name":"Approve and update"}
+        observeThrough: applying
         expectedHeading: "Updating workspace"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -12015,6 +12037,11 @@ screens:
         destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
         kind: open
         progressEvent: verifying
+        control: {"role":"link","name":"Refresh progress"}
+      - label: "Check an unconfirmed provider response"
+        destination: dashboard-operations-promote-field-notes-022-uncertain-c23ab7db
+        kind: open
+        progressEvent: uncertain
         control: {"role":"link","name":"Refresh progress"}
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/compact-dark.webp

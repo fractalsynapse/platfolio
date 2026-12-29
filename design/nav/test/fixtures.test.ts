@@ -473,3 +473,19 @@ test('the initial credit checkout has a stable return, never replaces an order o
   assert.deepEqual(state.commerce.orders.get('development-inv-1042'),original.data);
   assert.equal(state.commerce.budget.paidCredits,0);
 });
+
+test('a lost promotion response preserves the approved job and never claims production was updated', async () => {
+  const {promotionObservation}=await import('../../fixtures/operations/lifecycle.ts');
+  const {change}=world('promotion-applying',origin);
+  const pin=structuredClone(change!.environment.applied);
+  const approval=structuredClone(change!.approval);
+  const job=change!.operation!.id;
+  assert.equal(promotionObservation(world('promotion-queued',origin).change,'uncertain'),false);
+  assert.ok(promotionObservation(change,'uncertain'));
+  assert.equal(change!.operation!.state,'uncertain');
+  assert.equal(change!.operation!.id,job);
+  assert.equal(change!.operation!.retryable,true);
+  assert.deepEqual(change!.approval,approval);
+  assert.deepEqual(change!.environment.applied,pin);
+  assert.equal(promotionObservation(change,'succeeded'),false);
+});

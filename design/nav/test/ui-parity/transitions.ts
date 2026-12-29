@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test';
 import { catalog, type Screen } from '../../../viewer/catalog/index.ts';
 import { compare, inspect } from './inspect.ts';
 
+export const pollResponses = new WeakMap<Page,string>();
 export type Action = NonNullable<Screen['actions']>[number];
 export function destination(action: Action, path: string, heading: string, screens = catalog.screens) {
   if (screens[action.destination]?.url !== path) return 'wrong destination';
@@ -221,6 +222,44 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (summary && (await evidence.evaluate(el=>el.hasAttribute('open')))===expanding)
     return {status:'wrong initial disclosure'};
   await control.click({ timeout: 3000 });
+  if (action.observeThrough) {
+    const operation = before.pathname.replace('/changes/', '/operations/');
+    if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
+        new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
+    const notice = page.locator('[data-operation-progress]');
+    for (const stage of ['applying','verifying','succeeded'] as const) {
+      await page.waitForLoadState('load');
+      if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
+        return {status:'missing operation watcher',stage};
+      const previous = await notice.getAttribute('data-revision');
+      // One scheduled poll per state. No retries and no synthetic navigation.
+      pollResponses.delete(page);
+      const address = page.url();
+      const status = page.waitForResponse(r=>r.url()===address && r.request().method()==='GET' &&
+        r.request().headers().accept==='application/json',{timeout:5000});
+      const loaded = page.waitForEvent('load',{timeout:5000});
+      const [response] = await Promise.all([status,loaded,page.clock.runFor(1000)]);
+      const data = JSON.parse(pollResponses.get(page) ?? '{}');
+      // Handover verification is a manual checklist. Its revision must match
+      // the final automatic observation after the watcher hands off.
+      const checklist = operation.endsWith('/export-workbench-staging') && stage==='verifying';
+      const rendered = checklist
+        ? await page.locator('[data-handover-revision]').getAttribute('data-handover-revision')
+        : await notice.count() ? await notice.getAttribute('data-revision') : null;
+      if (checklist && (await notice.count() || !(await page.getByText('Ready to verify',{exact:true}).isVisible())))
+        return {status:'missing manual handover'};
+      if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
+          data.working!==(stage!=='succeeded') || data.ready!==(stage==='succeeded') ||
+          (stage!=='succeeded' && rendered!==data.revision) ||
+          (!prefix && world?.change?.operation?.state!==stage) || new URL(page.url()).pathname!==operation)
+        return {status:'incorrect operation progress',stage,actual:{
+          status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
+          rendered,
+          worker:prefix ? undefined : world?.change?.operation?.state,operation,path:new URL(page.url()).pathname,
+        }};
+      if (stage===action.observeThrough) break;
+    }
+  }
   if (action.label === 'Continue to Stripe') {
     const handoff = new URL(page.url());
     if (handoff.hostname !== '127.0.0.1' || handoff.protocol !== 'http:' ||

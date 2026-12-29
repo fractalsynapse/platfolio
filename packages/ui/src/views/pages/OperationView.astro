@@ -323,13 +323,14 @@ const {
   <a class="button secondary" href={base + '/development'}>Return to development subscriptions</a>
   <OperationPlanLink {operation} />
 </Workspace>
-: sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
+: sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={ready ? sellerHeading : working ? 'Checking listing change' : 'Listing change needs attention'} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
     <span aria-current="page">{reviewed.data.changes[0]}</span></nav>
-  <WorkspaceHeading title={sellerHeading} description={reviewed.data.changes[0] + ' · ' + team.displayName}>
-    <StatusChip slot="status" tone="success">Verified</StatusChip>
+  <WorkspaceHeading title={ready ? sellerHeading : working ? 'Checking listing change' : 'Listing change needs attention'} description={reviewed.data.changes[0] + ' · ' + team.displayName}>
+    <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'In progress' : 'Not verified'}</StatusChip>
   </WorkspaceHeading>
-  <ListingDecisionDetails plan={reviewed.data} publisher={team.displayName} verified />
+  <OperationProgress {working} {revision} />
+  <ListingDecisionDetails plan={reviewed.data} publisher={team.displayName} verified={ready} />
   <div class="workspace-actions"><a class="button primary" href={sellerBack}>Back to listing</a></div>
   <OperationPlanLink {operation} />
 </Workspace>
@@ -346,12 +347,13 @@ const {
     canRetry={canRetry === true && team.role === 'owner'} />
   {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
   <OperationPlanLink {operation} />
-</Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+</Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={working ? 'Checking app access' : appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{accountRecovery ? 'Sign-in recovery' : appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
-  <WorkspaceHeading title={appAccessTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
-    <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Verified' : 'Needs attention'}</StatusChip>
+  <WorkspaceHeading title={working ? 'Checking app access' : appAccessTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'In progress' : 'Needs attention'}</StatusChip>
   </WorkspaceHeading>
+  <OperationProgress {working} {revision} />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {!appEnrollment && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
   {accountRecovery ? <VerificationList observations={operation.evidence} label="Issuer confirmation" />
@@ -387,6 +389,7 @@ const {
   <WorkspaceHeading title={publicationTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
     <StatusChip slot="status" tone={publicationComplete ? 'success' : 'neutral'}>{publicationComplete ? 'Published' : 'Unconfirmed'}</StatusChip>
   </WorkspaceHeading>
+  <OperationProgress {working} {revision} />
   {publicationComplete ? <><p class="workspace-notice publication-success"><strong>{publicationOnHub ? 'Hub publication verified' : 'Workspace publication verified'}</strong><br />
     The discovery record matches the reviewed contract. Access still requires approval for each consumer environment.</p>
   <section aria-labelledby="service-publication-evidence">
@@ -407,7 +410,8 @@ const {
   <OperationPlanLink {operation} />
 </Workspace> : handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
   {team} teams={teams ?? []} navigationPath={routes.apps}>
-  <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
+  <OperationProgress working={operation.state === 'queued' || operation.state === 'applying'} {revision} />
+  <AppHandover {revision} record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
     apps={routes.apps} app={routes.app} {environmentPage} lifecycle={environmentPage + '/lifecycle'}
     registry={team.role === 'owner' ? base + '/connections/registry#pull-instructions' : undefined}
     recipientName={(nextOperator && nextOperator.data?.displayName) || 'the approved operator'} {error} />

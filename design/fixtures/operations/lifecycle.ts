@@ -153,6 +153,10 @@ export function promotionObservation(change:Change|undefined, event:string) {
   const job=change?.operation;
   if (!job || !change?.approval || change.plan.action!=='promote_release' ||
       change.approval.digest!==change.plan.digest || job.planId!==change.plan.id) return false;
+  if (event==='uncertain' && job.state==='applying') {
+    transition(change,'uncertain');
+    return true;
+  }
   if (!['queued:applying','applying:verifying','verifying:succeeded'].includes(job.state+':'+event)) return false;
   tick(change,job.id);
   return change.operation?.state===event;

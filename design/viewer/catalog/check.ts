@@ -221,8 +221,24 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
+    if (action.observeThrough !== undefined) {
+      const target = screens[action.destination]!;
+      assert.equal(action.kind,'submit',id);
+      assert.equal(s.page,'review-plan',id);
+      assert.match(s.url!,/^\/dashboard\/changes\/[^/?]+$/,id);
+      assert.equal(target.url,s.url!.replace('/changes/','/operations/'),id);
+      assert.ok(['applying','verifying','succeeded'].includes(action.observeThrough),id);
+      if (s.scenario==='cold-redeploy') {
+        assert.equal(target.scenario,'cold-redeploy-verifying',id);
+        assert.equal(action.observeThrough,'verifying',id);
+      } else {
+        const seed=decisionScenarios[target.scenario as keyof typeof decisionScenarios];
+        assert.equal(seed?.id,s.url!.split('/').at(-1),id);
+        assert.equal(seed?.phase,action.observeThrough,id);
+      }
+    }
     if (action.progressEvent !== undefined) {
-      const [before,after]={applying:['queued','applying'],verifying:['applying','verifying'],succeeded:['verifying','verified']}[action.progressEvent];
+      const [before,after]={uncertain:['applying','uncertain'],applying:['queued','applying'],verifying:['applying','verifying'],succeeded:['verifying','verified']}[action.progressEvent];
       assert.equal(s.scenario,'promotion-'+before,id);
       assert.equal(screens[action.destination]?.scenario,'promotion-'+after,id);
       assert.equal(s.url,screens[action.destination]?.url,id);

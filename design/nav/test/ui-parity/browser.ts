@@ -1,4 +1,5 @@
-import { promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
+import { pollResponses } from './transitions.ts';
+import { tick, promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
@@ -393,6 +394,24 @@ async function runCase(
         });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
+          // Mirror the design middleware's worker on real status reads only.
+          // Ordinary GETs, screenshots and other cases never advance a job.
+          if (action?.observeThrough && url.origin === (ctx === live ? origin : design) &&
+              route.request().method() === 'GET' && route.request().headers().accept === 'application/json' &&
+              url.pathname === (ctx === live ? '' : prefix)+'/dashboard/operations/'+run.state.change?.plan.id) {
+            if (ctx === live) {
+              const change = run.state.change!;
+              if (!change.operation || change.operation.planId !== change.plan.id ||
+                  !change.approval || change.approval.digest !== change.plan.digest ||
+                  change.approval.planId !== change.plan.id || change.plan.blockers.length)
+                observations.add('Unapproved operation poll');
+              else tick(change, change.operation.id);
+            }
+            // Chromium discards the response body on the ensuing document reload.
+            const response = await route.fetch({maxRedirects:0});
+            pollResponses.set(route.request().frame().page(),await response.text());
+            return route.fulfill({response});
+          }
           if (ctx === live && action?.label === 'Continue to Stripe' && route.request().isNavigationRequest()) {
             const payment = '/pay/development-inv-1042';
             if (url.href === service.apiOrigin + payment) return route.continue();
