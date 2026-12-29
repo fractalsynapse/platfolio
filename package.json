@@ -66,6 +66,7 @@
     "ui:interactions": "tsx design/nav/test/ui-parity/checks.ts interactions",
     "ui:responsive": "tsx design/nav/test/ui-parity/checks.ts responsive",
     "ui:accessibility": "tsx design/nav/test/ui-parity/checks.ts accessibility",
+    "ui:components": "tsx design/nav/test/ui-parity/checks.ts components",
     "ui:regression": "tsx design/nav/test/ui-parity/checks.ts regression",
     "ui:clock": "tsx design/nav/test/ui-parity/clock.ts",
     "ui:reference": "tsx design/nav/test/ui-parity/reference.ts",

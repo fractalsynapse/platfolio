@@ -71,6 +71,11 @@ if (kind === 'interactions') {
     for (const key of w.unreachable)
       if (selection.has(key)) issues.push(id + ' · unreachable from entry · ' + key);
   }
+} else if (kind === 'components') {
+  const changes = read('readiness').componentDifferences;
+  for (const [key, change] of Object.entries(changes))
+    if ((!values.screen && !values.workflow) || selection.has(key.split('/')[0]!))
+      issues.push(key + ' · ' + JSON.stringify(change));
 } else if (kind === 'regression') {
   if (!existsSync('design/ui-approved.json'))
     throw Error('No approved design reference. See ' + root + 'candidate.json');
@@ -85,7 +90,7 @@ if (kind === 'interactions') {
     const matches = locations.filter((location) => selection.has(location.split('/')[0]!));
     if (matches.length) issues.push(problem + ' · ' + matches.length + ' observations · ' + matches[0]);
   }
-} else throw Error('Expected interactions, responsive, accessibility or regression');
+} else throw Error('Expected components, interactions, responsive, accessibility or regression');
 if (!values.summary) for (const issue of issues) console.log(issue);
 else if (kind === 'interactions')
   for (const id of selection)

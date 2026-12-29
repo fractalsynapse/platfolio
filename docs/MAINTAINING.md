@@ -1633,6 +1633,16 @@ services. The existing local Keycloak theme renderer still requires Docker.
 A full run starts isolated fixture sessions for indexed actions separately
 from the screenshot comparisons. No action is retried to clear a failure.
 
+Use `pnpm run ui:components` to review the component differences from a full run.
+The paired region inventories and control counts in `design/ui-components.json`
+come from the original approved staging captures. Each screen has six cells.
+A missing cell, missing region, changed role, state flag or count fails verification.
+This covers observed entry states. It cannot prove an unexercised interaction.
+To reproduce the initial import in an empty output location, the create-only
+`design/nav/test/ui-parity/component-reference.ts` script takes the preserved
+capture directory and the Git commit containing its approved fingerprints.
+It verifies every cell before writing the matrix.
+
 An action in `design/index.yaml` requires a label, destination screen and kind
 (`open`, `submit` or `recovery`). By default the label is the exact accessible name.
 Use `control: { role: link, name: "Your workspaces" }` when the displayed name

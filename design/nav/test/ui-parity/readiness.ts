@@ -1,3 +1,4 @@
+import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -73,6 +74,7 @@ export function readiness(output: string, a: Audit) {
   const write = (name: string, data: unknown) =>
     writeFileSync(join(output, name + '.json'), JSON.stringify(data, null, 2) + '\n');
   const read = (file: string) => JSON.parse(readFileSync(join(output, file + '.json'), 'utf8'));
+  const components: ComponentMatrix = {};
   const candidate: Baseline = {};
   const findings = a.findings.map((f) => ({
     ...f,
@@ -129,6 +131,7 @@ export function readiness(output: string, a: Audit) {
           missing.push(key);
           continue;
         }
+        components[key] = componentCell(audit);
         candidate[key] = { pixels: audit.pixels, semantics: audit.semantics };
         for (const side of ['design', 'web'] as const) {
           const data = audit[side];
@@ -176,6 +179,17 @@ export function readiness(output: string, a: Audit) {
   const approved = existsSync(reference);
   const baseline = approved ? JSON.parse(readFileSync(reference, 'utf8')) : null;
   if (approved && !/^[0-9a-f]{40}$/.test(baseline.revision)) throw Error('Invalid UI reference revision');
+  const pinned = JSON.parse(readFileSync('design/ui-components.json', 'utf8')) as {
+    revision: string;
+    profiles: string[][];
+    cells: Record<string, number>;
+  };
+  if (pinned.revision !== baseline?.revision)
+    throw Error('Component and visual reference revisions disagree');
+  const expected = Object.fromEntries(
+    Object.entries(pinned.cells).map(([key, n]) => [key, pinned.profiles[n]!]),
+  );
+  const componentDifferences = compareComponents(expected, components);
   const changes = baseline ? regression(baseline.cells, candidate) : null;
   const failures: Record<string, number> = {};
   for (const edge of Object.values(screens)
@@ -254,6 +268,8 @@ export function readiness(output: string, a: Audit) {
     screensWithLayoutOrAccessIssues: Object.values(screens).filter((s) => s.issues > 0).length,
     accessFindings: accessibility.size,
     layoutFindings: responsive.size,
+    componentCells: Object.keys(components).length,
+    changedComponentCells: Object.keys(componentDifferences).length,
     observedStates: states.size,
     unclassified: unknown.length,
     regressions: changes ? Object.keys(changes).length : 'missing approved reference',
@@ -270,6 +286,7 @@ export function readiness(output: string, a: Audit) {
     accessibility: inventory(accessibility),
     responsive: inventory(responsive),
     states: inventory(states),
+    componentDifferences,
     changes,
   });
   const rows = [
@@ -337,6 +354,7 @@ export function readiness(output: string, a: Audit) {
   writeFileSync(join(output, 'readiness.md'), rows.join('\n') + '\n');
   console.log('Viewer readiness', summary, join(output, 'readiness.md'));
   const ok =
+    !summary.changedComponentCells &&
     !missing.length &&
     passed === actions &&
     summary.workflowsFullyConnected === summary.workflows &&
