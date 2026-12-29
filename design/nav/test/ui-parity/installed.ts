@@ -76,3 +76,34 @@ export async function installed(page: Page, w: World, path: string, role: 'hub'|
   }
   return null;
 }
+
+// Both historical spoke catalog bookmarks share a page. Verify the complete
+// owner storefront and its destinations, not just the common Marketplace title.
+export async function storefront(page: Page, world: World, path: string) {
+  const team = world.teams.find(t => t.id === world.store.teamId);
+  if (!team || team.role !== 'owner' || world.installation.role !== 'spoke') return 'spoke owner';
+  const base = '/dashboard/teams/'+team.slug+'/marketplace';
+  if (path !== base+'?view=integrations') return 'catalog path';
+  const main = page.locator('main');
+  const tabs = main.getByRole('navigation',{name:'Marketplace sections',exact:true});
+  const selected = tabs.locator('a[aria-current=page]');
+  const add = main.getByRole('link',{name:'Add from npm',exact:true});
+  const search = main.getByRole('searchbox',{name:'Search integrations',exact:true});
+  if (await selected.count()!==1 || await selected.innerText()!=='Integrations' ||
+      await selected.getAttribute('href')!==path || !(await add.isVisible()) ||
+      await add.getAttribute('href')!==path+'&add=1' ||
+      await tabs.getByRole('link',{name:'Installed',exact:true}).getAttribute('href')!==base+'?view=installed' ||
+      !(await search.isVisible()) || await search.inputValue()!=='' ||
+      !(await main.getByRole('button',{name:'Search',exact:true}).isEnabled()) ||
+      await main.getByRole('alert').count() || await main.locator('form[method=post]').count())
+    return 'catalog navigation';
+  const rows = main.locator('.integration-row');
+  if (!world.integrations.length || await rows.count()!==world.integrations.length) return 'catalog count';
+  for (const [i,item] of world.integrations.entries()) {
+    const row = rows.nth(i);
+    const link = row.getByRole('link',{name:item.name,exact:true});
+    if (!(await link.isVisible()) || await link.getAttribute('href')!==path+'&integration='+encodeURIComponent(item.id) ||
+        !(await row.getByText(item.capabilities[0]!,{exact:true}).isVisible())) return 'entry '+item.id;
+  }
+  return null;
+}

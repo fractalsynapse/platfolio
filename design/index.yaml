@@ -22557,9 +22557,16 @@ screens:
     evidence:
       - "Spoke Marketplace · Browse or add from npm · Check the release and its available actions in this context."
     actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
+        control: {"role":"link","name":"Installed"}
+        expectedState: spokePins
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        inspectInstalled: true
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/catalog/compact-dark.webp
@@ -22577,9 +22584,17 @@ screens:
     evidence:
       - "Review Cloudflare disable and affected DNS work · Check the release and its available actions in this context."
     actions:
+      - label: "Marketplace integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
+        control: {"role":"link","name":"Marketplace integrations"}
+        expectedState: spokePins
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        inspectInstalled: true
+        control: {"role":"link","name":"Integrations"}
+        expectedState: spokeStorefront
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-light.webp
@@ -22599,6 +22614,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/compact-dark.webp
@@ -22616,9 +22632,17 @@ screens:
     evidence:
       - "Review Cloudflare enable for Starter Web · Check the release and its available actions in this context."
     actions:
+      - label: "Marketplace integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
+        control: {"role":"link","name":"Marketplace integrations"}
+        expectedState: spokePins
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        inspectInstalled: true
+        control: {"role":"link","name":"Integrations"}
+        expectedState: spokeStorefront
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-light.webp
@@ -22639,6 +22663,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/compact-dark.webp
@@ -22659,6 +22684,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/installed/compact-dark.webp
@@ -22680,6 +22706,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/compact-dark.webp
@@ -22701,6 +22728,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/npm-validated/compact-dark.webp
@@ -25059,6 +25087,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/compact-dark.webp
@@ -25079,6 +25108,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-inherited/compact-dark.webp
@@ -25185,6 +25215,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/compact-dark.webp
@@ -25206,6 +25237,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/import-validated/compact-dark.webp
@@ -25226,6 +25258,7 @@ screens:
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/installed-spoke/compact-dark.webp

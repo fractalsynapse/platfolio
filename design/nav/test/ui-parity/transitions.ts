@@ -1,6 +1,6 @@
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
-import { installed } from './installed.ts';
+import { installed, storefront } from './installed.ts';
 import { supportQueue } from './queue.ts';
 import type { World } from '../../../fixtures/entities/world.ts';
 import { readFileSync } from 'node:fs';
@@ -305,6 +305,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       const invalid = world ? await connections(page, world, path, state === 'hubConnections' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong connection records',invalid};
       matched = heading === 'Connections';
+    } else if (state === 'spokeStorefront') {
+      const invalid = world ? await storefront(page, world, path) : 'fixture';
+      if (invalid) return {status:'wrong integration catalog',invalid};
+      matched = heading === 'Marketplace';
     } else if (state === 'hubPins' || state === 'spokePins') {
       const invalid = world ? await installed(page, world, path, state === 'hubPins' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong integration pins',invalid};
