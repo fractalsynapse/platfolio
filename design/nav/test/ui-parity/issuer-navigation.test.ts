@@ -18,7 +18,7 @@ test('issuer links resolve by the requested action and never forward credentials
     for (const [action, path, form] of [
       ['registration', '/identity/register?step=register', 'register'],
       ['reset-credentials', '/identity/forgot-password?step=recovery', 'recovery'],
-      ['restart', '/sign-in?step=resume', 'resume'],
+      ['restart', '/sign-in', 'login'],
     ] as const) {
       const response = await fetch(
         broker.origin + '/realms/platfolio/login-actions/' + action + '?tab_id=example',

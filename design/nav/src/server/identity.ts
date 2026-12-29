@@ -84,7 +84,7 @@ export function identityPage(
       const destinations = {
         'reset-credentials': '/identity/forgot-password?step=recovery',
         registration: '/identity/register?step=register',
-        authenticate: '/sign-in', restart: '/sign-in?step=resume'
+        authenticate: '/sign-in', restart: '/sign-in'
       };
       document.addEventListener('click',event=>{
         const a=event.target.closest('a');

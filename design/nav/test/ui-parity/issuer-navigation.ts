@@ -8,7 +8,7 @@ import { identityExample, initialIdentity, formContext } from '../../../fixtures
 const continuations = new Map([
   ['/realms/platfolio/login-actions/registration', '/identity/register?step=register'],
   ['/realms/platfolio/login-actions/reset-credentials', '/identity/forgot-password?step=recovery'],
-  ['/realms/platfolio/login-actions/restart', '/sign-in?step=resume'],
+  ['/realms/platfolio/login-actions/restart', '/sign-in'],
   ['/realms/platfolio/login-actions/authenticate', '/sign-in'],
 ]);
 export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>) {
