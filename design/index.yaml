@@ -27567,7 +27567,7 @@ screens:
       desktop-light: proposals/guided-custom-domains/merged-public/light.webp
   proposals-guided-custom-domains-personal-review-a1f1fe8a:
     page: proposal
-    title: Review one free personal credit
+    title: Historical personal ballot review
     review: historical
     implementation: interactive
     proposed: true
@@ -27575,11 +27575,13 @@ screens:
     url: "/proposals/guided-custom-domains?ballot=personal-review"
     state: personal-review
     evidence:
-      - "The personal allocation requires review before it is counted."
+      - "No personal vote is available. The owner must explicitly allocate and save team credits in Team priorities."
     actions:
-      - label: "Save vote"
-        destination: proposals-guided-custom-domains-personal-saved-c6751067
+      - label: "Save team ballot"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
         kind: submit
+        teamBallot: save
+        migratedFrom: {"label": "Save vote", "destination": "proposals-guided-custom-domains-personal-saved-c6751067", "kind": "submit"}
     references:
       compact-dark: proposals/guided-custom-domains/personal-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/personal-review/compact-light.webp
@@ -27587,7 +27589,7 @@ screens:
       desktop-light: proposals/guided-custom-domains/personal-review/light.webp
   proposals-guided-custom-domains-personal-saved-c6751067:
     page: proposal
-    title: Personal vote is counted and the team budget is separate
+    title: Historical personal ballot record
     review: historical
     implementation: interactive
     proposed: true
@@ -27595,7 +27597,7 @@ screens:
     url: "/proposals/guided-custom-domains?ballot=personal-saved"
     state: personal-saved
     evidence:
-      - "The personal vote changes the aggregate without changing the team budget."
+      - "Previously counted personal support is historical and cannot be changed."
     actions:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
@@ -27616,11 +27618,13 @@ screens:
     url: "/proposals/guided-custom-domains?ballot=reallocate"
     state: reallocate
     evidence:
-      - "Both affected proposals are editable."
+      - "The team owner follows Team priorities to edit both proposals."
     actions:
-      - label: "Review ballot"
-        destination: proposals-guided-custom-domains-reallocation-review-846ef0b5
-        kind: submit
+      - label: "Review team allocation"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f
+        kind: open
+        teamBallot: review
+        migratedFrom: {"label": "Review ballot", "destination": "proposals-guided-custom-domains-reallocation-review-846ef0b5", "kind": "submit"}
     references:
       compact-dark: proposals/guided-custom-domains/reallocate/compact-dark.webp
       compact-light: proposals/guided-custom-domains/reallocate/compact-light.webp
@@ -27638,9 +27642,11 @@ screens:
     evidence:
       - "The review shows the transfer and its net cost."
     actions:
-      - label: "Save vote"
-        destination: proposals-guided-custom-domains-saved-7cffe476
+      - label: "Save team ballot"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
         kind: submit
+        teamBallot: save
+        migratedFrom: {"label": "Save vote", "destination": "proposals-guided-custom-domains-saved-7cffe476", "kind": "submit"}
     references:
       compact-dark: proposals/guided-custom-domains/reallocation-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/reallocation-review/compact-light.webp
@@ -27679,9 +27685,11 @@ screens:
     evidence:
       - "A stale draft cannot be applied until it is refreshed."
     actions:
-      - label: "Refresh ballot"
-        destination: proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+      - label: "Team priorities"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
         kind: recovery
+        teamBallot: refresh
+        migratedFrom: {"label": "Refresh ballot", "destination": "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d", "kind": "recovery"}
     references:
       compact-dark: proposals/guided-custom-domains/stale/compact-dark.webp
       compact-light: proposals/guided-custom-domains/stale/compact-light.webp
@@ -27697,11 +27705,11 @@ screens:
     implementation: interactive
     proposed: true
     scenario: priorities-edit
-    parity: { journey: allocation, region: page, reason: Edit the proposal allocation without saving it }
+    parity: { journey: allocation, region: page, reason: Focus the link to the authorized team editor }
     url: "/proposals/guided-custom-domains?ballot=edit"
     state: edit
     evidence:
-      - "The editable ballot starts from the two current allocations."
+      - "The public summary links to the team editor with both current allocations."
     actions:
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
@@ -27797,9 +27805,11 @@ screens:
     evidence:
       - "A changed revision requires reloading the current ballot."
     actions:
-      - label: "Refresh ballot"
-        destination: proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+      - label: "Team priorities"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
         kind: recovery
+        teamBallot: refresh
+        migratedFrom: {"label": "Refresh ballot", "destination": "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d", "kind": "recovery"}
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/stale/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/stale/compact-light.webp
@@ -27817,9 +27827,11 @@ screens:
     evidence:
       - "The team owner can inspect both totals before saving."
     actions:
-      - label: "Save vote"
-        destination: proposals-guided-custom-domains-vote-saved-3f846b1e
+      - label: "Save team ballot"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
         kind: submit
+        teamBallot: save
+        migratedFrom: {"label": "Save vote", "destination": "proposals-guided-custom-domains-vote-saved-3f846b1e", "kind": "submit"}
     references:
       compact-dark: proposals/guided-custom-domains/vote-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote-review/compact-light.webp
@@ -27848,7 +27860,7 @@ screens:
       desktop-light: proposals/guided-custom-domains/vote-saved/light.webp
   proposals-guided-custom-domains-vote-2994880d:
     page: proposal
-    title: Allocate personal or team priority credits
+    title: Allocate team priority credits
     review: historical
     implementation: interactive
     proposed: true
@@ -27856,11 +27868,13 @@ screens:
     url: "/proposals/guided-custom-domains?ballot=vote"
     state: vote
     evidence:
-      - "The vote editor keeps personal support separate from team credits."
+      - "The team editor uses only the selected team’s budget."
     actions:
-      - label: "Review ballot"
-        destination: proposals-guided-custom-domains-vote-review-8bed9457
-        kind: submit
+      - label: "Review team allocation"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f
+        kind: open
+        teamBallot: review
+        migratedFrom: {"label": "Review ballot", "destination": "proposals-guided-custom-domains-vote-review-8bed9457", "kind": "submit"}
     references:
       compact-dark: proposals/guided-custom-domains/vote/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote/compact-light.webp

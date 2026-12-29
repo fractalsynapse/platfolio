@@ -15,7 +15,7 @@ const screens=Object.keys(catalog.screens).filter(id=>catalog.screens[id]!.url?.
 assert.equal(screens.length,14);
 const proof=[];
 for(const id of screens) {
-  const rows=[priorRun,paired,old,out].map(root=>read(join(root,'screens',id+'.json')));
+  const rows:ReturnType<typeof read>[]=[priorRun,paired,old,out].map(root=>read(join(root,'screens',id+'.json')));
   for(const width of [1440,768,360]) for(const theme of ['light','dark']) {
     const key=id+'/'+width+'/'+theme;
     const [a,b,oldPanel,newPanel]=rows.map((row,i)=>{

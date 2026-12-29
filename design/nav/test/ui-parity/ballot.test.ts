@@ -35,3 +35,28 @@ test('ballot focus scrolls to the team editor link after pending layout resource
     await browser.close();
   }
 });
+
+test('the migration preserves every reviewed source, old action and authorized team destination', async () => {
+  const { ballotMigrations, approvedMigration } = await import('../../../viewer/catalog/ballot-migrations.ts');
+  const { catalog } = await import('../../../viewer/catalog/index.ts');
+  const { accepted } = await import('./readiness.ts');
+  assert.equal(ballotMigrations.size,7);
+  for(const [id,expected] of ballotMigrations) {
+    const action=catalog.screens[id]!.actions!.find(a=>a.teamBallot)!;
+    assert.ok(approvedMigration(id,action,expected.migratedFrom));
+    assert.ok(!approvedMigration('wrong-source',action,expected.migratedFrom));
+    assert.ok(!approvedMigration(id,{...action,destination:expected.migratedFrom.destination},expected.migratedFrom));
+    assert.ok(!approvedMigration(id,action,{...expected.migratedFrom,kind:'open'}));
+    const reached={status:'reached'};
+    const result={web:reached,design:reached,differences:0,passed:true,
+      visited:['dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8',
+        ...(action.teamBallot==='save'?['team-ballot-readback']:[])]};
+    const trace=[...(action.teamBallot==='save'?['PUT setTeamBallot 200 allocations,periodId,shortlistChanges ']:[]),
+      'GET getTeamBallot 200  ','GET getTeamBallot 200  '];
+    const edge={action,errors:[],result,contracts:{web:trace,design:trace}};
+    assert.ok(accepted(edge));
+    assert.ok(!accepted({...edge,contracts:{web:trace,design:trace.slice(1)}}));
+    assert.ok(!accepted({...edge,contracts:{web:['POST personalVote 200  ',...trace],design:trace}}));
+    assert.ok(!accepted({...edge,result:{...result,visited:[]}}));
+  }
+});

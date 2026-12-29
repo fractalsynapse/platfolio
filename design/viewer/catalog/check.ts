@@ -1,3 +1,4 @@
+import { ballotMigrations } from './ballot-migrations.ts';
 import { pageDifferences } from '../../nav/pages.mjs';
 import { applicationHost,routePattern,specificity } from './targets.ts';
 import { strict as assert } from 'node:assert';
@@ -137,6 +138,12 @@ const impact: Record<string,string[]> = {};
 const coverage: Record<string,string[]> = {interactive:[],reference:[]};
 assert.equal(new Set(historical.reviewed).size,185);
 for (const id of historical.reviewed) assert.equal(screens[id]?.review,'reviewed',id);
+for (const [id,action] of ballotMigrations) {
+  assert.equal(screens[id]?.page,'proposal',id);
+  assert.equal(screens[action.migratedFrom.destination]?.page,'proposal',id);
+  assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
+  assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
+}
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
@@ -163,6 +170,7 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.teamBallot || action.migratedFrom) assert.deepEqual(action,ballotMigrations.get(id),id);
     if (action.feedbackTask!==undefined) {
       const [from,to]={
         clarify:['triage-thread','triage-waiting'],

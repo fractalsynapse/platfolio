@@ -23354,28 +23354,28 @@
       "semantics": "46db85b6b58ad2776ab90b970d4dd2a7185ab9d5c9c5971cb3e068e72740bc16"
     },
     "proposals-guided-custom-domains-converted-761a54b9/1440/light": {
-      "pixels": "0536d4b7f6e42fd0de8d5115d62e78b54792e7127746ec38dc9adc5097a7d7d6",
-      "semantics": "d2339f1f479a53e3b0953c509c305a7bceff40ca3a48e2c352f038f986078ab3"
+      "pixels": "e4c47eb419f777688ae572dd8886d51bb208e5a8734595b94a2679461a3a8e37",
+      "semantics": "e9ce3ab14b7bbe1e68f87a653190b72d30b6fcbd6992bc471f6acc2fb0983a3a"
     },
     "proposals-guided-custom-domains-converted-761a54b9/1440/dark": {
-      "pixels": "dc338c87909146e1063fb455a0cd7d74974846edc574d6a9dbf0168037dfec0e",
-      "semantics": "deb297896636b0cc2b49dcfb42f40f1ba4edfa2709d23c948c3f9f6d2024330e"
+      "pixels": "eb1a77bf4c876ba4fd3b54de16284bfa6b5a1cba3699956963c5927df685034c",
+      "semantics": "e971c8f470d2f45fb35d1b4a27486e9875de0eb29b69a46959d680c8be69f040"
     },
     "proposals-guided-custom-domains-converted-761a54b9/768/light": {
-      "pixels": "ab4c3e558595f59b8be02e2d9848968a8f973acf21571a610866ad8307202da2",
-      "semantics": "26a11f6db7d0c4cf462130ad643a5e67d51dbebc83098444238ee7c0ee83502d"
+      "pixels": "427d55f8336620d518eec5bcbfbc396599fce33d568c50fe1ed65faf8841ffef",
+      "semantics": "660bfcd79b11bc7e6307d9865d3780c71ccda103f28bba5d96af6b7abd880eaf"
     },
     "proposals-guided-custom-domains-converted-761a54b9/768/dark": {
-      "pixels": "d4fb8ec99baf2429c727f7ce6554a397c88d08ad332cc257d4da91f3bb6ef983",
-      "semantics": "944b16352cc17ecf9ec7a2dcd74c86982513315914c9e4a4286841f1a8a98eef"
+      "pixels": "6cbc91fd7347ef9ddbee1f818d1e4a4c8df6b5a36d09fc0b25653425cf554eac",
+      "semantics": "af9e800c278c4afef29f688e751e8494ea1ed7f4dc1a5ad96552b6932b428750"
     },
     "proposals-guided-custom-domains-converted-761a54b9/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "382480a13a2c01f175d945f4d125ac3c8524082ebf58270a128d2c29f336dc19"
+      "semantics": "20b53143893605f5b4532e5929a7899bc1886d62db48cd3b2830f2438810dfcb"
     },
     "proposals-guided-custom-domains-converted-761a54b9/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "afbe73af0f4a3719ee021787c893213f63a4e762afac690368054d99dab4e62a"
+      "semantics": "c6011ee185b335d03c82450e8600f2c0e0e72337aab1f8183b3e7552cd2fc80c"
     },
     "proposals-guided-custom-domains-delivered-a2530bbf/1440/light": {
       "pixels": "cdea3ec300bb6546e0573d4ba5c384a77912c16268212f06e22d27b90378be7f",
@@ -23450,172 +23450,172 @@
       "semantics": "80e34351072030a2ddf1a9bec396b30165de6749b4d54bb4e259d320c8b08128"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/1440/light": {
-      "pixels": "759fc317565c98dd51f0ac7b4d5f272ac19faf979d8ae43ba714d2c0db5a2795",
-      "semantics": "0e4bc13e0e6c2450f8582ca7b07585bba0e4ff5a2bbfbba3cffe6869e8ef45b0"
+      "pixels": "0e912422b5289d37e7309f45c96846a3fd3590d910149b76348daf6b0ca1f805",
+      "semantics": "87ce17633de9b25c1908b6f19f6ed289af046c676ba22bcb9f51d4475655a794"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/1440/dark": {
-      "pixels": "524810aa06ffa7f0862d83a43d3ca443b118ed8a5d923c2b7e88ff3c4bcb2f9f",
-      "semantics": "61efa1e4e94409e972b256f2098bfb3d1b6983146c28f9a68dcb2c3e27d91c0a"
+      "pixels": "ef8c9f82639997700e8015d64b35199f53a0f17ebf1b5b5eb14562c08e9ae504",
+      "semantics": "f4d2497f8271448c733e22b766e64c15e442a4fda94ab84c832237456bfd6e75"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/768/light": {
-      "pixels": "0bdc350f0f29abf5984f676122079e901f0d4083735fb77be2c47b92d0e842a6",
-      "semantics": "4ad70c23c301c7b35bf3566a8d4a42ff9d2f4ed8e5b7fc6c2b7a19183b63a7bf"
+      "pixels": "aef550b2a6649e43836f6d065a630e7632c7be52eb72761fe195ea2cfab1d5fe",
+      "semantics": "ef081687b3985959ebbb99aa15fe793eb620f3357df59d1d5b263b1e8ac490b0"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/768/dark": {
-      "pixels": "fbb1a039c32ca587710c89c7de2841bba3955a8b1fd557a584dda7dba2acb8a4",
-      "semantics": "15d0c0bf6a4056a463ca4a560040160172aa934081c7cc95eb097be06e148a38"
+      "pixels": "bc07104588a046fee45e43d8f1eb7b58d403a88bec20c97e32cabccca449470b",
+      "semantics": "1467c0d5d9eca2122d00ee82c6156e5b307bf9278efafd1680ea1711a262f914"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "2d2ad438e3f49ccdb1aadc6856216959e4480e5410230a6029817679c5bad573"
+      "semantics": "534c8b9f094f49960024cbefd652129e6f1434609f195b3ab608055c04cbf8a3"
     },
     "proposals-guided-custom-domains-personal-review-a1f1fe8a/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "4f5d9e387df4bc57f6262a2ac940cfc090ec76dcd02ec8383c7de707445650ca"
+      "semantics": "58412624741d03c17d7a32168facbd5fcfa2af4d324437013df80378645c2ad3"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/1440/light": {
-      "pixels": "664855ba1dc7cb355b8dc5c7c89a8247df290294df9c19582be0206020faeabc",
-      "semantics": "4ca6e3683055597e2ae9e2191127a5a727b1b0303fa7761e748a7be679df58cd"
+      "pixels": "0aabf017fe620c4693b23c14d6572ed30d09426851211a751f9e23916d5715a6",
+      "semantics": "599b2905a7c8b66775056d965874d1e2c40dcc7fe897c8bb3a4fe9a2dd10dec0"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/1440/dark": {
-      "pixels": "fe6569f7e9e22642ca34f3df4a24d3c69532bf2ac357dc8abfc7f25416c646f8",
-      "semantics": "ac81fabcc3eeb822a254bfa45a2fd45cabeccbfe98eca844d570b8e0197d21d3"
+      "pixels": "fef530948e8e09e46116f1778a72f04c4569e92bc39c5a9a8e614cd945ed98fa",
+      "semantics": "e0e36e2268edfd3aec9f949a1e062e220a0a88341586580180adb609cb943e38"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/768/light": {
-      "pixels": "0f13a44341601c3a346ef53d9d831fe40353a9639b069967db7b92e83d940b71",
-      "semantics": "98c6e72d7d9afee8f8a175c1472c0305d01f404871ff96ae4ebf7c31db4d1fb5"
+      "pixels": "b6cda0ea60f7829e6209ccdaa3f864334b99266ecbeafec1f3f3b44e3be814de",
+      "semantics": "db5bef6a3966ddba22006e862e055019f794a88fcf196e7cd46e6900ba61753e"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/768/dark": {
-      "pixels": "61c4b1405dcdb8fe69e8a58c9a896cefcbf27ef655f33a13e6ecef8d4362f42c",
-      "semantics": "941c2fb984996c8d39b3b3082a9f8f06cf2834ee58eb7fa21f077129d690cd40"
+      "pixels": "645098693a50c567dffadc01058bc93440646efe74fd4a8251af867972dc4b20",
+      "semantics": "469a854c7d5a2e7d8bb2d5b52038a8e3a464e061dc70d0494a3cda9cb61d80dd"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/360/light": {
       "pixels": "6d77bb0c1c613c80a10f637b144ec53748438924f58be7c6531c4f460cd2f52b",
-      "semantics": "8ff512602ea4b4ae57eee9842146388148eba5743fad132998703e4e3194632f"
+      "semantics": "b7334ae6c3afe249c69d2bcbc9bb67a80f551bfe2a8ea8ea6928c3e55f93dc98"
     },
     "proposals-guided-custom-domains-personal-saved-c6751067/360/dark": {
       "pixels": "c6e46df8b78abb8543e7470ac5de1ea0968f40701a8a1a4c303bf1c6682166cf",
-      "semantics": "900d30a269a689b1952ceca20993a2616a25988b3b214e25c3527ebd67d54c01"
+      "semantics": "83cbdf9f58f3561423f712e233447210ea78f3cc8ff9dd1d6d24133e6b14abe3"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/1440/light": {
-      "pixels": "0536d4b7f6e42fd0de8d5115d62e78b54792e7127746ec38dc9adc5097a7d7d6",
-      "semantics": "38274e84419d4583222c975cf4b9b30dfc72fd33f9c5db6a0c82562074c41d62"
+      "pixels": "a456695bf7b15dd4c8fa6a636a777469f0922f39dd8075b7b1304a02abca3e45",
+      "semantics": "3ff55993f915dc399f39618d0d9759338931b1946dd2d89e9c845b5643f4c722"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/1440/dark": {
-      "pixels": "dc338c87909146e1063fb455a0cd7d74974846edc574d6a9dbf0168037dfec0e",
-      "semantics": "9b3a95287169b99938089ac15bd4f3388601df82c4c7e92e957056dcda8fdd5b"
+      "pixels": "7b18b803386010c9492c06eac9949c87cd442a08c7cc6b2db89d3bc6aa4c1e60",
+      "semantics": "cb87417fd51ead390a767793a8544f72cbbfc01995930e3e42083367d7cc260a"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/768/light": {
-      "pixels": "ab4c3e558595f59b8be02e2d9848968a8f973acf21571a610866ad8307202da2",
-      "semantics": "614f97f614b674678e76d6e54018a1f82b5a7bbc49bc7dc7f0df9e78b035bd9b"
+      "pixels": "427d55f8336620d518eec5bcbfbc396599fce33d568c50fe1ed65faf8841ffef",
+      "semantics": "2a1625d5a13ee7261f994759fb84af8ef6f038892ab610aa41e5b482692ccaaf"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/768/dark": {
-      "pixels": "d4fb8ec99baf2429c727f7ce6554a397c88d08ad332cc257d4da91f3bb6ef983",
-      "semantics": "2f82f2cee3f13be9223d71e04fdcff78e5a4fdff1279a38b8396ee3d70df93ac"
+      "pixels": "6cbc91fd7347ef9ddbee1f818d1e4a4c8df6b5a36d09fc0b25653425cf554eac",
+      "semantics": "6217ae1f57356efdb1aa41c1ff15773d5d1cb9fb778f20fdb5e9b9f97f1b9951"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "ee6cb93720a38427e246ffa14993298d2eb7534df1049fdef550101814488568"
+      "semantics": "3c43d3f80d9d9096a401157076fb8200d5709ea068b1bcef2a756dc9d9ca98da"
     },
     "proposals-guided-custom-domains-reallocate-eced3036/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "96d6e5988456a5545355dbd2754ae4bbd16c7173e1f4a3ec69261c116f97edf5"
+      "semantics": "0e9aca17087afe5448f68a99c8db981f843bf685c1a6c011e9d3f5784d640951"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/1440/light": {
-      "pixels": "1ee41abb3878af833e56cd8acb6f1210fe09157313f0556b942e26cfebf37f46",
-      "semantics": "d0c34dfdef408cca6e659640c4f7c146b19743873e532af45ff27dbf5885544d"
+      "pixels": "30c80d9963028f75a92ac0b1cac4e1dddc6933b93b9753c032e83cb383062a29",
+      "semantics": "4fee4cf0b3a62f0db567da43aa4d284bbdbd0395ba864c0938c309d46527daa4"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/1440/dark": {
-      "pixels": "310936a9e1e63c7620e4f92079b492f8d043af9fa2b42d7c12fec33e635791d4",
-      "semantics": "18ebdb66cc3bd531f22faeaec6cf67b9d3abfc344118b66bcb487716e0bd18fe"
+      "pixels": "be1719c45991787537e03ce625d7bc8206a051c5f74ca9aa880c888480cc2255",
+      "semantics": "4c78072c96fa1188580cd7b09ab2a16b28501ccfa527a68ef22d24fed82f7ef8"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/768/light": {
-      "pixels": "0bdc350f0f29abf5984f676122079e901f0d4083735fb77be2c47b92d0e842a6",
-      "semantics": "b38730ed47eb1b6e319b0bbcd70fdb0f5ec83054ce841a6bcaa555d61a7ee68f"
+      "pixels": "427d55f8336620d518eec5bcbfbc396599fce33d568c50fe1ed65faf8841ffef",
+      "semantics": "0d1283d691234d490d624656e2ae2d90154a808755465180dff54e6c2b1bb12d"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/768/dark": {
-      "pixels": "fbb1a039c32ca587710c89c7de2841bba3955a8b1fd557a584dda7dba2acb8a4",
-      "semantics": "52d995adec95449dca9c9fddd440fb8a02786e24bee22f55afc8420201df139d"
+      "pixels": "6cbc91fd7347ef9ddbee1f818d1e4a4c8df6b5a36d09fc0b25653425cf554eac",
+      "semantics": "54006997ae60ac4c0aee6282ecec570c259c24ef7b54e0d4e3a92e2529d5b5e7"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "f9866a01ea19bf97552c0317ea83fae557a3f0d805e32124b3f199b5f26b6a4d"
+      "semantics": "bd1e3bd0925a15075616003ad3ab6c66c3a0f1811751749ddd345e868893350e"
     },
     "proposals-guided-custom-domains-reallocation-review-846ef0b5/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "49f0c75a6c1bf1e3c49eedcb9647d4224384ec5973584c4864b377b8209b38dc"
+      "semantics": "d985a16647e781ad25ea692edf3fed0e7bac4161b54429a015b437ddbff373c4"
     },
     "proposals-guided-custom-domains-saved-7cffe476/1440/light": {
-      "pixels": "c5e45a65b6661180378d5da4a28195df358274c117608fd632cf0b03194b0dec",
-      "semantics": "97619da557fefde8929c49f9216abd72ef75388fda8af3bd4cf8f836467dce6c"
+      "pixels": "f119013bc0633b6ecb77c327141eeabb992ae142bf3870448ea735055bdd1283",
+      "semantics": "547eed82d5eece4bd153a1850592be1ca66875b2304d7be32066bcd628778861"
     },
     "proposals-guided-custom-domains-saved-7cffe476/1440/dark": {
-      "pixels": "1582a11093069351cb1ec5f82d024c06863c18d2b3c57ee1e1463ffddf2e7c2d",
-      "semantics": "86ceaf8a5051fd0a79d8651cee0dddf194e63963c52d291583181b9c29e6ec73"
+      "pixels": "7dd3141666b665c4b05fe47bee3bca28b232c5d59371c0feef343b11266c2041",
+      "semantics": "35d367eb7c2f4ae1a7596d0e473bdf18ee7f6c3f8158db22492b931fc664273e"
     },
     "proposals-guided-custom-domains-saved-7cffe476/768/light": {
-      "pixels": "aa4a259e572c80bad88afbb23df00179da82f56d4d9f60277c7847bc8b844bc1",
-      "semantics": "f35bf2acb35b76dbb613b024d0c4656a40271dfe7f347052979873e5f0f6eff4"
+      "pixels": "609e1fd7f0f44d9506fb28cf787295260b9d0c2ca19ec0325580d2189d873f91",
+      "semantics": "a09cb219349d3332be2017d8001eddf9621f5db81c279d4c7874936ef99c0c3a"
     },
     "proposals-guided-custom-domains-saved-7cffe476/768/dark": {
-      "pixels": "fa627ee16830edf6af990b580523080fefcaa63a5f9205e991bcacdb129551f4",
-      "semantics": "399a08f01121d442656cf78af4d1a91004e88594f7740017c99d6aa5621d36d9"
+      "pixels": "91e66527e37ebef3d5e2daa5ee13f1dc3cfe827c1e0883ac8cdaf6609e3c4e05",
+      "semantics": "c60b2d0a827035bd302488c13dbbb6a9e695d9321362d52832b086dd7a4f4e02"
     },
     "proposals-guided-custom-domains-saved-7cffe476/360/light": {
       "pixels": "a5c6c21df352831b78bc57ce8fa57f96421b10e009c98c3365017768e9a5f789",
-      "semantics": "83e934faf79f2736d06da5cbfe6cc34b4e39ac14272dd6a6d0e89aa113485bc4"
+      "semantics": "8712eaf95b9ee7fc7fb79ec7f9e3a74528c3f9c9d7df543f6a243e1709f60129"
     },
     "proposals-guided-custom-domains-saved-7cffe476/360/dark": {
       "pixels": "260380db73e3004cb433c9838116892d8f2a4ee3f5131245a27a2bb6feda6262",
-      "semantics": "68f8676d5580b793e91cfecf82d651d1752c72eb4c38fc6c0169b1b16736a874"
+      "semantics": "bdf0e2d07ae537f0bd29691dcf02305e1010c698a0c99a1ddbc936711f4d780a"
     },
     "proposals-guided-custom-domains-stale-24264035/1440/light": {
-      "pixels": "8991daaf00ddc9b7bf26d8c217f7fff66c31ce832f4f05888f000f836a9ffa80",
-      "semantics": "f656098922c5e988fd4c5d6de6d6da0abd1e6a9a5b64cf7fb5ca183b3f612b28"
+      "pixels": "76c1c4ada8b6fcb8d6ee288beb223d53a1abdf31607f272197d7c0677239df67",
+      "semantics": "fdaf7f1034a3a3ffa2b90c0395ef449fa9bdac6802dff2fe45972889c5d8aa07"
     },
     "proposals-guided-custom-domains-stale-24264035/1440/dark": {
-      "pixels": "f6144329455bdeee0d0fc62f439834d08d0f130e3ebe5c20c67bad546a6e2835",
-      "semantics": "280fd3fb0464fbdae3c8774fd32aa838f4afd957d625070bddbdaad7e62011f5"
+      "pixels": "3a1231c2789ab8bead0b5578d56289b6aeed5638e4a929e9f857f492b4a65f97",
+      "semantics": "135d3adc4109ccb7eeb5d285fac171c2f05e4bd695e33c8be645d3232e5e2023"
     },
     "proposals-guided-custom-domains-stale-24264035/768/light": {
       "pixels": "8e03d123e24dd02bdc32b291de49ea0e6be3643b81cb04cd8c25119774051f68",
-      "semantics": "d659fbd685ad655ff7b8cc2ceb2114f9078b1d04dcd934f3015a4ba942a2cdd7"
+      "semantics": "e5bb51e3a164cd44a48598ee18ae7dfaecbf158d284b4a6b0324778336a9f5f6"
     },
     "proposals-guided-custom-domains-stale-24264035/768/dark": {
       "pixels": "34d844fb100c1444263aecec4c1419104547f1bbaa138a9e415c320f15bb462f",
-      "semantics": "e77295d6ecdffc6c2d7d3e4a1df719693ac8683ecf74b7bc1125f538d7a88d21"
+      "semantics": "c792e9ec1e1ebec99e4151705032f89cf4603253ea6219a91dcbff4c604eddaa"
     },
     "proposals-guided-custom-domains-stale-24264035/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "d9a5b1bd99e6a1a56758d1e627a546584e4494a3ee285af24bd1067255e807a2"
+      "semantics": "7ef97d74e85708040cd36b5d1a236a937cc1ea8ee143ad7e15a0a0237aeaea3b"
     },
     "proposals-guided-custom-domains-stale-24264035/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "896f4feb2c6957ff59423c7273d39b709721d3e1ff888d495464ee4c01f1c624"
+      "semantics": "0118e8639ee46229460489c7a959a7a9e124116e9e8ec242b4e3926f95a39f27"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/1440/light": {
-      "pixels": "89ac01bf7e04bf8775547e169442a70ef36ef38f0e0094228f7998b3275c792d",
-      "semantics": "54acfa20e53270c7c2437ba0b7adedd17342e973281d3e837fed9b0a56e5eaea"
+      "pixels": "f16099a7a3d2d23f89bb65efbfea14a7e5a5fb94bbc80417b30b58749321feca",
+      "semantics": "1ea7f49dfffa015a0e160d31d2682f81fe04c5a119332132801e9682fe2f9adb"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/1440/dark": {
-      "pixels": "5b17c07ea40b1f8d14dd191e5bef815f205c78bf6851c20c4d1abdcba3fb798c",
-      "semantics": "4dbd429f1452c7ddb99691655c151cb8f066381e4eb514fa922536998fcad3eb"
+      "pixels": "cab0ea24a495b00509bb4ee9ca95a6fd734ee38763fb6dfcb904d245001a65e9",
+      "semantics": "71233747411ef7b2ccdd9bc133029243351fc0de1033170883c3555942306b65"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/768/light": {
-      "pixels": "d6251b320e5f7d021ea8ef01d129a0a86d9a5709b1d0bc4a6787f5c0be117e82",
-      "semantics": "66bd21d55f060691df67005c83dcbea60b232fe1b798b248ea926216611ddbdf"
+      "pixels": "540ebad2f6270f4894cac683bbc3f0bd60f248c9ff7035afb89aeddbba311d78",
+      "semantics": "12cd7156a3390a23e8ca13badf447dae430f34f684e73180abb51ecfc9a1603f"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/768/dark": {
-      "pixels": "6d9b67f655d3d367be44159774be40dd259b7534eabd86bf6e8ff987b4cf4ea7",
-      "semantics": "a559d2bc9f0a605d0db0ecece8fb2b576580c9c0e134e1633b6de028f3bb30a3"
+      "pixels": "c2ef65debb8a2ef213085c35e4a01a2644a05a0834471818042738a8ccd6f086",
+      "semantics": "49474fe6393c55ebc956766f47a102e73d3c143e3e761adef99cac9b50d76a82"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/360/light": {
-      "pixels": "a77a16585d6fbb8808ca8dbf7f4454e57e70596664e451268c72000e1744fb23",
-      "semantics": "ddd94474c3600b5d7feed6a7865c85b725ff370cbc030865c34113a3af78219f"
+      "pixels": "ea7667f5b634ceddf88c5defbfd276c1613e6308f3b75f906575105f9e45fa9d",
+      "semantics": "6885705b9313140f62e2c4cdf81329e540574aed0b45856b198deb145aae225a"
     },
     "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d/360/dark": {
-      "pixels": "7477df39b77eb79482ff784b31984e9b2c0d095a3e0f54c5df6fccd968cb7720",
-      "semantics": "8d6606a82b5fc5f1d4cb5073191bb35e7a53c58436ed3c1cd007c285a539d151"
+      "pixels": "c72b00d4332667921fa32803d8f223293836d44e8420f9a2b9eac0f0e52f15df",
+      "semantics": "bab513df8a6ca65f08a3b6ed82753b3f68c98ccbf0deb46e6c989480a6fb87cc"
     },
     "proposals-guided-custom-domains-team-credits-draft-3cc8784e/1440/light": {
       "pixels": "b36c8c18815a13496c65018ae3a3f6df956707da34c64160fc2490d9ddd72f5f",
@@ -23666,148 +23666,148 @@
       "semantics": "ef69ccdde1b7721cdc1c373ceedffa411c9eb6256fead923fd90850754e443f1"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/1440/light": {
-      "pixels": "c5e45a65b6661180378d5da4a28195df358274c117608fd632cf0b03194b0dec",
-      "semantics": "e518be602ccdf00db9df02a679403860d066e54f27464ba351af146fd4ebddd0"
+      "pixels": "f119013bc0633b6ecb77c327141eeabb992ae142bf3870448ea735055bdd1283",
+      "semantics": "880026ae115b561c8386f17f4cf11df198bf3c89948aeddd04b77f5f5a2c3912"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/1440/dark": {
-      "pixels": "1582a11093069351cb1ec5f82d024c06863c18d2b3c57ee1e1463ffddf2e7c2d",
-      "semantics": "4ea77c0a4795d139996ef465e78f9b2cab85550e7adfd20684c8308c9cf417ef"
+      "pixels": "7dd3141666b665c4b05fe47bee3bca28b232c5d59371c0feef343b11266c2041",
+      "semantics": "e5282c0c0396bd594f01bd7d8971dfe344b67a6276a29bf92f7105a417efa8b0"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/768/light": {
-      "pixels": "aa4a259e572c80bad88afbb23df00179da82f56d4d9f60277c7847bc8b844bc1",
-      "semantics": "49d37b1ae4b8a63ecc8e9444c9a92dbe7ab9f2860de04a7b41a9c7aa5494c107"
+      "pixels": "609e1fd7f0f44d9506fb28cf787295260b9d0c2ca19ec0325580d2189d873f91",
+      "semantics": "517241d1f10238d35b2baca2c15937120b64e6f2a682677e493f0a58161536ac"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/768/dark": {
-      "pixels": "fa627ee16830edf6af990b580523080fefcaa63a5f9205e991bcacdb129551f4",
-      "semantics": "f0df05a048877bfcbfdfbd47115d531caeef061eb113541c6c529b0a6453195c"
+      "pixels": "91e66527e37ebef3d5e2daa5ee13f1dc3cfe827c1e0883ac8cdaf6609e3c4e05",
+      "semantics": "77b6136709bea7fe0ba25d9a188e57281abdde6cbeddb2f0f2c74684a0edec3d"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/360/light": {
       "pixels": "a5c6c21df352831b78bc57ce8fa57f96421b10e009c98c3365017768e9a5f789",
-      "semantics": "827f0bd6f41f90f0c82282e7c5893513ce7edb5f12555c8a44b12b291a87e866"
+      "semantics": "46737f5b3afbe01385752535f91f4ee0115e10b2e830bb586619bc2e4a73566a"
     },
     "proposals-guided-custom-domains-team-credits-draft-saved-c239beda/360/dark": {
       "pixels": "260380db73e3004cb433c9838116892d8f2a4ee3f5131245a27a2bb6feda6262",
-      "semantics": "3aaedc13756017af6aa713eec8b52b9e9882b61a5144d210d35533dbd94c4c6a"
+      "semantics": "42fa8b25cf01604b8b16f251d148faf4153a531f4c07100b1eb4c736f30c1b46"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/1440/light": {
-      "pixels": "8991daaf00ddc9b7bf26d8c217f7fff66c31ce832f4f05888f000f836a9ffa80",
-      "semantics": "1cd3d782d0b444dc408c45cc4f7d5fa516ec9964ed2c54381483a78e9416e585"
+      "pixels": "76c1c4ada8b6fcb8d6ee288beb223d53a1abdf31607f272197d7c0677239df67",
+      "semantics": "1d9d46db0a62a3eee19c6a0193934156c0366c2b0ee5934941a4433eed82edf1"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/1440/dark": {
-      "pixels": "f6144329455bdeee0d0fc62f439834d08d0f130e3ebe5c20c67bad546a6e2835",
-      "semantics": "6723b834c9ca16407988f44214ba52f0a53494fb716385289ee1a238a29b417d"
+      "pixels": "3a1231c2789ab8bead0b5578d56289b6aeed5638e4a929e9f857f492b4a65f97",
+      "semantics": "1ec8bbb1460d239755426ed8aeb3a3d6148449ce2a741cc5e3b7f159a072c9da"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/768/light": {
       "pixels": "8e03d123e24dd02bdc32b291de49ea0e6be3643b81cb04cd8c25119774051f68",
-      "semantics": "bd04b9db3da9663400cc1ac32769627e342c8e0809343f64b6a8babb827ddfe3"
+      "semantics": "5fc5ebfbed9fa8c8d253fd2dcc1b1d7e5bb8d658505c6499b60a3972a75a2042"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/768/dark": {
       "pixels": "34d844fb100c1444263aecec4c1419104547f1bbaa138a9e415c320f15bb462f",
-      "semantics": "88f4c7ef5e04febc5ec1566f151d79937d7455b15c1f9f4441c86bc649037d26"
+      "semantics": "017d435ddb6445a4503ddc4c34159f5789f2df43e2870b222acb6a7629660894"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "3a9ed4b882f07481de724f1c370542676e88c025d20bf181f75da23596042d8f"
+      "semantics": "4a94f3e8dfb910e0698ca6e39cabc9e9f429bfdad6fe42a95ca1fa7350f78d44"
     },
     "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "1c42f06d0444d76f76c0eece1af0e9754e730e7022252f1657ac65de134e7fdf"
+      "semantics": "edb05a30630b908c6fdc6a91106b354a05285625bc58b9751f6a2c31fc9d0e3f"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/1440/light": {
-      "pixels": "1ee41abb3878af833e56cd8acb6f1210fe09157313f0556b942e26cfebf37f46",
-      "semantics": "3717aa28bf0417f9ac7cbe92ec4ccbdb2c9fa067e103509e9390ee0c3c44ab11"
+      "pixels": "30c80d9963028f75a92ac0b1cac4e1dddc6933b93b9753c032e83cb383062a29",
+      "semantics": "b0119a8241bd517c01c99ad6305138adc5e0219233cf61f20eefd38033fbe326"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/1440/dark": {
-      "pixels": "310936a9e1e63c7620e4f92079b492f8d043af9fa2b42d7c12fec33e635791d4",
-      "semantics": "806462f99e6c36c67fb6456569e68401d662b48a968e69085098fb9805f6cca9"
+      "pixels": "be1719c45991787537e03ce625d7bc8206a051c5f74ca9aa880c888480cc2255",
+      "semantics": "3ba08f6dd7529fbaf7ea17c1b56c91ed323935869cfcfe96fe95b1b4b316dd3b"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/768/light": {
-      "pixels": "0bdc350f0f29abf5984f676122079e901f0d4083735fb77be2c47b92d0e842a6",
-      "semantics": "c46e73a90dea21cebe0c53ddf96bf2ece95a5a1dc0712b5a15c38a1290a69938"
+      "pixels": "427d55f8336620d518eec5bcbfbc396599fce33d568c50fe1ed65faf8841ffef",
+      "semantics": "69744c25b92e53bde5484c64c8f2e17e0024cf4129758f2cf5e16d7297412932"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/768/dark": {
-      "pixels": "fbb1a039c32ca587710c89c7de2841bba3955a8b1fd557a584dda7dba2acb8a4",
-      "semantics": "b5fa1c0d7392acf5c58963a6d4229eaef69c83ef5dbad032fd5d3cf51d413a2e"
+      "pixels": "6cbc91fd7347ef9ddbee1f818d1e4a4c8df6b5a36d09fc0b25653425cf554eac",
+      "semantics": "2ceedd3996bea629f899e85dc8930f18cb90edfc18ec54aca0246949f08a73eb"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "3152a60a8753113b689ab8ca54d5976c61db911e9e31e794b9d9d90465a9dd60"
+      "semantics": "a5bf3bd43e3d4242f3dd8db0a0b89566a8b9adf401a4be6a52890d13273f4bd0"
     },
     "proposals-guided-custom-domains-vote-review-8bed9457/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "3f11d9ddc4e3c07571c830f272af8021ba2bcc3be6780015264506d3d6db74d8"
+      "semantics": "b9cafc6e8532e3c35e42509fbf2d39a37a9271dad81995e66df202d86d327ac6"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/1440/light": {
-      "pixels": "c5e45a65b6661180378d5da4a28195df358274c117608fd632cf0b03194b0dec",
-      "semantics": "90471858c59f69ac4482974fbb6b588d3bb68c1eee173fb5d19016481b231f7d"
+      "pixels": "f119013bc0633b6ecb77c327141eeabb992ae142bf3870448ea735055bdd1283",
+      "semantics": "3ecf6390ccdbe071750b36f36861e43d4432c16f5dd69b2da7c5ddd606cc8b11"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/1440/dark": {
-      "pixels": "1582a11093069351cb1ec5f82d024c06863c18d2b3c57ee1e1463ffddf2e7c2d",
-      "semantics": "7b997caaef9ed1104b9ac52ff6cff95de126cdc418552d1f276b7ddba8e89c85"
+      "pixels": "7dd3141666b665c4b05fe47bee3bca28b232c5d59371c0feef343b11266c2041",
+      "semantics": "55d0c1fad31f254a3819067df584bd081f5e3d25c77fcf249b1b1cd27b38777d"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/768/light": {
-      "pixels": "aa4a259e572c80bad88afbb23df00179da82f56d4d9f60277c7847bc8b844bc1",
-      "semantics": "e1af3b619aea4298171767a5ec401df80ff15865b2dafa855b11b262d2e4164f"
+      "pixels": "609e1fd7f0f44d9506fb28cf787295260b9d0c2ca19ec0325580d2189d873f91",
+      "semantics": "405779951e767a98774c989e8cd387462cec9f0622e182d9bed89167b14dda80"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/768/dark": {
-      "pixels": "fa627ee16830edf6af990b580523080fefcaa63a5f9205e991bcacdb129551f4",
-      "semantics": "d3ce28733b79b2b4d4cbf1198ffbc44b3ffa0036441cab1e6caca4d667b6880f"
+      "pixels": "91e66527e37ebef3d5e2daa5ee13f1dc3cfe827c1e0883ac8cdaf6609e3c4e05",
+      "semantics": "65d22ba87a7ff0a00c88137bbeadaebe748975876ec35bc2ffc1fb36370be84a"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/360/light": {
       "pixels": "a5c6c21df352831b78bc57ce8fa57f96421b10e009c98c3365017768e9a5f789",
-      "semantics": "1ee4981cdc6cf9ff4a02c22ad1c3070a0eea55e78357ddbbbd6273756d2416b7"
+      "semantics": "6229e3108f4388d7c780d36ba972ed605cd00fecff1ee56d43ba417afa6355a4"
     },
     "proposals-guided-custom-domains-vote-saved-3f846b1e/360/dark": {
       "pixels": "260380db73e3004cb433c9838116892d8f2a4ee3f5131245a27a2bb6feda6262",
-      "semantics": "432832e3f2bc403075cb7102b5628663e532298929cc4973da278d5a0a6106c6"
+      "semantics": "f598a00a40d024c523f8c55a43104a30a4d6d62abf8258137a9b97bf9c581629"
     },
     "proposals-guided-custom-domains-vote-2994880d/1440/light": {
-      "pixels": "0536d4b7f6e42fd0de8d5115d62e78b54792e7127746ec38dc9adc5097a7d7d6",
-      "semantics": "b570d8673daa48ed61ae903f9bd61f7e7c49103bf2492c953c71050830ba2575"
+      "pixels": "e4c47eb419f777688ae572dd8886d51bb208e5a8734595b94a2679461a3a8e37",
+      "semantics": "4f32ae308631e46660b603c04f2095ec257109eaca6a7f8125ea169ec9b411a1"
     },
     "proposals-guided-custom-domains-vote-2994880d/1440/dark": {
-      "pixels": "dc338c87909146e1063fb455a0cd7d74974846edc574d6a9dbf0168037dfec0e",
-      "semantics": "9e5a780c5e83963603cdd5f984ab0b14cc62b0ed2f1b533d68d2238e4819c87e"
+      "pixels": "eb1a77bf4c876ba4fd3b54de16284bfa6b5a1cba3699956963c5927df685034c",
+      "semantics": "478840aae391378c05aae9a955646f6033c1c356641e1a9c165c612a8db5e448"
     },
     "proposals-guided-custom-domains-vote-2994880d/768/light": {
-      "pixels": "ab4c3e558595f59b8be02e2d9848968a8f973acf21571a610866ad8307202da2",
-      "semantics": "86d10b3150083ab4894fe100872b481b739ff0f4c2f5abf435c18a5b8b6f3e9e"
+      "pixels": "427d55f8336620d518eec5bcbfbc396599fce33d568c50fe1ed65faf8841ffef",
+      "semantics": "f3d402fa4a73d236b1cef5df1c9390ab7f58958a61730d8980d9f406f002af3c"
     },
     "proposals-guided-custom-domains-vote-2994880d/768/dark": {
-      "pixels": "d4fb8ec99baf2429c727f7ce6554a397c88d08ad332cc257d4da91f3bb6ef983",
-      "semantics": "a109dbadd00165f3063dbf8de8ee1c036cd32da9f98a8724c2e876157019b6f5"
+      "pixels": "6cbc91fd7347ef9ddbee1f818d1e4a4c8df6b5a36d09fc0b25653425cf554eac",
+      "semantics": "18c5927b5a085703b2ba2000d726b9da071c76e4af08044d1b5bcaad5088218a"
     },
     "proposals-guided-custom-domains-vote-2994880d/360/light": {
       "pixels": "256891eae2410ed36d1cb80fb8557f81fcdce916de49d48c66e10cb966192672",
-      "semantics": "7d96a94a986d154fe751ae1dc1db2f6be003cbdf7c419ba9527a22dc33abd946"
+      "semantics": "a6d0065122f5dd5281302378e3b4ab0a3b21a3f134b80929ed304f40092cbf89"
     },
     "proposals-guided-custom-domains-vote-2994880d/360/dark": {
       "pixels": "4435fa186884b9261f00c807525bff77e69cd03d619fcefd0d81834d0329ca4f",
-      "semantics": "30f45921b71a6873bd5f3a3e88e4a69303bd04a9bf70d78aa41d8dd50d7e5f55"
+      "semantics": "825df31c3d0369957903707e0c4282bbbd46cf9410b1297300f6f8aa8c112045"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/1440/light": {
-      "pixels": "819c3ec40b7a63f54d93857c9764dd59b0be8998583c5247357336881255c45e",
-      "semantics": "7232ba19f6280ae4b796fa2c0d75e1663b478b196d5d6ebe415ae0bb8ddd00e5"
+      "pixels": "57645ed995fa64d830d1f37c15923798cd89be96db884275f8acf66ce42ef6c3",
+      "semantics": "013cd9fbcbccecf91efb217014873e66e0f45aa9194ae7a2d34cda3751a457cf"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/1440/dark": {
-      "pixels": "906175da69faceafb6691f365903877375df57840f22a86ebc25ea403a3b1853",
-      "semantics": "ea6006b058cdc4ddce38ea32aeb3eb289c000fb80d09ba6069e14a368c36ea3b"
+      "pixels": "fe8d5bb24f4dc9637df1fe9330e6c7e0fae96340eee4deafd48ee0f1a18e9dd7",
+      "semantics": "b26b00ecf530afe873fa89717a60466f36f967b44de149b8b87367d4dbc4f3c2"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/768/light": {
-      "pixels": "9a210fb35a618425df3659d7312728c5a3814d34abd3363d2373aa9e5a336acb",
-      "semantics": "444be7b6d5f0d8b539245654c4ccb3b72c073ea08f823f8a62f10ddc0ac09e50"
+      "pixels": "8a0d30d08283139825868acaf81957c81e3c4ebd854916daba528d6c7de80f7b",
+      "semantics": "fa490b2f9141ec9feb74ce793a7327ece152bdad45a469bf39e4ad29fcb0be60"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/768/dark": {
-      "pixels": "5cd215b1666dbd7a43174b5c44a9efe44f026c889b47b201fa441c49c47f8ad5",
-      "semantics": "93557d93553342b78942a951a12caf3bb5ecd2836a2ffc7488a372c066e1a29c"
+      "pixels": "a365f779b44aa843c775be633282faccf1079faecdee38b9d26ae7c5aab27c41",
+      "semantics": "30b55b968f10a82ce64f23e9a6a3f90bc0c7da7236179bad57133075a2d00fb1"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/360/light": {
-      "pixels": "7306d63bdf528605fdc236cb34f0afe8df9bf7f992db32afd466a96719a58018",
-      "semantics": "9a5b5ec6acc66571c79a7a832c7ad92d1209f404d31ce3552277a6124b91c090"
+      "pixels": "17d625be05f7ec890bca146fcda09c39d4db42d766a5e619c76e2d688920f939",
+      "semantics": "a2d2fc62285b0a8e960ca145619d0cbcf93a861c9f8e9f581304f8dc3f67b837"
     },
     "proposals-keep-dns-verification-status-duplicate-vote-6e88b909/360/dark": {
-      "pixels": "e61c75fe1065e021aa2158c05ee821fb07ce494623637b8a19c7aefc98dc4428",
-      "semantics": "95225dc9ffff3c3fae37e2ee4f4c090a566c3c4b802d024de73c7d9cf3f8c3e1"
+      "pixels": "142d63fe80906d596dc97a87b1200c8a69eaea7efc735fd3fd2b03bd3000ecf3",
+      "semantics": "4530dc2edb02656d9f7514eb73d1aa017ad99b4fd295c415b099c8e7278e1007"
     },
     "proposals-restore-diff-team-credits-draft-c5dbd1c3/1440/light": {
       "pixels": "feea9ec3465289ffb1388077c217ab51e3a9cf8a233590f9c5d862e1321a6e53",
@@ -26197,6 +26197,26 @@
         "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812",
         "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7",
         "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b"
+      ]
+    },
+    {
+      "revision": "1fad2a8a2c86f4cc763fcd061dc79e61ccb5de1c",
+      "reason": "Withdraw public vote forms. The only control in the read-only ballot panel links to Team priorities. Removing the panel on both revisions reproduces identical outside pixels and semantics.",
+      "screens": [
+        "proposals-guided-custom-domains-converted-761a54b9",
+        "proposals-guided-custom-domains-personal-review-a1f1fe8a",
+        "proposals-guided-custom-domains-personal-saved-c6751067",
+        "proposals-guided-custom-domains-reallocate-eced3036",
+        "proposals-guided-custom-domains-reallocation-review-846ef0b5",
+        "proposals-guided-custom-domains-saved-7cffe476",
+        "proposals-guided-custom-domains-stale-24264035",
+        "proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d",
+        "proposals-guided-custom-domains-team-credits-draft-saved-c239beda",
+        "proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5",
+        "proposals-guided-custom-domains-vote-review-8bed9457",
+        "proposals-guided-custom-domains-vote-saved-3f846b1e",
+        "proposals-guided-custom-domains-vote-2994880d",
+        "proposals-keep-dns-verification-status-duplicate-vote-6e88b909"
       ]
     }
   ]

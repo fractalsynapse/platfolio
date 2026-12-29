@@ -63,3 +63,45 @@ export async function editShortlist(page:Page, world:World, step:BallotStep) {
   }
   return check(step==='collapse'?'collapsed':step==='remove'?'removed':step==='redistribute'?'changed':'clean');
 }
+
+const editor='/dashboard/teams/harbor-studio/projects/platfolio/priorities';
+export async function teamHandoff(page:Page,prefix:string,world:World,task:'save'|'review'|'refresh') {
+  const link=page.getByRole('link',{name:'Team priorities',exact:true});
+  const panel=page.locator('main section.panel.panel-body').filter({has:link});
+  const origin=new URL(page.url()).origin;
+  if (await panel.count()!==1 || await panel.locator('input,button,form,select,textarea').count() ||
+      await link.getAttribute('href')!==editor || !await link.isVisible() ||
+      (task==='refresh' && !await panel.getByRole('alert').isVisible()))
+    throw Error('Expected a read-only ballot and team handoff');
+  const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click()]);
+  if (response?.status()!==200 || response.request().method()!=='GET' || page.url()!==origin+prefix+editor ||
+      await page.locator('[data-preview-error]').count()) throw Error('Wrong team editor');
+  await page.evaluate(async()=>{await document.fonts.ready});
+  await page.mouse.move(0,0);
+  if (task!=='refresh') {
+    const invalid=await editShortlist(page,world,'redistribute');
+    if (invalid) throw Error('Team allocation review: '+invalid);
+  }
+}
+
+export async function readSavedTeam(page:Page,prefix:string) {
+  const address=new URL(page.url());
+  if (address.pathname+address.search!==prefix+editor+'?saved=1') throw Error('Wrong team ballot redirect');
+  for (const reload of [false,true]) {
+    if (reload) {
+      const response=await page.reload({waitUntil:'load'});
+      if(response?.status()!==200 || response.request().method()!=='GET' || page.url()!==address.href)
+        throw Error('Wrong team ballot reload');
+    }
+    const view=page.locator('[data-priority-workspace]');
+    const budget=await view.getByRole('region',{name:'Team budget'}).innerText();
+    if (!budget.includes('Team ballot saved') || !budget.includes('141 credits available') ||
+        await view.getByRole('button',{name:'Save team ballot',exact:true}).isEnabled())
+      throw Error('Wrong ballot receipt or balance');
+    for (const [id,value] of [['guided-custom-domains','7'],['dns-alert','2']]) {
+      const fields=view.locator('[data-credits="'+id+'"]');
+      if(await fields.count()!==2 || (await fields.evaluateAll(nodes=>nodes.map(n=>(n as HTMLInputElement).value))).some(v=>v!==value))
+        throw Error('Saved allocation mismatch '+id);
+    }
+  }
+}

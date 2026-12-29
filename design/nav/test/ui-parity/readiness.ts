@@ -11,7 +11,7 @@ import type { Variant } from './evidence.ts';
 
 type Signature = { pixels: string; semantics: string };
 type Baseline = Record<string, Signature>;
-type Edge = { action: Action; errors: string[]; result?: Awaited<ReturnType<typeof transition>> };
+type Edge = { contracts?:{web:string[];design:string[]}; action: Action; errors: string[]; result?: Awaited<ReturnType<typeof transition>> };
 type Cell = Variant & { audit: Signature & { web: Quality; design: Quality } };
 type Capture = { results: Cell[]; contracts: { web: string[]; design: string[] } };
 const reference = 'design/ui-approved.json';
@@ -34,6 +34,17 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.teamBallot) {
+    const save=edge.action.teamBallot==='save';
+    const via=['dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8'];
+    if(save)via.push('team-ballot-readback');
+    if (!edge.result || !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,via) || !edge.contracts) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      const writes=trace.filter(line=>!line.startsWith('GET '));
+      if (!isDeepStrictEqual(writes,save?['PUT setTeamBallot 200 allocations,periodId,shortlistChanges ']:[])) return false;
+      if (trace.slice(save?trace.indexOf(writes[0]!)+1:0).filter(line=>line.startsWith('GET getTeamBallot 200 ')).length<2) return false;
+    }
+  }
   if (edge.action.inspectRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (!proof || proof.raw?.length!==2 || proof.typed?.length!==1 || proof.isolated?.length!==0 ||

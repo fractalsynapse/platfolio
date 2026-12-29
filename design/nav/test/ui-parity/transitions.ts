@@ -1,4 +1,4 @@
-import { editShortlist } from './ballot.ts';
+import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
@@ -77,6 +77,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await draftReview();
     if (at!==page.url()) throw Error('Review draft left the page');
     return {status:'review draft edited',draft:action.reviewDraft};
+  }
+  if (action.teamBallot && action.teamBallot!=='save') {
+    const url=new URL(page.url());
+    const path=url.pathname.slice(prefix.length)+url.search;
+    const heading=await page.locator('main h1').innerText();
+    return {status:destination(action,path,heading),path,heading};
   }
   if (action.feedbackTask==='clarify') {
     const field=page.getByRole('textbox',{name:'Message',exact:true});
@@ -766,6 +772,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  const task=action.teamBallot;
+  if (task) {
+    if (!world || world.priorities.personal!==0 || world.installation.role!=='hub' ||
+        world.commerce.teamId!=='harbor-studio' || !world.teams.some(t=>t.id==='harbor-studio'&&t.role==='owner'))
+      throw Error('Missing team owner or unexpected personal allocation');
+    await Promise.all([teamHandoff(web,'',world,task),teamHandoff(nav,prefix,world,task)]);
+    const views=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const diffs=compare(...views);
+    if (diffs.length) throw Error('Team editor mismatch '+JSON.stringify(diffs[0]));
+    visited.push('dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8');
+  }
   for (const step of action.via ?? []) {
     const key='screen' in step ? step.screen : step.path;
     const target='screen' in step ? catalog.screens[step.screen]!.url! : step.path;
@@ -811,6 +828,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (task==='save') {
+    if (!world || world.priorities.personal!==0 || world.priorities.allocations.get('guided-custom-domains')!==7 ||
+        world.priorities.allocations.get('dns-alert')!==2 || world.commerce.budget.usable!==141 ||
+        ![left,right].every(result=>'requests' in result && JSON.stringify(result.requests)==='[303,200]' && result.status==='reached'))
+      throw Error('Invalid team ballot write '+JSON.stringify([left,right]));
+    const differences=compare(await inspect(web,''),await inspect(nav,prefix));
+    if (differences.length) throw Error('Team receipt mismatch '+JSON.stringify(differences[0]));
+    await Promise.all([readSavedTeam(web,''),readSavedTeam(nav,prefix)]);
+    visited.push('team-ballot-readback');
+  }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && action.progressEvent && left.status==='progress read' && right.status==='progress read');
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');

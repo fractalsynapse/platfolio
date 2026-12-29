@@ -1,3 +1,4 @@
+import { approvedMigration } from '../../../viewer/catalog/ballot-migrations.ts';
 // Compare an affected catalog slice against a preserved full run. This command
 // never changes the reference, the full report or any transition definitions.
 import { execute, isolatedCapture, supportsIsolation } from './network.ts';
@@ -78,6 +79,7 @@ if (values.full) {
 } else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))
   throw Error('Selection or source changed');
 const confirmed = new Map<string, string[]>();
+const migrations:unknown[]=[];
 const progress: Record<string, string[]> = {};
 const results: Record<string, string[]> = {};
 const mark = (key: string, id: string) => {
@@ -133,7 +135,16 @@ for (const id of ids) {
       JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
     const previous = new Map(before.screens[id]!.actions.map((edge) => [key(edge), edge]));
     for (const edge of edges) {
-      const old = previous.get(key(edge));
+      let priorKey=key(edge);
+      const from=edge.action.migratedFrom;
+      if (from && !previous.has(priorKey)) {
+        priorKey=JSON.stringify([from.kind,from.label,from.destination]);
+        const prior=previous.get(priorKey);
+        if (!prior || accepted(prior) || !approvedMigration(id,edge.action,prior.action))
+          throw Error('Unauthorized action migration '+id);
+        migrations.push({id,previous:prior,replacement:edge,confirmed:accepted(edge)});
+      }
+      const old = previous.get(priorKey);
       const change = old
         ? accepted(old)
           ? accepted(edge)
@@ -146,7 +157,7 @@ for (const id of ids) {
           ? 'new confirmed'
           : 'new unconfirmed';
       (progress[change] ??= []).push(id + ' · ' + key(edge) + ' · ' + diagnosis(edge));
-      previous.delete(key(edge));
+      previous.delete(priorKey);
     }
     if (previous.size)
       throw Error('Lost original actions ' + id + ': ' + Array.from(previous.keys()).join(', '));
@@ -157,6 +168,7 @@ for (const id of ids) {
   }
 }
 if (kind === 'actions') {
+  if (migrations.length) writeFileSync(join(out,'migrations.json'),JSON.stringify(migrations,null,2));
   const graphs = [];
   for (const [workflow,w] of Object.entries(catalog.workflows)) {
     if (values.workflow && values.workflow !== workflow) continue;
