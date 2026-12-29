@@ -1678,6 +1678,14 @@ that leads to the same screen, including its other outgoing controls.
 Use `--workflow <id>` to measure the gaps in the index and in the graph of
 verified clicks separately in `workflow.json`. Both graphs start at the indexed
 entry and stay inside the workflow. An unreachable screen fails this check.
+If a clean, isolated local run is interrupted, preserve its output before
+using `pnpm run ui:parity --diagnose-interruption` on the same revision.
+This command keeps completed records, including failures, and captures
+only missing records. It requires the original builds and an unchanged
+selection and input signature. Its exit status is always nonzero. Its
+report is diagnostic only and cannot be used for recorded verification.
+Run a fresh `pnpm run ui:verify` for acceptance.
+
 For each fully measured workflow, `graphs.json` groups screens needing an
 incoming link under `requiredEntries`. Each group needs at least one new
 entry even if every existing action starts working. The `blocked` list shows
