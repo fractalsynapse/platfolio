@@ -798,6 +798,48 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         });
       }),
     );
+  if (action.inspectRelay) {
+    const id=action.destination;
+    const target=catalog.screens[id]!;
+    const hub=world?.installation.role==='hub';
+    if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
+        target.scenario!==(hub?'admin-hub':'admin-private') || target.url!=='/dashboard/administration' ||
+        ![left,right].every(result=>result.status==='ambiguous destination' &&
+          result.heading==='Administration' && result.path===target.url && result.requests?.join()==='200'))
+      throw Error('Unexpected Administration destination or installation');
+    // Retain the untouched observation. Exercise the same protected-password
+    // policy as the direct capture, with an exact approved destination tree.
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const raw=compare(...initial);
+    const controlPath='@content/div:1/section:'+(hub?1:2)+'/form:1/label:3/input:1';
+    const readonly={path:controlPath,field:'controls',web:'type=password name=password required=',
+      design:'type=password name=password readonly= required='};
+    const field=(p:Page)=>p.locator('[data-region=content] [data-smtp-settings] input[name=password][type=password]');
+    if (raw.length!==2 || raw[0]?.path!=='document' || raw[0].field!=='aria' ||
+        JSON.stringify(raw[1])!==JSON.stringify(readonly) ||
+        !await field(web).isEditable() || await field(web).inputValue()!=='' ||
+        await field(nav).isEditable() || await field(nav).inputValue()!=='example-only')
+      throw Error('Unexpected SMTP control or unrelated administration difference');
+    const protectedTree=(await lightSamples(web,nav,prefix,initial))[1];
+    const hash=semanticHash(protectedTree);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===target.url);
+    const matches=siblings.filter(key=>reference[key+'/1440/light']?.semantics===hash);
+    await field(web).fill('example-only');
+    await field(web).blur();
+    await web.locator('main').evaluate(main=>{
+      for(let parent=main.parentElement;parent;parent=parent.parentElement) parent.scrollTo({top:0,behavior:'instant'});
+    });
+    const typed=compare(await inspect(web,''),protectedTree);
+    if (JSON.stringify(typed)!==JSON.stringify([readonly])) throw Error('Unexpected typed password difference');
+    const {isolate}=await import('./reach.ts');
+    await isolate(nav,'synthetic-password');
+    const isolated=compare(await inspect(web,''),await inspect(nav,prefix));
+    const proven=uniqueState(id,siblings,reference,hash);
+    if (proven && !isolated.length) left.status=right.status='reached';
+    return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
+      destinationAudit:undefined, examples:isolated.slice(0,3), relayEvidence:{raw,typed,hash,matches,isolated}};
+  }
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
   const diffs = trees ? compare(...trees) : null;
   let destinationAudit;

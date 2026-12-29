@@ -34,6 +34,15 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.inspectRelay) {
+    const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
+    if (!proof || proof.raw?.length!==2 || proof.typed?.length!==1 || proof.isolated?.length!==0 ||
+        proof.raw[0]?.field!=='aria' || proof.raw[0].path!=='document' ||
+        !isDeepStrictEqual(proof.typed[0],proof.raw[1]) || proof.raw[1]?.field!=='controls' ||
+        proof.raw[1].web!=='type=password name=password required=' ||
+        proof.raw[1].design!=='type=password name=password readonly= required=' ||
+        !/^[a-f0-9]{64}$/.test(proof.hash) || !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+  }
   return (
     edge.errors.length === 0 &&
     edge.result?.passed === true &&

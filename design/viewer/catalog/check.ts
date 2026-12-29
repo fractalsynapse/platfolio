@@ -163,6 +163,17 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.inspectRelay!==undefined) {
+      const target=screens[action.destination]!;
+      assert.equal(action.inspectRelay,true,id);
+      assert.equal(action.kind,'open',id);
+      assert.equal(action.control?.role,'link',id);
+      assert.equal(target.url,'/dashboard/administration',id);
+      assert.notEqual(s.url,target.url,id);
+      assert.equal(target.parity?.exception,'synthetic-password',id);
+      assert.equal(target.parity.journey,'mail',id);
+      assert.equal(target.scenario,scenarios[s.scenario!].world.startsWith('spoke')?'admin-private':'admin-hub',id);
+    }
     if (action.candidateDeploymentId!==undefined) {
       const revised=s.scenario==='triage-returned';
       assert.ok(revised || s.scenario==='triage-implementing',id);

@@ -7075,6 +7075,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/apps-block-removal/compact-dark.webp
@@ -7138,6 +7139,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/hub/mail/compact-dark.webp
@@ -7158,6 +7160,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity-failed/compact-dark.webp
@@ -7178,6 +7181,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity-ready/compact-dark.webp
@@ -7198,6 +7202,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity/compact-dark.webp
@@ -7383,6 +7388,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/integrations/github-sign-in/setup/compact-dark.webp
@@ -7404,6 +7410,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/integrations/github-sign-in/spoke-verified/compact-dark.webp
@@ -7425,6 +7432,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-edit/compact-dark.webp
@@ -7446,6 +7454,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-saved/compact-dark.webp
@@ -7467,6 +7476,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-unavailable/compact-dark.webp
@@ -7488,6 +7498,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail/compact-dark.webp
@@ -7530,6 +7541,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/prepare-workspace-removal/compact-dark.webp
@@ -7836,6 +7848,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault-manual/compact-dark.webp
@@ -7857,6 +7870,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault-ready/compact-dark.webp
@@ -7878,6 +7892,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault-seal-help/compact-dark.webp
@@ -7899,6 +7914,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault-sealed/compact-dark.webp
@@ -7920,6 +7936,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault-unlock/compact-dark.webp
@@ -7941,6 +7958,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/vault/compact-dark.webp
@@ -7962,6 +7980,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
     references:
       compact-dark: dashboard/administration/verify-workspace-update/compact-dark.webp
@@ -18612,6 +18631,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         kind: open
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/workspace-retired/compact-dark.webp

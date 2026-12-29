@@ -25,6 +25,7 @@ test('a declared success cannot conceal a browser failure or an outcome mismatch
     differences: 0,
   };
   assert.ok(accepted({ action, errors: [], result }));
+  assert.ok(!accepted({ action:{...action,inspectRelay:true},errors:[],result }));
   assert.ok(!accepted({ action, errors: ['blocked'], result }));
   assert.ok(!accepted({ action, errors: [], result: { ...result, differences: 1 } }));
   assert.ok(!accepted({ action, errors: [] }));
