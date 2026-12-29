@@ -371,7 +371,10 @@ async function runCase(
           '); })()',
       });
     let removed = 0;
-    const operation = path.startsWith('/dashboard/operations/');
+    // An approval can enter the polling page after the click. Hold the same
+    // clock on both sides until the queued response has been measured.
+    const operation = path.startsWith('/dashboard/operations/') ||
+      !!(action && catalog.screens[action.destination]?.url?.startsWith('/dashboard/operations/'));
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
     await Promise.all(
       [live, preview].map(async (ctx) => {
@@ -515,7 +518,7 @@ async function runCase(
         p.on('pageerror', (e) =>
           observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)),
         );
-        if (path.startsWith('/dashboard/operations/')) paused.add(p);
+        if (operation) paused.add(p);
         // The production page renders these outcomes only after submission.
         // Exercise its actual form, including CSRF and idempotency fields.
         const posted =
