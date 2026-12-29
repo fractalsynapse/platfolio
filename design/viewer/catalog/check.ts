@@ -181,6 +181,13 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if(action.setupReturn!==undefined) {
+      assert.equal(s.scenario,'managed',id);
+      assert.equal(s.page,'configuration',id);
+      assert.equal(action.label,'Back to Platforms',id);
+      assert.equal(action.destination,'managed-app-catalog',id);
+      assert.deepEqual(action.control,{role:'link',name:'Platforms',navigation:'Marketplace sections'},id);
+    }
     if (action.previousDestination!==undefined) assert.equal(marketMoves.get(id+'/'+action.label)?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
@@ -253,7 +260,12 @@ for (const [id,s] of Object.entries(screens)) {
       const team=action.previousDestination && s.scenario==='managed'
         ? destinationPath.split('/marketplace?')[0]! : destinationPath.split('/apps/')[0]!;
       assert.match(team,/^\/dashboard\/teams\/[^/]+$/,id);
-      if (!action.promotionReview) assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
+      if (!action.promotionReview) {
+        const review=action.previousDestination && s.scenario==='managed' && s.page==='review-plan' &&
+          action.via[0]?.link==='Marketplace' && action.via[0]?.region==='sidebar' &&
+          'screen' in action.via[0] && action.via[0].screen==='managed-app-catalog';
+        assert.ok(review || s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
+      }
       const visited=new Set([id,action.destination]);
       for (const step of action.via) {
         const {link,region}=step;

@@ -786,6 +786,26 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  if(action.setupReturn) {
+    const catalogUrl=catalog.screens[action.destination]!.url!;
+    const views=await Promise.all([web,nav].map(async(page,i)=>{
+      const base=i?prefix:'';
+      const start=new URL(page.url());
+      const from=start.pathname.slice(base.length)+start.search;
+      const expected=catalogUrl+'?'+new URLSearchParams({from});
+      const back=page.getByRole('link',{name:'Back to Platforms',exact:true});
+      if(!await back.isVisible() || await back.getAttribute('href')!==expected)
+        throw Error('Setup return lost the current tab '+expected);
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),back.click()]);
+      if(response?.status()!==200 || page.url()!==start.origin+base+expected || await page.locator('[data-preview-error]').count())
+        throw Error('Setup return lost the current team');
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{await document.fonts.ready});
+      return inspect(page,base);
+    }));
+    if(compare(views[0]!,views[1]!).length) throw Error('Different team catalog after setup return');
+    visited.push('setup-return');
+  }
   const task=action.teamBallot;
   if (task) {
     if (!world || world.priorities.personal!==0 || world.installation.role!=='hub' ||

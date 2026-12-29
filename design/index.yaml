@@ -28780,7 +28780,7 @@ screens:
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
-    url: /dashboard/teams/product-engineering/marketplace?view=platforms
+    url: /dashboard/teams/product-engineering/marketplace
     evidence:
       - "The Product Engineering catalog distinguishes hosted apps, shared services and starters."
     actions:
@@ -29428,6 +29428,7 @@ screens:
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
     state: review
     references:
       desktop-light: composed/managed-app-starter-review-desktop-light.webp
@@ -29451,6 +29452,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29498,6 +29500,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29549,6 +29552,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29603,6 +29607,7 @@ screens:
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
     state: review
     references:
       desktop-light: composed/managed-app-storage-wait-desktop-light.webp
@@ -29626,6 +29631,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29647,9 +29653,15 @@ screens:
         destination: managed-app-team-treedx-release
         kind: open
         previousDestination: managed-app-treedx-release
+        control: {role: link, name: "0.3.0", region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
+          - {link: TreeDX, region: content, screen: managed-app-team-treedx-listing}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        setupReturn: true
+        control: {role: link, name: Platforms, navigation: Marketplace sections}
       - label: App and target
         destination: managed-app-install
         kind: open
@@ -29677,6 +29689,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeDX
         destination: managed-app-team-treedx-listing
         kind: open
@@ -29720,14 +29733,22 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeDX
         destination: managed-app-team-treedx-listing
         kind: open
         previousDestination: managed-app-treedx-listing
+        control: {role: link, name: "TreeDX", region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
       - label: 0.3.0
         destination: managed-app-team-treedx-release
         kind: open
         previousDestination: managed-app-treedx-release
+        control: {role: link, name: "0.3.0", region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
+          - {link: TreeDX, region: content, screen: managed-app-team-treedx-listing}
       - label: Approve and deploy TreeDX
         destination: managed-app-provider-ready
         kind: open
@@ -29760,6 +29781,7 @@ screens:
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
     state: ready
     references:
       desktop-light: composed/managed-app-provider-ready-desktop-light.webp
@@ -29783,6 +29805,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29806,6 +29829,8 @@ screens:
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        setupReturn: true
+        control: {role: link, name: Platforms, navigation: Marketplace sections}
       - label: Workspace services
         destination: managed-app-configure-services
         kind: open
@@ -29883,6 +29908,7 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
@@ -29906,6 +29932,8 @@ screens:
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
+        setupReturn: true
+        control: {role: link, name: Platforms, navigation: Marketplace sections}
       - label: App and target
         destination: managed-app-install
         kind: open
@@ -29959,14 +29987,22 @@ screens:
       - label: Platforms
         destination: managed-app-catalog
         kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open
         previousDestination: managed-app-treeseed-listing
+        control: {role: link, name: "TreeSeed", region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
       - label: 0.1.0
         destination: managed-app-team-treeseed-release
         kind: open
         previousDestination: managed-app-treeseed-release
+        control: {role: link, name: "0.1.0", region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
+          - {link: TreeSeed, region: content, screen: managed-app-team-treeseed-listing}
       - label: Configure deployment
         destination: managed-app-install
         kind: open
