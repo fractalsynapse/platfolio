@@ -15651,27 +15651,27 @@
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/1440/light": {
       "pixels": "927361bba84c2310c91ba06fdd36e9567e8a447955d7cab3cd85ca0805c6ff59",
-      "semantics": "8c2b709dd0a7074f43724f377ca799eb6860eeba3a6e67ab8659254572158cbc"
+      "semantics": "f4fb2a74b5662d946bdf9d89c16d04f2133ab0648c043697fb8b9bfb25fdc34e"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/1440/dark": {
       "pixels": "3e648e42454ebb99c95cad76f5d3543d53f8ecba416fc3c33f8aae35b1772727",
-      "semantics": "48f4956e891ad2e12daa17651ba3f1410ee6f4bc72f465f25333bbdfad9bdf74"
+      "semantics": "3532c4a22633b51f2ef973c0b5e9c2ab29562d09fe647e1c0b3e8f7057d1215f"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/768/light": {
       "pixels": "f6dd17468d9ab31298842bc3a3a0416e417385d73629c9e5cfdb95f983090b1b",
-      "semantics": "06989e35e0299d0bba7e384d401440b2ddef10d423dad9f01b86a132f8c43919"
+      "semantics": "1003a797019b1c9e14a274ec3ac2d128178caa6994eca4cb08f6a058ad9749c3"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/768/dark": {
       "pixels": "2f21ca4a7212257c38164ad095bc347b4784be9935e20d934c85cdb24f537a96",
-      "semantics": "eb56cb9c94d9a1b624f3376c9a1c3762b1f17496a99fadf7e6e1294592ae3bc3"
+      "semantics": "c2ec222c2563745831aaa7eb6060d2f0111e24cb8f61b73d648c420d91d28866"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/360/light": {
       "pixels": "abaedb42091c3ec1ef29c6bcbbcf4cdd5e3cda5d1088690dacd253235925c485",
-      "semantics": "a2ced9355e236612a29c753ac76971de95c5ce19a5575f0ca187aee1d262b61b"
+      "semantics": "2c55daa9e57cb4eb55abc919044fac2bcefd36a0b6afde8d6c48e408f7bbfe5a"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/360/dark": {
       "pixels": "cbffd77e7e018fbae609ff37bcfb62fcf71231d42abe0109542f696add1e4f63",
-      "semantics": "f80da98e65b287842ec69d167787cd5c1c2974c99ec90cadb617382577197793"
+      "semantics": "10bd62159e4f02db43758ac9bcda507564667013ad2f6b0612eb1bd38bf4b0f2"
     },
     "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connection-needed-a603d3c6/1440/light": {
       "pixels": "8663c52bcfd65061df58f4ab22901b4b2473be293ee5445220209b961b001630",
@@ -19827,315 +19827,315 @@
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/1440/light": {
       "pixels": "fdfdbd1ddcee548fb048efff09c270da40fdc782b656c42577e46a0a0fa4a657",
-      "semantics": "08b497f1e42e7acc3fb795d471ce93948a09e3346918799e86456c9ca6171a6e"
+      "semantics": "6e210cebff83a4c47e3c381ca0bab3be78106e82cf7ad1b30800be3bc7bd455e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/1440/dark": {
       "pixels": "6cfd2fc22e84e91f365a7002b91df85334e6be67932ffc4ec2f7984770da3cc9",
-      "semantics": "2c8330a7dd1fc521a90e6277c1318efac733dc2fc93dfb22f5750713e911abe5"
+      "semantics": "10fb88b8834179eb2c11197925f4265afb324c9e759830e5da616806f4d6702d"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/768/light": {
       "pixels": "cf8ec3e4393803ca9a5461784a2c745e1029dd2989bd45d32fbcb81b95ebbd9a",
-      "semantics": "4b8a0f08970e3e068b8cf14c79344aed921cad99fe8c2e7fe09c43b943594b90"
+      "semantics": "f8a76aa129e1590ba750743c341b538fcc09a72ee9de4936b902164c3267ff48"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/768/dark": {
       "pixels": "62a42683d8019eeb8766b18edd5eaf77063744ec39ae9a9474de6f733a4207b0",
-      "semantics": "6025ba22ce28dd957e3e9834032fd8843b0d8b25cb5916b8907c9f452d668648"
+      "semantics": "ca4ad15c8f2a6d774193fd894ea2e1663014f540d3841817713dbcc32967616c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/360/light": {
       "pixels": "84cbe3ff4170c419e9f91a6920aeb8b86128e61f8cd76d3d93444c66cba1b457",
-      "semantics": "6bb43b49e8202c6928bcd267cf2762148889b3b288ccd3c6ae390af02fd19bc6"
+      "semantics": "d400e6b64b32f0c1bc8e71c8b31259e1a48244bc4f30c1072c955e22485ca699"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411/360/dark": {
       "pixels": "d7dfcc77fcb8c557034bca97c6458eade7742ead8f14e3886bd9d7e23350901f",
-      "semantics": "5e9e0b0aaec25c7a9cc1782b68e2ced2c48ed03bc16db29d6d762add9d1801a7"
+      "semantics": "edcdf462f6f40e0c7df30238a147d4f698919c3592f262ace12c70f9d618b0b0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/1440/light": {
       "pixels": "6c205d26a0251ac153345d267687dcc6eef3aa7c94de8a18887d555196b8e3fb",
-      "semantics": "d993348e9f0e45a1f56b1b9000a29c43aaaee8ac6f848b2fe159fe7bf9e78491"
+      "semantics": "3964324e44629d0e2a19a44c23ea97c901843fdb8127ae479dafa386f35ffdf7"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/1440/dark": {
       "pixels": "85856ef24065c78a085da3fe99ac8392aabb2dc36624acbbc5cf086f1299a19d",
-      "semantics": "77bb0a351d59af926bb60805b85181d838f366c4ce50baac93dd402e94405bba"
+      "semantics": "4dafd865dfb7216bde794fd3e60daee4edacd08da3618c7f0791acb23fe57d89"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/768/light": {
       "pixels": "e25826748a20f43a4dca633d25ed5f351dd8087614b4564ed23b9c13a8ce9977",
-      "semantics": "62bca9e40ead7b58e25c797dffd4dc59f99d1b7c43db85d6aa198b6ef293c032"
+      "semantics": "c00ea8b0a5725371c97f286ae805e845bf62a022fdc2ef24cc4ad0559ef914db"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/768/dark": {
       "pixels": "70b1dceac2de313396738af839017ef2339ab15dacf57bfcb2aa96835703bc89",
-      "semantics": "bdb0c94660245fb854b57dd54f6fcca6ffcb09c860cae9747b2e0080d86d0738"
+      "semantics": "44714dfc573064056e84f13bec299cfdf055901f28050c6236a10ef3cfa42d2e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/360/light": {
       "pixels": "b09c3375797c08142bac139337a84fe42f8b7c8d893211f0d38591bd3f5f2936",
-      "semantics": "f821cbd791626473984e201b2a42b9504617e605d6f7dfc9121b04aa644ff980"
+      "semantics": "c3e083432ff216eadb78baeb84dbf512ec027d9618683b1cc3966b4dc6d497ca"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf/360/dark": {
       "pixels": "c982d662e224426449c6a34f8bf66036327c0bde161a25d7dfc89bb8eb7387f7",
-      "semantics": "afbf56e5f6d836028937c7169e3bdff23c4786e52fe160e85887364f4e1a94f2"
+      "semantics": "e5446dde6838517d9f14d92f5cf67e3766e4b488fb21f94eea4eff22e5215a47"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/1440/light": {
       "pixels": "15a09ca36e2fd1cec8bcfea1ac2847d192b37249aea378bfde396d9e13a35072",
-      "semantics": "6fd459d19986cf1f72e226fd4e1ea8323e4a08cc999e909f552b2eb9ce944438"
+      "semantics": "6b2884ab262117b525de22f8b37f716c5e459572fb9d73ab1c359503b51a707b"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/1440/dark": {
       "pixels": "fb24426389ef63e8907917be2fcdad4bfad7fa79a33c36465bcf8a83acfc451b",
-      "semantics": "7a600042f6b5860a3c7c52e9bce4ec26c14a200ff8369cb555675caab414dc2d"
+      "semantics": "119b72e00c344b55377fb03b99b07b7567315aeef2aa732570a618df16c2fd2e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/768/light": {
       "pixels": "5474448a0703103f30a3a278332a4187ade95ac65e9cc1fdd2f1763e77d45aaf",
-      "semantics": "1a92f3b48a3f1132b7082ac7e56a801916b0886ad7df4852866b34ad13e1f925"
+      "semantics": "12a5a40b89a101bd05a9d3f78043784b28673a12b0ffaba65855e62274857193"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/768/dark": {
       "pixels": "c9822cce7808904f2ffd9c5fef970f40c8901bdcf39190845654a744472479c4",
-      "semantics": "2d51646dc32da6d5f4ff8f226c42fe6a1cca8c8dd13ed11d18d5ec64d1d73b9b"
+      "semantics": "6de5927838fac89d5b148a9cfc209ebbb1a49c052de45f2dd3a890893d9da7c0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/360/light": {
       "pixels": "6dc33b4a9b233039704ce41f6429efbe51130e4107694a590966fbfa4b0b60cc",
-      "semantics": "e44a066b1e32c5f6b3ff0e07a8e8b54f657a511e961af8ca203c428eb229c56b"
+      "semantics": "47993b8881bed701d9b7920386e1b5f60177ef2b9da2bdcad9e2d1545a9755af"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c/360/dark": {
       "pixels": "394d6503805bff41cc1332f5fd5befc03cd7f513c69314d63fe3c1d52ff4cfad",
-      "semantics": "e89c6f80df7aff8da83b9781198906a7a6db34b36c2babcf21576f05b9d3317d"
+      "semantics": "c9eec109522f1ea1966be0e1c627b8c9d532139e2ff53f0cecb4f6300fb4c9d1"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/1440/light": {
       "pixels": "8d0abd5e60e1040acc2356483c8626d6de904d4bef4515880dcce942bd7c4ccd",
-      "semantics": "2db96ef5db7cde178a7f6293b984acf6405194b1bdca920f9ac326f159e483ba"
+      "semantics": "990f9b7322840a75dd31dc06ef33e538f4ac6b66bca423f14552c4e15d6b8b0c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/1440/dark": {
       "pixels": "5b6df7d0cff5a83c59d7fd54b3a17193a03ad169e79a1e8c683ae41d58ad0073",
-      "semantics": "e409034ac4fefcb40281300b0deb6451c9ae7db33c1606ee51571bf49f235bff"
+      "semantics": "b32af1c9522cd7b97a8514dbdd368b96de9735fd551d80f2b13dd8f729f5812d"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/768/light": {
       "pixels": "d22bbd036b276e6237c1ba47bb447d00ed2e05bfed7d6c6c5fa754be3808d162",
-      "semantics": "23a7cc7f4404fb659d3c1d71fa2a31cf683e1bfe8fbbe5532750ffd03d28e709"
+      "semantics": "2526ca5b277a0ccd7eb93c3ae9be00f2d4c4bcd3590277365a626aaff4c35a9f"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/768/dark": {
       "pixels": "8537d025b544aa60fca267e5d7a6e052d41f0239ce514b2c31f062f9bc2b97bd",
-      "semantics": "2c79792738cb444d7d817258579135414452c8d321151872531bfe5862ca2380"
+      "semantics": "c5ec0974a76ef6ed0805051062a20ccb68911cc711da962f174a069762f6cebe"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/360/light": {
       "pixels": "2b2c18814bf680cb7bdafb143fb40e74952691e7337d01c34feaabfd055e7cb3",
-      "semantics": "c128fe288d0c98dc5249ae44bf6a628d0871b5094d12dc9bb9b0b251e8bc7e04"
+      "semantics": "5432a026e594d8d0c0ca8f139e1d97bdbfbd917df700dc83c285be701d3acac1"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092/360/dark": {
       "pixels": "083f33dc18c946547b68e53b77fa77266bbba31935aeb65512e152b9fca0a5b8",
-      "semantics": "807d10b2034f10f7c37efd7c9eb6a14044c015e2fbf8c89782d4e053c081688e"
+      "semantics": "927c22abc490d98c0abac25db78955a940b7c97417ca41f475bd80798cc3c39f"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/1440/light": {
       "pixels": "fdfdbd1ddcee548fb048efff09c270da40fdc782b656c42577e46a0a0fa4a657",
-      "semantics": "08b497f1e42e7acc3fb795d471ce93948a09e3346918799e86456c9ca6171a6e"
+      "semantics": "6e210cebff83a4c47e3c381ca0bab3be78106e82cf7ad1b30800be3bc7bd455e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/1440/dark": {
       "pixels": "6cfd2fc22e84e91f365a7002b91df85334e6be67932ffc4ec2f7984770da3cc9",
-      "semantics": "2c8330a7dd1fc521a90e6277c1318efac733dc2fc93dfb22f5750713e911abe5"
+      "semantics": "10fb88b8834179eb2c11197925f4265afb324c9e759830e5da616806f4d6702d"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/768/light": {
       "pixels": "cf8ec3e4393803ca9a5461784a2c745e1029dd2989bd45d32fbcb81b95ebbd9a",
-      "semantics": "4b8a0f08970e3e068b8cf14c79344aed921cad99fe8c2e7fe09c43b943594b90"
+      "semantics": "f8a76aa129e1590ba750743c341b538fcc09a72ee9de4936b902164c3267ff48"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/768/dark": {
       "pixels": "62a42683d8019eeb8766b18edd5eaf77063744ec39ae9a9474de6f733a4207b0",
-      "semantics": "6025ba22ce28dd957e3e9834032fd8843b0d8b25cb5916b8907c9f452d668648"
+      "semantics": "ca4ad15c8f2a6d774193fd894ea2e1663014f540d3841817713dbcc32967616c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/360/light": {
       "pixels": "84cbe3ff4170c419e9f91a6920aeb8b86128e61f8cd76d3d93444c66cba1b457",
-      "semantics": "6bb43b49e8202c6928bcd267cf2762148889b3b288ccd3c6ae390af02fd19bc6"
+      "semantics": "d400e6b64b32f0c1bc8e71c8b31259e1a48244bc4f30c1072c955e22485ca699"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728/360/dark": {
       "pixels": "d7dfcc77fcb8c557034bca97c6458eade7742ead8f14e3886bd9d7e23350901f",
-      "semantics": "5e9e0b0aaec25c7a9cc1782b68e2ced2c48ed03bc16db29d6d762add9d1801a7"
+      "semantics": "edcdf462f6f40e0c7df30238a147d4f698919c3592f262ace12c70f9d618b0b0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/1440/light": {
       "pixels": "35866e9eb964b7b568f6612555666be30d8b0b3b6178561dc4d3014a8ac5f0e6",
-      "semantics": "f5beceab3509a2efbcb5a3b12a3546f3b7a02d9938e61e4953bdededf366eb38"
+      "semantics": "f95ccea20db013796a5928f34f3797f02d8e6ef2b6379dc39840a8b87b289276"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/1440/dark": {
       "pixels": "3f707b88fd850bac72bd3f549f44269b07d8ec432d5e195a7ad4459427e7d99a",
-      "semantics": "1b53b58128a6696082279d4bc1096311c79896ac200f6fd367746832fb98f226"
+      "semantics": "e5ab5f024e62d0e9776ed7b35d4b4d225d7802d48601440f116bfa97b93b993c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/768/light": {
       "pixels": "c753e163d58ab768c46cecc8920fb61a0be23e8bc96d452948f08409d3c331f8",
-      "semantics": "1eabb03a6583c80c14f8d1395ccdb502886ff2f19210cde329b5451570079c05"
+      "semantics": "93d2812e3cc69b7ca2bad21e192e81f48fdd6f074ce3232cf0ed139a93fa4c21"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/768/dark": {
       "pixels": "b6c4e9fa6b8a1e2f47197474718aea75b84d93f5cc705fe04b73662505f01051",
-      "semantics": "8e10841b21a8652070450a2ab2c725f0840e7b44b7092bf563e86cccb43e1203"
+      "semantics": "5b6db75235024d671f3a9be4e1efe82da9df73a8af977c53cc642a9163dd77ef"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/360/light": {
       "pixels": "5090e9dd4c9884076a16fc6da1e244a6d0aaa1984201f6af85de23f43c672ac8",
-      "semantics": "31f9d6924626ffb674399a9474ef10d2cf89008e6f666ae78d70f975749bc2a9"
+      "semantics": "e48a22740a660164455c1c80f0ba2a007b0efb61f599943fc6068d0396c93339"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77/360/dark": {
       "pixels": "af8edf21612fa45a22ec22d13c4b3b97bf7ff25ea1584087be8c3d9ff52fd514",
-      "semantics": "e91d4ac42f6411b24adec33fd1c0108a60dffc5a2d2c13c49d103ceff891e4be"
+      "semantics": "9cdcb8f4da79e601aa644041d40c49058950b4a97e9febf81b2c12e6b2ef7b19"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/1440/light": {
       "pixels": "89b2708d1cc15f726d0134d369b6f0714a819c208129f00394e69575c62c0511",
-      "semantics": "a1b849adcc71b10d1cf46340a18484aec204d8f091e64ed4c6f7f0f7fa74e1c2"
+      "semantics": "b805bc175c9dbf74a3c581998a1a62a682b83fc259f8ce09c0c4c08572fb2ab8"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/1440/dark": {
       "pixels": "d46b404556ef0bfbdb73fb428a66fca7f9dd1544db9a9ec1d9fcf2fe0894a311",
-      "semantics": "b4489eee15294f7911aadebd4bba861875ecec7e76d65d46756ca01276392c0e"
+      "semantics": "8f3cfc0b86899a1aa662c87442d6aec03afc5566c9c1f7056b615ccd6eaac979"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/768/light": {
       "pixels": "d44226bb2e245911b37aecfaa5c1fdadf1c629e545ffd805722b86d4217a01a7",
-      "semantics": "d994eca6e5829716c30cec8bdfcb295f897e45a8baafb139ce8673b400bfddac"
+      "semantics": "94873b024a263c7acef0175e6b679eb6859a228374ab039d00de78385f3541a1"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/768/dark": {
       "pixels": "c38341284a7bd4661ae7f881f5b332eff54e1f0072b54e299a89e07f6cb83336",
-      "semantics": "b2d1340f540b5037777ae1cea28c879ed7dcdca853c0fec89793cb9ecd14b8d1"
+      "semantics": "faadf16e85a218d6ededa2957206f38bbd9a9805f1ba0c7ae1514bebb93bc7c0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/360/light": {
       "pixels": "e82b2aea2becf1e4588074e135d2ae5ece3b8eff952050c7fffd7a4445c8de3e",
-      "semantics": "3716dfb3d55cefe9b776620ea4337c828d8477e245bdf92f4b5e560c875d629e"
+      "semantics": "c173543443b37de7c4a2d4c226b81a60726240456792eaad550e818e43a77f13"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507/360/dark": {
       "pixels": "57cd73c3842aa045affed1b54c8c59317acc92ab2684092c5c3a48ba29f59e40",
-      "semantics": "dd7759e02b2f028f52e1053226fca199d425ecf98ee9b220359e884dba029fa8"
+      "semantics": "5ba85b08d5e7fe066684c39bc48b9995db03477f2b51e6f8fcea3a57e3c41121"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/1440/light": {
       "pixels": "8f9cc1b7ced6f10e97bfc6df6f50cafddf4301338d1a24c12aeafee4530390dd",
-      "semantics": "ab73ac3ee52f45bbb8e511dd71bda713964c734da7368ce42729fb24ee4c42d7"
+      "semantics": "992d9d598ee6d00d8d2eef748139f4c7b26b1fc32544a85304c2347bd9c3cea0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/1440/dark": {
       "pixels": "c85e426a66a550ef39485b50e4d1b36d1d180f0e7a3f1dadc382237ca61fd273",
-      "semantics": "55e206d63bb2310e977b4f3758f05265bffcdad5852ad69d35405235c8b281d4"
+      "semantics": "60919905b919e19bb2f9d7120cef3a7e4eb52a850372fa6b0c4f14bb45d944a9"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/768/light": {
       "pixels": "64927fc807cc3689a35e7d5f7ab154f0ccc1e3f6fd215baea9d8f3e2aefb3b4a",
-      "semantics": "4e9c76baa04d8618446fb184d6e5554dec408b86fbcde0ad38468829c845d337"
+      "semantics": "7e557d427d981882804358e049a76a8c8a99472c11891a2b91ef1e339061eb4b"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/768/dark": {
       "pixels": "0b5b986688968d1db5201c2f07552c497c4962165d2b5cb3998a7c9270864142",
-      "semantics": "fa6a7c9c805b7d0d612a99b626d2d55591a3fd6dcc11d7ecdf50188590701d57"
+      "semantics": "6265d0c950690827486055b5a2ccd0a2ab45649b19ae51dca0c909d94c19b177"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/360/light": {
       "pixels": "06427cc74c2a29d3c211ba5d379907272277b2845c32ade5ef9a9c3f5eff64ef",
-      "semantics": "130a2d442ff3237c6ffa92a5813f7638510e7a6ae4b3e71a7a91caef1824335d"
+      "semantics": "bfa52f3567f514ab6b955b216cdbda5d1a4c96a464eeca0630a688ab2f6b5537"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59/360/dark": {
       "pixels": "6012d04333e65b6300d5389a9df50e2a7e5921e0dcaf1da61ab083a4363ff74b",
-      "semantics": "cad1cae97bb080aa88b63067a3f6d1a84699d213869cc78b3fe3fb3dcf68dc83"
+      "semantics": "c8b5e84a104e60c0a133e3d3ec82fd335874747a5c46c45d39c5175c611404e0"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/1440/light": {
       "pixels": "8d0abd5e60e1040acc2356483c8626d6de904d4bef4515880dcce942bd7c4ccd",
-      "semantics": "2db96ef5db7cde178a7f6293b984acf6405194b1bdca920f9ac326f159e483ba"
+      "semantics": "990f9b7322840a75dd31dc06ef33e538f4ac6b66bca423f14552c4e15d6b8b0c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/1440/dark": {
       "pixels": "5b6df7d0cff5a83c59d7fd54b3a17193a03ad169e79a1e8c683ae41d58ad0073",
-      "semantics": "e409034ac4fefcb40281300b0deb6451c9ae7db33c1606ee51571bf49f235bff"
+      "semantics": "b32af1c9522cd7b97a8514dbdd368b96de9735fd551d80f2b13dd8f729f5812d"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/768/light": {
       "pixels": "d22bbd036b276e6237c1ba47bb447d00ed2e05bfed7d6c6c5fa754be3808d162",
-      "semantics": "23a7cc7f4404fb659d3c1d71fa2a31cf683e1bfe8fbbe5532750ffd03d28e709"
+      "semantics": "2526ca5b277a0ccd7eb93c3ae9be00f2d4c4bcd3590277365a626aaff4c35a9f"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/768/dark": {
       "pixels": "8537d025b544aa60fca267e5d7a6e052d41f0239ce514b2c31f062f9bc2b97bd",
-      "semantics": "2c79792738cb444d7d817258579135414452c8d321151872531bfe5862ca2380"
+      "semantics": "c5ec0974a76ef6ed0805051062a20ccb68911cc711da962f174a069762f6cebe"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/360/light": {
       "pixels": "2b2c18814bf680cb7bdafb143fb40e74952691e7337d01c34feaabfd055e7cb3",
-      "semantics": "c128fe288d0c98dc5249ae44bf6a628d0871b5094d12dc9bb9b0b251e8bc7e04"
+      "semantics": "5432a026e594d8d0c0ca8f139e1d97bdbfbd917df700dc83c285be701d3acac1"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f/360/dark": {
       "pixels": "083f33dc18c946547b68e53b77fa77266bbba31935aeb65512e152b9fca0a5b8",
-      "semantics": "807d10b2034f10f7c37efd7c9eb6a14044c015e2fbf8c89782d4e053c081688e"
+      "semantics": "927c22abc490d98c0abac25db78955a940b7c97417ca41f475bd80798cc3c39f"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/1440/light": {
       "pixels": "168fd4f31406b9a1e991562797dc0ac99eb5333c452f3cd92ddd6d71b9e73568",
-      "semantics": "3a6d7b0e90ffeb9a1c30504715d3f7372fa95289023464733d3a5948dab255b6"
+      "semantics": "90ffa099a0f5e0164095c064c7542a58874b8c31ab14695d1025034686e6575e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/1440/dark": {
       "pixels": "ba6eb7f30d99c4026e0e64c31cdea49ee683c04659e90d4aee5b7499e5895a97",
-      "semantics": "dfa8d6e3480598d542bbe1674f344f1d6b40da6c7544b7a87a2b909e80846ead"
+      "semantics": "64322cf0965f703c5c89661cf4f3aa77a91583cc3b97dc9492c3dfaaa682b699"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/768/light": {
       "pixels": "3b51f23e5716c4881ab0bbbca702f831a67e21c584c6e09705d4f373aacd95e2",
-      "semantics": "e3cf9ca46cb8679ac56f9fcc78e728154f8e8e4a920315713f386f902444115e"
+      "semantics": "284c149f80ea13d184872da2dca666467d97f88f071ce13edc0fa716978b943f"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/768/dark": {
       "pixels": "3d4b51e7e9dcc2379f11bb7781a43d83b9a203cd9c3ac16d962fa6164fd5e224",
-      "semantics": "3e9021ab5c9415fe64a3fc99517f1db0a41ddd3136b872b21a33d01ad7e7da64"
+      "semantics": "27d5d2c8b73169c03540276e131f92957b3cd36bf19fcb4e92761a76bfeae468"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/360/light": {
       "pixels": "43d60fa3edc2cdca283d6af46b26540d8a1331b6cf5b8bd98477cd434d9e680a",
-      "semantics": "0ecdf36904d510718ad1a683bc9e7604534a6479bf6df61cf50a694f1ee4b33a"
+      "semantics": "37e5658e95169ae8644f4d1f28d3f2f945879c76c8ec90aac8159d4d8acef70c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65/360/dark": {
       "pixels": "667c6e755bee2230d74fabc55421c745b3aac4713afb746722ab8d9d64f8822f",
-      "semantics": "0dd837a73c161d762a5cca89582458ac7b0131a643abbcadba1f435b9efa7cf5"
+      "semantics": "61f1ccae13bb680312ea5d93cba9f77cced22614bf6ec4c1fa5a038c4a083e07"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/1440/light": {
       "pixels": "30499be00abde93431478e60179e9264ecc3ad4ade4688ea21faca0eedbcfb80",
-      "semantics": "9329231030f715b80fe4709226de2b54a4a0b253fb5622abe901fd008636a8ce"
+      "semantics": "fdf9f42ab2c34e68933aa771773ddb46aa06a3efe16cf04aa5138f094c9c4e03"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/1440/dark": {
       "pixels": "23caa38975be232ae0d8423f867973af89ef72b075710f2c75bc6ce1729e1df3",
-      "semantics": "6b85e071258171cd8b33a1161f0b6f1b9cde26f46063b8bb00a533cbe63c54cc"
+      "semantics": "a12e3d7b6bfabc65b6636093be1355ed00c2530515b4fb48a26f8de395aa3873"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/768/light": {
       "pixels": "accff997151f2a4dc2caf61534301f259633dbcca28a2cc9a21cefc4676512f6",
-      "semantics": "d3db535bfc73ecf6e9d15378f4285bacc868b6ad3bc0a48dc16fa22ea0ac7d19"
+      "semantics": "379b93ab3916e509dbc1b734dd4d0a601d035da6e7e29afbf80d392d9b2b0818"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/768/dark": {
       "pixels": "a2f185d6c377289bb5a6a0ab9f3759fa9676f8ee4174b2243e82a8dbbb1da71d",
-      "semantics": "addbbd04e0226d379b245f0760f00cd1d88d623e3149cc2c76bd013f62699e6d"
+      "semantics": "8d686f0c63a8c18216fd41e26ad31c2f87d7c4a10cabdf750ea783ae96624d64"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/360/light": {
       "pixels": "20d145541b7cc4fa63ba32660a6826782af1ebbf3e55ad403c2145b08da354b8",
-      "semantics": "41f60702f6cb1e706299018eb11cf7e8fc74350c8c1c24ad06d6fea76edd636e"
+      "semantics": "3322653ae8b35895b6e5e4ab3146c2d7d46b528cf2070d5ced4ec4bd7bed1d5c"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8/360/dark": {
       "pixels": "a7bb1883c03e167b6f8037665cf35f814f7227b76ff389cff8d8c194592b58d9",
-      "semantics": "f70195797a914713554e5d138996f624ba6245d65e58bf8cbb7e478e3664c826"
+      "semantics": "49d75df6212a5c2ec59c8de8291b1b86583ed8aeeaf066ffe3f899ec8cb6e6c7"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/1440/light": {
       "pixels": "ec6e782b7f05bdea61a16ce7cfe9dc63bfb3589095d1bccd48245c102fac8fcc",
-      "semantics": "568a27fd6c07055c75247ccf022cfdf962458c59619dd4a7f97d7a50e1d5423f"
+      "semantics": "25abd20e922015a5af8e9c08dce54ed00802b391a3145000de01bb2b43ac65a8"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/1440/dark": {
       "pixels": "bf7560e010749fcb1932117b93abbca9798e36e84df01b6a87c5df8e8e729eb6",
-      "semantics": "5716dc0a165a4d6818b74b101e55da6452c6553aeba1e521b0b616967c4b9f63"
+      "semantics": "fec9724373fbd916c24a9c957d20cb01852ecfd92148f2c779fb1add80745da3"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/768/light": {
       "pixels": "f8b704834291ddc9c17c03beef9fd6c1cba13be57c5331c0cbad57f3bd2fd0f1",
-      "semantics": "44ee9ea56cb316ccf73f234b1df407f81c3f3d58e9bd2807f68e1e7c3f1e3b7c"
+      "semantics": "bab3b5f023129b105226c453de79c92ffa8b0612a650145eb41a2af79bfefeba"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/768/dark": {
       "pixels": "35d31f6510bcbe0f1ffa011d55156188388d0266133a49ede6bf84ac70a13516",
-      "semantics": "1f7811876b68283ea073d7e42216649ec4fc40cff8b315989e0716ec7f1e9f09"
+      "semantics": "1e9ded25829f529a2b6ce222abb8e5593e4837c4500e762ac73fdb823a6e4132"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/360/light": {
       "pixels": "25cca809d0352fbb5576db063893d57762ac2db72224b4de1cb68c66cb8889ab",
-      "semantics": "29bf233959a0ff3cc2a1504e9f6c7315d47de20a8391874fb7f5db2bd37a7220"
+      "semantics": "77e844d4dd0e4dd62f394945c65a1f34996f429e1e99d5816eb280931929ca79"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/360/dark": {
       "pixels": "63d4cad2e3227250c8e90a334404cb4dc9cfa3823efe71d8bfd078d9f224778f",
-      "semantics": "e8e80ab0d4f95f56402c277c782718c06a27dc864d237e5fcc4f3eb2a6065b31"
+      "semantics": "2d2e370174030158f6ec77f72804f7c1b1c644c49073cb0a73fdb58b268ddcab"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/1440/light": {
       "pixels": "6c205d26a0251ac153345d267687dcc6eef3aa7c94de8a18887d555196b8e3fb",
-      "semantics": "d993348e9f0e45a1f56b1b9000a29c43aaaee8ac6f848b2fe159fe7bf9e78491"
+      "semantics": "3964324e44629d0e2a19a44c23ea97c901843fdb8127ae479dafa386f35ffdf7"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/1440/dark": {
       "pixels": "85856ef24065c78a085da3fe99ac8392aabb2dc36624acbbc5cf086f1299a19d",
-      "semantics": "77bb0a351d59af926bb60805b85181d838f366c4ce50baac93dd402e94405bba"
+      "semantics": "4dafd865dfb7216bde794fd3e60daee4edacd08da3618c7f0791acb23fe57d89"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/768/light": {
       "pixels": "e25826748a20f43a4dca633d25ed5f351dd8087614b4564ed23b9c13a8ce9977",
-      "semantics": "62bca9e40ead7b58e25c797dffd4dc59f99d1b7c43db85d6aa198b6ef293c032"
+      "semantics": "c00ea8b0a5725371c97f286ae805e845bf62a022fdc2ef24cc4ad0559ef914db"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/768/dark": {
       "pixels": "70b1dceac2de313396738af839017ef2339ab15dacf57bfcb2aa96835703bc89",
-      "semantics": "bdb0c94660245fb854b57dd54f6fcca6ffcb09c860cae9747b2e0080d86d0738"
+      "semantics": "44714dfc573064056e84f13bec299cfdf055901f28050c6236a10ef3cfa42d2e"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/360/light": {
       "pixels": "b09c3375797c08142bac139337a84fe42f8b7c8d893211f0d38591bd3f5f2936",
-      "semantics": "f821cbd791626473984e201b2a42b9504617e605d6f7dfc9121b04aa644ff980"
+      "semantics": "c3e083432ff216eadb78baeb84dbf512ec027d9618683b1cc3966b4dc6d497ca"
     },
     "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629/360/dark": {
       "pixels": "c982d662e224426449c6a34f8bf66036327c0bde161a25d7dfc89bb8eb7387f7",
-      "semantics": "afbf56e5f6d836028937c7169e3bdff23c4786e52fe160e85887364f4e1a94f2"
+      "semantics": "e5446dde6838517d9f14d92f5cf67e3766e4b488fb21f94eea4eff22e5215a47"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/1440/light": {
       "pixels": "933e91b1a583249b42eb03386f51fb039318e0d222a0e5ef7533488484937046",
@@ -26017,6 +26017,26 @@
         "managed-app-treedx-previous-release",
         "managed-app-treedx-release-verification",
         "keycloak-sign-in"
+      ]
+    },
+    {
+      "revision": "b7d716090",
+      "reason": "Standalone domain verification heading h3 to h2. Counterfactual browser comparison reproduced the earlier tree in all 84 cells with no pixel changes.",
+      "screens": [
+        "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792",
+        "dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629"
       ]
     }
   ]
