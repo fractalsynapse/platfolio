@@ -1,3 +1,4 @@
+import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
 import { installed } from './installed.ts';
 import { supportQueue } from './queue.ts';
@@ -227,6 +228,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const path = after.pathname.slice(prefix.length) + after.search;
   if (requests.some((n) => n >= 400) || (await page.locator('[data-preview-error]').count()))
     return { status: 'error destination', requests };
+  if (path === '/docs/launch-private') await launchGuideReady(page);
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();

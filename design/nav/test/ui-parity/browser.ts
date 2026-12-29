@@ -8,7 +8,7 @@ import { transition, type Action } from './transitions.ts';
 import { syntheticDisplay } from '../../../fixtures/runtime/display.ts';
 import { issuer } from '../issuer/server.ts';
 import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
-import { feedbackReady, settledInputs } from './ready.ts';
+import { feedbackReady, settledInputs, launchGuideReady } from './ready.ts';
 import { changed, type Result } from './evidence.ts';
 import { needsServerInputs } from './inputs.ts';
 import { initialControls } from '../../../fixtures/runtime/controls.ts';
@@ -623,6 +623,7 @@ async function runCase(
       observations.add('Design reported a missing fixture');
     const missing = run.state.traces.filter((t) => t.issue).map((t) => t.operation);
     if (missing.length) observations.add('Unimplemented web fixture: ' + [...new Set(missing)].join(', '));
+    if (s.url === '/docs/launch-private') await Promise.all(pages.map(launchGuideReady));
     const hasMain = await Promise.all(pages.map((p) => p.locator('main').count()));
     if (!hasMain[0] || !hasMain[1])
       observations.add('Missing main landmark on ' + (!hasMain[0] ? 'web' : 'design'));

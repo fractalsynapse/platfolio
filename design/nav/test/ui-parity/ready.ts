@@ -127,3 +127,13 @@ export async function submittedState(product: Page | FrameLocator, scenario: str
     await expect(product.getByText('Package verified', { exact: true }), id).toBeVisible();
   }
 }
+
+// Starlight uses independent IntersectionObservers for the desktop and mobile
+// outlines. Neither the load event nor island hydration implies they have run.
+export async function launchGuideReady(page: Page) {
+  await Promise.all(['starlight-toc', 'mobile-starlight-toc'].map(tag =>
+    page.locator(tag+' a[href="#_top"][aria-current="true"]').waitFor({state:'attached', timeout:5000})
+  ));
+  const label = await page.locator('mobile-starlight-toc .display-current').innerText();
+  if (label.trim() !== 'Overview') throw Error('Launch guide did not open on Overview');
+}
