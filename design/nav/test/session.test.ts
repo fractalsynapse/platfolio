@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { context, reset, session } from '../../fixtures/runtime/session.ts';
+import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
 import { world } from '../../fixtures/entities/world.ts';
 
 test('a home session survives fixture additions when opening sign-in after a development reload', async t => {
@@ -45,4 +45,21 @@ test('a Feedback-only installation preserves reports and never changes the multi
   assert.deepEqual(open().state.reports, reports);
   reset(id);
   assert.deepEqual(await apps(), ['chat']);
+});
+
+test('public navigation preserves the current operator only in the same fixture installation', t => {
+  const id = crypto.randomUUID();
+  const open = () => session(id, 'account', 'hub', 'http://127.0.0.1:4328');
+  const run = open();
+  t.after(() => reset(id));
+  const profile = '/people/adrianwebb';
+  assert.equal(operatorSession(run, run.state, profile), false);
+  assert.equal(operatorSession(run, run.state, '/embed/support/platfolio'), false);
+  assert.equal(operatorSession(run, run.state, '/dashboard/account'), true);
+  assert.equal(operatorSession(open(), run.state, profile), true);
+  run.destination = world('private-marketplace', 'http://127.0.0.1:4328');
+  assert.equal(operatorSession(run, run.destination, profile), false);
+  reset(id);
+  const fresh = open();
+  assert.equal(operatorSession(fresh, fresh.state, profile), false);
 });

@@ -17,7 +17,7 @@ import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
 import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
 import { catalog } from '../../viewer/catalog/index.ts';
-import { context, reset, session } from '../../fixtures/runtime/session.ts';
+import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
 import { bridge } from './server/preview.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
@@ -70,9 +70,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
-  const authenticated = (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
+  const authenticated = operatorSession(run, w, path) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
     (path.startsWith('/proposals/') && url.searchParams.has('ballot')) ||
-    path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
+    path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
   ctx.locals.presentation = presentation;
