@@ -11997,6 +11997,8 @@ screens:
       - label: "Inspect verification"
         destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
         kind: open
+        progressEvent: verifying
+        control: {"role":"link","name":"Refresh progress"}
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/compact-light.webp
@@ -12016,6 +12018,11 @@ screens:
     evidence:
       - "The queued operation links to its approval and does not claim successful deployment."
     actions:
+      - label: "Refresh progress"
+        destination: dashboard-operations-promote-field-notes-022-d183e239
+        kind: open
+        progressEvent: applying
+        control: {"role":"link","name":"Refresh progress"}
       - label: "Cancel promotion"
         destination: dashboard-operations-promote-field-notes-022-cancelled-e6d978b7
         kind: submit
@@ -12083,6 +12090,8 @@ screens:
       - label: "View verified promotion"
         destination: promotion-verified
         kind: open
+        progressEvent: succeeded
+        control: {"role":"link","name":"Refresh progress"}
         expectedHeading: "Production promotion verified"
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/verifying/compact-dark.webp

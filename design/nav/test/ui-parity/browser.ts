@@ -1,3 +1,4 @@
+import { promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
@@ -167,8 +168,10 @@ async function sample(
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
   if (linkStudy && audit) {
     const guide = catalog.screens[id]!.url!.startsWith('/docs/');
+    const promotion = catalog.screens[id]!.scenario?.startsWith('promotion-');
+    const history = catalog.screens[id]!.scenario==='promotion-verified';
     const links = pages.map((p) =>
-      p.getByRole('link', { name: guide ? 'Help and documentation' : 'View plan', exact: true }),
+      p.getByRole('link', { name: promotion ? history?'Deployment history':'Refresh progress' : guide ? 'Help and documentation' : 'View plan', exact: true }),
     );
     const cardinality = await Promise.all(links.map((link) => link.count()));
     if (cardinality.some((n) => n !== 0)) {
@@ -181,7 +184,8 @@ async function sample(
       );
       if (
         paths[0] !== paths[1] ||
-        (guide ? paths[0] !== '/docs' : !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
+        (promotion ? paths[0] !== (history ? '/dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments' :
+            catalog.screens[id]!.url) : guide ? paths[0] !== '/docs' : !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
       )
         throw Error('Unexpected study targets ' + id);
       const anchor = links[1]!;
@@ -711,6 +715,14 @@ async function runCase(
         if (response.status!==204 || run.state.searchUnavailable!==(event==='recover'))
           throw Error('Unexpected search service state');
         run.state.searchUnavailable=event==='unavailable';
+      }
+      if (action.progressEvent) {
+        const event=action.progressEvent;
+        const response=await fetch(design+prefix+'/events/progress',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || !promotionObservation(run.state.change,event))
+          throw Error('Unexpected promotion progress');
       }
       if (action.healthEvent) {
         const event=action.healthEvent;

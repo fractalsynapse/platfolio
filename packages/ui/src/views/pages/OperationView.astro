@@ -541,7 +541,9 @@ const {
       {deployment && !restore && operation.planId && !removing && <a href={withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(operation.planId), returnTo?.href)}>View deployment review</a>}
       {removingSpoke && ready && <a class="button primary" href={base}>Back to team overview</a>}
       {(ready || domain) && workspacePage && <a class={removingSpoke ? undefined : 'button primary'} href={workspacePage}>{removingSpoke ? 'View retired workspace' : domain ? 'View domains' : 'View private workspace'}</a>}
-      {working && !rollback && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
+      {promotion && working && <a class="button secondary" href={operationUrl}>Refresh progress</a>}
+      {promotion && ready && environmentPage && <a href={environmentPage + '/deployments'}>Deployment history</a>}
+      {working && !rollback && !promotion && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
       {canRetry && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button primary">{restoringBinding ? 'Retry restoration' : successor ? 'Retry successor verification' : retention ? 'Resume registry copy' : build ? imageCheckFailed ? 'Verify images again'

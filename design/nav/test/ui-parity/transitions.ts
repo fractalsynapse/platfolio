@@ -290,6 +290,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong search heading'};
     return {status:'reached',heading:title,path,requests,state:action.searchTask};
   }
+  if (action.progressEvent) {
+    if ((action.expectedHeading && heading!==action.expectedHeading) || before.href !== after.href || methods.join(',')!=='GET' || requests.join(',')!=='200' ||
+        path!==catalog.screens[action.destination]?.url) return {status:'invalid progress refresh'};
+    return {status:'progress read',path,requests,heading};
+  }
   if (before.href === after.href && beforeHeading?.trim() === heading && !started)
     return { status: 'no proven change', requests, methods, path, heading, click: await clicked.jsonValue().catch(() => undefined) };
   if (action.expectedState) {
@@ -492,8 +497,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && action.kind==='submit' && source!==action.destination &&
-      url && catalog.screens[source]?.url===url && !action.expectedState && !action.expectedHeading) {
+  if (source && (action.kind==='submit' || action.progressEvent) && source!==action.destination &&
+      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -503,7 +508,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(nav, prefix, action, receipt, reports, world),
   ]);
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
-  const ambiguous = posted || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const refreshed = !!(beforeHashes && action.progressEvent && left.status==='progress read' && right.status==='progress read');
+  const ambiguous = posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(
@@ -538,12 +544,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...(posted && {beforeHashes}),
+      ...((posted || refreshed) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };
-    const initialProven = !posted || (source && beforeHashes?.every(hash =>
+    const initialProven = !(posted || refreshed) || (source && beforeHashes?.every(hash =>
       uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
     if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';

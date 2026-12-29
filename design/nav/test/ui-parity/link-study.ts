@@ -14,7 +14,9 @@ const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
 const guide = process.argv.includes('--guide');
+const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
+  promotion ? catalog.screens[id]!.page==='operation' && catalog.screens[id]!.scenario?.startsWith('promotion-') :
   catalog.screens[id]!.url?.startsWith(guide ? '/docs/' : '/dashboard/operations/'),
 );
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -54,6 +56,10 @@ for (const id of ids) {
         fail('unexplained change');
         continue;
       }
+      if (promotion && (cells[0].changed!==0 || Object.keys(cells[0].counts).length)) {
+        fail('unequal promotion views');
+        continue;
+      }
       if (audit.web.problems.length || audit.design.problems.length) {
         fail('quality');
         continue;
@@ -74,9 +80,9 @@ for (const id of ids) {
         continue;
       }
       const action = catalog.screens[id]!.actions?.find(
-        (a) => a.label === (guide ? 'Help and documentation' : 'View plan'),
+        (a) => promotion ? !!a.progressEvent || a.label==='Deployment history' : a.label === (guide ? 'Help and documentation' : 'View plan'),
       );
-      if (action && catalog.screens[action.destination]!.url !== href) {
+      if ((promotion && !action) || (action && catalog.screens[action.destination]!.url !== href)) {
         fail('wrong plan');
         continue;
       }
@@ -93,11 +99,12 @@ for (const [name, cells] of Object.entries(failures)) console.log(name, cells.le
 writeFileSync(join(out, 'proof.json'), JSON.stringify({ changed: [...changed], failures }, null, 2));
 assert.equal(Object.keys(failures).length, 0);
 assert.ok(changed.size);
+if (promotion) assert.equal(changed.size,4*6);
 reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason: guide
+    reason: promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
       ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
       : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],

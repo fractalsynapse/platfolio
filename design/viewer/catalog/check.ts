@@ -221,6 +221,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
+    if (action.progressEvent !== undefined) {
+      const [before,after]={applying:['queued','applying'],verifying:['applying','verifying'],succeeded:['verifying','verified']}[action.progressEvent];
+      assert.equal(s.scenario,'promotion-'+before,id);
+      assert.equal(screens[action.destination]?.scenario,'promotion-'+after,id);
+      assert.equal(s.url,screens[action.destination]?.url,id);
+      assert.equal(action.control?.name,'Refresh progress',id);
+      assert.equal(action.control?.role,'link',id);
+      assert.equal(action.kind,'open',id);
+      assert.equal(action.expectedHeading,action.progressEvent==='succeeded'?'Production promotion verified':undefined,id);
+      assert.equal(action.expectedState,undefined,id);
+    }
     if (action.healthEvent !== undefined) {
       const path='/dashboard/teams/product-engineering/apps/workbench';
       assert.ok(['endpoint-down','health-overdue'].includes(action.healthEvent),id);

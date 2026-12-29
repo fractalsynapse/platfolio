@@ -1,3 +1,4 @@
+import { promotionObservation } from '../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../fixtures/operations/publication-event.ts';
 import { projection } from './server/projection.ts';
@@ -42,6 +43,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.dock='feedback';
     return new Response(null,{status:204});
+  }
+  if (path === '/events/progress' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if (!screen.actions?.some(a=>a.progressEvent===event)) return new Response(null,{status:400});
+    return new Response(null,{status:promotionObservation(w.change,event)?204:409});
   }
   if (path === '/events/health' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

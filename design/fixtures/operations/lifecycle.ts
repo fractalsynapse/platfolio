@@ -146,3 +146,14 @@ export function tick(change:Change|undefined,id:string) {
   const state = next[change.operation.state];
   if (state) transition(change,state);
 }
+
+// A worker observation can precede a manual status read. Only advance a
+// previously approved operation by one step, using the normal poll model.
+export function promotionObservation(change:Change|undefined, event:string) {
+  const job=change?.operation;
+  if (!job || !change?.approval || change.plan.action!=='promote_release' ||
+      change.approval.digest!==change.plan.digest || job.planId!==change.plan.id) return false;
+  if (!['queued:applying','applying:verifying','verifying:succeeded'].includes(job.state+':'+event)) return false;
+  tick(change,job.id);
+  return change.operation?.state===event;
+}
