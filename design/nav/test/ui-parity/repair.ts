@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Quality } from './quality.ts';
-import { accepted, diagnosis, reachable, type readiness } from './readiness.ts';
+import { gaps } from './gaps.ts';
+import { accepted, diagnosis, type readiness } from './readiness.ts';
 import { inputs } from './evidence.ts';
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -137,30 +138,27 @@ for (const id of ids) {
   }
 }
 if (kind === 'actions') {
-  if (values.workflow) {
-    const w = catalog.workflows[values.workflow]!;
-    if (w.screens.every((key) => confirmed.has(key))) {
-      const disconnected = reachable(w.entry, w.screens, (key) =>
-        catalog.screens[key]!.actions!.map((a) => a.destination),
-      );
-      const unreachable = reachable(w.entry, w.screens, (key) => confirmed.get(key)!);
-      writeFileSync(
-        join(out, 'workflow.json'),
-        JSON.stringify({ workflow: values.workflow, disconnected, unreachable }, null, 2),
-      );
-      console.log(
-        'Workflow',
-        values.workflow,
-        'index gaps',
-        disconnected.length,
-        'unreachable by verified actions',
-        unreachable.length,
-        'of',
-        w.screens.length,
-      );
-      if (unreachable.length) process.exitCode = 1;
-    }
+  const graphs = [];
+  for (const [workflow,w] of Object.entries(catalog.workflows)) {
+    if (values.workflow && values.workflow !== workflow) continue;
+    if (!w.screens.every(key => confirmed.has(key))) continue;
+    const index = gaps(w.entry, w.screens, key => catalog.screens[key]!.actions!.map(a => a.destination));
+    const clicks = gaps(w.entry, w.screens, key => confirmed.get(key)!);
+    const graph = {
+      workflow, entry:w.entry, disconnected:index.missing, unreachable:clicks.missing,
+      requiredEntries:index.roots, unverifiedEntries:clicks.roots,
+      blocked:w.screens.filter(key=>!clicks.missing.includes(key)).flatMap(source =>
+        catalog.screens[source]!.actions!.filter(a=>clicks.missing.includes(a.destination))
+          .map(({label,destination}) => ({source,label,destination}))),
+    };
+    graphs.push(graph);
+    if (values.workflow) writeFileSync(join(out,'workflow.json'), JSON.stringify(graph,null,2));
+    console.log('Workflow', workflow, 'index gaps', graph.disconnected.length,
+      'minimum missing links', index.roots.length,
+      'unreachable by verified actions', graph.unreachable.length, 'of', w.screens.length);
+    if (graph.unreachable.length) process.exitCode = 1;
   }
+  if (graphs.length) writeFileSync(join(out,'graphs.json'), JSON.stringify(graphs,null,2));
   writeFileSync(join(out, 'progress.json'), JSON.stringify(progress, null, 2));
   for (const [key, items] of Object.entries(progress)) console.log(key, items.length);
 }

@@ -1671,6 +1671,12 @@ that leads to the same screen, including its other outgoing controls.
 Use `--workflow <id>` to measure the gaps in the index and in the graph of
 verified clicks separately in `workflow.json`. Both graphs start at the indexed
 entry and stay inside the workflow. An unreachable screen fails this check.
+For each fully measured workflow, `graphs.json` groups screens needing an
+incoming link under `requiredEntries`. Each group needs at least one new
+entry even if every existing action starts working. The `blocked` list shows
+existing actions from reachable sources to currently unreachable targets.
+`unverifiedEntries` uses only proven clicks. These groups can overlap across
+workflows, so their counts should not be summed as unique missing links.
 
 When multiple states share an address, use `pnpm run ui:addresses --inventory <inventory> --run <full-run>`
 on matching captures to identify what distinguishes the states. Bind an
