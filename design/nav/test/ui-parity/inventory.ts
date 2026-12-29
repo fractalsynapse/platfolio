@@ -25,8 +25,14 @@ export async function inventory(page: Page, prefix: string) {
     walk(root, '');
     const origin = new URL(page.url()).origin;
     const headings: string[] = [];
-    const controls: { region: string; role: string; name: string; targets: string[]; disabled: boolean }[] =
-      [];
+    const controls: {
+      menu?: string;
+      region: string;
+      role: string;
+      name: string;
+      targets: string[];
+      disabled: boolean;
+    }[] = [];
     for (const node of nodes) {
       const role = node.role?.value,
         name = node.name?.value;
@@ -52,6 +58,29 @@ export async function inventory(page: Page, prefix: string) {
         targets: ids,
         disabled: node.properties?.some((p) => p.name === 'disabled' && p.value.value === true) ?? false,
       });
+    }
+    // Closed disclosures aren't in the accessibility tree. These labels
+    // are proposals only. Replay must open the summary and resolve by role.
+    const menus = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLAnchorElement>('details:not([open]) a[href]')).flatMap((a) => {
+        const menu = a.closest('details')?.querySelector(':scope > summary')?.getAttribute('aria-label');
+        const name = (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ');
+        if (!name || !menu || !/^[a-zA-Z0-9 -]+$/.test(menu) || a.origin !== location.origin || a.hash)
+          return [];
+        return [
+          {
+            menu,
+            name,
+            region: a.closest('[data-region]')?.getAttribute('data-region') ?? '',
+            path: a.pathname + a.search,
+          },
+        ];
+      }),
+    );
+    for (const { path, ...control } of menus) {
+      const raw = path.startsWith(prefix + '/') ? path.slice(prefix.length) : path;
+      const ids = targets.get(raw);
+      if (ids) controls.push({ ...control, role: 'link', targets: ids, disabled: false });
     }
     return { headings, controls };
   } finally {

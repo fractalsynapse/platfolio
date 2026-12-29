@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { catalog, type Screen } from '../../../viewer/catalog/index.ts';
 import { compare, inspect } from './inspect.ts';
@@ -21,7 +23,16 @@ async function follow(page: Page, prefix: string, action: Action) {
     : action.kind === 'submit'
       ? (['button'] as const)
       : (['link', 'button', 'tab', 'menuitem'] as const);
-  const candidates = roles.map((role) => page.getByRole(role, { name, exact: true }));
+  const { menu, region } = action.control ?? {};
+  const scope = region ? page.locator('[data-region="' + region + '"]') : page;
+  const container = menu ? scope.locator('details:has(> summary[aria-label="' + menu + '"])') : scope;
+  if (menu) {
+    const toggle = container.locator(':scope > summary:visible');
+    if ((await toggle.count()) !== 1) return { status: 'missing or ambiguous menu' };
+    if (!(await toggle.evaluate((el) => el.parentElement?.hasAttribute('open'))))
+      await toggle.click({ timeout: 3000 });
+  }
+  const candidates = roles.map((role) => container.getByRole(role, { name, exact: true }));
   const control = candidates.reduce((a, b) => a.or(b)).filter({ visible: true });
   const count = await control.count();
   if (count !== 1) {
@@ -32,7 +43,11 @@ async function follow(page: Page, prefix: string, action: Action) {
       (links, { prefix, target }) =>
         links.flatMap((link) => {
           const url = new URL((link as HTMLAnchorElement).href);
-          if (url.origin !== location.origin || url.pathname + url.search !== prefix + target) return [];
+          if (
+            url.origin !== location.origin ||
+            ![target, prefix + target].includes(url.pathname + url.search)
+          )
+            return [];
           return [
             (link.getAttribute('aria-label') || link.textContent || '')
               .trim()
@@ -70,10 +85,27 @@ async function follow(page: Page, prefix: string, action: Action) {
   return { status: destination(action, path, heading), path: after.pathname.slice(prefix.length), requests };
 }
 
+// A shared URL alone is insufficient. Accept a specific state only when both
+// live documents match its entire approved tree and no sibling shares it.
+export function uniqueState(
+  id: string,
+  ids: string[],
+  reference: Record<string, { semantics: string }>,
+  hash: string,
+) {
+  const cell = (key: string) => reference[key + '/1440/light']?.semantics;
+  return (
+    ids.includes(id) &&
+    cell(id) === hash &&
+    ids.every((key) => !!cell(key) && (key === id || cell(key) !== hash))
+  );
+}
+let baseline: Record<string, { semantics: string }> | undefined;
 export async function transition(web: Page, nav: Page, prefix: string, action: Action) {
   const [left, right] = await Promise.all([follow(web, '', action), follow(nav, prefix, action)]);
-  const reached = left.status === 'reached' && right.status === 'reached';
-  if (reached)
+  const ambiguous = left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  let reached = left.status === 'reached' && right.status === 'reached';
+  if (reached || ambiguous)
     await Promise.all(
       [web, nav].map(async (page) => {
         await page.mouse.move(0, 0);
@@ -83,8 +115,29 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         });
       }),
     );
-  const differences = reached
-    ? compare(...(await Promise.all([inspect(web, ''), inspect(nav, prefix)]))).length
-    : null;
-  return { web: left, design: right, differences, passed: reached && differences === 0 };
+  const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
+  const diffs = trees ? compare(...trees) : null;
+  if (ambiguous && trees && diffs?.length === 0) {
+    const id = action.destination;
+    const siblings = Object.keys(catalog.screens).filter(
+      (k) => catalog.screens[k]!.url === catalog.screens[id]!.url,
+    );
+    const reference = (baseline ??= JSON.parse(readFileSync('design/ui-approved.json', 'utf8')).cells);
+    if (
+      trees.every((tree) =>
+        uniqueState(id, siblings, reference, createHash('sha256').update(JSON.stringify(tree)).digest('hex')),
+      )
+    ) {
+      left.status = right.status = 'reached';
+      reached = true;
+    }
+  }
+  const differences = diffs?.length ?? null;
+  return {
+    web: left,
+    design: right,
+    differences,
+    ...(diffs?.length ? { examples: diffs.slice(0, 3) } : {}),
+    passed: reached && differences === 0,
+  };
 }

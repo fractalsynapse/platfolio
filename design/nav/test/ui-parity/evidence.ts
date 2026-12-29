@@ -213,6 +213,8 @@ export function inputs() {
     'pnpm-lock.yaml',
     'apps/identity/Dockerfile',
     'design/nav/pages.mjs',
+    'design/ui-approved.json',
+    'design/ui-components.json',
     'design/nav/test/server.ts',
     'design/nav/test/ui-parity/state.config.mjs',
     ...[

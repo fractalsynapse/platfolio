@@ -23,7 +23,7 @@ const manifest = read('selection');
 assert.equal(manifest.kind, 'inventory');
 assert.equal(manifest.signature, inputs(), 'Obtain current inventory before editing the index');
 assert.deepEqual(manifest.ids, Object.keys(catalog.screens));
-type Link = { name: string; destination: string };
+type Link = { menu?: string; region?: string; name: string; destination: string };
 const shared = new Map<string, Link[]>();
 const report: Record<string, string[]> = {};
 const log = (kind: string, id: string) => {
@@ -32,6 +32,13 @@ const log = (kind: string, id: string) => {
 const screens = structuredClone(catalog.screens);
 const selected = values.workflow ? catalog.workflows[values.workflow]?.screens : Object.keys(screens);
 assert.ok(selected?.length);
+const headings = new Map<string, string>();
+const scope = (link: Link) => ({
+  role: 'link' as const,
+  name: link.name,
+  ...(link.menu ? { menu: link.menu } : {}),
+  ...(link.region ? { region: link.region } : {}),
+});
 for (const id of Object.keys(screens)) {
   const { discovery, errors }: { discovery?: { web: Inventory; design: Inventory }; errors: string[] } = read(
     'inventory/' + id,
@@ -41,12 +48,20 @@ for (const id of Object.keys(screens)) {
     continue;
   }
   const { web, design } = discovery;
+  if (web.headings[0] && web.headings[0] === design.headings[0]) headings.set(id, web.headings[0]);
   const links: Link[] = [];
   for (const c of web.controls) {
     if (c.role !== 'link' || c.disabled || !c.targets.length) continue;
+    const region =
+      web.controls.filter((x) => x.role === 'link' && x.name === c.name && x.menu === c.menu).length > 1
+        ? c.region
+        : undefined;
     if (
       ![web, design].every((side) => {
-        const matches = side.controls.filter((x) => x.role === 'link' && x.name === c.name);
+        const matches = side.controls.filter(
+          (x) =>
+            x.role === 'link' && x.name === c.name && x.menu === c.menu && (!region || x.region === region),
+        );
         return (
           matches.length === 1 &&
           !matches[0]!.disabled &&
@@ -55,24 +70,64 @@ for (const id of Object.keys(screens)) {
       })
     )
       continue;
-    for (const destination of c.targets) if (id !== destination) links.push({ name: c.name, destination });
+    for (const destination of c.targets)
+      if (id !== destination)
+        links.push({
+          name: c.name,
+          destination,
+          ...(c.menu ? { menu: c.menu } : {}),
+          ...(region ? { region } : {}),
+        });
   }
   shared.set(id, links);
   if (!selected.includes(id)) continue;
   for (const a of screens[id]!.actions!) {
     const tag = id + ' · ' + a.label + ' → ' + a.destination;
-    if (a.kind === 'submit' || a.control) continue;
-    const direct = links.filter((link) => link.destination === a.destination);
-    if (direct.some((l) => l.name === a.label)) {
-      log('named link', tag);
+    if (a.control) continue;
+    if (a.kind === 'submit') {
+      log('submission', tag);
       continue;
     }
-    if (direct.length === 1 && ![web, design].some((side) => side.controls.some((c) => c.name === a.label))) {
-      a.control = { role: 'link', name: direct[0]!.name };
-      log('explicit accessible name', tag + ' · ' + a.control.name);
-    } else log('needs authoring', tag);
+    const direct = links.filter((link) => link.destination === a.destination);
+    const named = direct.filter((l) => l.name === a.label);
+    const options = named.length ? named : direct;
+    if (
+      options.length &&
+      (named.length || ![web, design].some((side) => side.controls.some((c) => c.name === a.label)))
+    ) {
+      const choice = options.find((l) => l.region === 'content') ?? options[0]!;
+      a.control = scope(choice);
+      log(
+        choice.menu
+          ? 'disclosure links'
+          : choice.region
+            ? 'region link'
+            : named.length
+              ? 'named link'
+              : 'explicit accessible name',
+        tag + ' · ' + choice.name,
+      );
+    } else {
+      log('needs authoring', tag);
+      log('unresolved label: ' + a.label, tag);
+    }
   }
 }
+const distinct = (id: string) => {
+  const matches = Object.keys(screens).filter((k) => k !== id && screens[k]!.url === screens[id]!.url);
+  const heading = headings.get(id);
+  return matches.length && heading && matches.every((k) => headings.has(k) && headings.get(k) !== heading)
+    ? heading
+    : undefined;
+};
+for (const key of selected)
+  for (const action of screens[key]!.actions!) {
+    const heading = distinct(action.destination);
+    if (heading && !action.expectedHeading) {
+      action.expectedHeading = heading;
+      log('destination heading', key + ' · ' + heading);
+    }
+  }
 // Extend each workflow's graph with the smallest set of additional
 // navigations needed to reach previously disconnected members. Shared routes
 // require separate state evidence and are never assigned by URL alone.
@@ -101,7 +156,7 @@ for (const [wid, w] of Object.entries(catalog.workflows)) {
         label: link.name,
         kind: 'open',
         destination: link.destination,
-        control: { role: 'link', name: link.name },
+        control: scope(link),
       });
       seen.add(link.destination);
       log('new workflow link', wid + ' · ' + id + ' · ' + link.name + ' → ' + link.destination);
@@ -112,29 +167,43 @@ for (const [wid, w] of Object.entries(catalog.workflows)) {
 const source = readFileSync('design/index.yaml', 'utf8');
 let id = '',
   i = 0;
-const output = source.replace(/^  ([a-z0-9-]+):$|^        kind: (open|submit|recovery)$/gm, (line, key) => {
-  if (key) {
-    id = key;
-    i = 0;
-    return line;
-  }
-  const original = catalog.screens[id]!.actions!;
-  const actions = screens[id]!.actions!;
-  const control = actions[i]!.control;
-  let text = line;
-  if (!original[i]!.control && control) text += '\n        control: ' + JSON.stringify(control);
-  if (++i === original.length)
-    for (const a of actions.slice(i))
-      text +=
-        '\n      - label: ' +
-        JSON.stringify(a.label) +
-        '\n        destination: ' +
-        a.destination +
-        '\n        kind: open\n        control: ' +
-        JSON.stringify(a.control);
-  return text;
-});
+const output = source.replace(
+  /^  ([a-z0-9-]+):$|^        kind: (open|submit|recovery)(?:\n        (?:control|expectedHeading): .+)*$/gm,
+  (line, key) => {
+    if (key) {
+      id = key;
+      i = 0;
+      return line;
+    }
+    const original = catalog.screens[id]!.actions!;
+    const actions = screens[id]!.actions!;
+    const control = actions[i]!.control;
+    let text = line;
+    if (!original[i]!.control && control) text += '\n        control: ' + JSON.stringify(control);
+    if (!original[i]!.expectedHeading && actions[i]!.expectedHeading)
+      text += '\n        expectedHeading: ' + JSON.stringify(actions[i]!.expectedHeading);
+    if (++i === original.length)
+      for (const a of actions.slice(i))
+        text +=
+          '\n      - label: ' +
+          JSON.stringify(a.label) +
+          '\n        destination: ' +
+          a.destination +
+          '\n        kind: open\n        control: ' +
+          JSON.stringify(a.control);
+    return text;
+  },
+);
 assert.deepEqual(parse(output), { ...catalog, screens });
 writeFileSync(join(root, 'plan.json'), JSON.stringify(report, null, 2));
-for (const [key, rows] of Object.entries(report)) console.log(key, rows.length, rows.slice(0, 2));
+for (const [key, rows] of Object.entries(report))
+  if (!key.startsWith('unresolved label:')) console.log(key, rows.length, rows.slice(0, 2));
+console.log(
+  'Unmatched controls',
+  Object.entries(report)
+    .filter(([k]) => k.startsWith('unresolved label:'))
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 20)
+    .map(([k, v]) => [k.slice(18), v.length]),
+);
 if (values.write) writeFileSync('design/index.yaml', output);

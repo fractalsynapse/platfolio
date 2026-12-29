@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accepted, regression, reachable } from './readiness.ts';
 import { classify, signatures } from './policy.ts';
-import { destination, type Action } from './transitions.ts';
+import { uniqueState, destination, type Action } from './transitions.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 
 const action: Action = { label: 'Home', kind: 'open', destination: 'home' };
@@ -166,4 +166,12 @@ test('a second observation cannot hide a changed verdict, missing edge or extra 
     'b',
     'd',
   ]);
+});
+
+test('identical URL demands complete and unique destination evidence', () => {
+  const evidence = { 'a/1440/light': { semantics: 'A' }, 'b/1440/light': { semantics: 'B' } };
+  assert.ok(uniqueState('a', ['a', 'b'], evidence, 'A'));
+  assert.ok(!uniqueState('a', ['a', 'b'], evidence, 'B'));
+  assert.ok(!uniqueState('a', ['a', 'b', 'c'], evidence, 'A'));
+  assert.ok(!uniqueState('a', ['a', 'b'], { ...evidence, 'b/1440/light': { semantics: 'A' } }, 'A'));
 });
