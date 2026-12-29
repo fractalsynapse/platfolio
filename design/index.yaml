@@ -26144,6 +26144,7 @@ screens:
       - label: "0.2.1"
         destination: marketplace-field-notes-releases-0-2-1-70d097eb
         kind: open
+        expectedState: release
         control: {"role":"link","name":"0.2.1"}
     references:
       compact-dark: marketplace/field-notes/compact-dark.webp
@@ -27893,7 +27894,7 @@ screens:
     title: Homepage motion study
     review: historical
     implementation: interactive
-    scenario: public
+    scenario: store-public-all-catalog
     url: "/"
     state: walkthrough
     evidence:
@@ -27902,6 +27903,7 @@ screens:
       - label: "Browse integrations"
         destination: marketplace-integrations-catalog-021177a6
         kind: open
+        expectedState: catalog
         control: {"role":"link","name":"Integrations"}
     references:
       desktop-dark: walkthrough-dark.webp

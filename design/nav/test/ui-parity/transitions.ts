@@ -148,6 +148,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'release') {
+      const deploy = page.locator('.release-title').getByRole('link', { name: 'Deploy', exact: true });
+      matched =
+        heading === '0.2.1' &&
+        path === '/marketplace/field-notes/releases/0.2.1' &&
+        (await deploy.isVisible()) &&
+        (await deploy.getAttribute('href')) === path + '/deploy' &&
+        !(await page.getByText('Checkout paused', { exact: true }).count());
+    } else if (state === 'catalog') {
+      // The basic, hub-only and private catalogs each omit providers.
+      const providers = ['Railway', 'GitHub', 'Cloudflare', 'Codex', 'Server', 'Northline DNS'];
+      const cards = page.locator('.integration-grid article');
+      const ids = ['railway', 'github', 'cloudflare', 'codex', 'server', 'northline'];
+      matched =
+        path === '/integrations' &&
+        heading === 'Integrations' &&
+        (await page.getByRole('heading', { name: 'Categories', exact: true }).isVisible()) &&
+        (await cards.count()) === providers.length &&
+        (await Promise.all(providers.map(async (name, i) => {
+          const link = cards.nth(i).getByRole('heading', {name, exact:true}).getByRole('link', {name, exact:true});
+          return (await link.isVisible()) && (await link.getAttribute('href')) === '/integrations/' + ids[i];
+        }))).every(Boolean);
     } else {
       const unlisted = await page.getByText('Unlisted platform', { exact: true }).isVisible();
       const retired = await page.getByText('This platform has been retired', { exact: true }).isVisible();

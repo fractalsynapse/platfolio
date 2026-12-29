@@ -1,3 +1,4 @@
+import { publicationEvent } from "../../fixtures/operations/publication-event.ts";
 import { startApps } from '../../fixtures/operations/apps.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
@@ -360,5 +361,22 @@ test('launch reserves exactly one workspace on apply and exposes its address onl
       assert.ok(workspace()?.site);
       assert.equal(state.spokes.filter((row) => row.id === 'studio-sandbox').length, 1);
     }
+  }
+});
+
+test('a publisher can withdraw a visible listing once without changing the visitor session', async () => {
+  assert.equal(publicationEvent(world('newcomer', origin), 'retired'), false);
+  for (const status of ['unlisted', 'retired']) {
+    const { state, client } = fixture('public');
+    const visitor = structuredClone(state.session);
+    const advertised = async () => (await client.GET('/platforms')).data?.items.some(item => item.id === 'field-notes');
+    assert.equal(await advertised(), true);
+    assert.equal(publicationEvent(state, 'deleted'), false);
+    assert.equal(publicationEvent(state, status), true);
+    assert.equal(publicationEvent(state, 'retired'), false);
+    assert.equal(await advertised(), false);
+    const listing = await client.GET('/platforms/{listingId}', { params: { path: { listingId: 'field-notes' } } });
+    assert.equal(listing.data?.status, status);
+    assert.deepEqual(state.session, visitor);
   }
 });
