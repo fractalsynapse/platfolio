@@ -635,6 +635,33 @@ const semanticHash = (tree: Awaited<ReturnType<typeof inspect>>) =>
 
 let baseline: Record<string, { semantics: string }> | undefined;
 export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string) {
+  // Some tasks leave a review through the team's directory. Require
+  // actual, same-session links and paired UI on every intermediate page.
+  const visited:string[]=[];
+  for (const step of action.via ?? []) {
+    const target=catalog.screens[step.screen]!.url!;
+    const team=target.split('/')[3];
+    if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
+        (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
+      throw Error('Missing owner scope for '+step.screen);
+    const views=await Promise.all([web,nav].map(async (page,i)=>{
+      const base=i?prefix:'';
+      const origin=new URL(page.url()).origin;
+      const link=page.locator('[data-region="'+step.region+'"]').getByRole('link',{name:step.link,exact:true}).filter({visible:true});
+      if (await link.count()!==1 || await link.getAttribute('href')!==target)
+        throw Error('Missing or ambiguous intermediate link '+step.link+' to '+step.screen);
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+      if (response?.status()!==200 || page.url()!==origin+base+target || await page.locator('[data-preview-error]').count())
+        throw Error('Unexpected intermediate destination '+step.screen);
+      await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{await document.fonts.ready});
+      return inspect(page,base);
+    }));
+    const differences=compare(views[0]!,views[1]!);
+    if (differences.length) throw Error('Intermediate UI mismatch on '+step.screen+': '+JSON.stringify(differences[0]));
+    visited.push(step.screen);
+  }
   // A POST can change state without changing either the address or heading.
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
@@ -709,6 +736,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const differences = diffs?.length ?? null;
   return {
+    ...(visited.length ? {visited} : {}),
     web: left,
     design: right,
     ...(destinationAudit && { destinationAudit }),

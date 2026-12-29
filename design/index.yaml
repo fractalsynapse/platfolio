@@ -20286,6 +20286,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-light.webp
@@ -20305,6 +20307,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
         kind: open
@@ -20328,6 +20332,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-market/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-market/compact-light.webp
@@ -20386,6 +20392,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/hosting/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/hosting/compact-light.webp
@@ -20443,6 +20451,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/market/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/market/compact-light.webp
@@ -20463,6 +20473,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/paid-release/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/paid-release/compact-light.webp
@@ -20483,6 +20495,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/starter/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/starter/compact-light.webp
@@ -20502,6 +20516,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/unsupported/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/unsupported/compact-light.webp
@@ -23689,6 +23705,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-verified/compact-light.webp
@@ -23708,6 +23726,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-repository/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-repository/compact-light.webp
@@ -23765,6 +23785,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-light.webp
@@ -23803,6 +23825,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-verified/compact-light.webp
@@ -23841,6 +23865,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-verified/compact-light.webp
@@ -23898,6 +23924,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-verified/compact-light.webp
@@ -23955,6 +23983,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verified/compact-light.webp
@@ -23993,6 +24023,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-light.webp
@@ -24050,6 +24082,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-verified/compact-light.webp
@@ -24069,6 +24103,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-light.webp
@@ -24088,6 +24124,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-light.webp
@@ -24430,6 +24468,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-light.webp
@@ -24449,6 +24489,8 @@ screens:
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {"role":"link","name":"Configuration","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-light.webp
@@ -28362,6 +28404,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       desktop-light: composed/starter-organization-repository-desktop-light.webp
       desktop-dark: composed/starter-organization-repository-desktop-dark.webp
@@ -28386,6 +28430,8 @@ screens:
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
+        control: {"role":"link","name":"Add app","region":"content"}
+        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"}]
     references:
       desktop-light: composed/starter-organization-repository-taken-desktop-light.webp
       desktop-dark: composed/starter-organization-repository-taken-desktop-dark.webp

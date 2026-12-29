@@ -154,6 +154,19 @@ for (const [id,s] of Object.entries(screens)) {
       const base=s.url!.split('?')[0]!;
       assert.equal(screens[action.destination]?.url,s.url===base?base+'?verification=1':base,id);
     }
+    if (action.via!==undefined) {
+      assert.ok(action.via.length && action.control?.role==='link',id);
+      assert.equal(action.kind,'open',id);
+      const team=screens[action.destination]!.url!.split('/apps/')[0]!;
+      assert.match(team,/^\/dashboard\/teams\/[^/]+$/,id);
+      assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
+      const visited=new Set([id,action.destination]);
+      for (const {screen,link,region} of action.via) {
+        assert.ok(!visited.has(screen) && screens[screen]?.url?.startsWith(team+'/'),id);
+        assert.ok(link.trim() && ['sidebar','content'].includes(region),id);
+        visited.add(screen);
+      }
+    }
     if (action.returnToShortlist!==undefined) {
       assert.equal(action.returnToShortlist,true,id);
       assert.equal(action.control?.shortlist,true,id);
