@@ -713,7 +713,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
       const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
       const coverage = stripe && hostsMarketplace ? stripeCoverage(stripe, fetchKeys) : undefined;
-      const firstParty = coverage && config.marketplacePublisherTeam && { teamId: config.marketplacePublisherTeam, scope: coverage.scope };
+      const firstParty = hostsMarketplace && config.marketplacePublisherTeam
+        ? { teamId: config.marketplacePublisherTeam, ...(coverage ? { sandboxScope: coverage.scope } : {}) }
+        : undefined;
       const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
       const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);

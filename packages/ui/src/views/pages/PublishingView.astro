@@ -13,7 +13,7 @@ interface Props {
   hasIntegrations?: boolean;
   team: Model['Team'];
   teams: Array<Model['Team']>;
-  seller: undefined | ReadResult<Model['Seller']>;
+  sellerAvailable: boolean;
   integrations:
     | undefined
     | {
@@ -35,12 +35,12 @@ interface Props {
   deploymentQuery: string;
   nextCursor: undefined | string;
 }
-const { team, teams, hub, integrationTab, hasIntegrations, seller, integrations, create, base, error, app, items, kinds, deploymentQuery, nextCursor } =
+const { team, teams, hub, integrationTab, hasIntegrations, sellerAvailable, integrations, create, base, error, app, items, kinds, deploymentQuery, nextCursor } =
   Astro.props;
 ---
 <Workspace title="Publishing" team={team} teams={teams}>
   <WorkspaceHeading title="Publishing" description={hub ? "Manage your team’s marketplace listings and releases." : "Manage listings and releases from your private workspace."}>
-    {seller?.data && <a class="button secondary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/seller'}>Seller and offers</a>}
+    {sellerAvailable && <a class="button secondary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/seller'}>Seller and offers</a>}
     {!integrations && team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
   </WorkspaceHeading>
   {hasIntegrations && <nav class="workspace-actions" aria-label="Publishing categories">
