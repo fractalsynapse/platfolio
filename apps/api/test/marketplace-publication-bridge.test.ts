@@ -104,7 +104,7 @@ test('maintenance access requires an exact approval from the configured publishe
   assert.deepEqual(record?.descriptor.images, [repository + '@' + image]);
   assert.ok(record);
 
-  const seller = bindCommerceSellerReviews(contract, kernel, 'test-hub', origin, undefined, { teamId, scope: 'stripe-sandbox' });
+  const seller = bindCommerceSellerReviews(contract, kernel, 'test-hub', origin, undefined, { teamId, sandboxScope: 'stripe-sandbox' });
   const [draft, review] = seller.writes;
   const [list] = seller.reads;
   assert.ok(draft && review && list);

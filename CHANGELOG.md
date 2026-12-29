@@ -7,6 +7,8 @@ change; entries describe merged intent, not aspirations.
 
 - Use the published Demogen 0.1.5 package and matching pinned container by default for local and manual acceptance runs (#752).
 
+- Let the configured first-party publisher review one-time paid release offers while Stripe is off or checkout is paused (#288).
+
 - Run fresh browser comparisons across every indexed screen and supplemental route during `pnpm run verify`. Unresolved differences fail the gate without retries (#288).
 
 - Let the approving Hub team owner finish an already-applied Railway workspace update from its operation after verifying the private workspace.

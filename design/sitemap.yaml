@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.49
+version: 0.1.51
 governance:
   state: versioned
   initialApproval:
@@ -847,6 +847,8 @@ routes:
     parent: hub-publishing
     role: hub
     access: team_owner
+    description: The configured first-party publisher can prepare a reviewed one-time release offer
+      while payments are off or paused. Stripe Connect setup and settlement apply to sandbox sellers.
     operations:
       [
         getSeller,
@@ -859,7 +861,6 @@ routes:
         planSellerDisconnect
       ]
     feature: commerce
-    subfeature: connect
   apps:
     label: Apps
     path: /dashboard/teams/{teamSlug}/apps
