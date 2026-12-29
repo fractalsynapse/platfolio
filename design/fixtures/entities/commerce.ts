@@ -71,9 +71,14 @@ export function commerce(scenario:string,origin:string) {
       subscription.outstandingInvoice=active;
     }
   }
+  // Provider facts that have arrived but have not yet been reconciled into
+  // the buyer's order. They are never inferred from a browser redirect.
+  const settlementsDue = new Map<string, {offerId:string; invoice?:Model['OrderInvoice']; service?:string}>();
   const release = put('pf-1042','field-notes-021',100,
     mode.endsWith('-open')?'checkout_open':mode.endsWith('-expired')?'expired':mode.endsWith('1042-refunded')?'refunded':
     mode.endsWith('1042-paid')?'processing':mode.endsWith('1042-processing')?'pending':'fulfilled');
+  if (release.state==='pending' || release.state==='processing')
+    settlementsDue.set(release.id,{offerId:release.offerId, invoice:invoice('inv-1042',100)});
   if (release.state==='fulfilled' || release.state==='refunded') {
     release.receiptId='receipt-pf-1042';
     release.coverage={teamId,listingId:'field-notes',state:release.state==='refunded'?'revoked':mode.endsWith('coverage-ended')?'expired':'active',
@@ -82,6 +87,7 @@ export function commerce(scenario:string,origin:string) {
   }
   const renewal = put('pf-1051','field-notes-monthly',200,'fulfilled');
   const late = due && mode.startsWith('orders');
+  if (late) settlementsDue.set(renewal.id,{offerId:renewal.offerId,invoice:invoice(renewal.id,200)});
   renewal.receiptId='receipt-pf-1042';
   renewal.renewal={state:late?'past_due':canceled?'ending':'renewing',paidThrough:ends,
     ...(!late && !canceled && {nextCharge:usd(200),nextChargeAt:ends})};
@@ -90,6 +96,8 @@ export function commerce(scenario:string,origin:string) {
   const renewed=put('pf-1059','coverage-90',500,'fulfilled');
   renewed.coverage={teamId,listingId:'field-notes',state:'active',endsAt:'2027-04-01T00:00:00Z'};
   const service=put('pf-1062','workbench-service',2500,mode.endsWith('service-processing')?'processing':mode.endsWith('service-request')?'pending':'fulfilled');
+  if (service.state==='processing')
+    settlementsDue.set(service.id,{offerId:service.offerId,service:origin+'/payments/service'});
   if (service.state==='fulfilled') service.serviceDelivery={rel:'service',href:origin+'/payments/service'};
   if (pending) put('development-inv-1042','development-platfolio',2500,'processing');
   const sellerStatus:Model['Seller']['status'] = mode.endsWith('requirements-due')?'requirements_due':
@@ -124,6 +132,6 @@ export function commerce(scenario:string,origin:string) {
       add('fee',partial?4:10,mode.endsWith('pending')?'pending':'reversed',order);
     }
   }
-  return {teamId,budget,subscriptions,contributor,orders,invoices,offers,settlements,seller,publisher,mode,
+  return {teamId,paymentResult:undefined as Model['Event']|undefined,settlementsDue,budget,subscriptions,contributor,orders,invoices,offers,settlements,seller,publisher,mode,
     pending:undefined as undefined | {id:string; complete:()=>void}};
 }

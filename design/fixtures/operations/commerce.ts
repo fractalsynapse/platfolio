@@ -1,3 +1,4 @@
+import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
 import { createHash } from 'node:crypto';
 import { creditQuote, ends, usd } from '../entities/commerce.ts';
 import type { World } from '../entities/world.ts';
@@ -68,6 +69,44 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
     }
     case 'reconcileOrder': {
       if (!owner || !order) return missing;
+      const fact=book.settlementsDue.get(order.id);
+      if (fact) {
+        const paid=fact.invoice;
+        if (fact.offerId!==order.offerId || order.teamId!==teamId ||
+            paid && (paid.state!=='paid' || paid.amount.amountMinor!==order.price.amountMinor ||
+              paid.amount.currency!==order.price.currency)) return stale;
+        if (order.renewal?.state==='past_due') {
+          const open=book.invoices.get(order.id)?.find(item=>item.id===paid?.id);
+          if (!paid || !open || open.state!=='open' || !order.coverage || !order.receiptId) return stale;
+          const team=w.teams.find(t=>t.id===teamId);
+          if (!team) return missing;
+          delete open.paymentRecovery;
+          Object.assign(open,paid);
+          order.renewal={state:'renewing',paidThrough:ends,nextCharge:order.price,nextChargeAt:ends};
+          Object.assign(order.coverage,{state:'active',endsAt:ends});
+          const recordedAt='2026-12-26T15:24:00Z';
+          const id='payment-recovered-'+paid.id;
+          book.paymentResult={
+            id,recordedAt,type:'action_completed',actor:w.session.subjectId,
+            target:{teamId,installationId:w.installation.id},summary:outcomes.payment(order.id),
+            link:{rel:'result',href:origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+'/orders/'+encodeURIComponent(order.id)},
+            evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:recordedAt},
+          };
+          w.session.recentResult={teamId,eventId:id};
+        } else {
+          if (!['pending','processing'].includes(order.state)) return stale;
+          if (fact.service && order.offerId==='workbench-service')
+            order.serviceDelivery={rel:'service',href:fact.service};
+          else if (paid && order.offerId==='field-notes-021') {
+            order.receiptId='receipt-'+order.id;
+            order.coverage={teamId,listingId:'field-notes',state:'active',endsAt:ends,initialReleaseId:'0.2.1'};
+            book.invoices.set(order.id,[paid]);
+          } else return stale;
+          order.state='fulfilled';
+        }
+        book.settlementsDue.delete(order.id);
+        return ok(order);
+      }
       if (order.state==='processing' || order.state==='pending') {
         order.state='fulfilled';
         if (order.offerId==='workbench-service') order.serviceDelivery={rel:'service',href:origin+'/payments/service'};

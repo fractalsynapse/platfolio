@@ -388,3 +388,29 @@ test('the setup owner can inspect backup coverage after the workspace becomes re
   assert.deepEqual(result.data, ready.state.admin.backup);
   assert.equal((await fixture('setup-mail').client.GET('/recovery/backup-status')).response.status, 403);
 });
+
+test('order reconciliation retains the receipt, paid period and delivery type for the owning team', async () => {
+  for (const [id,from,to] of [
+    ['pf-1042','commerce-orders-pf-1042-paid','commerce-orders-pf-1042-purchased'], ['pf-1042','commerce-orders-pf-1042-processing','commerce-orders-pf-1042-purchased'],
+    ['pf-1051','commerce-orders-pf-1051-payment-due','commerce-orders-pf-1051-payment-recovered'], ['pf-1062','commerce-orders-pf-1062-service-processing','commerce-orders-pf-1062-service-ready'],
+  ] as const) {
+    const {client,state}=fixture(from);
+    const expected=world(to,origin).commerce;
+    const request=(teamId:string)=>client.POST('/teams/{teamId}/orders/{orderId}/reconciliation',
+      {params:{...params,path:{teamId,orderId:id}}});
+    assert.equal((await request('other-team')).response.status,404);
+    assert.ok(state.commerce.settlementsDue.has(id));
+    const response=await request(state.commerce.teamId);
+    assert.equal(response.response.status,200);
+    assert.deepEqual(response.data,expected.orders.get(id));
+    assert.deepEqual(state.commerce.invoices.get(id),expected.invoices.get(id));
+    assert.ok(!state.commerce.settlementsDue.has(id));
+    if (id==='pf-1051') {
+      const {data}=await client.GET('/teams/{teamId}/activity',{params:{path:{teamId:state.commerce.teamId}}});
+      const event=data?.items.find(item=>item.id===state.session.recentResult?.eventId);
+      assert.equal(event?.actor,state.session.subjectId);
+      assert.equal(event?.link?.href,origin+'/dashboard/teams/harbor-studio/orders/'+id);
+      assert.equal(event?.evidence?.result,'verified');
+    } else assert.equal(state.session.recentResult,undefined);
+  }
+});
