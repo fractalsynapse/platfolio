@@ -211,7 +211,7 @@ try {
     await reports(page,go);
     runs.push({clicked:'failed send and retry, dock report and confirmed team reservation'});
     await priorities(page,go);
-    runs.push({clicked:'stale ballot, reviewed reallocation, separate personal vote, independent team allowance'});
+    runs.push({clicked:'stale ballot, read-only personal history, owner handoff, team reallocation and persisted balance'});
     await commerce(page,go);
     runs.push({clicked:'invoice history, payment recovery and credit reconciliation, fulfillment, cancellation and refund'});
     await decisions(page,go);

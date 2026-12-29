@@ -173,9 +173,12 @@ function navigate(initial = false) {
 }
 // Record the product location before its images, fonts and islands finish loading.
 // A refresh as soon as the next heading appears must restore the new destination.
+window.addEventListener('preview-location',event=>{
+  if ((event as CustomEvent).detail===frame.contentDocument) syncLocation();
+});
 window.addEventListener('message', event=>{
   if (event.source!==frame.contentWindow || event.origin!==location.origin) return;
-  if (event.data==='preview-ready' || event.data==='preview-location') syncLocation();
+  if (event.data==='preview-ready') syncLocation();
 });
 frame.addEventListener('load',syncLocation);
 let synced:Document|undefined;
@@ -190,8 +193,17 @@ function syncLocation() {
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
   if (!win.document.documentElement || synced===win.document) return;
-  // For a destination without an indexed title wait for the document title.
-  if (win.document.readyState==='loading' && !all.some(k=>screens[k]!.url===win.location.pathname.slice(base.length)+win.location.search)) return;
+  // Dynamic plan IDs don't have a catalog title. Save their exact URL now,
+  // and let preview-ready fill in the title once the document is parsed.
+  if (win.document.readyState==='loading' && !all.some(k=>screens[k]!.url===win.location.pathname.slice(base.length)+win.location.search)) {
+    const url=win.location.pathname+win.location.search;
+    if (url!==currentUrl) {
+      history.replaceState({screen:active,url},'',hash(active,journey));
+      currentUrl=url;
+      selectedHash=location.hash;
+    }
+    return;
+  }
   synced=win.document;
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;

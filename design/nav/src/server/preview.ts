@@ -6,7 +6,11 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
   function install(base: string, state: string) {
     // The HTML can become visible before deferred modules finish loading.
     // Notify the viewer as soon as the new document takes over the frame.
-    if (window.parent !== window) window.parent.postMessage('preview-location', location.origin);
+    if (window.parent !== window && window.frameElement?.id==='product') {
+      // Commit the current history entry synchronously, before the body is
+      // parsed. A reviewer can reload before DOMContentLoaded or postMessage.
+      window.parent.dispatchEvent(new CustomEvent('preview-location',{detail:document}));
+    }
     const local = (value: string) => {
       const url = new URL(value, location.href);
       if (url.origin !== location.origin) return base + '/handoff';
