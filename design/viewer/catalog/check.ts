@@ -180,8 +180,16 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(action.expectedState,contexts[s.scenario!] ?? 'teamOverview',id);
       }
       if(action.expectedState==='inviteeDashboard') assert.ok(['expired','review','unavailable'].includes(s.scenario!),id);
-      const expected={hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
+      const expected={pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
+    }
+    if (action.inspectConnection !== undefined) {
+      const hub = action.inspectConnection === 'railway';
+      assert.ok(hub || action.inspectConnection === 'registry',id);
+      assert.equal(s.scenario,hub?'access-enable':'access-overview',id);
+      assert.equal(action.expectedState,hub?'hubConnections':'spokeConnections',id);
+      assert.equal(action.control?.name,'Connections',id);
+      assert.equal(s.actions.filter(a=>a.expectedState===(hub?'pendingRailway':'includedRegistry')).length,1,id);
     }
     if (action.inspectPin !== undefined) {
       assert.equal(action.expectedState,'hubPins',id);

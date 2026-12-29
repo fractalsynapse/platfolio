@@ -1666,6 +1666,13 @@ actions. Run the complete gate for acceptance.
 Use `--full test-results/ui-parity` on the actions command to compare the
 fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
 groups unresolved tasks with controls and outcomes from the two applications.
+Use `--explain` with a focused actions run to capture destination screens
+separately. For ambiguous arrivals, `ui:diagnose` shows the first difference
+between the approved entry and the clicked page. The full examples are in
+`groups.json`. A direct capture must match the approved semantic hash to
+serve as a reference. It cannot pass a click. The `arrivals.json` report
+distinguishes identical sibling states, other indexed states and arrivals
+without an exact match. For a filtered run, add `--partial` to `ui:diagnose`.
 Use `--destination <screen-id>` on the actions command to check every source
 that leads to the same screen, including its other outgoing controls.
 Use `--workflow <id>` to measure the gaps in the index and in the graph of

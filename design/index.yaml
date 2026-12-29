@@ -14281,10 +14281,17 @@ screens:
     evidence:
       - "The team can inspect Railway readiness."
     actions:
+      - label: "Review Railway access"
+        destination: dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f
+        kind: open
+        control: {"role":"link","name":"Review Railway access"}
+        expectedState: pendingRailway
       - label: "Connections"
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
-        control: {"role":"link","name":"Connections"}
+        control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
+        inspectConnection: railway
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-light.webp
@@ -14730,10 +14737,17 @@ screens:
     evidence:
       - "The private inventory distinguishes included and connected services."
     actions:
+      - label: "Open registry"
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
+        control: {"role":"link","name":"Open registry"}
+        expectedState: includedRegistry
       - label: "Connections"
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
-        control: {"role":"link","name":"Connections"}
+        control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
+        inspectConnection: registry
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/spoke/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/spoke/compact-light.webp

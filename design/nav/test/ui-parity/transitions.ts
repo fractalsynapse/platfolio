@@ -279,6 +279,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'pendingRailway' || state === 'includedRegistry') {
+      const team = world?.teams.find(t=>path==='/dashboard/teams/'+t.slug+'/connections/'+
+        (state==='pendingRailway'?'railway':'registry'));
+      if (!world || !team || team.role!=='owner') return {status:'wrong connection scope'};
+      if (state==='pendingRailway') {
+        matched = heading==='Railway' && world.installation.role==='hub' &&
+          world.access.byTeam.get(team.id)?.find(r=>r.integrationId==='railway')?.status==='pending' &&
+          await page.getByText('Pending connection for '+team.displayName,{exact:true}).isVisible();
+      } else {
+        const keys = world.access.keys.get(team.id);
+        const row = page.locator('main .registry-key-row');
+        matched = heading==='Container registry' && world.installation.role==='spoke' &&
+          world.access.registries.get(team.id)?.mode==='included' && keys?.length===1 &&
+          keys[0]?.access==='pull' && !keys[0].revokedAt && await row.count()===1 &&
+          await row.locator('strong').innerText()===keys[0].repository &&
+          await row.getByText('Pull only',{exact:true}).isVisible() &&
+          await row.getByText('Expires '+keys[0].expiresAt.replace('T',' ').slice(0,16)+' UTC',{exact:true}).isVisible() &&
+          await row.getByRole('link',{name:'Review rotation',exact:true}).isVisible() &&
+          await row.getByRole('link',{name:'Review revoke',exact:true}).isVisible();
+      }
     } else if (state === 'hubConnections' || state === 'spokeConnections') {
       const invalid = world ? await connections(page, world, path, state === 'hubConnections' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong connection records',invalid};

@@ -725,6 +725,13 @@ async function runCase(
       const reports = action.expectedState === 'feedbackList'
         ? Array.from(run.state.reports.values(), r => ({message:r.message, status:r.status.replaceAll('_', ' ')}))
         : undefined;
+      if (action.inspectConnection) {
+        const detail = action.inspectConnection==='railway'?'pendingRailway':'includedRegistry';
+        const step = catalog.screens[id]!.actions!.find(a=>a.expectedState===detail);
+        if (!step) throw Error('Missing connection inspection');
+        const result = await transition(web,nav,prefix,step,receipt,reports,run.state);
+        if (!result.passed) throw Error('Connection inspection failed: '+JSON.stringify(result));
+      }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined);
       for (const trace of run.state.traces)
