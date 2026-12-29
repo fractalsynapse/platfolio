@@ -50,7 +50,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
   {Astro.props.choice && <ProviderChoice {...Astro.props.choice} />}
   <slot name="provider" />
   <DomainVerification mode="app" domainId={adding ? undefined : attached[0]?.id}>
-  {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}
+  {!adding && attached.length === 1 && <AppDomainStatus standalone domain={attached[0]!} {owner} />}
   <div class="workspace-launch-layout app-domain-layout">
     <section aria-labelledby="custom-domains">
       <h2 id="custom-domains">{!adding && attached.length === 1 ? 'DNS records' : 'Custom domains'}</h2>

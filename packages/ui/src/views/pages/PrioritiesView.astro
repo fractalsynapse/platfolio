@@ -94,7 +94,7 @@ const {
     <section class="panel panel-body" aria-label={detail?.data?.title ?? 'Find proposals'}>
       {detail?.data ? <>
         <a href={link({ proposalId: undefined, revisionId: undefined })}>Back to proposal search</a>
-        <h2>{detail.data.title}</h2><Detail proposal={detail.data} />
+        <h2>{detail.data.title}</h2><Detail nested proposal={detail.data} />
       </> : <>
         <h2>Find proposals</h2>
         <form method="get" class="priority-filters" action={base}>
