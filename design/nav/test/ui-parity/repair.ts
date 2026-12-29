@@ -1,0 +1,101 @@
+// Compare an affected catalog slice against a preserved full run. This command
+// never changes the reference, the full report or any transition definitions.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { catalog } from '../../../viewer/catalog/index.ts';
+import type { Quality } from './quality.ts';
+import { accepted, diagnosis, type readiness } from './readiness.ts';
+import { inputs } from './evidence.ts';
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    from: { type: 'string', default: 'test-results/ui-parity' },
+    out: { type: 'string', default: 'test-results/ui-repair' },
+    workflow: { type: 'string' },
+    screen: { type: 'string' },
+    recorded: { type: 'boolean' },
+  },
+});
+const [kind] = positionals;
+if (!kind || !['accessibility', 'actions', 'inventory'].includes(kind))
+  throw Error('Specify accessibility, actions or inventory');
+const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
+const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json')).viewer;
+const ids = Object.keys(catalog.screens).filter(
+  (id) =>
+    (!values.screen || id === values.screen) &&
+    (!values.workflow || catalog.workflows[values.workflow]?.screens.includes(id)) &&
+    (kind !== 'accessibility' || before.screens[id]!.issues),
+);
+if (!ids.length) throw Error('No matching screens');
+const out = values.out;
+if (existsSync(join(out, 'report.json'))) throw Error('Use a separate directory for focused measurements');
+const signature = inputs();
+if (!values.recorded) {
+  mkdirSync(out, { recursive: true });
+  execFileSync(
+    'pnpm',
+    [
+      'exec',
+      'tsx',
+      'design/nav/test/ui-parity/browser.ts',
+      out,
+      ...(kind === 'accessibility' ? [] : ['--' + kind]),
+      ...ids,
+    ],
+    { stdio: 'inherit' },
+  );
+  if (signature !== inputs()) throw Error('Inputs changed during measurement');
+  writeFileSync(join(out, 'selection.json'), JSON.stringify({ ids, kind, signature }));
+} else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))
+  throw Error('Selection or source changed');
+const results: Record<string, string[]> = {};
+const mark = (key: string, id: string) => {
+  (results[key] ??= []).push(id);
+};
+const approved = read('design/ui-approved.json').cells;
+for (const id of ids) {
+  if (kind === 'accessibility') {
+    const row = read(join(out, 'screens', id + '.json'));
+    for (const error of row.errors) mark(error, id);
+    for (const width of [1440, 768, 360])
+      for (const theme of ['light', 'dark']) {
+        const key = id + '/' + width + '/' + theme;
+        const cells = row.results.filter(
+          (r: { width: number; theme: string; state: string }) =>
+            r.width === width && r.theme === theme && r.state === 'entry',
+        );
+        if (cells.length !== 1 || !cells[0].audit) {
+          mark('missing', key);
+          continue;
+        }
+        const audit = cells[0].audit;
+        for (const side of ['design', 'web'])
+          for (const problem of (audit[side] as Quality).problems) mark(problem, key + '/' + side);
+        for (const field of ['semantics', 'pixels'])
+          if (audit[field] !== approved[key][field]) mark(field, key);
+      }
+  } else if (kind === 'inventory') {
+    const row = read(join(out, 'inventory', id + '.json'));
+    if (!row.discovery || row.errors.length) {
+      mark(row.errors[0] ?? 'missing inventory', id);
+      process.exitCode = 1;
+    }
+  } else if (kind === 'actions') {
+    const edges: (typeof before.screens)[string]['actions'] = read(join(out, 'actions', id + '.json'));
+    if (JSON.stringify(edges.map((e) => e.action)) !== JSON.stringify(catalog.screens[id]!.actions))
+      throw Error('Action inventory changed ' + id);
+    for (const edge of edges) {
+      mark(diagnosis(edge), id + ' · ' + edge.action.label);
+      if (!accepted(edge)) process.exitCode = 1;
+    }
+  }
+}
+writeFileSync(join(out, 'diagnosis.json'), JSON.stringify(results, null, 2));
+console.log(kind, ids.length, 'screens');
+for (const [key, rows] of Object.entries(results)) {
+  console.log(key, rows.length, rows[0]);
+  if (kind === 'accessibility' && key !== 'semantics') process.exitCode = 1;
+}

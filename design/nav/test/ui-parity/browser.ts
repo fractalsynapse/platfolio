@@ -1,3 +1,4 @@
+import { inventory, type Inventory } from './inventory.ts';
 import { quality } from './quality.ts';
 import { createHash } from 'node:crypto';
 import { signatures } from './policy.ts';
@@ -25,11 +26,12 @@ import { lane, handle } from './host.ts';
 
 const output = process.argv[2]!;
 const options = process.argv.slice(3);
+const discovering = options[0] === '--inventory';
 const actions = options[0] === '--actions';
 const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
-const selected = new Set(options.slice(actions || control || replay || journey ? 1 : 0));
+const selected = new Set(options.slice(discovering || actions || control || replay || journey ? 1 : 0));
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
   throw Error('Unknown screen selection');
@@ -162,6 +164,7 @@ async function runCase(
   [id, s]: (typeof screens)[number],
   action?: Action,
 ) {
+  const journey = options[0] === '--journeys' || ((!!action || discovering) && needsJourney(id));
   const results: Awaited<ReturnType<typeof sample>>[] = [];
   const proposed = !!s.proposed || s.state === 'proposed';
   const observations = new Set<string>();
@@ -172,6 +175,7 @@ async function runCase(
     proposed,
     results,
     contracts: { web: [] as string[], design: [] as string[] },
+    discovery: undefined as { web: Inventory; design: Inventory } | undefined,
     transition: undefined as Awaited<ReturnType<typeof transition>> | undefined,
     notes: [] as string[],
     errors: [] as string[],
@@ -229,6 +233,13 @@ async function runCase(
           return resp.status();
         }),
       );
+      if (discovering) {
+        record.discovery = {
+          web: await inventory(pages[0]!, ''),
+          design: await inventory(pages[1]!, prefix),
+        };
+        return record;
+      }
       if (action) {
         record.transition = await transition(pages[0]!, pages[1]!, prefix, action);
         return record;
@@ -597,6 +608,10 @@ async function runCase(
           if (parent.scrollTop) parent.scrollTo({ top: 0, behavior: 'instant' });
       });
     }
+    if (discovering) {
+      record.discovery = { web: await inventory(web, ''), design: await inventory(nav, prefix) };
+      return record;
+    }
     if (action) {
       record.transition = await transition(web, nav, prefix, action);
       return record;
@@ -679,13 +694,13 @@ async function runCase(
             await page.setViewportSize({ width: 1440, height: 950 });
             // The previous matrix ended with compact dark media. Restore
             // the same initial OS preference before the next document loads.
-            await page.emulateMedia({colorScheme:'light'});
+            await page.emulateMedia({ colorScheme: 'light' });
             await page.getByRole('button', { name: button, exact: true }).click();
             if (state === 'token-review')
               await page.getByRole('button', { name: 'Save replacement token', exact: true }).waitFor();
             else await page.locator('main').filter({ hasText: 'Verified' }).waitFor();
             await page.waitForLoadState('load');
-            await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached'});
+            await page.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' });
             await page.mouse.move(0, 0);
           }),
         );
@@ -775,7 +790,7 @@ const jobs = control
       : screens;
 if (!jobs.length) process.exit(0);
 const total = jobs.length;
-for (const dir of ['actions', 'images', 'details', 'screens', 'controls', 'states', 'journeys'])
+for (const dir of ['inventory', 'actions', 'images', 'details', 'screens', 'controls', 'states', 'journeys'])
   mkdirSync(join(output, dir), { recursive: true });
 const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
 // Reusing partially painted tiles can round the same antialiased border
@@ -813,7 +828,15 @@ try {
           writeFileSync(
             join(
               output,
-              control ? 'controls' : journey ? 'journeys' : replay ? 'states' : 'screens',
+              discovering
+                ? 'inventory'
+                : control
+                  ? 'controls'
+                  : journey
+                    ? 'journeys'
+                    : replay
+                      ? 'states'
+                      : 'screens',
               result.id + '.json',
             ),
             JSON.stringify(result, null, 2),
