@@ -54,7 +54,14 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       !!quote.offer.connectedSeller && quote.offer.price.currency === 'USD' && quote.offer.price.amountMinor === connectApproval.amountMinor;
   }
 
+  function releaseAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+    return !!approval && buyerTeamId === approval.buyerTeamId && quote.sellerTeamId === approval.sellerTeamId &&
+      quote.id === approval.offerId && quote.revision === approval.revision && quote.offer.kind === 'release' &&
+      !quote.offer.connectedSeller && quote.offer.price.currency === 'USD' && quote.offer.price.amountMinor === approval.amountMinor;
+  }
+
   function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+    if (approval) return releaseAllowed(buyerTeamId, quote);
     if (connectApproval) return connectAllowed(buyerTeamId, quote);
     return !coveragePilot || coverageAllowed(buyerTeamId, quote, 'purchase');
   }
@@ -71,11 +78,8 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     if (connectApproval && (processor !== connect?.provider || order.connectFeeMinor === undefined ||
         order.purpose !== 'purchase' || !connectAllowed(order.buyerTeamId, order.quote))) return { blocked: limited() };
     if (approval) {
-      const { quote } = order;
-      if (processor !== provider || order.buyerTeamId !== approval.buyerTeamId || quote.sellerTeamId !== approval.sellerTeamId ||
-          quote.id !== approval.offerId || quote.revision !== approval.revision || order.purpose !== 'purchase' ||
-          quote.offer.kind !== 'release' || quote.offer.price.currency !== 'USD' || quote.offer.price.amountMinor !== approval.amountMinor ||
-          order.connectFeeMinor !== undefined || !await store.reserveMarketplacePilotOrder(processor.scope, order.id)) {
+      if (processor !== provider || order.purpose !== 'purchase' || order.connectFeeMinor !== undefined ||
+          !releaseAllowed(order.buyerTeamId, order.quote) || !await store.reserveMarketplacePilotOrder(processor.scope, order.id)) {
         return { blocked: limited() };
       }
     }

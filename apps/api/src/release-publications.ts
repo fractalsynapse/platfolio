@@ -1,3 +1,5 @@
+import { paginateById } from '@platfolio/api-contract';
+import { publicCatalog } from '@platfolio/catalog';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
@@ -7,6 +9,20 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
 
 type Model = components['schemas'];
+
+export function bindHubPublishing(contract: ProductContract, context: KernelContext) {
+  return bindOperatorReader(contract, context, 'listHubPublishing', async (personId, { path, query }) => {
+    const teamId = String(path.teamId);
+    if (!(await context.store.getTeamMember(teamId, personId)).ok) return { status: 404 };
+    const records = (await context.store.readMarketplaceCatalogPublications())
+      .filter(({ platform, visibility }) => platform.publisherTeamId === teamId && visibility === 'published');
+    const catalog = publicCatalog(records);
+    const listings = [...new Set(records.map(({ platform }) => platform.id))].map(id => catalog.getPlatform(id)!);
+    listings.sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '') || a.id.localeCompare(b.id));
+    return { status: 200, body: paginateById(listings, Number(query.limit ?? 30),
+      typeof query.cursor === 'string' ? query.cursor : undefined, ['hub-publishing', teamId]) };
+  });
+}
 
 export function bindReleasePublications(contract: ProductContract, context: KernelContext, publication: ReturnType<typeof releasePublications>) {
   const scope = (personId: string, path: Record<string, unknown>) => ({ personId, teamId: String(path.teamId) });
