@@ -295,9 +295,8 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
         const ballot = document.querySelector<HTMLElement>('[data-priority-workspace]');
         const details = ballot?.querySelector('details');
         if (state === 'priorities-edit') {
-          const field = document.querySelector<HTMLInputElement>('input[name=guided-custom-domains]');
+          const field = document.querySelector<HTMLAnchorElement>('main a[href$="/projects/platfolio/priorities"]');
           if (field) {
-            field.value = '7';
             // Focus scrolls the site frame. Wait for its final geometry before
             // scrolling and leave a reviewer who has already moved focus alone.
             window.addEventListener('load', async () => {

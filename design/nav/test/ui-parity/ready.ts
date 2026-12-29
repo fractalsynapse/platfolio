@@ -83,8 +83,8 @@ export async function feedbackReady(page: Page, scenario: string) {
 
 export async function settledInputs(page: Page, scenario: string) {
   if (scenario === 'priorities-edit') {
-    const allocation = page.locator('input[name=guided-custom-domains]');
-    await expect(allocation).toHaveValue('7');
+    const allocation = page.getByRole('link',{name:'Team priorities',exact:true});
+    await expect(allocation).toHaveAttribute('href','/dashboard/teams/harbor-studio/projects/platfolio/priorities');
     await expect(allocation).toBeFocused();
     await expect(allocation).toBeInViewport();
   }

@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { initialControls } from '../../../fixtures/runtime/controls.ts';
 import { settledInputs } from './ready.ts';
 
-test('ballot focus scrolls to the edited field after pending layout resources finish', async () => {
+test('ballot focus scrolls to the team editor link after pending layout resources finish', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 768, height: 950 } });
@@ -21,16 +21,16 @@ test('ballot focus scrolls to the edited field after pending layout resources fi
       return route.fulfill({ contentType: 'text/html', body:
         '<!doctype html><script>window.__name=f=>f;' + init + '</script>' +
         '<main style="overflow:auto;height:600px;overflow-anchor:none"><img src="/pending" style="display:block">' +
-        '<input type="number" name="guided-custom-domains" value="5"></main>' });
+        '<a href="/dashboard/teams/harbor-studio/projects/platfolio/priorities">Team priorities</a></main>' });
     });
     await page.goto('http://127.0.0.1' + path, { waitUntil: 'domcontentloaded' });
     release();
     await page.waitForLoadState('load');
     await settledInputs(page, 'priorities-edit');
-    assert.ok(await page.locator('input').evaluate((input) => {
+    assert.ok(await page.locator('a').evaluate((input) => {
       const rect = input.getBoundingClientRect();
       return input === document.activeElement && rect.bottom <= input.parentElement!.getBoundingClientRect().bottom;
-    }), 'Approved entry must expose the focused editor after layout');
+    }), 'Approved entry must expose the focused team editor link after layout');
   } finally {
     await browser.close();
   }

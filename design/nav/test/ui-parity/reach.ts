@@ -386,11 +386,9 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       break;
     case 'allocation':
       await page.evaluate(async () => { await document.fonts.ready; });
-      await root.locator('input[name=guided-custom-domains]').focus();
-      await page.keyboard.press('Control+a');
-      await page.keyboard.type('7');
+      await root.getByRole('link',{name:'Team priorities',exact:true}).focus();
       keepFocus = true;
-      steps.push('Edit proposed allocation');
+      steps.push('Focus the authorized team allocation editor link');
       break;
     case 'shortlist':
       if (scenario === 'priorities-collapsed')

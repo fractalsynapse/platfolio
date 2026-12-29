@@ -34,6 +34,7 @@ const output = process.argv[2]!;
 const options = process.argv.slice(3);
 const explain = options.includes('--explain');
 if (explain) options.splice(options.indexOf('--explain'), 1);
+const ballotStudy = options[0] === '--ballot-study' || options[0] === '--ballot-pair';
 const linkStudy = options[0] === '--link-study';
 const discovering = options[0] === '--inventory';
 const actions = options[0] === '--actions';
@@ -41,7 +42,7 @@ const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
 const selected = new Set(
-  options.slice(linkStudy || discovering || actions || control || replay || journey ? 1 : 0),
+  options.slice(ballotStudy || linkStudy || discovering || actions || control || replay || journey ? 1 : 0),
 );
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
@@ -168,6 +169,28 @@ async function sample(
   if (explain && audit && width === 1440 && theme === 'light')
     writeFileSync(join(output, 'details', id + '.entry.json'), JSON.stringify(b));
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
+  if (options[0] === '--ballot-study' && audit) {
+    const link = nav.getByRole('link',{name:'Team priorities',exact:true});
+    if (!await link.count()) return {label,width,theme,state,changed,counts,examples,audit};
+    const card = nav.locator('main section.panel.panel-body').filter({has:link});
+    const href = await link.getAttribute('href');
+    const forms = await card.locator('form').count();
+    const controls = await card.locator('button,input,select,textarea,a').count();
+    const marker = await card.evaluateHandle(el => {
+      const placeholder = document.createComment('ballot');
+      el.replaceWith(placeholder);
+      for (let p=placeholder.parentElement;p;p=p.parentElement) p.scrollTo({top:0,behavior:'instant'});
+      return {el,placeholder};
+    });
+    await settle(nav);
+    const outside = {
+      semantics:createHash('sha256').update(JSON.stringify(await inspect(nav,prefix))).digest('hex'),
+      pixels:createHash('sha256').update(await nav.screenshot({animations:'disabled',caret:'hide',fullPage:true,timeout:10000})).digest('hex'),
+    };
+    await marker.evaluate(({el,placeholder})=>placeholder.replaceWith(el));
+    await marker.dispose();
+    return {label,width,theme,state,changed,counts,examples,audit,outside,href,forms,controls};
+  }
   if (linkStudy && audit) {
     if (['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page)) {
       // Only the study run reconstructs the former explicit Active query.
@@ -685,6 +708,10 @@ async function runCase(
       record.notes.push('HTTP web/design ' + statuses.join('/'));
     if (s.scenario?.startsWith('managed') && statuses.some((status) => status !== 200))
       observations.add('Managed state must reach a successful product document');
+    if (ballotStudy && s.scenario==='priorities-edit') {
+      await web.getByRole('link',{name:'Team priorities',exact:true}).focus();
+      await settledInputs(web,s.scenario);
+    }
     const redirect = pages.some((p, i) => p.url() !== addresses[i]);
     if (redirect)
       record.notes.push(
