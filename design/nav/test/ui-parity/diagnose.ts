@@ -14,6 +14,7 @@ const { values } = parseArgs({
     label: { type: 'string' },
     kind: { type: 'string' },
     screen: { type: 'string' },
+    page: { type: 'string' },
     workflow: { type: 'string' },
     destination: { type: 'string' },
     partial: { type: 'boolean' },
@@ -28,6 +29,7 @@ const workflow = values.workflow && catalog.workflows[values.workflow];
 if (values.workflow && !workflow) throw Error('Unknown workflow');
 const arrivals: Record<string, string[]> = {};
 for (const [id, s] of Object.entries(catalog.screens)) {
+  if (values.page && values.page !== s.page) continue;
   if (workflow && !workflow.screens.includes(id)) continue;
   if (values.screen && id !== values.screen) continue;
   const row = read(join(values.inventory, 'inventory', id + '.json'));
@@ -74,6 +76,8 @@ for (const [id, s] of Object.entries(catalog.screens)) {
           .filter(Boolean)
           .join(' '),
       );
+    if (values.page) console.log(s.scenario, '·', a.label, '→', target.scenario, '·',
+      controls.filter(c=>c.startsWith('button ') || c.endsWith(' target')).join(' / '));
     const label =
       a.kind +
       ' ' +

@@ -8362,6 +8362,7 @@ screens:
       - label: "Deploy Field Notes"
         destination: dashboard-operations-deploy-field-notes-authorized-84786c05
         kind: submit
+        control: {"role":"button","name":"Approve and deploy"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8431,6 +8432,7 @@ screens:
       - label: "Deploy verified build"
         destination: dashboard-operations-deploy-studio-web-retried-38e4c8ae
         kind: submit
+        control: {"role":"button","name":"Approve and deploy"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8776,6 +8778,7 @@ screens:
       - label: "Enable public registration"
         destination: dashboard-operations-enable-workbench-app-registration-verified-81b55c60
         kind: submit
+        control: {"role":"button","name":"Apply enrollment policy"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8849,6 +8852,7 @@ screens:
       - label: "Prepare handover"
         destination: dashboard-operations-export-workbench-staging-b641525e
         kind: submit
+        control: {"role":"button","name":"Approve handover"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -8895,6 +8899,7 @@ screens:
       - label: "Retire listing"
         destination: dashboard-operations-field-notes-listing-visibility-retired-5cb20906
         kind: submit
+        control: {"role":"button","name":"Approve visibility change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -8920,6 +8925,7 @@ screens:
       - label: "Unlist platform"
         destination: dashboard-operations-field-notes-listing-visibility-unlisted-29bb3fe5
         kind: submit
+        control: {"role":"button","name":"Approve visibility change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -8945,6 +8951,7 @@ screens:
       - label: "Grant coverage"
         destination: dashboard-operations-grant-field-notes-harbor-coverage-4917f522
         kind: submit
+        control: {"role":"button","name":"Approve coverage change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -9409,6 +9416,7 @@ screens:
       - label: "Approve publication"
         destination: dashboard-operations-publish-field-notes-023-upstream-6988fda5
         kind: submit
+        control: {"role":"button","name":"Approve and publish"}
         expectedHeading: "Publishing release"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -9434,6 +9442,7 @@ screens:
       - label: "Approve upload"
         destination: dashboard-operations-publish-field-notes-023-upstream-hub-registry-verified-3953685e
         kind: submit
+        control: {"role":"button","name":"Approve and publish"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9458,6 +9467,7 @@ screens:
       - label: "Publish service"
         destination: dashboard-operations-publish-northline-identity-7f914aa0
         kind: submit
+        control: {"role":"button","name":"Publish service contract"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9506,6 +9516,7 @@ screens:
       - label: "Publish source"
         destination: dashboard-operations-publish-starter-web-source-3ca388d2
         kind: submit
+        control: {"role":"button","name":"Approve and publish"}
         expectedHeading: "Waiting for publisher CI"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -9554,6 +9565,7 @@ screens:
       - label: "Redeploy the retained image"
         destination: dashboard-operations-redeploy-studio-web-staging-0f96e3ad
         kind: submit
+        control: {"role":"button","name":"Redeploy the current pin"}
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/compact-light.webp
@@ -9596,6 +9608,7 @@ screens:
       - label: "Refund payment"
         destination: dashboard-operations-refund-pf-1048-dc0b23ba
         kind: submit
+        control: {"role":"button","name":"Approve change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -9845,6 +9858,7 @@ screens:
       - label: "Restore checkpoint"
         destination: dashboard-operations-restore-workbench-staging-766ef2a8
         kind: submit
+        control: {"role":"button","name":"Approve checkpoint restore"}
         expectedHeading: "Restore needs Railway approval"
     references:
       compact-dark: dashboard/changes/restore-previous-workbench-staging/compact-dark.webp
@@ -10079,6 +10093,7 @@ screens:
       - label: "End grant"
         destination: dashboard-operations-revoke-field-notes-harbor-grant-d202d377
         kind: submit
+        control: {"role":"button","name":"Approve coverage change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -10104,6 +10119,7 @@ screens:
       - label: "Revoke previous client"
         destination: dashboard-operations-revoke-old-northline-workbench-client-46aab65f
         kind: submit
+        control: {"role":"button","name":"Approve revocation"}
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -10402,6 +10418,7 @@ screens:
       - label: "Approve workspace update"
         destination: dashboard-operations-update-studio-sandbox-from-spoke-ae6cf34e
         kind: submit
+        control: {"role":"button","name":"Approve and update"}
         expectedHeading: "Updating workspace"
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
