@@ -8086,6 +8086,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/activate-field-notes-021/blocked/compact-dark.webp
@@ -8110,6 +8111,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/activate-field-notes-021/compact-dark.webp
@@ -8131,6 +8133,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/activate-workbench-service/compact-dark.webp
@@ -8152,6 +8155,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/agent-grant/compact-dark.webp
@@ -8198,6 +8202,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/approve-environment-proposal-locally/compact-dark.webp
@@ -8243,6 +8248,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/cancel-field-notes-renewal/compact-dark.webp
@@ -8264,6 +8270,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/change-development-capacity/compact-dark.webp
@@ -8634,6 +8641,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/disconnect-stripe-seller/compact-dark.webp
@@ -8700,6 +8708,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/domain-studio-sandbox/compact-dark.webp
@@ -8863,6 +8872,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/field-notes-listing-visibility/published/compact-dark.webp
@@ -8887,6 +8897,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/field-notes-listing-visibility/retired/compact-dark.webp
@@ -8911,6 +8922,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/field-notes-listing-visibility/unlisted/compact-dark.webp
@@ -8935,6 +8947,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/grant-field-notes-harbor-coverage/compact-dark.webp
@@ -8960,6 +8973,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/launch-studio-sandbox/compact-dark.webp
@@ -9109,6 +9123,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/merge-dns-proposals/changed/compact-dark.webp
@@ -9134,6 +9149,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/merge-dns-proposals/compact-dark.webp
@@ -9179,6 +9195,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/partially-refund-pf-1064/compact-dark.webp
@@ -9200,6 +9217,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/pause-field-notes-offers/compact-dark.webp
@@ -9580,6 +9598,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/refund-pf-1048/compact-dark.webp
@@ -9626,6 +9645,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/compact-dark.webp
@@ -9652,6 +9672,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/confirm/compact-dark.webp
@@ -9678,6 +9699,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/project-name-entered/compact-dark.webp
@@ -9704,6 +9726,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/reauthorize/compact-dark.webp
@@ -9894,6 +9917,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/resume-development-renewal/compact-dark.webp
@@ -9915,6 +9939,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/resume-field-notes-offers/compact-dark.webp
@@ -10031,6 +10056,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/revoke-agent-grant/compact-dark.webp
@@ -10055,6 +10081,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/revoke-field-notes-harbor-grant/compact-dark.webp
@@ -10233,6 +10260,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/start-development-subscription/compact-dark.webp
@@ -10275,6 +10303,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/stop-development-renewal/compact-dark.webp
@@ -10325,6 +10354,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/team-development-credits/team-credits-draft/compact-dark.webp
@@ -10349,6 +10379,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/update-studio-sandbox/compact-dark.webp
@@ -10452,6 +10483,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/update-studio-sandbox/reauthorize/compact-dark.webp
@@ -10478,6 +10510,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/update-studio-sandbox/stale/compact-dark.webp
@@ -10499,6 +10532,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/changes/withdraw-contributor-profile/compact-dark.webp
@@ -10528,6 +10562,7 @@ screens:
       - label: "Fractal Synapse"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse"}
       - label: "Notifications"
         destination: dashboard-notifications-hub-a37fefb7
@@ -10861,6 +10896,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Back to team"}
     references:
       compact-dark: dashboard/operations/acquire-field-notes-022/compact-dark.webp
@@ -10882,6 +10918,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Back to team"}
     references:
       compact-dark: dashboard/operations/acquire-field-notes-023-upstream/compact-dark.webp
@@ -13379,6 +13416,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Back to team"}
     references:
       compact-dark: dashboard/operations/verify-dns-proposal-release/compact-dark.webp
@@ -13400,6 +13438,7 @@ screens:
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Back to team"}
     references:
       compact-dark: dashboard/operations/verify-dns-proposal-release/confirmed/compact-dark.webp
@@ -13912,6 +13951,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/activity/compact-dark.webp
@@ -15751,6 +15791,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Overview"}
       - label: "Manage invitations"
         destination: dashboard-teams-fractalsynapse-members-invitations-b9dd2fd2
@@ -15795,6 +15836,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: memberOverview
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/members/member/compact-dark.webp
@@ -15816,6 +15858,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/members/review-role/compact-dark.webp
@@ -15839,6 +15882,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/orders/compact-dark.webp
@@ -16222,6 +16266,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
       - label: "Orders"
         destination: dashboard-teams-fractalsynapse-orders-dd245296
@@ -16246,6 +16291,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/compact-dark.webp
@@ -16266,6 +16312,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/connect/compact-dark.webp
@@ -16286,6 +16333,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/disconnected/compact-dark.webp
@@ -16306,6 +16354,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/disputed-sale/compact-dark.webp
@@ -16334,6 +16383,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/draft-saved/compact-dark.webp
@@ -16354,6 +16404,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/financial-exceptions/compact-dark.webp
@@ -16374,6 +16425,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/manage-paused-offers/compact-dark.webp
@@ -16394,6 +16446,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/manage-platform-offers/compact-dark.webp
@@ -16417,6 +16470,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/new-offer/compact-dark.webp
@@ -16440,6 +16494,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/new-service-offer/compact-dark.webp
@@ -16460,6 +16515,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/not-connected/compact-dark.webp
@@ -16481,6 +16537,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/offer-paused/compact-dark.webp
@@ -16501,6 +16558,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/partial-confirmed/compact-dark.webp
@@ -16521,6 +16579,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/partial-pending/compact-dark.webp
@@ -16542,6 +16601,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/payouts/231/compact-dark.webp
@@ -16562,6 +16622,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/payouts/compact-dark.webp
@@ -16586,6 +16647,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/ready/compact-dark.webp
@@ -16606,6 +16668,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/requirements-due/compact-dark.webp
@@ -16626,6 +16689,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/restricted/compact-dark.webp
@@ -16647,6 +16711,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/reverified/compact-dark.webp
@@ -16667,6 +16732,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/compact-dark.webp
@@ -16688,6 +16754,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1042/compact-dark.webp
@@ -16712,6 +16779,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1048/compact-dark.webp
@@ -16732,6 +16800,7 @@ screens:
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1048/refunded/compact-dark.webp
@@ -16780,6 +16849,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: teamOverview
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/settings/compact-dark.webp
@@ -17097,6 +17167,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: activeOverview
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/active/compact-dark.webp
@@ -17136,6 +17207,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
+        expectedState: launchedOverview
         control: {"role":"link","name":"Overview"}
       - label: "Emails"
         destination: dashboard-account-emails-f6da9b48

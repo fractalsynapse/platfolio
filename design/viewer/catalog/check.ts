@@ -152,7 +152,12 @@ for (const [id,s] of Object.entries(screens)) {
     if (action.control?.intro !== undefined) assert.equal(action.control.intro,true,id);
     if (action.expectedState!==undefined) {
       const target=screens[action.destination]!;
-      const expected={catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
+      const overview='dashboard-teams-fractalsynapse-c58a1a61';
+      if (action.destination===overview) {
+        const contexts:Record<string,string>={member:'memberOverview',active:'activeOverview','launch-ready':'launchedOverview'};
+        assert.equal(action.expectedState,contexts[s.scenario!] ?? 'teamOverview',id);
+      }
+      const expected={teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
     }
     if (action.publisherEvent !== undefined) {

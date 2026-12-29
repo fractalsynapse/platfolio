@@ -148,6 +148,31 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state.endsWith('Overview')) {
+      const owner = page.getByRole('link', { name: 'Launch private workspace', exact: true });
+      const ready = state === 'activeOverview' || state === 'launchedOverview';
+      const sandbox = state === 'launchedOverview' ? 'https://sandbox.studio.example' : undefined;
+      const workspaces = page.locator('.team-workspaces');
+      const rows = workspaces.locator('.spoke-list > li');
+      const records = [
+        ['Fractal Studio', 'fractal-studio', 'Production ready', 'https://studio.example'],
+        ['Studio Sandbox', 'studio-sandbox', ready ? 'Production ready' : 'Launch failed', sandbox],
+      ] as const;
+      matched =
+        path === '/dashboard/teams/fractalsynapse' &&
+        heading === 'Overview' &&
+        !(await page.locator('[data-dock-app]:visible, dialog[open], [role="dialog"]:visible').count()) &&
+        (state === 'memberOverview' ? !(await owner.count()) : await owner.isVisible()) &&
+        (await workspaces.getByRole('heading', { name: 'Private workspaces', exact: true }).isVisible()) &&
+        (await rows.count()) === records.length &&
+        (await Promise.all(records.map(async ([name, id, status, site], i) => {
+          const row = rows.nth(i);
+          const link = row.getByRole('link', { name, exact: true });
+          const launch = row.getByRole('link', { name: 'Open workspace', exact: true });
+          return (await link.isVisible()) && (await link.getAttribute('href')) === path + '/spokes/' + id &&
+            (await row.getByText(status, { exact: true }).isVisible()) &&
+            (site ? (await launch.isVisible()) && (await launch.getAttribute('href')) === site : !(await launch.count()));
+        }))).every(Boolean);
     } else if (state === 'release') {
       const deploy = page.locator('.release-title').getByRole('link', { name: 'Deploy', exact: true });
       matched =
@@ -190,7 +215,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         retired === (state === 'retired');
     }
     if (!matched || !validRoute || (action.expectedHeading && action.expectedHeading !== heading))
-      return { status: 'wrong public state', heading, path };
+      return { status: 'wrong indexed state', heading, path };
     return { status: 'reached', heading, path, requests, state };
   }
   if (heading === 'Recorded plan') {

@@ -1666,6 +1666,19 @@ actions. Run the complete gate for acceptance.
 Use `--full test-results/ui-parity` on the actions command to compare the
 fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
 groups unresolved tasks with controls and outcomes from the two applications.
+Use `--destination <screen-id>` on the actions command to check every source
+that leads to the same screen, including its other outgoing controls.
+Use `--workflow <id>` to measure the gaps in the index and in the graph of
+verified clicks separately in `workflow.json`. Both graphs start at the indexed
+entry and stay inside the workflow. An unreachable screen fails this check.
+
+When multiple states share an address, use `pnpm run ui:addresses --inventory <inventory> --run <full-run>`
+on matching captures to identify what distinguishes the states. Bind an
+explicit `expectedState` in the index when the result depends on the actor or
+the records carried through the click. Check visible content, valid action
+targets and unavailable controls in both browsers. For instance, returning
+from a member list must preserve membership and a finished launch must stay
+ready. Never load the destination fixture in place of following the link.
 
 Open `test-results/ui-parity/report.html` and filter by **Unconfirmed actions**
 or **Layout or accessibility**. The visual verdict alone cannot establish
