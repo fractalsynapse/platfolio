@@ -21626,28 +21626,28 @@
       "semantics": "3cc7df9beee7f588018895728bbe332922a1b1c6320cf2f9fd8778de48284e38"
     },
     "docs-launch-private-platfolio-15509668/1440/light": {
-      "pixels": "b5fc87195f364820c4175095c177c8c1d662a7cf29f02915414418a87b5fa930",
-      "semantics": "817038a72c6523b942144367eae8bfde30197563c9a9262f252e85081f169a95"
+      "pixels": "87d1957780ffe9eb103011e16494b631ef0f0ee7d220eccd08d3c0cf7736ec52",
+      "semantics": "dad3e1ab59065a94a42a6b9b0a5b37697d3585fba5a20b29c303f6eef14eb318"
     },
     "docs-launch-private-platfolio-15509668/1440/dark": {
-      "pixels": "9a3db7d6d34f5e959548e5d20b00c42998391d6c424d99330b93b79969023e39",
-      "semantics": "29031a3c966b3e47719cc4240adff4957613a4d3a420b03e3d16d92145d2a4ed"
+      "pixels": "90e881dbb80173bfd5f9f0ca769bb6e87647a490fc5c28e14da7a716366e0d96",
+      "semantics": "68b488fe03aef7eeb00f0907b3924c2aef3a49a4fbed60ae8bf33c921af400d9"
     },
     "docs-launch-private-platfolio-15509668/768/light": {
-      "pixels": "b017662b63bec19638c37a75212ac40bf438955805366aed3b962c5513573985",
-      "semantics": "2e0a15fe3396455bc2a9e43af2ff35226071d41463cdd41496d25981f9ac2e18"
+      "pixels": "0edfa6f5cbe040bd4be344d542214d99771dc9fe1f5e4aad9272f465678c161c",
+      "semantics": "1163160b55751c1663240f8c92ec29e329f1fe19689c0e167a8f3b01fc195f73"
     },
     "docs-launch-private-platfolio-15509668/768/dark": {
-      "pixels": "f6bb530db45004168f93317fdff2a78990a5c4fa1caa5c616c833b961d843e31",
-      "semantics": "0d3535b84aeef52355e3e01fc9ddcebc706e2cb8a2caf5d99dc130239eb553c3"
+      "pixels": "12f3e0af555070f1785b29c411f8c3b6705f48b95f69bab294ae3f5b5772838d",
+      "semantics": "beda56069cf9752a48193186165da37915529817aba1f0dcd2413af909d56f52"
     },
     "docs-launch-private-platfolio-15509668/360/light": {
-      "pixels": "56d0639287d29baf1ff11944ff5b2db3af7cdf8df880b01f0d5063cfc228c82c",
-      "semantics": "abec7f20489556bdd064df022496a9d4417f9a4d289767d62a1185fa661c4e20"
+      "pixels": "f788aa45e234540d4a664031a0a87add3c1ded982f785d98bde41182e29649dc",
+      "semantics": "aa2348e370529c04174b26a3523f175d1ca90f35aa6fc41545a74ddbd314d4c3"
     },
     "docs-launch-private-platfolio-15509668/360/dark": {
-      "pixels": "891f4dd34ae973788756af1cd705e8563f9a1282aec8802e1eef7eaea69206d5",
-      "semantics": "d62fa125b5544eba3f4e4580b4fbe2faa65666524c67882bb72e1584adb44291"
+      "pixels": "ab4c7be208c86b00eaf314cd94c7004b1f113ccaa34f7100b58479941a9643b7",
+      "semantics": "c4c16d359a4feba230d25d80c71f8dc32b07dd0a503235e41e843743b6cc1f93"
     },
     "embed-support-platfolio-feedback-4ef6cd44/1440/light": {
       "pixels": "d5e98839069b082ff16f44d84335dd0cdc8ce632993e495d7368279e1bb30f6c",
@@ -26133,6 +26133,13 @@
         "starter-organization-created",
         "managed-app-reset-sent",
         "managed-app-removed"
+      ]
+    },
+    {
+      "revision": "70d21c61370f16f0b2939096f17e2935d2084330",
+      "reason": "Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.",
+      "screens": [
+        "docs-launch-private-platfolio-15509668"
       ]
     }
   ]
