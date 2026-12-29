@@ -6574,6 +6574,7 @@ screens:
       - label: "Run private Platfolio"
         destination: run-private-9f23d5d1
         kind: open
+        control: {"role":"link","name":"Run private Platfolio","menu":"Menu"}
       - label: "Docs"
         destination: docs-756dcfcd
         kind: open
@@ -6644,6 +6645,10 @@ screens:
         destination: dashboard-ee4d911e
         kind: open
         control: {"role":"link","name":"Platfolio home"}
+      - label: "View public profile "
+        destination: people-adrianwebb-b3795514
+        kind: open
+        control: {"role":"link","name":"View public profile "}
     references:
       compact-dark: dashboard/account/compact-dark.webp
       compact-light: dashboard/account/compact-light.webp
@@ -6666,6 +6671,11 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
+      - label: "Make primary"
+        destination: dashboard-account-emails-confirm-primary-56fa8d43
+        kind: open
+        control: {"role":"link","name":"Make primary"}
     references:
       compact-dark: dashboard/account/emails/compact-dark.webp
       compact-light: dashboard/account/emails/compact-light.webp
@@ -6685,6 +6695,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/emails/confirm-primary/compact-dark.webp
       compact-light: dashboard/account/emails/confirm-primary/compact-light.webp
@@ -6704,6 +6715,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/emails/verified/compact-dark.webp
       compact-light: dashboard/account/emails/verified/compact-light.webp
@@ -6723,6 +6735,19 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
+      - label: "Cancel"
+        destination: dashboard-account-notifications-a46cbb3f
+        kind: open
+        control: {"role":"link","name":"Cancel"}
+      - label: "Product Engineering"
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {"role":"link","name":"Product Engineering","menu":"Menu"}
+      - label: "Sign-in methods"
+        destination: dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+        kind: open
+        control: {"role":"link","name":"Sign-in methods","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/notifications/add-rule/compact-dark.webp
       compact-light: dashboard/account/notifications/add-rule/compact-light.webp
@@ -6742,6 +6767,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/notifications/compact-dark.webp
       compact-light: dashboard/account/notifications/compact-light.webp
@@ -6761,6 +6787,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/notifications/edit-follow-rule/compact-dark.webp
       compact-light: dashboard/account/notifications/edit-follow-rule/compact-light.webp
@@ -6780,6 +6807,15 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
+      - label: "Add rule"
+        destination: dashboard-account-notifications-add-rule-b866175d
+        kind: open
+        control: {"role":"link","name":"Add rule"}
+      - label: "Edit New release rule"
+        destination: dashboard-account-notifications-edit-follow-rule-dc3cb805
+        kind: open
+        control: {"role":"link","name":"Edit New release rule"}
     references:
       compact-dark: dashboard/account/notifications/hub/compact-dark.webp
       compact-light: dashboard/account/notifications/hub/compact-light.webp
@@ -6799,6 +6835,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/notifications/relay-unavailable/compact-dark.webp
       compact-light: dashboard/account/notifications/relay-unavailable/compact-light.webp
@@ -6818,6 +6855,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/password/compact-dark.webp
       compact-light: dashboard/account/password/compact-light.webp
@@ -6837,6 +6875,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/password/no-verified-primary/compact-dark.webp
       compact-light: dashboard/account/password/no-verified-primary/compact-light.webp
@@ -6856,6 +6895,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/password/relay-unavailable/compact-dark.webp
       compact-light: dashboard/account/password/relay-unavailable/compact-light.webp
@@ -6875,6 +6915,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/password/reset-requested/compact-dark.webp
       compact-light: dashboard/account/password/reset-requested/compact-light.webp
@@ -6894,6 +6935,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/sign-in-methods/compact-dark.webp
       compact-light: dashboard/account/sign-in-methods/compact-light.webp
@@ -6913,6 +6955,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/sign-in-methods/spoke-confirm-unlink/compact-dark.webp
       compact-light: dashboard/account/sign-in-methods/spoke-confirm-unlink/compact-light.webp
@@ -6932,6 +6975,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/sign-in-methods/spoke-disabled/compact-dark.webp
       compact-light: dashboard/account/sign-in-methods/spoke-disabled/compact-light.webp
@@ -6951,6 +6995,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/sign-in-methods/spoke-linked/compact-dark.webp
       compact-light: dashboard/account/sign-in-methods/spoke-linked/compact-light.webp
@@ -6970,6 +7015,7 @@ screens:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
     references:
       compact-dark: dashboard/account/sign-in-methods/spoke-unlinked/compact-dark.webp
       compact-light: dashboard/account/sign-in-methods/spoke-unlinked/compact-light.webp
@@ -7032,6 +7078,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/hub/compact-dark.webp
       compact-light: dashboard/administration/hub/compact-light.webp
@@ -7052,6 +7099,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/hub/mail/compact-dark.webp
       compact-light: dashboard/administration/hub/mail/compact-light.webp
@@ -7071,6 +7119,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity-failed/compact-dark.webp
       compact-light: dashboard/administration/identity-failed/compact-light.webp
@@ -7090,6 +7139,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity-ready/compact-dark.webp
       compact-light: dashboard/administration/identity-ready/compact-light.webp
@@ -7109,6 +7159,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/identity/compact-dark.webp
       compact-light: dashboard/administration/identity/compact-light.webp
@@ -7230,6 +7281,7 @@ screens:
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
         kind: open
+        control: {"role":"link","name":"Integration reviews","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/integration-reviews/store-pending/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-pending/compact-light.webp
@@ -7334,6 +7386,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-edit/compact-dark.webp
       compact-light: dashboard/administration/mail-edit/compact-light.webp
@@ -7354,6 +7407,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-saved/compact-dark.webp
       compact-light: dashboard/administration/mail-saved/compact-light.webp
@@ -7374,6 +7428,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail-unavailable/compact-dark.webp
       compact-light: dashboard/administration/mail-unavailable/compact-light.webp
@@ -7394,6 +7449,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/mail/compact-dark.webp
       compact-light: dashboard/administration/mail/compact-light.webp
@@ -7455,6 +7511,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/backup-overdue/compact-dark.webp
       compact-light: dashboard/administration/recovery/backup-overdue/compact-light.webp
@@ -7475,6 +7532,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/backup-saved/compact-dark.webp
       compact-light: dashboard/administration/recovery/backup-saved/compact-light.webp
@@ -7513,6 +7571,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/not-configured/compact-dark.webp
       compact-light: dashboard/administration/recovery/not-configured/compact-light.webp
@@ -7533,6 +7592,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/offline/cutover/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/cutover/compact-light.webp
@@ -7573,6 +7633,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-entry/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-entry/compact-light.webp
@@ -7593,6 +7654,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-verified/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-verified/compact-light.webp
@@ -7613,6 +7675,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-verifying/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-verifying/compact-light.webp
@@ -7713,6 +7776,7 @@ screens:
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
+        control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/recovery/storage/compact-dark.webp
       compact-light: dashboard/administration/recovery/storage/compact-light.webp
@@ -7880,6 +7944,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/available/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/available/compact-light.webp
@@ -7900,6 +7965,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/binding-required/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/binding-required/compact-light.webp
@@ -7920,6 +7986,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/hub-unavailable/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/hub-unavailable/compact-light.webp
@@ -7940,6 +8007,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/repository-ci/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/repository-ci/compact-light.webp
@@ -7960,6 +8028,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/unverified/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/unverified/compact-light.webp
@@ -7981,6 +8050,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/up-to-date/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/up-to-date/compact-light.webp
@@ -10445,6 +10515,34 @@ screens:
         destination: dashboard-teams-design-studio-c54b76ff
         kind: open
         control: {"role":"link","name":"Design Studio"}
+      - label: "Fractal Synapse"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
+        control: {"role":"link","name":"Fractal Synapse"}
+      - label: "Notifications"
+        destination: dashboard-notifications-hub-a37fefb7
+        kind: open
+        control: {"role":"link","name":"Notifications"}
+      - label: "Emails"
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {"role":"link","name":"Emails","menu":"Account menu"}
+      - label: "Notification preferences"
+        destination: dashboard-account-notifications-hub-a3866702
+        kind: open
+        control: {"role":"link","name":"Notification preferences","menu":"Account menu"}
+      - label: "Profile"
+        destination: dashboard-account-4d4a04b5
+        kind: open
+        control: {"role":"link","name":"Profile","menu":"Account menu"}
+      - label: "Password"
+        destination: dashboard-account-password-250f4127
+        kind: open
+        control: {"role":"link","name":"Password","menu":"Account menu"}
+      - label: "Sign-in methods"
+        destination: dashboard-account-sign-in-methods-74d24008
+        kind: open
+        control: {"role":"link","name":"Sign-in methods","menu":"Account menu"}
     references:
       compact-dark: dashboard/compact-dark.webp
       compact-light: dashboard/compact-light.webp
@@ -13460,6 +13558,7 @@ screens:
         destination: dashboard-search-current-team-8662d5a1
         kind: open
         expectedHeading: "Search or go to"
+        control: {"role":"link","name":"Fractal Synapse","menu":"Menu"}
     references:
       compact-dark: dashboard/search/compact-dark.webp
       compact-light: dashboard/search/compact-light.webp
@@ -13480,6 +13579,7 @@ screens:
       - label: "Search all teams"
         destination: dashboard-search-installation-0f7acce2
         kind: open
+        control: {"role":"link","name":"Dashboard","menu":"Menu"}
     references:
       compact-dark: dashboard/search/current-team/compact-dark.webp
       compact-light: dashboard/search/current-team/compact-light.webp
@@ -13500,6 +13600,7 @@ screens:
       - label: "Search the marketplace"
         destination: dashboard-search-marketplace-dd0893f0
         kind: open
+        control: {"role":"link","name":"Dashboard","menu":"Menu"}
     references:
       compact-dark: dashboard/search/installation/compact-dark.webp
       compact-light: dashboard/search/installation/compact-light.webp
@@ -13520,6 +13621,7 @@ screens:
       - label: "Marketplace"
         destination: marketplace-214020aa
         kind: open
+        control: {"role":"link","name":"Marketplace","menu":"Menu"}
     references:
       compact-dark: dashboard/search/marketplace/compact-dark.webp
       compact-light: dashboard/search/marketplace/compact-light.webp
@@ -13540,6 +13642,7 @@ screens:
       - label: "Broaden search"
         destination: dashboard-search-installation-0f7acce2
         kind: open
+        control: {"role":"link","name":"Dashboard","menu":"Menu"}
     references:
       compact-dark: dashboard/search/no-results/compact-dark.webp
       compact-light: dashboard/search/no-results/compact-light.webp
@@ -13983,6 +14086,14 @@ screens:
         destination: dashboard-ee4d911e
         kind: open
         control: {"role":"link","name":"Platfolio home"}
+      - label: "Members"
+        destination: dashboard-teams-fractalsynapse-members-da19bf52
+        kind: open
+        control: {"role":"link","name":"Members"}
+      - label: "Activity"
+        destination: dashboard-teams-fractalsynapse-activity-8b11f014
+        kind: open
+        control: {"role":"link","name":"Activity"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/compact-light.webp
@@ -15573,6 +15684,10 @@ screens:
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
         control: {"role":"link","name":"Overview"}
+      - label: "Manage invitations"
+        destination: dashboard-teams-fractalsynapse-members-invitations-b9dd2fd2
+        kind: open
+        control: {"role":"link","name":"Manage invitations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/members/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/members/compact-light.webp
@@ -16954,6 +17069,10 @@ screens:
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
         control: {"role":"link","name":"Overview"}
+      - label: "Emails"
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {"role":"link","name":"Emails","menu":"Account menu"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/compact-light.webp
@@ -18111,6 +18230,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         kind: open
+        control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/workspace-retired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/workspace-retired/compact-light.webp
@@ -21557,6 +21677,18 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
         control: {"role":"link","name":"Workbench"}
+      - label: "Apps"
+        destination: dashboard-teams-product-engineering-apps-510aa6c7
+        kind: open
+        control: {"role":"link","name":"Apps"}
+      - label: "Activity"
+        destination: dashboard-teams-product-engineering-activity-006c7f5f
+        kind: open
+        control: {"role":"link","name":"Activity"}
+      - label: "Deployments"
+        destination: dashboard-teams-product-engineering-deployments-4dbab43d
+        kind: open
+        control: {"role":"link","name":"Deployments"}
     references:
       compact-dark: dashboard/teams/product-engineering/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/compact-light.webp
@@ -25609,6 +25741,10 @@ screens:
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
+      - label: "Create team"
+        destination: dashboard-create-team-74a6dac9
+        kind: open
+        control: {"role":"link","name":"Create team","menu":"Menu"}
     references:
       compact-dark: embed/support/platfolio/submit/compact-dark.webp
       compact-light: embed/support/platfolio/submit/compact-light.webp
@@ -25843,6 +25979,10 @@ screens:
         destination: home-c14cecec
         kind: open
         control: {"role":"link","name":"Home"}
+      - label: "Railway"
+        destination: integrations-railway-a468fd86
+        kind: open
+        control: {"role":"link","name":"Railway"}
     references:
       compact-dark: integrations/compact-dark.webp
       compact-light: integrations/compact-light.webp
@@ -25888,6 +26028,10 @@ screens:
         destination: marketplace-workbench-support-70cda459
         kind: open
         control: {"role":"link","name":"Workbench"}
+      - label: "Field Notes"
+        destination: marketplace-field-notes-9cb3a33f
+        kind: open
+        control: {"role":"link","name":"Field Notes"}
     references:
       compact-dark: marketplace/compact-dark.webp
       compact-light: marketplace/compact-light.webp
@@ -25912,6 +26056,10 @@ screens:
         destination: marketplace-field-notes-releases-0-2-0-85a7abea
         kind: open
         control: {"role":"link","name":"0.2.0"}
+      - label: "0.2.1"
+        destination: marketplace-field-notes-releases-0-2-1-70d097eb
+        kind: open
+        control: {"role":"link","name":"0.2.1"}
     references:
       compact-dark: marketplace/field-notes/compact-dark.webp
       compact-light: marketplace/field-notes/compact-light.webp
