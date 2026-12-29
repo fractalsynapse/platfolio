@@ -17534,6 +17534,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/compact-dark.webp
@@ -17555,6 +17556,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/configure/compact-dark.webp
@@ -17576,6 +17578,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/issue-template/compact-dark.webp
@@ -17597,6 +17600,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/pr-template/compact-dark.webp
@@ -17621,6 +17625,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/compact-dark.webp
@@ -17642,6 +17647,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/templates/compact-dark.webp
@@ -17739,6 +17745,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compare/compact-dark.webp
@@ -17808,6 +17815,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/team-credits-draft/compact-dark.webp
@@ -17831,6 +17839,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-015/compact-dark.webp
@@ -17871,6 +17880,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/attachment/compact-dark.webp
@@ -17910,6 +17920,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/log/compact-dark.webp
@@ -17934,6 +17945,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/team-credits-draft/compact-dark.webp
@@ -17954,6 +17966,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/waiting/compact-dark.webp
@@ -25186,6 +25199,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/compact-dark.webp
@@ -25207,6 +25221,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-dark.webp
@@ -25228,6 +25243,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-enable-first/compact-dark.webp
@@ -25249,6 +25265,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-declined/compact-dark.webp
@@ -25270,6 +25287,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/compact-dark.webp
@@ -25291,6 +25309,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-verified/compact-dark.webp
@@ -25312,6 +25331,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/compact-dark.webp
@@ -25333,6 +25353,7 @@ screens:
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
+        expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-verified/compact-dark.webp

@@ -1,3 +1,4 @@
+import { supportQueue } from './queue.ts';
 import type { World } from '../../../fixtures/entities/world.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -263,6 +264,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'supportQueue') {
+      matched = !!world && heading === 'Support' && await supportQueue(page, world, path);
     } else if (state === 'hubDashboard' || state === 'inviteeDashboard') {
       const invalid = world ? await hubDashboard(page, world, state==='inviteeDashboard') : 'absent installation';
       if (invalid) return {status:'wrong dashboard records', invalid};
