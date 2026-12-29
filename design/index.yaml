@@ -20033,6 +20033,12 @@ screens:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730
         kind: open
+        control: {role: link, name: View deployment, region: content, verifiedRelease: Release ccccccc}
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Field Notes, route: app, path: /dashboard/teams/product-engineering/apps/field-notes, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/field-notes/environments/production, region: content}
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-light.webp
@@ -20071,6 +20077,10 @@ screens:
       - label: "Inspect staging deployment"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da
         kind: open
+        fieldObservation: candidate-verified
+        control: {role: link, name: View deployment, region: content, verifiedRelease: Release ccccccc}
+        via:
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-light.webp
@@ -21067,6 +21077,14 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench
     actions:
+      - label: "Inspect Field Notes staging"
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
+        kind: open
+        fieldObservation: app-available
+        control: {role: link, name: Staging, region: content}
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Field Notes, route: app, path: /dashboard/teams/product-engineering/apps/field-notes, region: content}
       - label: "Apps"
         destination: dashboard-teams-product-engineering-apps-510aa6c7
         kind: open

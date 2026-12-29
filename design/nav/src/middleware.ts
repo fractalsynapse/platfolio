@@ -9,7 +9,7 @@ import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
-import { world } from '../../fixtures/entities/world.ts';
+import { world, observeFieldNotes } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
@@ -49,6 +49,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text();
     if (!screen.actions?.some(a=>a.progressEvent===event)) return new Response(null,{status:400});
     return new Response(null,{status:promotionObservation(w.change,event)?204:409});
+  }
+  if (path === '/events/field-notes' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if ((event!=='app-available' && event!=='candidate-verified') || !screen.actions?.some(a=>a.fieldObservation===event))
+      return new Response(null,{status:400});
+    return new Response(null,{status:observeFieldNotes(w,event)?204:409});
   }
   if (path === '/events/health' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

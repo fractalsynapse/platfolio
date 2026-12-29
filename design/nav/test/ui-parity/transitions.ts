@@ -152,7 +152,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong release selector'};
     if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
   }
-  const group = action.control?.shortlist
+  const group = action.control?.verifiedRelease
+    ? container.locator('ul.deployment-history > li')
+      .filter({has:page.getByText(action.control.verifiedRelease,{exact:true})})
+      .filter({has:page.locator('.status-chip[data-tone=success]').and(page.getByText('Verified',{exact:true}))})
+    : action.control?.shortlist
     ? container.locator('[data-priority-workspace] details[open]').filter({hasText:'Shortlisted proposals'})
     : action.control?.releaseMenu ? releases : action.control?.intro
     ? container.locator('section').filter({ has: page.getByRole('heading', { level: 1 }) })
@@ -642,28 +646,29 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
   for (const step of action.via ?? []) {
-    const target=catalog.screens[step.screen]!.url!;
+    const key='screen' in step ? step.screen : step.path;
+    const target='screen' in step ? catalog.screens[step.screen]!.url! : step.path;
     const team=target.split('/')[3];
     if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
         (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
-      throw Error('Missing owner scope for '+step.screen);
+      throw Error('Missing owner scope for '+key);
     const views=await Promise.all([web,nav].map(async (page,i)=>{
       const base=i?prefix:'';
       const origin=new URL(page.url()).origin;
       const link=page.locator('[data-region="'+step.region+'"]').getByRole('link',{name:step.link,exact:true}).filter({visible:true});
       if (await link.count()!==1 || await link.getAttribute('href')!==target)
-        throw Error('Missing or ambiguous intermediate link '+step.link+' to '+step.screen);
+        throw Error('Missing or ambiguous intermediate link '+step.link+' to '+key);
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
       if (response?.status()!==200 || page.url()!==origin+base+target || await page.locator('[data-preview-error]').count())
-        throw Error('Unexpected intermediate destination '+step.screen);
+        throw Error('Unexpected intermediate destination '+key);
       await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
       await page.mouse.move(0,0);
       await page.evaluate(async()=>{await document.fonts.ready});
       return inspect(page,base);
     }));
     const differences=compare(views[0]!,views[1]!);
-    if (differences.length) throw Error('Intermediate UI mismatch on '+step.screen+': '+JSON.stringify(differences[0]));
-    visited.push(step.screen);
+    if (differences.length) throw Error('Intermediate UI mismatch on '+key+': '+JSON.stringify(differences[0]));
+    visited.push(key);
   }
   // A POST can change state without changing either the address or heading.
   // Require exact unique approved trees on BOTH sides of such a transition.

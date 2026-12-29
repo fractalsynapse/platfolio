@@ -4,7 +4,7 @@ import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { world } from '../../fixtures/entities/world.ts';
+import { world, observeFieldNotes } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
@@ -488,4 +488,24 @@ test('a lost promotion response preserves the approved job and never claims prod
   assert.deepEqual(change!.approval,approval);
   assert.deepEqual(change!.environment.applied,pin);
   assert.equal(promotionObservation(change,'succeeded'),false);
+});
+
+test('a verified release retains prior Field Notes history and unrelated workspace state',async()=>{
+  const {state,client}=fixture('spoke');
+  const existing=structuredClone(state.deployments.entries);
+  assert.equal(observeFieldNotes(fixture('hub').state,'app-available'),false);
+  assert.equal(observeFieldNotes(state,'candidate-verified'),false);
+  assert.ok(observeFieldNotes(state,'app-available'));
+  assert.equal(observeFieldNotes(state,'app-available'),false);
+  const path={teamId:'product-engineering',appId:'product-engineering-field-notes',environment:'staging'};
+  const read=()=>client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments',{params:{path}});
+  assert.deepEqual((await read()).data?.items.map(item=>item.id),['field-notes-staging']);
+  assert.ok(observeFieldNotes(state,'candidate-verified'));
+  assert.equal(observeFieldNotes(state,'candidate-verified'),false);
+  const rows=(await read()).data!.items;
+  assert.deepEqual(rows.map(item=>item.id),['field-notes-022-staging','field-notes-staging']);
+  assert.equal(rows[0]?.applied?.releaseId,'0.2.2');
+  assert.equal(rows[1]?.applied?.sourceCommit,'381f7ac');
+  assert.deepEqual(state.deployments.entries.filter(row=>row.scope.appId!==path.appId),existing);
+  assert.ok(observeFieldNotes(fixture('field-source').state,'candidate-verified'));
 });

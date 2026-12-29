@@ -162,3 +162,40 @@ export function world(scenario: Scenario, origin: string) {
     writes: new Map<string, {signature:string | undefined; response:Response}>(), revision: 1 };
 }
 export type World = ReturnType<typeof world>;
+
+export type FieldObservation = 'app-available' | 'candidate-verified';
+
+// Another owner can finish provisioning Field Notes while the reviewer
+// inspects Workbench. Retain existing team records and the source build.
+export function observeFieldNotes(w: World, event: FieldObservation) {
+  const teamId='product-engineering';
+  if (w.installation.role!=='spoke' || !w.teams.some(t=>t.id===teamId && t.role==='owner')) return false;
+  const id=teamId+'-field-notes';
+  const app=w.apps.find(a=>a.id===id);
+  if (event==='app-available') {
+    if (w.scenario!=='spoke' || app || w.deployments.environments.has(id)) return false;
+    const added:Model['App']={id,teamId,slug:'field-notes',displayName:'Field Notes',
+      kind:'hosted_application',state:'running',environments:['production','staging']};
+    const source=journal(w.installation,[added],timestamp,'field-source');
+    w.apps.push(added);
+    w.deployments.environments.set(id,source.environments.get(id)!);
+    w.deployments.entries.push(...source.entries);
+  } else {
+    const staging=w.deployments.environments.get(id)?.find(e=>e.name==='staging');
+    if (event!=='candidate-verified' || !app || app.teamId!==teamId ||
+        staging?.applied?.sourceCommit!=='381f7ac' ||
+        w.deployments.entries.some(row=>row.id==='field-notes-022-staging')) return false;
+    const release=journal(w.installation,[app],timestamp,'field-release');
+    const verified=release.entries.find(row=>row.id==='field-notes-022-staging')!;
+    // This observation arrives after the Git deployment. The release-only
+    // entry scenario, in contrast, has been running for two hours.
+    verified.summary!.updatedAt=timestamp;
+    for (const item of verified.evidence) item.observedAt=timestamp;
+    const current=release.environments.get(id)!.find(e=>e.name==='staging')!;
+    for (const item of current.evidence) item.observedAt=timestamp;
+    Object.assign(staging,current);
+    w.deployments.entries.push(verified);
+  }
+  w.deployments.entries.sort((a,b)=>b.summary!.updatedAt.localeCompare(a.summary!.updatedAt));
+  return true;
+}

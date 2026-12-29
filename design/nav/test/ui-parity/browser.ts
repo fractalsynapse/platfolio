@@ -1,5 +1,6 @@
 import { pollResponses } from './transitions.ts';
 import { tick, promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
+import { observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
@@ -797,6 +798,14 @@ async function runCase(
         });
         if (response.status!==204 || !promotionObservation(run.state.change,event))
           throw Error('Unexpected promotion progress');
+      }
+      if (action.fieldObservation) {
+        const event=action.fieldObservation;
+        const response=await fetch(design+prefix+'/events/field-notes',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || !observeFieldNotes(run.state,event))
+          throw Error('Unexpected Field Notes state');
       }
       if (action.healthEvent) {
         const event=action.healthEvent;

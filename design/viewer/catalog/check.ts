@@ -161,11 +161,38 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(team,/^\/dashboard\/teams\/[^/]+$/,id);
       assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
       const visited=new Set([id,action.destination]);
-      for (const {screen,link,region} of action.via) {
-        assert.ok(!visited.has(screen) && screens[screen]?.url?.startsWith(team+'/'),id);
+      for (const step of action.via) {
+        const {link,region}=step;
+        const screen='screen' in step ? step.screen : step.path;
+        assert.ok(!visited.has(screen),id);
+        if ('screen' in step) assert.ok(screens[screen]?.url?.startsWith(team+'/'),id);
+        else {
+          assert.ok(step.route==='app' || step.route==='deployments' || step.route==='environment',id);
+          const route=contract.routes[step.route]!.path;
+          const app=team+'/apps/field-notes';
+          const env=screens[action.destination]!.url!.split('/environments/')[1]!.split('/')[0]!;
+          assert.ok(screens[action.destination]!.url!.startsWith(app+'/environments/'),id);
+          assert.equal(step.path,route.replace('{teamSlug}','product-engineering')
+            .replace('{appSlug}','field-notes').replace('{environment}',env),id);
+        }
         assert.ok(link.trim() && ['sidebar','content'].includes(region),id);
         visited.add(screen);
       }
+    }
+    if (action.fieldObservation!==undefined) {
+      assert.ok(['app-available','candidate-verified'].includes(action.fieldObservation),id);
+      const available=action.fieldObservation==='app-available';
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/'+(available?'workbench':'field-notes/environments/staging'),id);
+      assert.equal(s.scenario,available?'spoke':'field-source',id);
+      assert.equal(screens[action.destination]?.scenario,available?'field-source':'field-release',id);
+      assert.equal(action.control?.name,available?'Staging':'View deployment',id);
+      assert.equal(action.via?.length,available?2:1,id);
+    }
+    if (action.control?.verifiedRelease!==undefined) {
+      assert.equal(action.control.verifiedRelease,'Release ccccccc',id);
+      assert.equal(action.control.name,'View deployment',id);
+      assert.equal(screens[action.destination]?.scenario,'field-release',id);
+      assert.ok(action.via?.length,id);
     }
     if (action.returnToShortlist!==undefined) {
       assert.equal(action.returnToShortlist,true,id);
