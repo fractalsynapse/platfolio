@@ -1,3 +1,4 @@
+import { installed } from './installed.ts';
 import { supportQueue } from './queue.ts';
 import type { World } from '../../../fixtures/entities/world.ts';
 import { readFileSync } from 'node:fs';
@@ -264,6 +265,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'hubPins' || state === 'spokePins') {
+      const invalid = world ? await installed(page, world, path, state === 'hubPins' ? 'hub' : 'spoke') : 'fixture';
+      if (invalid) return {status:'wrong integration pins',invalid};
+      matched = heading === 'Marketplace';
     } else if (state === 'supportQueue') {
       matched = !!world && heading === 'Support' && await supportQueue(page, world, path);
     } else if (state === 'hubDashboard' || state === 'inviteeDashboard') {

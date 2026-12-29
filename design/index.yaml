@@ -15451,6 +15451,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/compact-dark.webp
@@ -15471,6 +15472,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/codex/spoke-handoff/compact-dark.webp
@@ -15491,6 +15493,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/community/store-spoke-only/compact-dark.webp
@@ -15511,6 +15514,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-activation/compact-dark.webp
@@ -15531,6 +15535,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-manage/compact-dark.webp
@@ -15551,6 +15556,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/activation-review/compact-dark.webp
@@ -15571,6 +15577,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/disable-review/compact-dark.webp
@@ -15591,6 +15598,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/manage-pin/compact-dark.webp
@@ -15611,6 +15619,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/rollback-review/compact-dark.webp
@@ -15631,6 +15640,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/compact-dark.webp
@@ -15651,6 +15661,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-review/compact-dark.webp
@@ -15671,6 +15682,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-dark.webp
@@ -15691,6 +15703,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/withdrawal-blocked/compact-dark.webp
@@ -15711,6 +15724,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/server/spoke-handoff/compact-dark.webp
@@ -15735,6 +15749,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png
@@ -15759,6 +15774,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png
@@ -15779,6 +15795,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/compact-dark.webp
@@ -24690,6 +24707,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/activation-review/compact-dark.webp
@@ -24710,6 +24728,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/disable-review/compact-dark.webp
@@ -24730,6 +24749,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/disconnect-review/compact-dark.webp
@@ -24750,6 +24770,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/compact-dark.webp
@@ -24772,6 +24793,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/override-disabled/compact-dark.webp
@@ -24792,6 +24814,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/compact-dark.webp
@@ -24812,6 +24835,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/update-review/compact-dark.webp
@@ -24833,6 +24857,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/activation-review/compact-dark.webp
@@ -24853,6 +24878,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/disable-review/compact-dark.webp
@@ -24873,6 +24899,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/manage-pin/compact-dark.webp
@@ -24893,6 +24920,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/update-review/compact-dark.webp
@@ -24914,6 +24942,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/activation-review/compact-dark.webp
@@ -24934,6 +24963,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/disable-review/compact-dark.webp
@@ -24954,6 +24984,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/manage-pin/compact-dark.webp
@@ -24974,6 +25005,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/update-review/compact-dark.webp
@@ -25037,6 +25069,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/activation-review/compact-dark.webp
@@ -25057,6 +25090,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/disable-review/compact-dark.webp
@@ -25077,6 +25111,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/manage-pin/compact-dark.webp
@@ -25097,6 +25132,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Marketplace integrations"}
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/update-review/compact-dark.webp
@@ -26527,6 +26563,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: marketplace/integrations/github/enable/compact-dark.webp
@@ -26585,6 +26622,7 @@ screens:
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
+        expectedState: hubPins
         control: {"role":"link","name":"Installed"}
     references:
       compact-dark: marketplace/integrations/northline-dns/hub-blocked/compact-dark.webp
@@ -28170,6 +28208,7 @@ screens:
       - label: Installed
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
+        expectedState: spokePins
         control: {"role":"link","name":"Installed"}
     state: ready
     references:
