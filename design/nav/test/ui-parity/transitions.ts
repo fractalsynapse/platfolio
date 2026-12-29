@@ -18,6 +18,11 @@ export function destination(action: Action, path: string, heading: string, scree
 type Receipt = { id: string; digest: string; changes: string[]; operationId: string };
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt) {
   const before = new URL(page.url());
+  const walkthrough = page.getByRole('region', { name: 'Marketplace walkthrough', exact: true });
+  const pause = walkthrough.getByRole('button', { name: 'Pause walkthrough', exact: true });
+  const play = walkthrough.getByRole('button', { name: 'Play walkthrough', exact: true });
+  const stopped =
+    action.expectedState === 'walkthrough' && (await play.isVisible()) && !(await pause.count());
   const name = action.control?.name ?? action.label;
   const roles = action.control
     ? [action.control.role]
@@ -33,7 +38,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await toggle.evaluate((el) => el.parentElement?.hasAttribute('open'))))
       await toggle.click({ timeout: 3000 });
   }
-  const group = navigation ? container.getByRole('navigation', { name: navigation, exact: true }) : container;
+  const group = action.control?.intro
+    ? container.locator('section').filter({ has: page.getByRole('heading', { level: 1 }) })
+    : navigation
+      ? container.getByRole('navigation', { name: navigation, exact: true })
+      : container;
   const candidates = roles.map((role) => group.getByRole(role, { name, exact: true }));
   const control = candidates.reduce((a, b) => a.or(b)).filter({ visible: true });
   const count = await control.count();
@@ -119,8 +128,49 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
-  if (before.href === after.href && beforeHeading?.trim() === heading)
+  const started =
+    stopped &&
+    (await pause.isVisible()) &&
+    !(await play.count()) &&
+    (await clicked.jsonValue().catch(() => null))?.activated;
+  if (before.href === after.href && beforeHeading?.trim() === heading && !started)
     return { status: 'no proven change', requests, click: await clicked.jsonValue().catch(() => undefined) };
+  if (action.expectedState) {
+    const state = action.expectedState;
+    const validRoute = catalog.screens[action.destination]?.url === path;
+    let matched = false;
+    if (state === 'walkthrough' || state === 'home') {
+      matched =
+        path === '/' &&
+        heading.replace(/\s+/g, ' ') === 'Bring your apps. Run them privately.' &&
+        (state === 'walkthrough'
+          ? !!started
+          : (await play.isVisible()) &&
+            !(await pause.count()) &&
+            (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else {
+      const unlisted = await page.getByText('Unlisted platform', { exact: true }).isVisible();
+      const retired = await page.getByText('This platform has been retired', { exact: true }).isVisible();
+      const deploy = page.locator('.listing-head').getByRole('link', { name: 'Deploy', exact: true });
+      // Public browse records list individual release links and need not
+      // designate a default release. A retired listing cannot offer Deploy.
+      const releases = page.locator('main .aside-release a[href^="/marketplace/field-notes/releases/"]');
+      const offer =
+        state === 'retired'
+          ? !(await deploy.count())
+          : (await releases.filter({ hasText: '0.2.1' }).isVisible()) &&
+            (await releases.filter({ hasText: '0.2.0' }).isVisible());
+      matched =
+        path === '/marketplace/field-notes' &&
+        heading === 'Field Notes' &&
+        offer &&
+        unlisted === (state === 'unlisted') &&
+        retired === (state === 'retired');
+    }
+    if (!matched || !validRoute || (action.expectedHeading && action.expectedHeading !== heading))
+      return { status: 'wrong public state', heading, path };
+    return { status: 'reached', heading, path, requests, state };
+  }
   if (heading === 'Recorded plan') {
     if (
       !receipt ||

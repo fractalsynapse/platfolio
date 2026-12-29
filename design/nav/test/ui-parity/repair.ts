@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Quality } from './quality.ts';
-import { accepted, diagnosis, type readiness } from './readiness.ts';
+import { accepted, diagnosis, reachable, type readiness } from './readiness.ts';
 import { inputs } from './evidence.ts';
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -63,6 +63,7 @@ if (values.full) {
   writeFileSync(join(out, 'selection.json'), JSON.stringify({ ids, kind, signature }));
 } else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))
   throw Error('Selection or source changed');
+const confirmed = new Map<string, string[]>();
 const progress: Record<string, string[]> = {};
 const results: Record<string, string[]> = {};
 const mark = (key: string, id: string) => {
@@ -102,6 +103,10 @@ for (const id of ids) {
     );
     if (JSON.stringify(edges.map((e) => e.action)) !== JSON.stringify(catalog.screens[id]!.actions))
       throw Error('Action inventory changed ' + id);
+    confirmed.set(
+      id,
+      edges.filter(accepted).map((e) => e.action.destination),
+    );
     const key = (e: (typeof edges)[number]) =>
       JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
     const previous = new Map(before.screens[id]!.actions.map((edge) => [key(edge), edge]));
@@ -130,6 +135,30 @@ for (const id of ids) {
   }
 }
 if (kind === 'actions') {
+  if (values.workflow) {
+    const w = catalog.workflows[values.workflow]!;
+    if (w.screens.every((key) => confirmed.has(key))) {
+      const disconnected = reachable(w.entry, w.screens, (key) =>
+        catalog.screens[key]!.actions!.map((a) => a.destination),
+      );
+      const unreachable = reachable(w.entry, w.screens, (key) => confirmed.get(key)!);
+      writeFileSync(
+        join(out, 'workflow.json'),
+        JSON.stringify({ workflow: values.workflow, disconnected, unreachable }, null, 2),
+      );
+      console.log(
+        'Workflow',
+        values.workflow,
+        'index gaps',
+        disconnected.length,
+        'unreachable by verified actions',
+        unreachable.length,
+        'of',
+        w.screens.length,
+      );
+      if (unreachable.length) process.exitCode = 1;
+    }
+  }
   writeFileSync(join(out, 'progress.json'), JSON.stringify(progress, null, 2));
   for (const [key, items] of Object.entries(progress)) console.log(key, items.length);
 }

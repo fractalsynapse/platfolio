@@ -149,6 +149,17 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
     if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
     if (action.control?.region !== undefined) assert.match(action.control.region,/^[a-z0-9-]+$/,id);
+    if (action.control?.intro !== undefined) assert.equal(action.control.intro,true,id);
+    if (action.expectedState!==undefined) {
+      const target=screens[action.destination]!;
+      const expected={home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
+      assert.ok(target && expected[action.expectedState]===action.destination,id);
+    }
+    if (action.publisherEvent !== undefined) {
+      assert.ok(['retired','unlisted'].includes(action.publisherEvent) && s.url==='/marketplace',id);
+      assert.equal(screens[action.destination]?.scenario,action.publisherEvent,id);
+      assert.equal(screens[action.destination]?.url,'/marketplace/field-notes',id);
+    }
     if (action.control?.navigation !== undefined) assert.match(action.control.navigation,/^[a-zA-Z0-9 -]+$/,id);
     if (action.control?.menu !== undefined) assert.match(action.control.menu,/^[a-zA-Z0-9 -]+$/,id);
     if (action.expectedHeading !== undefined) assert.ok(action.expectedHeading.trim(),id);

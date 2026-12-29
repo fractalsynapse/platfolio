@@ -6551,6 +6551,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: 404/compact-dark.webp
@@ -6571,14 +6572,20 @@ screens:
       - label: "Explore platforms"
         destination: marketplace-214020aa
         kind: open
+        control: {"role":"link","name":"Explore platforms","intro":true}
       - label: "Run private Platfolio"
         destination: run-private-9f23d5d1
         kind: open
-        control: {"role":"link","name":"Run private Platfolio","menu":"Menu"}
+        control: {"role":"link","name":"Run private Platfolio","intro":true}
       - label: "Docs"
         destination: docs-756dcfcd
         kind: open
         control: {"role":"link","name":"Docs","region":"header"}
+      - label: Play walkthrough
+        destination: walkthrough-16ee1848
+        kind: open
+        expectedState: walkthrough
+        control: {"role":"button","name":"Play walkthrough"}
     references:
       compact-dark: compact-dark.webp
       compact-light: compact-light.webp
@@ -6604,6 +6611,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: contributors/compact-dark.webp
@@ -6627,6 +6635,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: contributors/team-credits-draft/compact-dark.webp
@@ -10507,6 +10516,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
       - label: "Create team"
         destination: dashboard-create-team-74a6dac9
         kind: open
@@ -10606,6 +10616,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
     references:
       compact-dark: dashboard/first-sign-in/compact-dark.webp
       compact-light: dashboard/first-sign-in/compact-light.webp
@@ -10746,6 +10757,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
     references:
       compact-dark: dashboard/invited/compact-dark.webp
       compact-light: dashboard/invited/compact-light.webp
@@ -13594,6 +13606,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
     references:
       compact-dark: dashboard/private-workspace/compact-dark.webp
       compact-light: dashboard/private-workspace/compact-light.webp
@@ -25241,6 +25254,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
     references:
       compact-dark: dashboard/workspace-switcher/compact-dark.webp
       compact-light: dashboard/workspace-switcher/compact-light.webp
@@ -25260,6 +25274,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
       - label: "Read the launch guide "
         destination: docs-launch-private-platfolio-15509668
@@ -26033,6 +26048,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Home"}
       - label: "Railway"
         destination: integrations-railway-a468fd86
@@ -26074,6 +26090,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
       - label: "Starter Web"
         destination: marketplace-starter-web-5d1fc054
@@ -26086,7 +26103,20 @@ screens:
       - label: "Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        expectedState: published
         control: {"role":"link","name":"Field Notes"}
+      - label: Follow the Field Notes link after the publisher unlists it
+        destination: marketplace-field-notes-unlisted-124b7099
+        kind: open
+        expectedState: unlisted
+        control: {"role":"link","name":"Field Notes"}
+        publisherEvent: unlisted
+      - label: Follow the Field Notes link after the publisher retires it
+        destination: marketplace-field-notes-retired-44f385a8
+        kind: open
+        expectedState: retired
+        control: {"role":"link","name":"Field Notes"}
+        publisherEvent: retired
     references:
       compact-dark: marketplace/compact-dark.webp
       compact-light: marketplace/compact-light.webp
@@ -26134,6 +26164,7 @@ screens:
       - label: "Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        expectedState: published
         control: {"name":"Field Notes","role":"link","navigation":"Breadcrumb"}
     references:
       compact-dark: marketplace/field-notes/releases/0.2.0/compact-dark.webp
@@ -26157,6 +26188,7 @@ screens:
       - label: "Return to Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        expectedState: published
         control: {"role":"link","name":"Overview"}
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/checkout-paused/compact-dark.webp
@@ -26174,6 +26206,7 @@ screens:
       - label: "Field Notes"
         destination: marketplace-field-notes-9cb3a33f
         kind: open
+        expectedState: published
         control: {"name":"Field Notes","role":"link","navigation":"Breadcrumb"}
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/compact-dark.webp
@@ -26684,6 +26717,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Home"}
     references:
       compact-dark: people/adrianwebb/compact-dark.webp
@@ -26797,6 +26831,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
       - label: "Delivered"
         destination: proposals-team-credits-draft-delivered-1523d549
@@ -27822,6 +27857,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: run-private/compact-dark.webp
@@ -27840,6 +27876,7 @@ screens:
       - label: "Home"
         destination: home-c14cecec
         kind: open
+        expectedState: home
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: teams/fractalsynapse/compact-dark.webp

@@ -1,3 +1,4 @@
+import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
 import { quality } from './quality.ts';
@@ -160,18 +161,24 @@ async function sample(
       : undefined;
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
   if (linkStudy && audit) {
-    const links = pages.map((p) => p.getByRole('link', { name: 'View plan', exact: true }));
+    const guide = catalog.screens[id]!.url!.startsWith('/docs/');
+    const links = pages.map((p) =>
+      p.getByRole('link', { name: guide ? 'Help and documentation' : 'View plan', exact: true }),
+    );
     const cardinality = await Promise.all(links.map((link) => link.count()));
     if (cardinality.some((n) => n !== 0)) {
-      if (cardinality.some((n) => n !== 1)) throw Error('Non-unique plan link ' + id);
+      if (cardinality.some((n) => n !== 1)) throw Error('Non-unique study link ' + id);
       const paths = await Promise.all(
         links.map(async (link, i) => {
           const href = await link.evaluate((a) => new URL((a as HTMLAnchorElement).href).pathname);
           return i && href.startsWith(prefix + '/') ? href.slice(prefix.length) : href;
         }),
       );
-      if (paths[0] !== paths[1] || !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
-        throw Error('Unexpected plan targets ' + id);
+      if (
+        paths[0] !== paths[1] ||
+        (guide ? paths[0] !== '/docs' : !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
+      )
+        throw Error('Unexpected study targets ' + id);
       const anchor = links[1]!;
       const marker = await anchor.evaluateHandle((a) => {
         const placeholder = document.createComment('plan link');
@@ -664,7 +671,17 @@ async function runCase(
       return record;
     }
     if (action) {
-      await Promise.all([settle(web),settle(nav)]);
+      await Promise.all([settle(web), settle(nav)]);
+      if (action.publisherEvent) {
+        const event = action.publisherEvent;
+        const response = await fetch(design + prefix + '/events/publication', {
+          method: 'POST',
+          headers: { origin: design },
+          body: event,
+        });
+        if (response.status !== 204 || !publicationEvent(run.state, event))
+          throw Error('Publisher event failed');
+      }
       beginInteraction();
       const change = run.state.change;
       const receipt =

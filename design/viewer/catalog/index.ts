@@ -18,7 +18,7 @@ export interface Screen {
   state: string;
   proposed?: boolean;
   scenario?: Scenario;
-  actions?: {label: string; destination: string; kind: 'open' | 'submit' | 'recovery'; control?: {role:'link'|'button'|'tab'|'menuitem'; name:string; region?:string; navigation?:string; menu?:string}; expectedHeading?:string}[];
+  actions?: {label: string; destination: string; kind: 'open' | 'submit' | 'recovery'; control?: {role:'link'|'button'|'tab'|'menuitem'; name:string; region?:string; intro?:boolean; navigation?:string; menu?:string}; expectedState?:'home'|'walkthrough'|'published'|'retired'|'unlisted'; publisherEvent?:'retired'|'unlisted'; expectedHeading?:string}[];
 }
 export interface Workflow {
   title: string;

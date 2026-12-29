@@ -1,3 +1,4 @@
+import { publicationEvent } from '../../fixtures/operations/publication-event.ts';
 import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { entryOutcome } from '../../fixtures/entities/outcome.ts';
@@ -32,6 +33,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  if (path === '/events/publication' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null, {status:403});
+    const status = await ctx.request.text();
+    if (!screen.actions?.some(a=>a.publisherEvent===status)) return new Response(null,{status:400});
+    return new Response(null,{status:publicationEvent(w,status)?204:409});
+  }
   if (path === '/reset' && ctx.request.method === 'POST') {
     reset(id!);
     return new Response(null, {status:204});

@@ -13,8 +13,9 @@ import type { Quality } from './quality.ts';
 const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
+const guide = process.argv.includes('--guide');
 const ids = Object.keys(catalog.screens).filter((id) =>
-  catalog.screens[id]!.url?.startsWith('/dashboard/operations/'),
+  catalog.screens[id]!.url?.startsWith(guide ? '/docs/' : '/dashboard/operations/'),
 );
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 if (process.argv[3] === '--recorded') {
@@ -60,7 +61,7 @@ for (const id of ids) {
       const prior = components.profiles[components.cells[key]];
       const removeLink = (quality: Quality) => {
         const controls = { ...quality.controls };
-        const name = 'content/a enabled';
+        const name = guide ? 'document/a enabled' : 'content/a enabled';
         if (!controls[name]) return quality;
         if (--controls[name] === 0) delete controls[name];
         return { ...quality, controls };
@@ -72,7 +73,9 @@ for (const id of ids) {
         fail('unexpected component change');
         continue;
       }
-      const action = catalog.screens[id]!.actions?.find((a) => a.label === 'View plan');
+      const action = catalog.screens[id]!.actions?.find(
+        (a) => a.label === (guide ? 'Help and documentation' : 'View plan'),
+      );
       if (action && catalog.screens[action.destination]!.url !== href) {
         fail('wrong plan');
         continue;
@@ -85,7 +88,7 @@ for (const id of ids) {
       changed.add(key);
     }
 }
-console.log('Operation screens', ids.length, 'proven link changes', changed.size);
+console.log(guide ? 'Guide screens' : 'Operation screens', ids.length, 'proven link changes', changed.size);
 for (const [name, cells] of Object.entries(failures)) console.log(name, cells.length, cells[0]);
 writeFileSync(join(out, 'proof.json'), JSON.stringify({ changed: [...changed], failures }, null, 2));
 assert.equal(Object.keys(failures).length, 0);
@@ -94,8 +97,9 @@ reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason:
-      'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
+    reason: guide
+      ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
+      : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],
   },
 ];
