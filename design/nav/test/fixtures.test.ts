@@ -509,3 +509,33 @@ test('a verified release retains prior Field Notes history and unrelated workspa
   assert.deepEqual(state.deployments.entries.filter(row=>row.scope.appId!==path.appId),existing);
   assert.ok(observeFieldNotes(fixture('field-source').state,'candidate-verified'));
 });
+
+test('a new promotion binds the verified staging record and never reuses a stale or cancelled approval',async()=>{
+  for (const start of ['field-source','promotion-stale','promotion-cancelled'] as const) {
+    const {state,client}=fixture(start);
+    if (start==='field-source') assert.ok(observeFieldNotes(state,'concurrent-promotion'));
+    const path={teamId:'product-engineering',appId:'product-engineering-field-notes',environment:'production'};
+    const expectedAppliedDigest=(state.change?.environment ?? state.deployments.environments.get(path.appId)![0]!).applied!.digest;
+    const previous=state.change;
+    const plan=(stagingDeploymentId:string)=>client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans',{
+      params:{path,...params},body:{action:'promote_release',stagingDeploymentId,expectedAppliedDigest},
+    });
+    assert.equal((await plan('field-notes-022-production')).response.status,404);
+    const result=await plan('field-notes-022-staging');
+    assert.equal(result.response.status,201,JSON.stringify(state.traces));
+    const record=state.change!;
+    assert.equal(record.plan.proposed?.digest,'sha256:'+'c'.repeat(64));
+    assert.equal(record.plan.expected?.digest,expectedAppliedDigest);
+    assert.equal(record.approval,undefined);
+    assert.equal(record.operation,undefined);
+    if (previous) {
+      assert.notEqual(previous.plan.id,record.plan.id);
+      assert.notEqual(previous.plan.digest,record.plan.digest);
+      assert.equal(state.pastPromotions.get(previous.plan.id),previous);
+      assert.equal(record.plan.blockers.length,0);
+    } else {
+      assert.equal(record.plan.blockers[0]?.code,'precondition_failed');
+      assert.notEqual(record.environment.applied?.digest,expectedAppliedDigest);
+    }
+  }
+});

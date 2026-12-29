@@ -256,6 +256,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (summary && (await evidence.evaluate(el=>el.hasAttribute('open')))===expanding)
     return {status:'wrong initial disclosure'};
+  if (action.promotionReview) {
+    const form=control.locator('xpath=ancestor::form');
+    const pin='sha256:'+(action.promotionReview==='replace'?'3':'b').repeat(64);
+    if (before.pathname!==prefix+'/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-022-staging' ||
+        before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
+        await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
+  }
   await control.click({ timeout: 3000 });
   if (action.observeThrough) {
     const operation = before.pathname.replace('/changes/', '/operations/');
@@ -334,6 +341,42 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.promotionReview) {
+    const phase=action.promotionReview;
+    const prior=phase==='replace'||phase==='reopen';
+    const base=catalog.screens[action.destination]!.url!;
+    const id=base.split('/').pop()!+(prior?'-review-2':'');
+    const from=before.pathname.slice(prefix.length).split('/field-notes-022-staging')[0]!;
+    const address='/dashboard/changes/'+id+'?'+new URLSearchParams({from});
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        path!==address || heading!=='Review production promotion')
+      return {status:'incorrect promotion return',path,heading,requests,methods,address};
+    const plan=world?.change?.plan;
+    const expected='sha256:'+(phase==='replace'?'3':'b').repeat(64);
+    const staged='sha256:'+'c'.repeat(64);
+    const main=page.locator('main');
+    const old=world?.pastPromotions.get('promote-field-notes-022');
+    const blocked=phase==='race';
+    const approve=main.getByRole('button',{name:'Approve production promotion',exact:true});
+    const message='The production release changed from 0.2.1 to 0.2.3. Review the new production state.';
+    if (!plan || plan.id!==id || plan.action!=='promote_release' || plan.scope.installationId!=='studio' ||
+        plan.scope.appId!=='product-engineering-field-notes' || plan.scope.environment!=='production' ||
+        plan.scope.teamId!=='product-engineering' || plan.expected?.digest!==expected ||
+        plan.proposed?.digest!==staged || plan.blockers.length!==Number(blocked) ||
+        world?.change?.operation || world?.change?.approval || !!old!==prior ||
+        (old && (old.plan.digest===plan.digest || (phase==='reopen' ? old.operation?.state!=='cancelled' :
+          old.plan.blockers[0]?.message!==message)))) return {status:'wrong promotion record'};
+    const pin=main.getByRole('heading',{name:'Current production pin',exact:true});
+    const release=main.getByRole('heading',{name:'Proposed source or release',exact:true});
+    if (!await pin.isVisible() || !await release.isVisible() ||
+        (await pin.locator('+ p + p code').innerText())!==expected ||
+        (await release.locator('+ p + p code').innerText())!==staged ||
+        await main.locator('form.workspace-form input[name=digest]').inputValue()!==plan.digest ||
+        await main.getByText(message,{exact:true}).isVisible()!==blocked ||
+        (blocked ? await approve.count()!==0 : !await approve.isVisible() || !await approve.isEnabled()))
+      return {status:'wrong promotion evidence'};
+    return {status:'reached',path,heading,requests,methods,phase,expected,staged,id};
+  }
   const started =
     stopped &&
     (await pause.isVisible()) &&
@@ -655,7 +698,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const views=await Promise.all([web,nav].map(async (page,i)=>{
       const base=i?prefix:'';
       const origin=new URL(page.url()).origin;
-      const link=page.locator('[data-region="'+step.region+'"]').getByRole('link',{name:step.link,exact:true}).filter({visible:true});
+      const region=page.locator('[data-region="'+step.region+'"]');
+      const root=action.promotionReview && step.link==='View deployment'
+        ? region.locator('ul.deployment-history > li')
+          .filter({has:page.getByText('Release ccccccc',{exact:true})})
+          .filter({has:page.locator('.status-chip[data-tone=success]').and(page.getByText('Verified',{exact:true}))})
+        : region;
+      const link=root.getByRole('link',{name:step.link,exact:true}).filter({visible:true});
       if (await link.count()!==1 || await link.getAttribute('href')!==target)
         throw Error('Missing or ambiguous intermediate link '+step.link+' to '+key);
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);

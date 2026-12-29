@@ -9360,6 +9360,14 @@ screens:
       - label: "Review current production pin"
         destination: dashboard-changes-promote-field-notes-022-db83651d
         kind: recovery
+        promotionReview: replace
+        control: {role: button, name: Review production promotion, region: content}
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Field Notes, route: app, path: /dashboard/teams/product-engineering/apps/field-notes, region: content}
+          - {link: Staging, route: environment, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging, region: content}
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
+          - {link: View deployment, screen: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da, region: content}
     references:
       compact-dark: dashboard/changes/promote-field-notes-022/pin-changed/compact-dark.webp
       compact-light: dashboard/changes/promote-field-notes-022/pin-changed/compact-light.webp
@@ -12042,7 +12050,14 @@ screens:
       - label: "Reopen promotion review"
         destination: dashboard-changes-promote-field-notes-022-db83651d
         kind: open
-        control: {"role":"link","name":"View deployment review"}
+        promotionReview: reopen
+        control: {role: button, name: Review production promotion, region: content}
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Field Notes, route: app, path: /dashboard/teams/product-engineering/apps/field-notes, region: content}
+          - {link: Staging, route: environment, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging, region: content}
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
+          - {link: View deployment, screen: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da, region: content}
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/cancelled/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/cancelled/compact-light.webp
@@ -20081,6 +20096,24 @@ screens:
         control: {role: link, name: View deployment, region: content, verifiedRelease: Release ccccccc}
         via:
           - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
+      - label: "Prepare production promotion"
+        destination: dashboard-changes-promote-field-notes-022-db83651d
+        kind: submit
+        promotionReview: new
+        fieldObservation: candidate-verified
+        control: {role: button, name: Review production promotion, region: content}
+        via:
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
+          - {link: View deployment, screen: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da, region: content}
+      - label: "Review concurrent production change"
+        destination: dashboard-changes-promote-field-notes-022-pin-changed-81a11581
+        kind: submit
+        promotionReview: race
+        fieldObservation: concurrent-promotion
+        control: {role: button, name: Review production promotion, region: content}
+        via:
+          - {link: Deployments, route: deployments, path: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments, region: content}
+          - {link: View deployment, screen: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-light.webp

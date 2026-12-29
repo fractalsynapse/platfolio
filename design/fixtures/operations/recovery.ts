@@ -1,4 +1,4 @@
-import type { World } from '../entities/world.ts';
+import { changedProductionPin, type World } from '../entities/world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { changeFor } from './lifecycle.ts';
 import { denied, missing, ok, problem } from './response.ts';
@@ -80,7 +80,31 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
     plan.handover={recipientId:body.recipientId!,destination:body.destination!,
       source:{kind:'release',platformId:'workbench',releaseId:pin.releaseId!,version:pin.releaseId!},
       images:[{service:'web',digest:pin.digest}],...(previous && {restorePointId:previous.id,cutoff:previous.capturedAt})};
-  } else if (action!=='promote_release') plan.proposed=pin;
+  } else if (action==='promote_release') {
+    const stage=w.deployments.entries.find(d=>d.scope.installationId===w.installation.id &&
+      d.scope.teamId===teamId && d.scope.appId===path.appId && d.scope.environment==='staging' &&
+      d.id===body.stagingDeploymentId);
+    const applied=w.deployments.environments.get(path.appId!)?.find(e=>e.name==='staging')?.applied;
+    if (!stage || stage.state!=='succeeded' || !stage.applied || stage.applied.kind!=='release' ||
+        !stage.evidence.some(e=>e.source==='application' && e.result==='verified' && e.freshness==='current') ||
+        stage.applied.digest!==applied?.digest || stage.applied.digest!==plan.proposed?.digest ||
+        stage.applied.digest===pin.digest) return missing;
+    plan.proposed=structuredClone(stage.applied);
+    const previous=w.change;
+    if (previous) {
+      if (previous.plan.action!=='promote_release' || previous.plan.scope.appId!==path.appId ||
+          (!previous.plan.blockers.length && previous.operation?.state!=='cancelled'))
+        return problem(409,'Review the pending promotion first.');
+      w.pastPromotions.set(previous.plan.id,previous);
+      plan.id+='-review-'+(w.pastPromotions.size+1);
+      plan.digest='sha256:'+String(w.pastPromotions.size).padStart(64,'0');
+    }
+    if (w.promotionRace) {
+      plan.blockers=changeFor('promotion-stale',w.installation,time)!.plan.blockers;
+      current.applied=current.desired=changedProductionPin();
+      w.promotionRace=false;
+    }
+  } else plan.proposed=pin;
   change.environment=structuredClone(current);
   w.change=change;
   return ok(plan,201);

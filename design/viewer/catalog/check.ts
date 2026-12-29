@@ -154,12 +154,27 @@ for (const [id,s] of Object.entries(screens)) {
       const base=s.url!.split('?')[0]!;
       assert.equal(screens[action.destination]?.url,s.url===base?base+'?verification=1':base,id);
     }
+    if (action.promotionReview!==undefined) {
+      const phase=action.promotionReview;
+      assert.ok(['new','race','reopen','replace'].includes(phase),id);
+      const fresh=phase==='new'||phase==='race';
+      assert.equal(s.scenario,fresh?'field-source':phase==='replace'?'promotion-stale':'promotion-cancelled',id);
+      assert.equal(action.fieldObservation,fresh?(phase==='race'?'concurrent-promotion':'candidate-verified'):undefined,id);
+      assert.equal(action.kind,fresh?'submit':phase==='replace'?'recovery':'open',id);
+      assert.equal(screens[action.destination]?.scenario,phase==='race'?'promotion-stale':'promotion',id);
+      assert.equal(screens[action.destination]?.url,'/dashboard/changes/promote-field-notes-022',id);
+      assert.deepEqual(action.control,{role:'button',name:'Review production promotion',region:'content'},id);
+      assert.equal(action.via?.length,fresh?2:5,id);
+    }
     if (action.via!==undefined) {
-      assert.ok(action.via.length && action.control?.role==='link',id);
-      assert.equal(action.kind,'open',id);
-      const team=screens[action.destination]!.url!.split('/apps/')[0]!;
+      if (!action.promotionReview) {
+        assert.ok(action.via.length && action.control?.role==='link',id);
+        assert.equal(action.kind,'open',id);
+      }
+      const destinationPath=action.promotionReview?'/dashboard/teams/product-engineering/apps/field-notes/environments/staging':screens[action.destination]!.url!;
+      const team=destinationPath.split('/apps/')[0]!;
       assert.match(team,/^\/dashboard\/teams\/[^/]+$/,id);
-      assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
+      if (!action.promotionReview) assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
       const visited=new Set([id,action.destination]);
       for (const step of action.via) {
         const {link,region}=step;
@@ -170,8 +185,8 @@ for (const [id,s] of Object.entries(screens)) {
           assert.ok(step.route==='app' || step.route==='deployments' || step.route==='environment',id);
           const route=contract.routes[step.route]!.path;
           const app=team+'/apps/field-notes';
-          const env=screens[action.destination]!.url!.split('/environments/')[1]!.split('/')[0]!;
-          assert.ok(screens[action.destination]!.url!.startsWith(app+'/environments/'),id);
+          const env=destinationPath.split('/environments/')[1]!.split('/')[0]!;
+          assert.ok(destinationPath.startsWith(app+'/environments/'),id);
           assert.equal(step.path,route.replace('{teamSlug}','product-engineering')
             .replace('{appSlug}','field-notes').replace('{environment}',env),id);
         }
@@ -179,7 +194,7 @@ for (const [id,s] of Object.entries(screens)) {
         visited.add(screen);
       }
     }
-    if (action.fieldObservation!==undefined) {
+    if (action.fieldObservation!==undefined && !action.promotionReview) {
       assert.ok(['app-available','candidate-verified'].includes(action.fieldObservation),id);
       const available=action.fieldObservation==='app-available';
       assert.equal(s.url,'/dashboard/teams/product-engineering/apps/'+(available?'workbench':'field-notes/environments/staging'),id);

@@ -53,7 +53,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/events/field-notes' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     const event=await ctx.request.text();
-    if ((event!=='app-available' && event!=='candidate-verified') || !screen.actions?.some(a=>a.fieldObservation===event))
+    if ((event!=='app-available' && event!=='candidate-verified' && event!=='concurrent-promotion') || !screen.actions?.some(a=>a.fieldObservation===event))
       return new Response(null,{status:400});
     return new Response(null,{status:observeFieldNotes(w,event)?204:409});
   }

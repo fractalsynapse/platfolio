@@ -153,9 +153,10 @@ export function world(scenario: Scenario, origin: string) {
   if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
   if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
   const deployments = journal(installation,apps,timestamp,scenario);
+  if (scenario==='promotion-stale' && change) change.environment.applied=changedProductionPin();
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
-  return { searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { promotionRace:false, pastPromotions:new Map<string,NonNullable<typeof change>>(), searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
@@ -163,7 +164,11 @@ export function world(scenario: Scenario, origin: string) {
 }
 export type World = ReturnType<typeof world>;
 
-export type FieldObservation = 'app-available' | 'candidate-verified';
+export function changedProductionPin():Model['Pin'] {
+  return {kind:'release',releaseId:'field-notes-0.2.3',digest:'sha256:'+'3'.repeat(64),recipeDigest:'sha256:'+'e'.repeat(64)};
+}
+
+export type FieldObservation = 'app-available' | 'candidate-verified' | 'concurrent-promotion';
 
 // Another owner can finish provisioning Field Notes while the reviewer
 // inspects Workbench. Retain existing team records and the source build.
@@ -182,7 +187,7 @@ export function observeFieldNotes(w: World, event: FieldObservation) {
     w.deployments.entries.push(...source.entries);
   } else {
     const staging=w.deployments.environments.get(id)?.find(e=>e.name==='staging');
-    if (event!=='candidate-verified' || !app || app.teamId!==teamId ||
+    if ((event!=='candidate-verified' && event!=='concurrent-promotion') || !app || app.teamId!==teamId ||
         staging?.applied?.sourceCommit!=='381f7ac' ||
         w.deployments.entries.some(row=>row.id==='field-notes-022-staging')) return false;
     const release=journal(w.installation,[app],timestamp,'field-release');
@@ -193,6 +198,12 @@ export function observeFieldNotes(w: World, event: FieldObservation) {
     for (const item of verified.evidence) item.observedAt=timestamp;
     const current=release.environments.get(id)!.find(e=>e.name==='staging')!;
     for (const item of current.evidence) item.observedAt=timestamp;
+    const production=w.deployments.environments.get(id)?.find(e=>e.name==='production');
+    const pin=changeFor('promotion',w.installation,timestamp)!.plan.expected!;
+    if (!production || production.applied) return false;
+    production.applied=production.desired=pin;
+    production.evidence=[{source:'provider',result:'verified',freshness:'current',observedAt:timestamp,reference:pin.digest}];
+    w.promotionRace=event==='concurrent-promotion';
     Object.assign(staging,current);
     w.deployments.entries.push(verified);
   }
