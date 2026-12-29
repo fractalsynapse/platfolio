@@ -268,7 +268,7 @@ async function runCase(
       dock ||
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
-  const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared } =
+  const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
     await service.prepare(sessionScreen(id), s.scenario!, path, mode);
   if (replay) {
     record.notes.push(
@@ -613,7 +613,10 @@ async function runCase(
       return record;
     }
     if (action) {
+      beginInteraction();
       record.transition = await transition(web, nav, prefix, action);
+      for (const trace of run.state.traces)
+        if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;
     }
     for (const theme of themes)

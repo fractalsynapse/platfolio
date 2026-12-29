@@ -13,6 +13,7 @@ import { entryOutcome } from '../../../fixtures/entities/outcome.ts';
 export const handle = '4'.repeat(43);
 export async function lane() {
   let simulated = false;
+  let interaction = false;
   let injected = false;
   let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
   let prepared = false;
@@ -73,12 +74,17 @@ export async function lane() {
             : row.state.scenario === 'relay-unavailable'
               ? '/api/v2/account/password-reset'
               : undefined;
-        // Only the state replay and independent journey can submit the catalog's local forms. The API
-        // is the in-memory operation dispatcher, with no forwarding transport.
-        if (request.method !== 'POST' || (!simulated && request.url !== write)) return json({}, 405);
+        // Screenshot entry remains read-only. A trusted transition can use
+        // the same isolated fixture dispatcher as an independent journey.
+        if (
+          interaction
+            ? !['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method ?? '')
+            : request.method !== 'POST' || (!simulated && request.url !== write)
+        )
+          return json({}, 405);
         let body = '';
         for await (const chunk of request) body += chunk;
-        init.method = request.method;
+        init.method = request.method!;
         if (body) init.body = body;
         init.headers = Object.fromEntries(
           ['idempotency-key', 'if-match', 'content-type'].flatMap((key) =>
@@ -98,12 +104,14 @@ export async function lane() {
   });
   const url = await listen(api);
   return {
+    apiOrigin: url,
     async prepare(
       id: string,
       scenario: Scenario,
       path: string,
       mode: 'entry' | 'controls' | 'inputs' | 'journey' = 'entry',
     ) {
+      interaction = false;
       simulated = mode !== 'entry';
       prepared = false;
       injected = mode === 'inputs';
@@ -134,6 +142,7 @@ export async function lane() {
         scenario === 'report-confirmed' ? 'report-review' : scenario,
         origin,
       );
+      const current = run;
       support =
         mode === 'journey' && /^(report-|feedback)/.test(scenario)
           ? (await import('./reach-feedback.ts')).reporterApi(run.state)
@@ -155,6 +164,10 @@ export async function lane() {
         notes,
         run,
         expectedOutcome,
+        beginInteraction: () => {
+          if (run !== current) throw Error('Inactive interaction session');
+          interaction = true;
+        },
         prepared: () => prepared,
         destination: () => handoff,
       };

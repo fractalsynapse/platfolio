@@ -268,6 +268,7 @@ async function main() {
         ]);
         for (const site of ['web', 'design']) execute(['--filter', '@platfolio/' + site, 'run', 'build']);
       }
+      if (command === 'verify') execute(['exec', 'tsx', 'design/nav/test/ui-parity/action-session.ts']);
       // The previous report links into the directories being replaced. Never
       // present a stale pass or dangling evidence links during an interrupted run.
       const pending =
