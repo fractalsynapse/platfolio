@@ -21,6 +21,7 @@ const { positionals, values } = parseArgs({
     page: { type: 'string' },
     screen: { type: 'string' },
     recorded: { type: 'boolean' },
+    explain: { type: 'boolean' },
     full: { type: 'string' },
   },
 });
@@ -52,6 +53,12 @@ if (values.full) {
   mkdirSync(out, { recursive: true });
 } else if (!values.recorded) {
   mkdirSync(out, { recursive: true });
+  if (values.explain) {
+    if (kind !== 'actions') throw Error('Explain applies only to actions');
+    const targets = new Set(ids.flatMap(id=>catalog.screens[id]!.actions!.map(a=>a.destination)));
+    execFileSync('pnpm',['exec','tsx','design/nav/test/ui-parity/browser.ts',out,'--explain',...targets],
+      { stdio:'inherit' });
+  }
   execFileSync(
     'pnpm',
     [
@@ -60,6 +67,7 @@ if (values.full) {
       'design/nav/test/ui-parity/browser.ts',
       out,
       ...(kind === 'accessibility' || kind === 'matrix' ? [] : ['--' + kind]),
+      ...(values.explain ? ['--explain'] : []),
       ...ids,
     ],
     { stdio: 'inherit' },

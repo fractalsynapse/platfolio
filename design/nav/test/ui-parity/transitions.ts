@@ -404,7 +404,7 @@ export function uniqueState(
   );
 }
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string) {
   const [left, right] = await Promise.all([
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
@@ -434,8 +434,26 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       (k) => catalog.screens[k]!.url === catalog.screens[id]!.url,
     );
     const reference = (baseline ??= JSON.parse(readFileSync('design/ui-approved.json', 'utf8')).cells);
-    const hashes = trees.map(tree=>createHash('sha256').update(JSON.stringify(tree)).digest('hex'));
+    // Preserve the live comparison above, including every ThemeControl
+    // aria-pressed value. Entry samples apply light after hydration with
+    // System selected. Require that exact display as a second comparison.
+    const system = trees.every(tree => tree.theme === 'light dark');
+    if (system) {
+      await Promise.all([web,nav].map(page=>page.evaluate(() => {
+        if (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: light)').matches)
+          document.documentElement.dataset.theme = 'light';
+      })));
+    }
+    const samples = system ? await Promise.all([inspect(web,''), inspect(nav,prefix)]) : trees;
+    if (system) diffs.push(...compare(...samples));
+    const hashes = samples.map(tree=>createHash('sha256').update(JSON.stringify(tree)).digest('hex'));
+    // Diagnostic only. Compare to a separate entry capture after proving it
+    // matches the approved tree. Never use a direct load to accept a click.
+    const entry = entryFile && readFileSync(entryFile, 'utf8');
+    const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
+      ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
+      ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };

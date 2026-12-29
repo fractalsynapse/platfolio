@@ -44,6 +44,8 @@ for (const [id, s] of Object.entries(catalog.screens)) {
     const target = catalog.screens[a.destination]!;
     const audit = edge.result?.destinationAudit;
     if (audit) {
+      if (audit.explanation) console.log(id, a.label, JSON.stringify(
+        Array.isArray(audit.explanation) ? audit.explanation[0] : audit.explanation));
       const reason = audit.matches.includes(a.destination)
         ? 'duplicate state'
         : audit.matches.length ? 'different indexed state' : 'no exact indexed state';

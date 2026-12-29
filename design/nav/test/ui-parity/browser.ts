@@ -28,6 +28,8 @@ import { lane, handle } from './host.ts';
 
 const output = process.argv[2]!;
 const options = process.argv.slice(3);
+const explain = options.includes('--explain');
+if (explain) options.splice(options.indexOf('--explain'), 1);
 const linkStudy = options[0] === '--link-study';
 const discovering = options[0] === '--inventory';
 const actions = options[0] === '--actions';
@@ -159,6 +161,8 @@ async function sample(
           semantics: createHash('sha256').update(JSON.stringify(b)).digest('hex'),
         }
       : undefined;
+  if (explain && audit && width === 1440 && theme === 'light')
+    writeFileSync(join(output, 'details', id + '.entry.json'), JSON.stringify(b));
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
   if (linkStudy && audit) {
     const guide = catalog.screens[id]!.url!.startsWith('/docs/');
@@ -338,15 +342,8 @@ async function runCase(
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
   // Cookies are scoped to a host, not a port. Keep the web session cookie
   // out of the design middleware even though both origins use 127.0.0.1.
-  const createContext = (site:string) =>
+  const createContext = () =>
     browser.newContext({
-      // The approved 1440/light reference is an explicit theme, not the
-      // browser default ("light dark"). Supply the actual user preference
-      // once, before entry. The product must apply it through navigation.
-      ...(action && {storageState: {cookies:[], origins:[{
-        origin:new URL(site).origin,
-        localStorage:[{name:'platfolio.theme',value:'light'}],
-      }]}}),
       viewport: { width: 1440, height: 950 },
       locale: 'en-US',
       timezoneId: 'UTC',
@@ -354,7 +351,7 @@ async function runCase(
       serviceWorkers: 'block',
       colorScheme: 'light',
     });
-  const [live, preview] = await Promise.all([createContext(origin), createContext(design)]);
+  const [live, preview] = await Promise.all([createContext(), createContext()]);
   try {
     if (
       dock &&
@@ -728,7 +725,8 @@ async function runCase(
       const reports = action.expectedState === 'feedbackList'
         ? Array.from(run.state.reports.values(), r => ({message:r.message, status:r.status.replaceAll('_', ' ')}))
         : undefined;
-      record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state);
+      record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state,
+        explain ? join(output, 'details', action.destination + '.entry.json') : undefined);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;
