@@ -233,6 +233,7 @@ export function inputs() {
       'inventory',
       'queue',
       'installed',
+      'connections',
       'issuer-navigation',
     ].map((name) => 'design/nav/test/ui-parity/' + name + '.ts'),
     'design/nav/routes.mjs',

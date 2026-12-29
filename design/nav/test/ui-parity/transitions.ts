@@ -1,3 +1,4 @@
+import { connections } from './connections.ts';
 import { installed } from './installed.ts';
 import { supportQueue } from './queue.ts';
 import type { World } from '../../../fixtures/entities/world.ts';
@@ -278,6 +279,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           : (await play.isVisible()) &&
             !(await pause.count()) &&
             (await walkthrough.getByRole('button', { name: 'Select a release', pressed: true }).isVisible()));
+    } else if (state === 'hubConnections' || state === 'spokeConnections') {
+      const invalid = world ? await connections(page, world, path, state === 'hubConnections' ? 'hub' : 'spoke') : 'fixture';
+      if (invalid) return {status:'wrong connection records',invalid};
+      matched = heading === 'Connections';
     } else if (state === 'hubPins' || state === 'spokePins') {
       const invalid = world ? await installed(page, world, path, state === 'hubPins' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong integration pins',invalid};

@@ -14264,6 +14264,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/github/expired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/github/expired/compact-light.webp
@@ -14305,6 +14306,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/integration-readiness/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/integration-readiness/compact-light.webp
@@ -14325,6 +14327,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/marketplace/connect-later/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/marketplace/connect-later/compact-light.webp
@@ -14345,6 +14348,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/marketplace/disconnected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/marketplace/disconnected/compact-light.webp
@@ -14365,6 +14369,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/compact-light.webp
@@ -14385,6 +14390,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/ready/compact-light.webp
@@ -14405,6 +14411,7 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: hubConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/wrong-scope/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/wrong-scope/compact-light.webp
@@ -14425,6 +14432,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/connect-existing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/connect-existing/compact-light.webp
@@ -14445,6 +14453,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/existing-connected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/existing-connected/compact-light.webp
@@ -14465,6 +14474,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/key-revoked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/key-revoked/compact-light.webp
@@ -21931,6 +21941,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/product-engineering/connections/github/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/github/compact-light.webp
@@ -21951,6 +21962,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/product-engineering/connections/github/workbench-stage-blocker/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/github/workbench-stage-blocker/compact-light.webp
@@ -21971,6 +21983,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/product-engineering/connections/railway/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/railway/compact-light.webp
@@ -21991,6 +22004,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/product-engineering/connections/registry/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/registry/compact-light.webp
@@ -22011,6 +22025,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/product-engineering/connections/registry/create-key/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/registry/create-key/compact-light.webp
@@ -24476,6 +24491,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-light.webp
@@ -24525,6 +24541,7 @@ screens:
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
         control: {"role":"link","name":"Connections","region":"content"}
+        expectedState: spokeConnections
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-light.webp
