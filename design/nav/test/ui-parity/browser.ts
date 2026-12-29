@@ -626,9 +626,28 @@ async function runCase(
       pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
     );
     if (/^store-(hub|spoke)-.*-managed$/.test(s.scenario!)) {
-      const details = web.locator('main .workspace-list details').first();
-      if (!control && (await details.count()))
-        await details.locator('summary').evaluate((el) => (el as HTMLElement).click());
+      const id = new URL(s.url!, origin).searchParams.get('manage');
+      const pin = run.state.store.pins.find(item => item.id === id);
+      if (!id || !pin) throw Error('Missing indexed activation');
+      for (const page of pages) {
+        const details = page.locator('main details[data-activation]').filter({
+          has: page.locator('input[name=package][value="' + pin.package + '"]'),
+        });
+        const summary = details.locator('summary');
+        if (await details.count() !== 1 || await details.getAttribute('data-activation') !== id ||
+            !(await details.evaluate(el => el.hasAttribute('open'))))
+          throw Error('Incorrect owner management disclosure');
+        // Also exercise both state changes through the native control.
+        await summary.click();
+        await page.waitForURL(url => !url.searchParams.has('manage'));
+        if (await details.evaluate(el => el.hasAttribute('open'))) throw Error('Pin remained expanded');
+        await summary.click();
+        await page.waitForURL(url => url.searchParams.get('manage') === id);
+        await details.getByRole('button',{name:'Review disable',exact:true}).waitFor();
+        await summary.blur();
+        await page.mouse.move(0,0);
+        await page.evaluate(() => window.scrollTo(0,0));
+      }
     }
     // Reach the same pre-confirmation state with production controls.
     if (

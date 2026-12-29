@@ -34,6 +34,7 @@ const platformName = (platformId: string | undefined) => platforms.find(item => 
 const nextCursor = installed && view === 'installed' ? installed.nextCursor : releases?.nextCursor ?? catalog?.nextCursor;
 const nextQuery = nextCursor && new URLSearchParams({ view, cursor: nextCursor,
   ...(search ? { q: search } : {}), ...(integration ? { integration: integration.id } : {}) });
+const selectedPin = (Astro.locals.productUrl ?? Astro.url).searchParams.get('manage');
 const canAdd = role === 'spoke' && owner && installed;
 const packageId = (name: string) => name.split('/').at(-1) ?? name;
 ---
@@ -80,7 +81,7 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
             {item.blocker && <span>{item.blocker}</span>}</div>
         </div>
         <StatusChip tone={item.state === 'enabled' ? 'success' : item.state === 'disabled' ? 'neutral' : 'attention'}>{item.state[0]?.toUpperCase() + item.state.slice(1)}</StatusChip>
-        {owner && <details>
+        {owner && <details data-activation={item.id} open={selectedPin === item.id}>
           <summary>Manage</summary>
           <div class="integration-actions">
             <form method="post">
@@ -189,3 +190,15 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
   summary { cursor: pointer; font-weight: 600; }
   @media (max-width: 34rem) { .workspace-list > li { flex-wrap: wrap; } }
 </style>
+
+<script>
+  for (const panel of document.querySelectorAll<HTMLDetailsElement>('details[data-activation]')) {
+    panel.addEventListener('toggle', () => {
+      const url = new URL(location.href);
+      const id = panel.dataset.activation!;
+      if (panel.open) url.searchParams.set('manage', id);
+      else if (url.searchParams.get('manage') === id) url.searchParams.delete('manage');
+      if (url.href !== location.href) history.replaceState(history.state, '', url);
+    });
+  }
+</script>

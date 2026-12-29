@@ -15527,7 +15527,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-hub-github-managed
-    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed&manage=github-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."
@@ -15590,7 +15590,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-hub-railway-managed
-    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed&manage=railway-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."
@@ -24762,7 +24762,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-spoke-cloudflare-managed
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."
@@ -24891,7 +24891,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-spoke-codex-managed
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=codex-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."
@@ -24976,7 +24976,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-spoke-github-managed
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=github-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."
@@ -25103,7 +25103,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: store-spoke-server-managed
-    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed&manage=server-pin"
     state: managed
     evidence:
       - "Inspect the pinned version, effective scope and available changes."

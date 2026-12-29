@@ -275,7 +275,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       }
       if (state.startsWith('store-')) {
         const mode = state.split('-').slice(3).join('-');
-        if (['managed', 'masked', 'inherited', 'active', 'disabled'].includes(mode)) {
+        if (['masked', 'inherited', 'active', 'disabled'].includes(mode)) {
           const controls = document.querySelector<HTMLDetailsElement>('main .workspace-list details');
           if (controls) controls.open = true;
         }

@@ -17,6 +17,7 @@ const { positionals, values } = parseArgs({
     workflow: { type: 'string' },
     destination: { type: 'string' },
     label: { type: 'string' },
+    state: { type: 'string' },
     page: { type: 'string' },
     screen: { type: 'string' },
     recorded: { type: 'boolean' },
@@ -24,8 +25,8 @@ const { positionals, values } = parseArgs({
   },
 });
 const [kind] = positionals;
-if (!kind || !['accessibility', 'actions', 'inventory'].includes(kind))
-  throw Error('Specify accessibility, actions or inventory');
+if (!kind || !['accessibility', 'matrix', 'actions', 'inventory'].includes(kind))
+  throw Error('Specify accessibility, matrix, actions or inventory');
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json')).viewer;
 const ids = Object.keys(catalog.screens).filter(
@@ -33,6 +34,7 @@ const ids = Object.keys(catalog.screens).filter(
     (!values.screen || id === values.screen) &&
     (!values.destination || catalog.screens[id]!.actions?.some((a) => a.destination === values.destination)) &&
     (!values.label || catalog.screens[id]!.actions?.some((a) => a.label === values.label)) &&
+    (!values.state || catalog.screens[id]!.state === values.state) &&
     (!values.page || catalog.screens[id]!.page === values.page) &&
     (!values.workflow || catalog.workflows[values.workflow]?.screens.includes(id)) &&
     (kind !== 'accessibility' || before.screens[id]!.issues),
@@ -57,7 +59,7 @@ if (values.full) {
       'tsx',
       'design/nav/test/ui-parity/browser.ts',
       out,
-      ...(kind === 'accessibility' ? [] : ['--' + kind]),
+      ...(kind === 'accessibility' || kind === 'matrix' ? [] : ['--' + kind]),
       ...ids,
     ],
     { stdio: 'inherit' },
@@ -74,7 +76,7 @@ const mark = (key: string, id: string) => {
 };
 const approved = read('design/ui-approved.json').cells;
 for (const id of ids) {
-  if (kind === 'accessibility') {
+  if (kind === 'accessibility' || kind === 'matrix') {
     const row = read(join(out, 'screens', id + '.json'));
     for (const error of row.errors) mark(error, id);
     for (const width of [1440, 768, 360])
@@ -88,6 +90,8 @@ for (const id of ids) {
           mark('missing', key);
           continue;
         }
+        if (kind === 'matrix' && (cells[0].changed !== 0 || Object.keys(cells[0].counts).length))
+          mark('unequal paired entry', key);
         const audit = cells[0].audit;
         for (const side of ['design', 'web'])
           for (const problem of (audit[side] as Quality).problems) mark(problem, key + '/' + side);
@@ -166,5 +170,5 @@ writeFileSync(join(out, 'diagnosis.json'), JSON.stringify(results, null, 2));
 console.log(kind, ids.length, 'screens');
 for (const [key, rows] of Object.entries(results)) {
   console.log(key, rows.length, rows[0]);
-  if (kind === 'accessibility' && key !== 'semantics') process.exitCode = 1;
+  if (kind === 'matrix' || (kind === 'accessibility' && key !== 'semantics')) process.exitCode = 1;
 }
