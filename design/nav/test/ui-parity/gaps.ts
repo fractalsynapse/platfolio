@@ -24,3 +24,22 @@ export function gaps(entry: string, members: string[], edges: (key: string) => s
   }
   return { missing, roots };
 }
+
+// Suggest intermediate screens for review. These paths can cross workflow
+// boundaries and never count towards the in-workflow reachability check.
+export function bridges(entry:string, members:string[], edges:(id:string)=>string[]) {
+  const {missing, roots}=gaps(entry,members,edges);
+  const outside=new Set(missing);
+  const paths=new Map<string,string[]>(members.filter(id=>!outside.has(id)).map(id=>[id,[id]]));
+  const suggestions:string[][]=[];
+  for (const [id,path] of paths) {
+    for (const next of edges(id)) {
+      if (paths.has(next)) continue;
+      const route=[...path,next];
+      paths.set(next,route);
+      if (roots.some(group=>group.includes(next) && !group.some(key=>key!==next && paths.has(key))))
+        suggestions.push(route);
+    }
+  }
+  return suggestions;
+}

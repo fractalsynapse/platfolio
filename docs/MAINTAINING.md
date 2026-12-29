@@ -1684,6 +1684,10 @@ between the approved entry and the clicked page. The full examples are in
 serve as a reference. It cannot pass a click. The `arrivals.json` report
 distinguishes identical sibling states, other indexed states and arrivals
 without an exact match. For a filtered run, add `--partial` to `ui:diagnose`.
+Use `pnpm run ui:diagnose --actions <complete-action-report> --bridges` to
+find potential missing intermediate screens. Suggestions use captured actions
+that still match the index. Review the task and scope before adding a screen.
+Only a fresh in-workflow check establishes reachability.
 Use `--destination <screen-id>` on the actions command to check every source
 that leads to the same screen, including its other outgoing controls.
 Use `--workflow <id>` to measure the gaps in the index and in the graph of

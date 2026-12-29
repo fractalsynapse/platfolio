@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gaps } from './gaps.ts';
+import { gaps, bridges } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -14,4 +14,13 @@ test('identify required incoming transitions even for cycles with no isolated sc
   assert.deepEqual(report(), {missing:['blocked'], roots:[['blocked']]});
   edges.b!.push('blocked');
   assert.deepEqual(report(), {missing:[], roots:[]});
+});
+
+test('propose shortest external bridges without accepting them as workflow paths',()=>{
+  const links:Record<string,string[]>={start:['long','next'],long:['relay'],relay:['b'],
+    next:['short'],short:['a'],a:['b'],b:['a'],broken:[]};
+  const edges=(id:string)=>links[id]!;
+  const members=['start','next','a','b','broken'];
+  assert.deepEqual(bridges('start',members,edges),[['next','short','a']]);
+  assert.deepEqual(gaps('start',members,edges).missing,['a','b','broken']);
 });

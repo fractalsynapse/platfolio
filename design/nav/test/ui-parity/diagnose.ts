@@ -3,12 +3,14 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { bridges } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
 
 const { values } = parseArgs({
   options: {
+    bridges: { type: 'boolean' },
     inventory: { type: 'string' },
     actions: { type: 'string' },
     label: { type: 'string' },
@@ -21,6 +23,21 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
+if (values.bridges) {
+  const edges=new Map<string,string[]>();
+  for (const [id,s] of Object.entries(catalog.screens)) {
+    if (!values.actions) throw Error('Supply --actions <browser action report>');
+    const rows:Edge[]=JSON.parse(readFileSync(join(values.actions,'actions',id+'.json'),'utf8'));
+    edges.set(id,rows.filter(row=>accepted(row) && s.actions!.some(a=>
+      JSON.stringify(a)===JSON.stringify(row.action))).map(row=>row.action.destination));
+  }
+  for (const [id,w] of Object.entries(catalog.workflows)) {
+    if (values.workflow && values.workflow!==id) continue;
+    for (const path of bridges(w.entry,w.screens,key=>edges.get(key)!))
+      console.log(id,path.join(' → '));
+  }
+  process.exit(0);
+}
 if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
 const groups = new Map<string, unknown[]>();
 const read = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
