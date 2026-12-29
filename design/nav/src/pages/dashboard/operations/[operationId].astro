@@ -1,7 +1,6 @@
 ---
-import { decisionRecord } from '../../../../../../apps/web/src/server/decision.ts';
+import { decisionRecord, operationRevision } from '../../../../../../apps/web/src/server/decision.ts';
 import OperationPage from '@platfolio/ui/views/pages/OperationPage.astro';
-import { createHash } from 'node:crypto';
 import { connectionChangeName } from '../../../../../../apps/web/src/features/account/connections.ts';
 import { appRoutes, deployedWebUrl, environmentName } from '@platfolio/ui/regions/app-overview.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../apps/web/src/server/deployment-navigation.ts';
@@ -108,9 +107,7 @@ const successorBlocked = successor && operation.blockers.length > 0;
 const restoredBinding = cutover && operation.state === 'cancelled';
 const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
 // Stable evidence changes refresh the view while an operation is still active.
-const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
-const revision = createHash('sha256').update(JSON.stringify([operation.state, operation.firstAdministrator, checks, imagePreparation, operation.blockers,
-  operation.retryable, operation.cancellable, managed, operation.railwayAppRemoval])).digest('hex');
+const revision = operationRevision(operation);
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');

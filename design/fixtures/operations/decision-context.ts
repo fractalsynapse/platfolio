@@ -1,6 +1,6 @@
 import { catalog } from '../../viewer/catalog/index.ts';
 import { context } from '../runtime/session.ts';
-import { decisions, gatewayDecision } from '../scenarios/decisions.ts';
+import { decisions, decisionScenarios, gatewayDecision } from '../scenarios/decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
 
@@ -42,8 +42,15 @@ export function recordedDecision(w: World) {
       ['ready', 'entered', 'confirm', 'approved'].includes(seed.phase) && { instruction: seed.note }),
     ...(job && { operationId: job.id }),
   };
+  // Derive the title from the worker's actual record and stage. A phase
+  // shared by several scenarios cannot identify a specific result.
+  const matching = job && entry?.page==='review-plan' ? Object.values(catalog.screens).filter(s=>{
+    const record=decisionScenarios[s.scenario as keyof typeof decisionScenarios];
+    return s.page==='operation' && record?.id===job.planId && record?.phase===job.state &&
+      s.url==='/dashboard/operations/'+encodeURIComponent(job.id);
+  }) : [];
   const decisionSubject =
     change.summary ??
-    (entry?.page === 'operation' && job?.state === seed.phase ? entry.title : record.target);
+    (entry?.page === 'operation' && job?.state === seed.phase ? entry.title : matching.length===1 ? matching[0]!.title : record.target);
   return { decision, decisionSubject };
 }

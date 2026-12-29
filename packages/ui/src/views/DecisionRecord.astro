@@ -13,6 +13,7 @@ interface Props {
   description: string;
   plan: Schemas['Plan'];
   operation?: Schemas['Operation'] | undefined;
+  revision?: string | undefined;
   requestKey: string;
   submit: string;
   cancel: string;
@@ -45,7 +46,7 @@ const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
     </StatusChip>
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <OperationProgress working={['queued','applying','verifying'].includes(operation.state)} revision={operation.state} />
+  <OperationProgress working={['queued','applying','verifying'].includes(operation.state)} revision={Astro.props.revision ?? operation.state} />
   {operation.blockers.map(issue=><p role="status" class="workspace-error">{issue.message}</p>)}
   <div class="workspace-launch-layout workspace-full">
     <section>

@@ -1,3 +1,4 @@
+import { operationRevision } from '../../../../apps/web/src/server/decision.ts';
 import { planSubject } from '../../../fixtures/operations/decision-context.ts';
 import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
@@ -64,7 +65,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
     return Response.json({
       working: ['queued', 'applying', 'verifying'].includes(operation.state),
       ready: operation.state === 'succeeded',
-      revision: operation.state,
+      revision: operationRevision(operation),
       checks: operation.evidence.length,
       verified: operation.evidence.filter((e) => e.result === 'verified').length,
     });
@@ -75,9 +76,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
       ? change.summary
       : record.submit
     : progress
-      ? entry.page === 'operation' && operation?.state === phase
-        ? entry.title
-        : record.target
+      ? operation?.decisionSubject ?? record.target
       : entry.page === 'review-plan' && !change.approval
         ? entry.title
         : entry.page === 'operation' ? planSubject(change.decision.id) : 'Review change';
@@ -98,6 +97,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
       description: change.summary ?? record.target,
       plan,
       operation,
+      revision: operation && operationRevision(operation),
       progress,
       error,
       approved: Boolean(change.approval),
