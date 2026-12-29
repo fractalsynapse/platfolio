@@ -34,6 +34,12 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.reviewObservation) {
+    if (!edge.contracts || !edge.result || !('destinationAudit' in edge.result) ||
+        !edge.result.destinationAudit?.beforeHashes || !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (trace.some(line=>!line.startsWith('GET ')) || trace.filter(line=>line.startsWith('GET getPlan 200 ')).length<2) return false;
+  }
   if (edge.action.teamBallot) {
     const save=edge.action.teamBallot==='save';
     const via=['dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8'];

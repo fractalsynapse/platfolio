@@ -219,6 +219,8 @@ const {
   headerLabel,
   accessRequestsLink,
 } = Astro.props;
+const providerCheck = plan.action==='deploy' && !expired && !plan.blockers.length && plan.evidence?.find(e => e.source==='provider' && e.freshness==='current' &&
+  e.result==='verified' && !e.link && e.observedAt && e.reference);
 ---
 {workspacePlacement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
   <WorkspaceHeading title="Review automatic placement" {...(plan.changes[0] ? { description: plan.changes[0] } : {})} />
@@ -403,6 +405,7 @@ const {
       <div><dt>Eligible runners</dt><dd>{appPlacement.candidates.filter(candidate => candidate.state === 'eligible').length}</dd></div>
       {appPlacement.appExecutionProfile && <div><dt>Registry access</dt><dd>Scoped to the assigned runner and the reviewed private image digests</dd></div>}
     </WorkspaceFacts>}
+    {providerCheck && <p class="workspace-notice" role="status">{providerCheck.reference}</p>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {!rollback && !staging && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>

@@ -78,6 +78,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (at!==page.url()) throw Error('Review draft left the page');
     return {status:'review draft edited',draft:action.reviewDraft};
   }
+  if (action.reviewObservation) {
+    const address=page.url();
+    const url=new URL(address);
+    if (!world?.change || world.change.plan.blockers.length || world.change.approval || world.change.operation ||
+        url.pathname!==prefix+'/dashboard/changes/'+world.change.plan.id || url.search || url.hash)
+      throw Error('Unexpected change scope');
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        page.url()!==address || await page.locator('[data-preview-error]').count())
+      throw Error('Expected a direct read of the current plan');
+    const heading=await page.locator('main h1').innerText();
+    if (action.expectedHeading && heading!==action.expectedHeading) return {status:'wrong heading',heading};
+    return {status:'plan reread',heading,path:url.pathname.slice(prefix.length),requests:[200],methods:['GET']};
+  }
   if (action.teamBallot && action.teamBallot!=='save') {
     const url=new URL(page.url());
     const path=url.pathname.slice(prefix.length)+url.search;
@@ -818,8 +832,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.progressEvent) && source!==action.destination &&
-      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent)) {
+  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -839,7 +853,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     visited.push('team-ballot-readback');
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
-  const refreshed = !!(beforeHashes && action.progressEvent && left.status==='progress read' && right.status==='progress read');
+  const refreshed = !!(beforeHashes && (
+    action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
+    action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
   const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
   const ambiguous = edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';

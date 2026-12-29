@@ -14,10 +14,12 @@ const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
 const guide = process.argv.includes('--guide');
+const reconnect=process.argv.includes('--reconnected');
 const editions = process.argv.includes('--editions');
 const proposals = process.argv.includes('--proposals');
 const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
+  reconnect ? catalog.screens[id]!.scenario==='review-deploy-workbench-staging-041-resumed' :
   editions ? catalog.screens[id]!.page==='team-proposal-priorities' :
   proposals ? ['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page) :
   promotion ? catalog.screens[id]!.page==='operation' && catalog.screens[id]!.scenario?.startsWith('promotion-') :
@@ -69,6 +71,16 @@ for (const id of ids) {
         continue;
       }
       const prior = components.profiles[components.cells[key]];
+      if (reconnect) {
+        if (cells[0].changed!==0 || Object.keys(cells[0].counts).length ||
+            !isDeepStrictEqual(componentCell(audit),prior) || !isDeepStrictEqual(previous.design,audit.design)) {
+          fail('unexpected provider recovery difference');
+          continue;
+        }
+        reference.cells[key]={pixels,semantics};
+        changed.add(key);
+        continue;
+      }
       if (proposals) {
         if (pixels!==before.pixels || !isDeepStrictEqual(componentCell(audit),prior) ||
             !isDeepStrictEqual(previous.design,audit.design)) {
@@ -114,13 +126,14 @@ for (const [name, cells] of Object.entries(failures)) console.log(name, cells.le
 writeFileSync(join(out, 'proof.json'), JSON.stringify({ changed: [...changed], failures }, null, 2));
 assert.equal(Object.keys(failures).length, 0);
 assert.ok(changed.size);
+if (reconnect) assert.equal(changed.size,6);
 if (editions) assert.equal(changed.size,3*6);
 if (promotion) assert.equal(changed.size,4*6);
 reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason: editions ? 'Shared public revision history on team priority details. Removing only the revision region restores prior pixels and semantics.' : proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
+    reason: reconnect ? 'Show verified provider recovery evidence on the resumed staging plan. Removing only that status restores the prior pixels and semantics.' : editions ? 'Shared public revision history on team priority details. Removing only the revision region restores prior pixels and semantics.' : proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
       ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
       : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],

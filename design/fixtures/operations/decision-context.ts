@@ -12,6 +12,15 @@ export function planSubject(id: string) {
     screen.url === '/dashboard/changes/' + encodeURIComponent(id))?.title ?? 'Review change';
 }
 
+// A session keeps its entry bookmark after a blocker clears. The subject
+// follows the service's current plan, not the historical blocked heading.
+export function reviewSubject(screen: string, seed: NonNullable<NonNullable<World['change']>['decision']>) {
+  const entry=catalog.screens[screen];
+  const initial=decisionScenarios[entry?.scenario as keyof typeof decisionScenarios];
+  return initial?.phase==='blocked' && initial.id===seed.id && seed.phase==='review'
+    ? planSubject(seed.id) : entry!.title;
+}
+
 export function recordedDecision(w: World) {
   const change = w.change;
   const seed = change?.decision;
@@ -31,7 +40,7 @@ export function recordedDecision(w: World) {
     subject: change.summary
       ? record.submit
       : entry?.page === 'review-plan' && !change.approval
-        ? entry.title
+        ? reviewSubject(context.getStore()!.screen,seed)
         : entry?.page === 'operation' ? planSubject(seed.id) : 'Review change',
     target: change.summary ?? record.target,
     intent: record.submit,

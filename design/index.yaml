@@ -8129,6 +8129,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: seller-verified
         destination: dashboard-changes-activate-field-notes-021-596fec10
         kind: recovery
         expectedHeading: "Review and activate platform pricing"
@@ -8533,6 +8534,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: original-project-reconnected
         destination: dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7
         kind: recovery
       - label: "Back to team"
@@ -8879,6 +8881,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: backup-verified
         destination: dashboard-changes-export-workbench-staging-9711a42f
         kind: recovery
       - label: "Back to team"
@@ -9156,6 +9159,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: current-pin-replanned
         destination: dashboard-changes-mcp-redeploy-studio-web-staging-8444ba3f
         kind: recovery
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
@@ -9183,6 +9187,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: supporters-recounted
         destination: dashboard-changes-merge-dns-proposals-7e9cb7a8
         kind: recovery
         expectedHeading: "Review both proposals and the deduplicated supporter count"
@@ -9807,6 +9812,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: project-access-restored
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: recovery
       - label: "Back to team"
@@ -9834,6 +9840,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: replacement-verified
         destination: dashboard-changes-remove-workbench-staging-a5b01235
         kind: recovery
         expectedHeading: "Review permanent removal"
@@ -9953,6 +9960,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: isolated-target-verified
         destination: dashboard-changes-restore-studio-workspace-1c557a48
         kind: recovery
         expectedHeading: "Review exact point, target and write cutoff"
@@ -10095,6 +10103,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: consumer-migrated
         destination: dashboard-changes-retire-northline-identity-a03d3b73
         kind: recovery
       - label: "Back to team"
@@ -10522,6 +10531,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: hub-consent-restored
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: recovery
       - label: "Back to team"
@@ -10548,6 +10558,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: local-version-reconciled
         destination: dashboard-changes-update-studio-sandbox-from-spoke-78c5d934
         kind: recovery
       - label: "Back to team"
@@ -10574,6 +10585,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: hub-consent-restored
         destination: dashboard-changes-update-studio-sandbox-ed9133f9
         kind: recovery
       - label: "Back to team"
@@ -10601,6 +10613,7 @@ screens:
       - "The approval control is unavailable."
     actions:
       - label: "Review after resolving the blocker"
+        reviewObservation: local-version-reconciled
         destination: dashboard-changes-update-studio-sandbox-ed9133f9
         kind: recovery
       - label: "Back to team"

@@ -1,3 +1,4 @@
+import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
 import { observeFieldNotes } from '../../../fixtures/entities/world.ts';
@@ -217,11 +218,13 @@ async function sample(
       await marker.dispose();
       return {label,width,theme,state,changed,counts,examples,audit,previous};
     }
+    const reconnect=catalog.screens[id]!.scenario==='review-deploy-workbench-staging-041-resumed';
     const editions = catalog.screens[id]!.page==='team-proposal-priorities';
     const guide = catalog.screens[id]!.url!.startsWith('/docs/');
     const promotion = catalog.screens[id]!.scenario?.startsWith('promotion-');
     const history = catalog.screens[id]!.scenario==='promotion-verified';
     const links = pages.map((p) =>
+      reconnect ? p.locator('p.workspace-notice[role=status]') :
       editions ? p.getByRole('region',{name:'Proposal revisions'}) :
       p.getByRole('link', { name: promotion ? history?'Deployment history':'Refresh progress' : guide ? 'Help and documentation' : 'View plan', exact: true }),
     );
@@ -230,6 +233,11 @@ async function sample(
       if (cardinality.some((n) => n !== 1)) throw Error('Non-unique study link ' + id);
       const paths = await Promise.all(
         links.map(async (link, i) => {
+          if (reconnect) {
+            if (await link.innerText()!=='Railway reconnected to the original project. The release is still 0.4.1.')
+              throw Error('Incorrect provider recovery observation');
+            return catalog.screens[id]!.url!;
+          }
           if (editions) {
             const expected = new URL(catalog.screens[id]!.url!,pages[i]!.url());
             if (await link.getByRole('link').count()!==2) throw Error('Expected exactly two editions');
@@ -817,6 +825,12 @@ async function runCase(
         if (response.status!==204 || run.state.searchUnavailable!==(event==='recover'))
           throw Error('Unexpected search service state');
         run.state.searchUnavailable=event==='unavailable';
+      }
+      if (action.reviewObservation) {
+        const event=action.reviewObservation;
+        const response=await fetch(design+prefix+'/events/review',{method:'POST',headers:{origin:design},body:event});
+        if(response.status!==204 || !observeReview(run.state,event))
+          throw Error('Unmatched change review observation '+event);
       }
       if (action.progressEvent) {
         const event=action.progressEvent;

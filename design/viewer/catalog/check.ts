@@ -1,3 +1,4 @@
+import { reviewObservations } from '../../fixtures/operations/decisions.ts';
 import { ballotMigrations } from './ballot-migrations.ts';
 import { pageDifferences } from '../../nav/pages.mjs';
 import { applicationHost,routePattern,specificity } from './targets.ts';
@@ -169,6 +170,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open',id);
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
+    }
+    if (action.reviewObservation!==undefined) {
+      assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
+      assert.equal(action.kind,'recovery',id);
+      assert.equal(s.url,screens[action.destination]?.url,id);
+      assert.equal(action.label,'Review after resolving the blocker',id);
+      assert.ok(s.url?.startsWith('/dashboard/changes/') && s.state!==screens[action.destination]?.state && !action.control,id);
     }
     if (action.teamBallot || action.migratedFrom) assert.deepEqual(action,ballotMigrations.get(id),id);
     if (action.feedbackTask!==undefined) {

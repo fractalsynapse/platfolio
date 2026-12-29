@@ -26,6 +26,8 @@ export function decisionFor(key:string, installation:Model['Installation'], time
   const digest = 'sha256:'+createHash('sha256').update(JSON.stringify([id,scope,changes])).digest('hex');
   const plan:Model['Plan'] = { id,digest,scope,action,changes:[...changes],approval:'human',expiresAt:'2099-01-01T00:00:00Z',
     blockers:phase==='blocked'?[{code:'precondition_failed',message:note}]:[] };
+  if (seed===decisionScenarios['review-deploy-workbench-staging-041-resumed'])
+    recordReconnect(plan,time);
   if (action==='publish_release') plan.publication=publication(id,changes);
   if (action==='remove_private_workspace') plan.targetConnection='railway';
   if (action==='handover_app') plan.handover=handoverDetails(key,time);
@@ -116,4 +118,54 @@ export function submittedDecision(installation:Model['Installation'],time:string
     blockers:blocker?[{code:'precondition_failed',message:blocker}]:[]},
     decision:{...options,phase:'review',note:''},summary:record.target,time,origin:installation.origin,
     environment:{name:scope.environment??'production',state:'healthy',evidence:[]}};
+}
+
+// Events represent observations by the service between two human reads.
+// They cannot approve, submit, switch owners, or move the browser.
+export const reviewObservations = {
+  'review-activate-field-notes-021-blocked':'seller-verified',
+  'review-deploy-workbench-staging-041-railway-expired':'original-project-reconnected',
+  'review-export-workbench-staging-backup-unverified':'backup-verified',
+  'review-mcp-redeploy-studio-web-staging-stale':'current-pin-replanned',
+  'review-merge-dns-proposals-changed':'supporters-recounted',
+  'review-remove-studio-sandbox-reauthorize':'project-access-restored',
+  'review-remove-workbench-staging-blocked':'replacement-verified',
+  'review-restore-studio-workspace-blocked':'isolated-target-verified',
+  'review-retire-northline-identity-blocked':'consumer-migrated',
+  'review-update-studio-sandbox-from-spoke-reauthorize':'hub-consent-restored',
+  'review-update-studio-sandbox-from-spoke-stale':'local-version-reconciled',
+  'review-update-studio-sandbox-reauthorize':'hub-consent-restored',
+  'review-update-studio-sandbox-stale':'local-version-reconciled',
+} as const satisfies Partial<Record<keyof typeof decisionScenarios,string>>;
+
+export function observeReview(world:import('../entities/world.ts').World,event:string) {
+  const {change,scenario}=world;
+  if (!Object.hasOwn(reviewObservations,scenario) || !change || change.approval || change.operation) return false;
+  const key=scenario as keyof typeof reviewObservations;
+  const seed=decisionScenarios[key];
+  const {plan,decision}=change;
+  if (reviewObservations[key]!==event || !decision || decision.phase!=='blocked' ||
+      decision.id!==seed.id || plan.id!==seed.id || plan.action!==decisions[seed.id].action ||
+      plan.blockers.length!==1 || plan.blockers[0]?.code!=='precondition_failed' ||
+      plan.blockers[0]?.message!==seed.note || !seed.note) return false;
+  if (event==='project-access-restored') {
+    const connection=world.access.byTeam.get(plan.scope.teamId!)?.find(c=>c.id==='railway');
+    if (!connection || connection.status!=='expired' || connection.teamId!==plan.scope.teamId ||
+        !connection.evidence || connection.evidence.result!=='failed') return false;
+    connection.status='verified';
+    connection.evidence.result='verified';
+  }
+  if (event==='original-project-reconnected') recordReconnect(plan,change.time);
+  plan.blockers=[];
+  change.decision=event==='original-project-reconnected'
+    ? decisionScenarios['review-deploy-workbench-staging-041-resumed']
+    : {...seed,phase:'review',note:''};
+  return true;
+}
+
+function recordReconnect(plan:Model['Plan'],observedAt:string) {
+  plan.evidence=[...(plan.evidence??[]),{
+    source:'provider',result:'verified',freshness:'current',observedAt,
+    reference:decisionScenarios['review-deploy-workbench-staging-041-resumed'].note,
+  }];
 }
