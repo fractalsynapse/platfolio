@@ -154,6 +154,13 @@ for (const [id,s] of Object.entries(screens)) {
       const base=s.url!.split('?')[0]!;
       assert.equal(screens[action.destination]?.url,s.url===base?base+'?verification=1':base,id);
     }
+    if (action.control?.shortlist!==undefined) {
+      assert.equal(s.page,'team-proposal-priorities',id);
+      assert.equal(action.control.shortlist,true,id);
+      assert.equal(action.control.role,'link',id);
+      assert.equal(action.control.name,action.label,id);
+      assert.equal(screens[action.destination]?.url,s.url?.split('?')[0]+'?proposalId=guided-custom-domains',id);
+    }
     if (action.control?.releaseMenu) {
       assert.equal(s.page,'marketplace-release',id);
       assert.equal(action.control.role,'link',id);

@@ -193,10 +193,12 @@ async function sample(
       await marker.dispose();
       return {label,width,theme,state,changed,counts,examples,audit,previous};
     }
+    const editions = catalog.screens[id]!.page==='team-proposal-priorities';
     const guide = catalog.screens[id]!.url!.startsWith('/docs/');
     const promotion = catalog.screens[id]!.scenario?.startsWith('promotion-');
     const history = catalog.screens[id]!.scenario==='promotion-verified';
     const links = pages.map((p) =>
+      editions ? p.getByRole('region',{name:'Proposal revisions'}) :
       p.getByRole('link', { name: promotion ? history?'Deployment history':'Refresh progress' : guide ? 'Help and documentation' : 'View plan', exact: true }),
     );
     const cardinality = await Promise.all(links.map((link) => link.count()));
@@ -204,13 +206,24 @@ async function sample(
       if (cardinality.some((n) => n !== 1)) throw Error('Non-unique study link ' + id);
       const paths = await Promise.all(
         links.map(async (link, i) => {
+          if (editions) {
+            const expected = new URL(catalog.screens[id]!.url!,pages[i]!.url());
+            if (await link.getByRole('link').count()!==2) throw Error('Expected exactly two editions');
+            for (const [key,label] of [['current','Revision 2'],['original','Revision 1']] as const) {
+              const target=link.getByRole('link',{name:label,exact:true});
+              expected.searchParams.set('revisionId',key);
+              if (await target.getAttribute('href')!==expected.pathname+expected.search)
+                throw Error('Wrong edition link: '+id);
+            }
+            return catalog.screens[id]!.url!;
+          }
           const href = await link.evaluate((a) => new URL((a as HTMLAnchorElement).href).pathname);
           return i && href.startsWith(prefix + '/') ? href.slice(prefix.length) : href;
         }),
       );
       if (
         paths[0] !== paths[1] ||
-        (promotion ? paths[0] !== (history ? '/dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments' :
+        (editions ? paths[0]!==catalog.screens[id]!.url : promotion ? paths[0] !== (history ? '/dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments' :
             catalog.screens[id]!.url) : guide ? paths[0] !== '/docs' : !/^\/dashboard\/changes\/[^/]+$/.test(paths[0]!))
       )
         throw Error('Unexpected study targets ' + id);

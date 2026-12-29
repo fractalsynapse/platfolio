@@ -130,7 +130,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong release selector'};
     if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
   }
-  const group = action.control?.releaseMenu ? releases : action.control?.intro
+  const group = action.control?.shortlist
+    ? container.locator('[data-priority-workspace] details[open]').filter({hasText:'Shortlisted proposals'})
+    : action.control?.releaseMenu ? releases : action.control?.intro
     ? container.locator('section').filter({ has: page.getByRole('heading', { level: 1 }) })
     : navigation
       ? container.getByRole('navigation', { name: navigation, exact: true })
@@ -361,6 +363,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           ? !(await rows.getByRole('link',{name:'Preview restore impact',exact:true}).isVisible())
           : !(await page.getByRole('link',{name:'Clear filters',exact:true}).isVisible())))
       return {status:'incorrect proposal filter',path,requests};
+  }
+  if (action.control?.shortlist || action.control?.name.startsWith('Revision ')) {
+    const history=page.getByRole('region',{name:'Proposal revisions'});
+    const revision=after.searchParams.get('revisionId');
+    const edition=world?.priorities.editions.find(e=>e.id===(revision ?? 'current'));
+    if (!edition || after.pathname!==before.pathname || after.searchParams.get('proposalId')!=='guided-custom-domains' ||
+        !(await history.isVisible()) || await history.getByRole('link').count()!==world?.priorities.editions.length ||
+        await history.getByRole('link',{name:'Revision '+edition.revision,exact:true}).getAttribute('aria-current')!=='page' ||
+        !(await history.getByText(edition.changeNote!,{exact:true}).isVisible()) ||
+        !(await page.getByText(revision==='original'?'Identify missing DNS records during custom domain setup.':
+          'Show progress as the domain becomes available.',{exact:true}).isVisible()))
+      return {status:'incorrect proposal edition',path};
   }
   if (action.progressEvent) {
     if ((action.expectedHeading && heading!==action.expectedHeading) || before.href !== after.href || methods.join(',')!=='GET' || requests.join(',')!=='200' ||

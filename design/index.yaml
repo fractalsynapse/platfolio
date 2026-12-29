@@ -19194,6 +19194,7 @@ screens:
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
+        control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp
@@ -19216,6 +19217,7 @@ screens:
       - label: "Current revision"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7
         kind: open
+        control: {"role":"link","name":"Revision 2"}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/earlier-revision/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/earlier-revision/compact-light.webp
@@ -19283,6 +19285,7 @@ screens:
       - label: "Earlier revision"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812
         kind: open
+        control: {"role":"link","name":"Revision 1"}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/history/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/history/compact-light.webp
@@ -19329,6 +19332,10 @@ screens:
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
         kind: open
         control: {"role":"link","name":"Back to proposal search"}
+      - label: "Current revision"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7
+        kind: open
+        control: {"role":"link","name":"Revision 2"}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/compact-light.webp
@@ -19352,6 +19359,7 @@ screens:
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
+        control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/compact-light.webp
@@ -19397,6 +19405,7 @@ screens:
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
+        control: {"role":"link","name":"Guide custom domain setup","shortlist":true}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/compact-light.webp

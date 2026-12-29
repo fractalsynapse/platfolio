@@ -14,9 +14,11 @@ const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
 const guide = process.argv.includes('--guide');
+const editions = process.argv.includes('--editions');
 const proposals = process.argv.includes('--proposals');
 const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
+  editions ? catalog.screens[id]!.page==='team-proposal-priorities' :
   proposals ? ['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page) :
   promotion ? catalog.screens[id]!.page==='operation' && catalog.screens[id]!.scenario?.startsWith('promotion-') :
   catalog.screens[id]!.url?.startsWith(guide ? '/docs/' : '/dashboard/operations/'),
@@ -58,7 +60,7 @@ for (const id of ids) {
         fail('unexplained change');
         continue;
       }
-      if (promotion && (cells[0].changed!==0 || Object.keys(cells[0].counts).length)) {
+      if ((promotion || editions) && (cells[0].changed!==0 || Object.keys(cells[0].counts).length)) {
         fail('unequal promotion views');
         continue;
       }
@@ -81,7 +83,8 @@ for (const id of ids) {
         const controls = { ...quality.controls };
         const name = guide ? 'document/a enabled' : 'content/a enabled';
         if (!controls[name]) return quality;
-        if (--controls[name] === 0) delete controls[name];
+        controls[name] -= editions ? 2 : 1;
+        if (controls[name] === 0) delete controls[name];
         return { ...quality, controls };
       };
       if (
@@ -94,7 +97,7 @@ for (const id of ids) {
       const action = catalog.screens[id]!.actions?.find(
         (a) => promotion ? !!a.progressEvent || a.label==='Deployment history' : a.label === (guide ? 'Help and documentation' : 'View plan'),
       );
-      if ((promotion && !action) || (action && catalog.screens[action.destination]!.url !== href)) {
+      if ((promotion && !action) || (!editions && action && catalog.screens[action.destination]!.url !== href)) {
         fail('wrong plan');
         continue;
       }
@@ -106,17 +109,18 @@ for (const id of ids) {
       changed.add(key);
     }
 }
-console.log(proposals ? 'Proposal screens' : guide ? 'Guide screens' : 'Operation screens', ids.length, 'proven link changes', changed.size);
+console.log(editions ? 'Revision screens' : proposals ? 'Proposal screens' : guide ? 'Guide screens' : 'Operation screens', ids.length, 'proven link changes', changed.size);
 for (const [name, cells] of Object.entries(failures)) console.log(name, cells.length, cells[0]);
 writeFileSync(join(out, 'proof.json'), JSON.stringify({ changed: [...changed], failures }, null, 2));
 assert.equal(Object.keys(failures).length, 0);
 assert.ok(changed.size);
+if (editions) assert.equal(changed.size,3*6);
 if (promotion) assert.equal(changed.size,4*6);
 reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason: proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
+    reason: editions ? 'Shared public revision history on team priority details. Removing only the revision region restores prior pixels and semantics.' : proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
       ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
       : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],
