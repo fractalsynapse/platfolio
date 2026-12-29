@@ -18306,6 +18306,11 @@ screens:
         kind: open
         control: {"role":"link","name":"Technical review"}
         expectedState: technicalQueue
+      - label: "Verify staging evidence"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-staging-43939be3
+        kind: submit
+        control: {role: button, name: Verify staging evidence}
+        candidateDeploymentId: bf778a64-e230-4b3e-bca7-38f56d145642
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-light.webp
@@ -18411,6 +18416,11 @@ screens:
         kind: open
         control: {"role":"link","name":"Technical review"}
         expectedState: technicalQueue
+      - label: "Verify staging evidence"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-revised-3e95e404
+        kind: submit
+        control: {role: button, name: Verify staging evidence}
+        candidateDeploymentId: 20863216-fd17-4b1d-86a9-7d27a9d0621e
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-light.webp

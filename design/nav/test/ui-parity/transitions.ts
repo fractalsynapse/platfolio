@@ -78,6 +78,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (at!==page.url()) throw Error('Review draft left the page');
     return {status:'review draft edited',draft:action.reviewDraft};
   }
+  if (action.candidateDeploymentId) {
+    const input=page.getByRole('textbox',{name:'Verified staging operation ID',exact:true});
+    if (!await input.isEditable() || await input.inputValue()) throw Error('Expected an empty staging operation ID');
+    await input.fill(action.candidateDeploymentId);
+  }
   if (action.approveCandidate) {
     const start=page.url();
     const main=page.locator('main');

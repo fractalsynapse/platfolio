@@ -113,8 +113,24 @@ export function triageOperation(w:World,op:string,path:Record<string,string>,bod
         review.state='implementing';
         review.evidence!.push(observation('Implementation linked.'));
       } else if (action==='staging' && review.state==='implementing' && body.candidateDeploymentId) {
+        const appId='product-engineering-studio-workbench';
+        const active=w.deployments.environments.get(appId)?.find(e=>e.name==='staging');
+        const candidate=w.deployments.entries.find(row=>row.id===body.candidateDeploymentId);
+        if (review.id!==reviewId || !candidate || candidate.scope.installationId!==w.installation.id ||
+            candidate.scope.teamId!=='product-engineering' || candidate.scope.appId!==appId ||
+            !w.teams.some(t=>t.id===candidate.scope.teamId && t.role==='owner') ||
+            candidate.scope.environment!=='staging' || candidate.state!=='succeeded' || !candidate.applied ||
+            candidate.applied.digest!==active?.applied?.digest ||
+            !candidate.evidence.some(e=>e.source==='application' && e.result==='verified' && e.freshness==='current'))
+          return problem(409,'Verify the active staging deployment before continuing.');
+        const revised=review.evidence!.some(item=>item.link?.rel==='staging');
+        if (revised && candidate.applied.releaseId!=='0.4.1')
+          return problem(409,'A returned candidate requires a new deployment.');
         review.state='staging';
-        review.evidence!.unshift(state.stage);
+        review.evidence![0]!.reference='Guide custom domain setup';
+        const evidence=structuredClone(state.stage);
+        if (revised) evidence.reference='Revised candidate 2 passed staging checks.';
+        review.evidence!.splice(1,0,evidence);
         state.approved=false;
       } else if (action==='return_for_revision' && review.state==='staging' && body.reason) {
         review.state='implementing';

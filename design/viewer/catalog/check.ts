@@ -163,6 +163,14 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.candidateDeploymentId!==undefined) {
+      const revised=s.scenario==='triage-returned';
+      assert.ok(revised || s.scenario==='triage-implementing',id);
+      assert.equal(action.kind,'submit',id);
+      assert.equal(screens[action.destination]?.scenario,revised?'triage-revised':'triage-first',id);
+      assert.match(action.candidateDeploymentId,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,id);
+      assert.equal(action.control?.name,'Verify staging evidence',id);
+    }
     if (action.approveCandidate!==undefined) {
       assert.equal(action.approveCandidate,true,id);
       assert.equal(action.kind,'submit',id);

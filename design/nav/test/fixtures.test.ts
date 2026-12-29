@@ -539,3 +539,22 @@ test('a new promotion binds the verified staging record and never reuses a stale
     }
   }
 });
+
+test('a returned proposal requires a different verified staging deployment in the right app',async()=>{
+  const {state,client}=fixture('triage-returned');
+  const path={teamId:'fractalsynapse',projectId:'platfolio',reviewId:'review-dns'};
+  const record=(candidateDeploymentId:string)=>client.PUT(
+    '/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery',
+    {params:{path,...params},body:{state:'staging',candidateDeploymentId}});
+  for (const other of ['bf778a64-e230-4b3e-bca7-38f56d145642','87f6a3fc-e332-4dd4-a094-128482dcf067']) {
+    assert.equal((await record(other)).response.status,409);
+    assert.equal(state.triage.reviews[0]?.state,'implementing');
+  }
+  const result=await record('20863216-fd17-4b1d-86a9-7d27a9d0621e');
+  assert.equal(result.data?.state,'staging');
+  assert.deepEqual(result.data?.evidence?.map(row=>row.reference),[
+    'Guide custom domain setup','Revised candidate 2 passed staging checks.',
+    'Candidate 1 · DNS status verified on staging.','Status resets when reopening Domains.',
+  ]);
+  assert.equal(state.triage.approved,false);
+});
