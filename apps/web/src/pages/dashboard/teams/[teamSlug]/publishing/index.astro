@@ -21,7 +21,7 @@ const deploymentQuery = deploymentId ? '?' + new URLSearchParams({
   deployment: deploymentId, ...(Astro.url.searchParams.get('pinned') === '1' ? { pinned: '1' } : {}),
 }) : '';
 const appId = Astro.url.searchParams.get('app') ?? '';
-const create = team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
+const create = !hub && team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
 const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
 let error: string | undefined;
 if (!integrations && Astro.request.method === 'POST' && create) {
@@ -43,7 +43,7 @@ if (!integrations && Astro.request.method === 'POST' && create) {
   }
   error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
 }
-const result = integrations ? undefined : await client.GET('/teams/{teamId}/listings', { params: {
+const result = integrations ? undefined : await client.GET(hub ? '/teams/{teamId}/published-platforms' : '/teams/{teamId}/listings', { params: {
   path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
 } }).catch(() => null);
 if (!integrations && !result?.data) return sessionUnavailable();
@@ -59,6 +59,7 @@ const items = result?.data?.items ?? [];
 const nextCursor = result?.data?.nextCursor;
 
 const pageProps = {
+  hub,
   team,
   teams,
   sellerAvailable: Boolean(seller?.data || offers?.data),

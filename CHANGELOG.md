@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Serve the Hub Publishing entry with its published release list and wire the product checkout and signed webhook to the same scoped live Stripe provider (#288).
+
 - Let the configured first-party publisher review one-time paid release offers while Stripe is off or checkout is paused (#288).
 
 - Let the approving Hub team owner finish an already-applied Railway workspace update from its operation after verifying the private workspace.
