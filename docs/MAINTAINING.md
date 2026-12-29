@@ -1647,10 +1647,22 @@ An action in `design/index.yaml` requires a label, destination screen and kind
 (`open`, `submit` or `recovery`). By default the label is the exact accessible name.
 Use `control: { role: link, name: "Your workspaces" }` when the displayed name
 differs from the action description. Supported roles are link, button, menuitem
-and tab. Submissions default to button. An ambiguous address needs a distinguishing
-`expectedHeading`. Missing, disabled and ambiguous controls remain unresolved.
+and tab. Add `region` for repeated controls or `menu` for the accessible label
+of the enclosing disclosure. Replay opens the named disclosure with a trusted
+click before resolving the control. Submissions default to button. An ambiguous address needs a distinguishing
+`expectedHeading` or an exact match in both browsers to a unique approved semantic tree. Missing, disabled and ambiguous controls remain unresolved.
 An alternate link is a diagnostic hint only. The validator never follows the
 expected address to manufacture an arrival.
+
+For bulk repairs, preserve the first full run outside its output directory.
+Build the local web and design applications from current sources. Run
+`pnpm run ui:repair inventory --from <original-run> --out <inventory>`, then
+`pnpm run ui:plan --inventory <inventory>`. Review the suggested names,
+disclosures and additional graph edges in `plan.json`. Use the same command
+with `--write` to apply the suggestions to the unchanged catalog. The planner
+cannot certify a transition. Run `pnpm run ui:repair actions --from <original-run> --out <actions>`
+for paired clicks and `progress.json`. The comparison rejects missing original
+actions. Run the complete gate for acceptance.
 
 Open `test-results/ui-parity/report.html` and filter by **Unconfirmed actions**
 or **Layout or accessibility**. The visual verdict alone cannot establish

@@ -117,6 +117,23 @@ test('trusted clicks must reach both intended addresses with equivalent content'
       expectedHeading: 'Home',
     });
     assert.equal(click.passed, true, JSON.stringify(click));
+    for (const page of [web, design]) {
+      const base = page === web ? '' : prefix;
+      await page.goto('http://127.0.0.1' + base + '/start');
+      await page.locator('main').evaluate((el, url) => {
+        el.innerHTML +=
+          '<div data-region="header"><details><summary aria-label="Account menu">Menu</summary><a href="' +
+          url +
+          '">Home</a></details></div>';
+      }, base + '/');
+    }
+    const menu = await transition(web, design, prefix, {
+      ...action,
+      destination: 'home-c14cecec',
+      expectedHeading: 'Home',
+      control: { role: 'link', name: 'Home', region: 'header', menu: 'Account menu' },
+    });
+    assert.equal(menu.passed, true, JSON.stringify(menu));
   } finally {
     await browser.close();
   }

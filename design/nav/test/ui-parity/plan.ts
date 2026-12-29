@@ -131,6 +131,17 @@ for (const key of selected)
 // Extend each workflow's graph with the smallest set of additional
 // navigations needed to reach previously disconnected members. Shared routes
 // require separate state evidence and are never assigned by URL alone.
+const sameScenario = (source: string, target: string) => {
+  const s = screens[source]!,
+    t = screens[target]!;
+  return (
+    !!s.scenario &&
+    s.url !== t.url &&
+    s.scenario === t.scenario &&
+    !t.parity &&
+    Object.values(screens).filter((x) => x.url === t.url && x.scenario === s.scenario).length === 1
+  );
+};
 const unique = new Set(
   Object.values(screens)
     .map((s) => s.url)
@@ -147,7 +158,7 @@ for (const [wid, w] of Object.entries(catalog.workflows)) {
       if (
         !members.has(link.destination) ||
         seen.has(link.destination) ||
-        !unique.has(screens[link.destination]!.url)
+        (!unique.has(screens[link.destination]!.url) && !sameScenario(id, link.destination))
       )
         continue;
       const actions = screens[id]!.actions!;

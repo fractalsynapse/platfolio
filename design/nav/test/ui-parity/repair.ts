@@ -51,6 +51,7 @@ if (!values.recorded) {
   writeFileSync(join(out, 'selection.json'), JSON.stringify({ ids, kind, signature }));
 } else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))
   throw Error('Selection or source changed');
+const progress: Record<string, string[]> = {};
 const results: Record<string, string[]> = {};
 const mark = (key: string, id: string) => {
   (results[key] ??= []).push(id);
@@ -87,11 +88,36 @@ for (const id of ids) {
     const edges: (typeof before.screens)[string]['actions'] = read(join(out, 'actions', id + '.json'));
     if (JSON.stringify(edges.map((e) => e.action)) !== JSON.stringify(catalog.screens[id]!.actions))
       throw Error('Action inventory changed ' + id);
+    const key = (e: (typeof edges)[number]) =>
+      JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
+    const previous = new Map(before.screens[id]!.actions.map((edge) => [key(edge), edge]));
+    for (const edge of edges) {
+      const old = previous.get(key(edge));
+      const change = old
+        ? accepted(old)
+          ? accepted(edge)
+            ? 'retained'
+            : 'regressed'
+          : accepted(edge)
+            ? 'repaired'
+            : 'outstanding'
+        : accepted(edge)
+          ? 'new confirmed'
+          : 'new unconfirmed';
+      (progress[change] ??= []).push(id + ' · ' + key(edge) + ' · ' + diagnosis(edge));
+      previous.delete(key(edge));
+    }
+    if (previous.size)
+      throw Error('Lost original actions ' + id + ': ' + Array.from(previous.keys()).join(', '));
     for (const edge of edges) {
       mark(diagnosis(edge), id + ' · ' + edge.action.label);
       if (!accepted(edge)) process.exitCode = 1;
     }
   }
+}
+if (kind === 'actions') {
+  writeFileSync(join(out, 'progress.json'), JSON.stringify(progress, null, 2));
+  for (const [key, items] of Object.entries(progress)) console.log(key, items.length);
 }
 writeFileSync(join(out, 'diagnosis.json'), JSON.stringify(results, null, 2));
 console.log(kind, ids.length, 'screens');
