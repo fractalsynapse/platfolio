@@ -19347,27 +19347,27 @@
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/1440/light": {
       "pixels": "392b3ee80fc95df2d5a3d47157d5c3ae42b5ca685553d1e080cfa538a5a37399",
-      "semantics": "c5983d8a61e9b5d88d95f468f81aca57b8e239fd976f00abd49b6182fd4fb9c7"
+      "semantics": "1f8c6972a7a64aba4b873ec98479f0a7a2b70dc4e157211e19e70c3f07770804"
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/1440/dark": {
       "pixels": "80e51d88a0481972055f70aa3dd4cf432c4fc0a3d3e9fe7cb2c07d7c353d8375",
-      "semantics": "45973256316020ec1622373dca183c7e89a1b32c4d5d06ce115fe48aac17852d"
+      "semantics": "c0628bf0e44713a20652211e320de728213ab27f3b3836dc1088af1ed458bc63"
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/768/light": {
       "pixels": "e7628ca9eeb24c0301851856a7dd5a88b6a761c6baa62b61967f98d27e2620a1",
-      "semantics": "9c8cbb60dca416508ccdb9f456d2514ac38f1a471ee5cbc93ceaf30811c94342"
+      "semantics": "cc931a6d50e33216ed2ae3ddf3f3a1ea3b44979a44fafe7b387c63e0c1a2be3e"
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/768/dark": {
       "pixels": "fd3c31c8954c4de77c29fc465073fb90780443b930a4df45bd9f8840212ff386",
-      "semantics": "0972573fda3a453dd76d82400aeec2b40acea0f3233378296a63e145ec4f1b17"
+      "semantics": "abfa8a453ca6439ae934cef0ac71fb513fc7702072076a8a9d89cc3f9880873f"
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/360/light": {
       "pixels": "715030e7d630d82a7f21174a679e04df400d02aa457063a542a18e9bd713564e",
-      "semantics": "f980b6807b068e9f8bfaf204ff49e37ff64f218dc658239dbdcb5315269d4b89"
+      "semantics": "a7fccaecc0b67f11360e68ec3110477fc98fe08c02ef7af0c0cf764025b23509"
     },
     "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a/360/dark": {
       "pixels": "5869a6ae33d81ed82d5a8a2113ac1fc3590940aa7b8e59dab2f426908f8d3b1e",
-      "semantics": "3a0de9d77b0497c66a71ae2d1110e95db1398f6e3b6fb62fecd60e3461540357"
+      "semantics": "5a7e8dfa4a9e44d5b7d3df6650841d5903cca218ba2987f1f33aeee68ddadf8d"
     },
     "dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-oauth-a7ed6ba5/1440/light": {
       "pixels": "61a9b511da3d9e46da8792aa8b1343008937a24bfdddda5990085c015ccc8f96",
@@ -25011,75 +25011,75 @@
     },
     "managed-app-install/1440/light": {
       "pixels": "7820ef23ab1f1b5c303c79d0fa53a5f19d26a684e3c57b7bac1b0d2bbe4c8b3c",
-      "semantics": "5aa89877c8836702546915fd58085ad4cf7a47cc2d118ff94e732effddf0f3bb"
+      "semantics": "da21ced5c6e133024443dcc9eb6afadf21326345d35f8cfd7655a78cef12399c"
     },
     "managed-app-install/1440/dark": {
       "pixels": "d30bb67a951d704b500c3602cd46cacb68d671eb03c0480b20651c8779797783",
-      "semantics": "2d726690fab8fb943d4238eb4a52d1e3d45c7545afa6d67ac7e913cd3ca71ee4"
+      "semantics": "ffb38ceb6615c2c6099233065789347c2b379d4039e1064e07cf6715b1c4f31c"
     },
     "managed-app-install/768/light": {
       "pixels": "7b06db8c46f626296417dfd13772814aaaa27c4be6bdfb5ef4dd0ca057ec34ec",
-      "semantics": "ec13a54df6ad5369db08c6525d9c6c0c6f2393a18f93c3d08b4148f5a82ad8dd"
+      "semantics": "7731b45e43416caf28bbaa9ee39db820178f73223b34106b58795326b1cabceb"
     },
     "managed-app-install/768/dark": {
       "pixels": "4dcd1d730d044bbe6d1f1742b01f1e77e5393f206a477bd994cf50f890d96927",
-      "semantics": "344d6aa503aa39eb1490f55ff1dc0850b094a5a6e682bd8bb1acb9ed71e1e5fc"
+      "semantics": "1bc65c04fcb1cd72da44922a1dc2c6e827871ceed9d0e759cb0de84654fd63db"
     },
     "managed-app-install/360/light": {
       "pixels": "76fd64305168c6e89e9d2ed76ca7061a14c00dc239e04fe4edb893e0fa6fadec",
-      "semantics": "8123da0d296d9f505bff1a95b9810f64beda150acd4f2daaea15e4c1eef420ca"
+      "semantics": "dfc877c6998f08384c3d89a19688689cdf61fafcb9a03d98fcd80300db2678ba"
     },
     "managed-app-install/360/dark": {
       "pixels": "53d3407604adf8d04106088ffb0280f4020c96b0ae83673bbcd245e7164ef395",
-      "semantics": "cf082286b7ad9f889b6834f267ec20d3adb930f45e5abb5984416b0407179773"
+      "semantics": "a230da078c86f55324c1e3e5487bae31059a06f46bdb78a38be4d73b9bf00c20"
     },
     "managed-app-configure-services/1440/light": {
       "pixels": "28f9e636a2de5ffe7ef5dcb925f719289edf1fe9c29f715ee78967a93ba4f17d",
-      "semantics": "d3d733307a0a33b810c6b670df489f011d37cb7303f8440647320d2f95352916"
+      "semantics": "76c8248a7ecf98c1777091ebe60e791a20647392119919765cdfea68f0762e7c"
     },
     "managed-app-configure-services/1440/dark": {
       "pixels": "9656c6e85f51022790c48319f9cbe3282da0d00b977d68a9081fcf3cfa3e62b7",
-      "semantics": "56ebc770fc2b9ad662ba4823b80c6b72f11f47ba2c888cb20d8a5a2dd831f9d4"
+      "semantics": "8e05fc6944f08305628bba160bced4881d20a84bd753d12581f87fc87a90d597"
     },
     "managed-app-configure-services/768/light": {
       "pixels": "2f92e7b5256dbd0a2209d0a4be35a38d8dcc56be9e2c3f3115d9486b07b1f700",
-      "semantics": "d3b11029ccfd230d89f866232fe4bec2ba677b9b503c1014292374ca8280734e"
+      "semantics": "8dbef686029d1139198208468be7ccf0e21089dbd965884c35aa9cc8b66ea424"
     },
     "managed-app-configure-services/768/dark": {
       "pixels": "1a8a8be608526fa000b6ed303376247345f26fe61ecd7a85c7364ed36d33f7dd",
-      "semantics": "77a4626c3c1c09782358357f438a18b1c75fce6f3ab246091e7cfdca3e1c5da8"
+      "semantics": "3d063a08100193517ceb494bd0676e8694a25a35c9cc735eff5c9c744838c2f4"
     },
     "managed-app-configure-services/360/light": {
       "pixels": "8d405e2d15c3d064d03e320b5eab39e9b6fee86f867ebc3624257e49b50330ec",
-      "semantics": "416c3408362326dca0ebf6dec82b38f2e419b872046da2aa6ff2c7ced3926e08"
+      "semantics": "02f91c131f80dd7bb09f7c3f416c4f71eed0dc6e0ab57ba5cf402a8943458478"
     },
     "managed-app-configure-services/360/dark": {
       "pixels": "a2a8762582b1f2d10135553fe5f9848607c38467e203eea8240a4f36cbe609bd",
-      "semantics": "fe42c7b3590994f9a7801f561086a8c37d972d542f442ea295afabf0ff72788b"
+      "semantics": "baad79069e08b7c5e0022e370e3a4f0babb6078df5e8b06d3889dfa9f098f829"
     },
     "managed-app-storage-choice/1440/light": {
       "pixels": "93cada19e2c9c432b5d7f23e73941674136c6881e2b7447d68894c455ff94c13",
-      "semantics": "5a29899633845ea6a0a20561fbe79d728f36828bad22078b1c4d6bc60e99880b"
+      "semantics": "2d2339a03267c486d34c258b2df5625f56814930eae5f9f085e0b333bf7a5c08"
     },
     "managed-app-storage-choice/1440/dark": {
       "pixels": "18dbd1d4306ec18d60a4415d9559fab0d3ae729d22146b7314d78dcdab60a868",
-      "semantics": "4a501f9c4b429b31dd3c4bc5248bc43301447b429af3f486875f119c82567793"
+      "semantics": "13d54ec3337f9bb177e889fad624c902e3d3c4f4d1dfd3ccaccd2831697b4d04"
     },
     "managed-app-storage-choice/768/light": {
       "pixels": "54fbfeec731cb79db9526e36fa0d00a8cdc2beaeb47037e69eb31599b1768d55",
-      "semantics": "5a4bb3fc8dbfc1cb4e4b135243ddeb56daaf9ceccfd71fb395cf8fa4b8d75685"
+      "semantics": "56b07402bb5846dcb15f9cd9ade670d075011a24875c4593fcfd66c9a20a1bb8"
     },
     "managed-app-storage-choice/768/dark": {
       "pixels": "b7221779fb988db90aef8b8440530b5a34dd0a2181d0eb6cf0fb8da2ba195a84",
-      "semantics": "89f72f2225e5112191219292132468701b10b9fa705f3a5b2b31527ec90ddbdf"
+      "semantics": "f2fbe749bbb8aaf1bdf6738894bfb027364ffb75486742edd5102e8a9c1321d8"
     },
     "managed-app-storage-choice/360/light": {
       "pixels": "9e70614206ab3040520dc6c0fbc0e53c4fce0ef8b58bf4e74e3ba338b2ca52e7",
-      "semantics": "a842f0b6e7c7368623b486369f8e4804d50b403d7da47ec8e9ee40969d5dc37c"
+      "semantics": "cd920999dd8c8a1354d458af1d75a787db08e04bb07d5d787bb1a5adb78a31c7"
     },
     "managed-app-storage-choice/360/dark": {
       "pixels": "a7aee88af0fb8ed0bcefb457c0e1cbe54836187980f9ab28b0b0a9a0cc3f8bf0",
-      "semantics": "4faa9b6cce1f7ae7e9ac579e1f5c27ebe261ad22e02c15e84d686fec21dc6346"
+      "semantics": "14eaa7206c75440fb2fb7f75f3fcd0ee24ee59e233056095095db528ef729abd"
     },
     "managed-app-storage-wait/1440/light": {
       "pixels": "71f1937491888f68659bed857892909ed08fba2057f784afd508393d9aba97d6",
@@ -25107,51 +25107,51 @@
     },
     "managed-app-storage-missing/1440/light": {
       "pixels": "43137d2c6f4c7af6e115e478af6d2c3ae2aeb17bcef1758dd5dbfa0a5b39415a",
-      "semantics": "fda93c111012bef50ef9033877f5d1b4172175e2893aefab00dfdf6059f49a71"
+      "semantics": "25609cb7dfc117ab2dd78d3d764baa333c753dcc508e23799b880bb115bb617a"
     },
     "managed-app-storage-missing/1440/dark": {
       "pixels": "eb3a3b4561367e97d21a2807e7cad84cbc032b644494c09fa780fca2d56d67e0",
-      "semantics": "14134ba27479524e117a02175e3e5f93f598350aa39febb0f9f1adc48eec07fc"
+      "semantics": "3d7c337dbedf4f23393495d8026b49a0f77059df55d154e9d1f5c0c0f2661dee"
     },
     "managed-app-storage-missing/768/light": {
       "pixels": "7dde2f8939859d4d6c004b2e7f5e7d68fa3624f79fcc458d66b4dbe0ce40d342",
-      "semantics": "6113bee81e8fa0baaa29d72484f5191b3197d250d6849345b3f8806efb6d68df"
+      "semantics": "bec5a7d9924f7568e90632251fd3d36c5a46850473c9cdf6b21a8319f55fe25a"
     },
     "managed-app-storage-missing/768/dark": {
       "pixels": "5bf89ab41ad7ec62d6a95669804b6fe3b3c4589f8e6e325beb277a3a40e2d631",
-      "semantics": "0bf5b6032c11f9d0a4c1092d98bd5cc7e6908354f194d952b9441b4c1334eb25"
+      "semantics": "78a6e967842bf27129a0d14d6f20f1ed744d0fdc2d77cd7c106a189bb823a1a5"
     },
     "managed-app-storage-missing/360/light": {
       "pixels": "06f81bf008e43fe84544812245a7e45ff2a4f3dcc5d56056851bd6eb5c4a4eff",
-      "semantics": "14e3d3e47c8d66c5fa9736fa3c780112652d8f5ce5df26303e835ff948e99004"
+      "semantics": "c65badea5a6092923411603e27bd547b8310c777948aa189f105ba5d5b47af83"
     },
     "managed-app-storage-missing/360/dark": {
       "pixels": "a8a628e85ec84cb5addbaa5d572091208bb69c4e454d3099a54af591d2f9c10b",
-      "semantics": "59dc19ce5690f30c719d1d25cc84d7ebbc5e40e203d060be993b8b949b0f2e8a"
+      "semantics": "f12369eb53c2fe461fae8370c8c5bcde81e6d68bc6a9ed45c0b9ce2f761d1661"
     },
     "managed-app-provider-configure/1440/light": {
       "pixels": "f9469a7341797767df0c3034acf033b03d809267be34b6cf541ffe214f3854f0",
-      "semantics": "5094226e241aa2df1352aa198e4b9523eb5ced43ab329e094a6f9ca8e9399515"
+      "semantics": "9ec57d260d17cce48c84c82450ee439b2c49a578826fb138461daa8cb0874c54"
     },
     "managed-app-provider-configure/1440/dark": {
       "pixels": "45474df15bae30aee24a1b4cca764e2fcba9b868e8099cc81f088671c755312e",
-      "semantics": "7a5ccc26b0f500164dcf5988ebb6b8bbeed7aaec6b7470a782af89b7e0f936d4"
+      "semantics": "2dadf7ac2de9e3b1ae72638b59486698ec198d05007ab60535a191daef7f7c2e"
     },
     "managed-app-provider-configure/768/light": {
       "pixels": "1e954e968899187e35faec688a409b893e0a7c516515bc9e477fb27b7c41b8cc",
-      "semantics": "e4481febfaf84dfca5aa2c8d82be77d9071a408f8dc52938d8a47ea1970f2bf1"
+      "semantics": "eb40679b795c47f6f5545abc2de7f5295bb15077c9d67703c15624c9b592fd9f"
     },
     "managed-app-provider-configure/768/dark": {
       "pixels": "939304660edae157f3aa5ea8e896754dc5b0c98edbd31964907873d4ad7335f4",
-      "semantics": "d71a8fa1749f644baaaaf283921a59ef3056b3278d189c93a653e3b5241f1de4"
+      "semantics": "13f9d8da88eea16ec42d1c53ce1a9df36864de441e1a20b5e30c7c064afa91c6"
     },
     "managed-app-provider-configure/360/light": {
       "pixels": "8186083546248f90648e0a9e35cccc9b73efeaf3aebbd5f711ff4509e436aa2a",
-      "semantics": "b3c6810192ac99aeb2d0dfc84778e94926d5c703a0dae0bcb432ca2d8d66b3f9"
+      "semantics": "6d99f903c0676ef7f70fe379f64f9cf72e602c65a8a3aee642fc52f2b332ac50"
     },
     "managed-app-provider-configure/360/dark": {
       "pixels": "6211e8ec6ad8c8446f2630c2fd42d0e4a4a3df633734d4a376fbdeb11cc05673",
-      "semantics": "8dac8082581cfb4020f99cb34ca968c111e9d55c11c2683828c93d24c7eddba7"
+      "semantics": "eb718625781b1bd77a201e9195863501adbf6146388ca2a443277adea765bf4c"
     },
     "managed-app-provider-review/1440/light": {
       "pixels": "c27bc89269d1b1425b6db80584f4fd0d6d5fe4e4e0ec6a8e7ca2036b221d64c0",
@@ -25203,27 +25203,27 @@
     },
     "managed-app-hosting-blocked/1440/light": {
       "pixels": "3a110da307729a73e49a5e6433794a773258b49124340a2c42713cd4fc972595",
-      "semantics": "1dd9af03203e36f8a9e93f5ec1f20f74047c8c06370bff65c449d88f6b1d65dd"
+      "semantics": "511d0fd3a0e41cb68d5d2de6ae906effdb4d1a321f2cc20060461215510df81f"
     },
     "managed-app-hosting-blocked/1440/dark": {
       "pixels": "feb61ff0379084e5682a8082e20de9bd180ea12c35fedce59b3ba54131393123",
-      "semantics": "df6cfc3971ac830e5494b8afe28e641e331681e9ca982ae95e04d34671103c97"
+      "semantics": "1bb3fa14d3c717e947159fcc878e3d69c0b76710f85b3734e12312ef724bd8f4"
     },
     "managed-app-hosting-blocked/768/light": {
       "pixels": "ac6ad7adc4e23f20a03af2dfe98b81986bdd903964fc0e353483c958df176e76",
-      "semantics": "ed9472c15a1d48167f8bc526aeae47897096cb91b3951e50be0cdc1c7cf2bd02"
+      "semantics": "173c6acc69a7976ab9e12d91a0f4cee40040c313bfe2a683c4bb49c4bbd1536a"
     },
     "managed-app-hosting-blocked/768/dark": {
       "pixels": "8a40a722ac083f9d0cea77ade08db6cf8488431d73b04bd629c6acd28ac79d4a",
-      "semantics": "126a7a838272d314ea3fc7ec37539e9981b81a2f8d9b1d1ab9c80cf7d1f89bcd"
+      "semantics": "536869d7a5886d8fc5900670323765eea7ce6887fd720869d5653ee02d39c118"
     },
     "managed-app-hosting-blocked/360/light": {
       "pixels": "11fd88bd2d377d4e4efe3791e596080c9034dcdeb761b0133f14fb09eaefe71d",
-      "semantics": "61a77932417ae9b16e6186d6ef8e83ab9cce5b344c853207f4c52c668d7f1a36"
+      "semantics": "4145fd2ed29891aa47fee9aa703126ee4cc8b38379415c4dae5b9a1b2fe46234"
     },
     "managed-app-hosting-blocked/360/dark": {
       "pixels": "bd7a2407afe972567c85a35766d7ddc700571ceabafaa08678eeb4aa691e0d12",
-      "semantics": "6d5b9354db6d4bbce166f9a9a6f56f00251889d609c012032db3287c0ee855eb"
+      "semantics": "4b3f32c15bc89d756be014ff7fdf36178e2d3196820bc2f3f99589285c983885"
     },
     "managed-app-hosting-repair/1440/light": {
       "pixels": "d4d4baa7a410a1d3f8416e300ef51763869b08d7f2c7364c85bf839fb1ccc207",
@@ -25275,27 +25275,27 @@
     },
     "managed-app-identity-blocked/1440/light": {
       "pixels": "28f9e636a2de5ffe7ef5dcb925f719289edf1fe9c29f715ee78967a93ba4f17d",
-      "semantics": "067517fa5e5008543aa4bf923c699a1c64902d171a76334e708cdebfed6d6529"
+      "semantics": "97aa62269c7a8c0621166fbb4bd55ce75722150b6541ef28e77e3aedd2de2a07"
     },
     "managed-app-identity-blocked/1440/dark": {
       "pixels": "9656c6e85f51022790c48319f9cbe3282da0d00b977d68a9081fcf3cfa3e62b7",
-      "semantics": "ce5c7c2dac1be2bd0fee6f7bb047a057643522989e417cebd4919baaad0bab77"
+      "semantics": "4ccb110b96654eace15682b6bb8fd6976d77549f822f161e8d600b0173c8497a"
     },
     "managed-app-identity-blocked/768/light": {
       "pixels": "2f92e7b5256dbd0a2209d0a4be35a38d8dcc56be9e2c3f3115d9486b07b1f700",
-      "semantics": "e017f54f23ad7f93baede76924255eda9d4551e3e9f5741eee7ad572c7d95af6"
+      "semantics": "513182376c7d63995b8736d349f0d4699212933d0c86a1c86644c3b2462e91d2"
     },
     "managed-app-identity-blocked/768/dark": {
       "pixels": "1a8a8be608526fa000b6ed303376247345f26fe61ecd7a85c7364ed36d33f7dd",
-      "semantics": "e1805d074ba09ab4fa84306f5853c781b2ccb8622019db7935582d8ea32226f5"
+      "semantics": "da582f312de22e94637e511b14f2ee6c1c55862384b8f36656335c217b324f42"
     },
     "managed-app-identity-blocked/360/light": {
       "pixels": "8d405e2d15c3d064d03e320b5eab39e9b6fee86f867ebc3624257e49b50330ec",
-      "semantics": "e7f7ce604300dfbb4ee83da95109df74b7ff1c2795b0e44db6e3ff82e60ea436"
+      "semantics": "3eceb302354d75ca71b306d88cc09290f629f1321a0e8fd01756d7c01a1c8b0f"
     },
     "managed-app-identity-blocked/360/dark": {
       "pixels": "a2a8762582b1f2d10135553fe5f9848607c38467e203eea8240a4f36cbe609bd",
-      "semantics": "35483c21605ddf880a678385c15187860279dcfd88f709091b0f995546440a16"
+      "semantics": "e70c81bbbabb872466120064399334a4385b7978ad01d4e323cfcfbea2fa130d"
     },
     "managed-app-identity-setup/1440/light": {
       "pixels": "d638612caac10ea8312dca28d36422b6723092f0ca9b0eb77582b40860e98c4d",
@@ -25920,6 +25920,126 @@
     "keycloak-auth-error/360/dark": {
       "pixels": "825494e4713f9967cd8177d626394ef664e0c9262c4184d113bbaa6591b59d73",
       "semantics": "a4f0e8b0412bbc0bfe3be41865b078e0d22bada4c0bbca5e7793be5850aaf4e4"
+    },
+    "managed-app-hub-marketplace/1440/light": {
+      "pixels": "661b4d6a13d6658f86fab0fdd3bec7d8ae08fdb086935c1877b86355bc6334d2",
+      "semantics": "a4fe394e3b2ed500b7f69e4a5d84e0d1b3d434d78278d149fdb3902b3e680db6"
+    },
+    "managed-app-hub-marketplace/1440/dark": {
+      "pixels": "738cba9522fe39d128bba4b8859a42a27826553ae5514addac4427d00e5716f8",
+      "semantics": "2ba89c1cf35160e541954da3f5d288cf08579b26f323349351f923e46d9578a1"
+    },
+    "managed-app-hub-marketplace/768/light": {
+      "pixels": "dadd357225e3ca7d8ccf01e693b6e56e1298f5768c93bfac6193135526cf7c39",
+      "semantics": "e866e48b68103247cb832b251b01af9421935f13c5d75e05715447829a9f77ba"
+    },
+    "managed-app-hub-marketplace/768/dark": {
+      "pixels": "d3656189dd96bed5e607ea2dccf29853008f0632eb3378d3e5cf2997f2caa294",
+      "semantics": "7fb3ab0303e70e7467539fbcd03cd5de16e3b38726e977249d91ba913427c919"
+    },
+    "managed-app-hub-marketplace/360/light": {
+      "pixels": "441111561f41393b3e0d19f5f79381d0a33a498f2114322776c76ee97ecdb004",
+      "semantics": "a3a88bf850e19267271c8690c85dc4cb9b4dbb3c4e6b2cb0f734ed3891170372"
+    },
+    "managed-app-hub-marketplace/360/dark": {
+      "pixels": "960bb87208d71dab05120cab08c5018cf46e0ca071169d6da0084652462c3777",
+      "semantics": "f36e47f6053550fe84fa98e57cb8dfce80bb9fdb77618f8eff8f6587cb6d1668"
+    },
+    "managed-app-team-treeseed-listing/1440/light": {
+      "pixels": "496103fb51d7fa7e0b088faef2e7c33cc33d4e4effb832ed69e3631759a528be",
+      "semantics": "40fdc059251899d16a46de49cdc08dd8940774b72961e23555d71f796e4d30b8"
+    },
+    "managed-app-team-treeseed-listing/1440/dark": {
+      "pixels": "292fdc38f2eb7e250ec52026d34573a942710e5519a161402308728647cdd9b5",
+      "semantics": "671942f1b53dd712f50c6a82cc4f6fcf02db927f2e580ad273d013ad5fc695b8"
+    },
+    "managed-app-team-treeseed-listing/768/light": {
+      "pixels": "ba8aff715501a28b9447f1e05e418fbe0755e0df6c46ad4b9e56711b98f3e615",
+      "semantics": "1fbb49089e0221d4346602b5ce8637294bcb660902d8043d17cd864f621b86a0"
+    },
+    "managed-app-team-treeseed-listing/768/dark": {
+      "pixels": "592a479e974816be554e9c7a7eb7994e0371bb31a17cdc5969bffa584f655d5f",
+      "semantics": "1efb549bc9e84527ec342c0436019ee0b0c666008d0dac5a24771c035b384d68"
+    },
+    "managed-app-team-treeseed-listing/360/light": {
+      "pixels": "2b8b3799bbace1594f35f6813b581fc360ec46996ecb98e5ab563ed00b5e8065",
+      "semantics": "53fdafa4ab0607d2b59ed31de297a51cb75010df12c33a06fa0720836a2635be"
+    },
+    "managed-app-team-treeseed-listing/360/dark": {
+      "pixels": "b2a3a5fafd18c8856f76fc53bc82787cd996bc246a0fdbf86c51ef250fb09475",
+      "semantics": "b8eeece7ad15e38411e1cf80a45be2ce2449dc438f9ba86d9b996ddae2824be2"
+    },
+    "managed-app-team-treeseed-release/1440/light": {
+      "pixels": "e89f5c8b4c8d32731ac305e41f577fe5ce81bd2d86896e58884baf3371491081",
+      "semantics": "537f9e1ea5f35b82b22b6bf6afd6dfd139c5cd8be647622b790753892e8a2c45"
+    },
+    "managed-app-team-treeseed-release/1440/dark": {
+      "pixels": "1f6ed51c8923f25a995221a47fa20f85588ca28f7bbf11fc8466f6ec993e7e4c",
+      "semantics": "44e4ae00ca01aa69e67466325fc8baa0eba0c2a10eed4635e57c344dd49a8acd"
+    },
+    "managed-app-team-treeseed-release/768/light": {
+      "pixels": "2e25f5e8a7e663dff3531cdd8ad70ca97fae4ee38064f7ee07e7ab25a8416ea7",
+      "semantics": "9966ffb6b4ffe439886e6c89b62cd7ffb44d82342fbe1ab723444535a7b494d6"
+    },
+    "managed-app-team-treeseed-release/768/dark": {
+      "pixels": "d72b9584bc14f6d7f9cfc4d8f89826f24a2ff1fe7a8ed6c9db20006552e49e31",
+      "semantics": "502893a4dfaf614499b4696a7865cc9bcd6050e69738cfd4e8bd0fc4a1b509a6"
+    },
+    "managed-app-team-treeseed-release/360/light": {
+      "pixels": "ea66a44cbfd5153d0d72d22d6aefb3ce841e4fb4a7a9ab1933c0134ccf8484c6",
+      "semantics": "94b18f2c2d8a33c93ad49e40788a881069b711a9dca1163f848a669d4c23cf4f"
+    },
+    "managed-app-team-treeseed-release/360/dark": {
+      "pixels": "98a94e5792c9fb75045d125fb4108fc720a03989e0c6515e336b2dc2769f374e",
+      "semantics": "28aa845bf392dca1bd8975173df9d76089c8fa6a41824406f0880f242b595e03"
+    },
+    "managed-app-team-treedx-listing/1440/light": {
+      "pixels": "52ddccb2dc279958502977fd6c8be1a943ac81c9436865aa67a197ae4ba9608c",
+      "semantics": "a16a249439bc0ac917922ea70214a2a3d920f82cad34939270f822f32a4a889d"
+    },
+    "managed-app-team-treedx-listing/1440/dark": {
+      "pixels": "58f5f4d4e353e858c865d722a91f02ebe555e82a76b6da476ac71c089d82e0d9",
+      "semantics": "fc59a6c148ee6e823122cf592d4530f50423e8abd8c1229b15f665f60ffba9a3"
+    },
+    "managed-app-team-treedx-listing/768/light": {
+      "pixels": "25bf366538c29813042757a2945490c29c751d90aeede3198081a2056e98934e",
+      "semantics": "235cc31bbebbafafa6b9816b045cc4f3fb70ef18d5c97a1e847846ae1d80f4bd"
+    },
+    "managed-app-team-treedx-listing/768/dark": {
+      "pixels": "a7df4cde255192ecebb420c6d312c3187d590573b7bed122d10ffbb9600d9b16",
+      "semantics": "393278eab6592c0bfa4fab58e5a6cb7712f83cd158182c1525e2860ce2cdbd8e"
+    },
+    "managed-app-team-treedx-listing/360/light": {
+      "pixels": "2f39e96b2c15b8aba4b36558d0d024bca38a3a0dee142c29080a09b2d922df7b",
+      "semantics": "eecac827908d54355ef6acf30f14a7f85bba8c2fa56221763c49edc074d9c0ab"
+    },
+    "managed-app-team-treedx-listing/360/dark": {
+      "pixels": "bca06df76ca10e870e3b97bb93ece2ae54f7b3a3db50f5448325d335ee19547a",
+      "semantics": "fb3399441e05ee3529ee5c1d43215109d4cf2287416953496f009e48cacc93a4"
+    },
+    "managed-app-team-treedx-release/1440/light": {
+      "pixels": "b18596c4b68a74f0237c5c81f2a367f793c9c7fe6b00c2574caed56d83a385a6",
+      "semantics": "411e33160602e9721510578ef51159f684bf852aaeeaffbfd8520df7d04b0bca"
+    },
+    "managed-app-team-treedx-release/1440/dark": {
+      "pixels": "870ed22feb9eb7051d494b9cb2f0977c7bff53bae55bf87960221cf929c1b827",
+      "semantics": "9b4da5509ba50410c00e5cff4321b7042ce40d999303aa5dd1ede97f2357bb94"
+    },
+    "managed-app-team-treedx-release/768/light": {
+      "pixels": "262b43199923aeaa040996995036a6dfdba94c257558960e792217866285b4ea",
+      "semantics": "1ec3ab70f9c95cd9c28fa7afe939d32871147a0a186f8f47395bc4d80a694f6c"
+    },
+    "managed-app-team-treedx-release/768/dark": {
+      "pixels": "da5e19b8ca6e3187d9197400b934c39e08edd4a9e6ce9711ae0feef5b836328c",
+      "semantics": "fe1bd73d9e56603b9eca9397572c36f3382119d1d129d7a8eec2bc6e6696a332"
+    },
+    "managed-app-team-treedx-release/360/light": {
+      "pixels": "5bccbc1f1fc93efb9651bad2adeae3bf4051df54371236c9ec613ca5ee18b9e6",
+      "semantics": "52c5a865b04b90fbc16d5d51e23bc09919bc0960e5c2e387373786abb17fbc70"
+    },
+    "managed-app-team-treedx-release/360/dark": {
+      "pixels": "9680fdaf5b455d07dcb50010c5c3cb38d083b9045f527f826481b8edeb75eda0",
+      "semantics": "ad9f0aec8ff6837b78dfaff31282dd4b900505cdeeb7c8fa903f7cbd6d560522"
     }
   },
   "semanticRevisions": [
@@ -26224,6 +26344,31 @@
       "reason": "Show verified provider recovery evidence on the resumed staging plan. Removing only that status restores the prior pixels and semantics.",
       "screens": [
         "dashboard-changes-deploy-workbench-staging-041-resumed-71cfc3d7"
+      ]
+    },
+    {
+      "revision": "4a37927a4bae667359585a0f96fd31122531babd",
+      "reason": "Resolve release notes in the active team. Inverting only that URL restores prior semantics with identical pixels and components.",
+      "screens": [
+        "dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a",
+        "managed-app-install",
+        "managed-app-configure-services",
+        "managed-app-storage-choice",
+        "managed-app-storage-missing",
+        "managed-app-provider-configure",
+        "managed-app-hosting-blocked",
+        "managed-app-identity-blocked"
+      ]
+    },
+    {
+      "revision": "4a37927a4bae667359585a0f96fd31122531babd",
+      "reason": "Separate the managed public marketplace from private listings and release details. Paired captures match across the link migration.",
+      "screens": [
+        "managed-app-hub-marketplace",
+        "managed-app-team-treeseed-listing",
+        "managed-app-team-treeseed-release",
+        "managed-app-team-treedx-listing",
+        "managed-app-team-treedx-release"
       ]
     }
   ]
