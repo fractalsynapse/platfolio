@@ -237,6 +237,8 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       await action('Open workspace selector', root.locator('details.link-disclosure summary').first());
       break;
     case 'disclosure':
+      if (scenario==='managed-public' && await root.locator('details.release-verification[open]').count())
+        throw Error('Expected a closed release disclosure');
       await action(
         'Expand details',
         root
@@ -247,6 +249,10 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
           )
           .first(),
       );
+      if (scenario==='managed-public') {
+        await page.waitForURL(url => url.searchParams.get('verification')==='1');
+        await root.locator('details.release-verification[open] code').first().waitFor();
+      }
       break;
     case 'feedback':
       await feedbackTask(page, scenario, steps);

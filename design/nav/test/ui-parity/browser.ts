@@ -494,6 +494,10 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
+    // Prove expansion from a closed release in the journey. The primary
+    // comparison still exercises both applications' direct deep links.
+    if (journey && s.parity?.journey === 'disclosure' && s.scenario === 'managed-public')
+      addresses[0] = origin + path;
     if (action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',

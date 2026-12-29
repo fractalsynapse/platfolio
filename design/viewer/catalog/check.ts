@@ -147,7 +147,18 @@ for (const [id,s] of Object.entries(screens)) {
   const edges = new Set<string>();
   for (const action of s.actions ?? []) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
-    if (action.control) assert.ok(['link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
+    if (action.control) assert.ok(['summary','link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
+    if (action.control?.role==='summary') {
+      assert.equal(s.page,'marketplace-release',id);
+      assert.equal(action.control.name,'Release verification details',id);
+      const base=s.url!.split('?')[0]!;
+      assert.equal(screens[action.destination]?.url,s.url===base?base+'?verification=1':base,id);
+    }
+    if (action.control?.releaseMenu) {
+      assert.equal(s.page,'marketplace-release',id);
+      assert.equal(action.control.role,'link',id);
+      assert.match(action.control.releaseMenu,/^\d+\.\d+\.\d+$/,id);
+    }
     if (action.control?.region !== undefined) assert.match(action.control.region,/^[a-z0-9-]+$/,id);
     if (action.control?.intro !== undefined) assert.equal(action.control.intro,true,id);
     if (action.control?.frame || action.expectedState==='feedbackReply' || action.expectedState==='feedbackThread' || action.expectedState==='feedbackList') {

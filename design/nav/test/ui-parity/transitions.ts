@@ -55,12 +55,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await toggle.evaluate((el) => el.parentElement?.hasAttribute('open'))))
       await toggle.click({ timeout: 3000 });
   }
-  const group = action.control?.intro
+  const releases = page.locator('.listing-aside details');
+  if (action.control?.releaseMenu) {
+    const menu = releases.locator(':scope > summary');
+    if ((await menu.count())!==1 || (await menu.innerText())!=='Release '+action.control.releaseMenu)
+      return {status:'wrong release selector'};
+    if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
+  }
+  const group = action.control?.releaseMenu ? releases : action.control?.intro
     ? container.locator('section').filter({ has: page.getByRole('heading', { level: 1 }) })
     : navigation
       ? container.getByRole('navigation', { name: navigation, exact: true })
       : container;
-  const candidates = roles.map((role) => group.getByRole(role, { name, exact: true }));
+  const evidence = page.locator('details.release-verification');
+  const summary = action.control?.role === 'summary';
+  const expanding = summary && !before.searchParams.has('verification');
+  const candidates = roles.map((role) => role === 'summary'
+    ? evidence.locator(':scope > summary').and(page.getByText(name,{exact:true}))
+    : group.getByRole(role, { name, exact: true }));
   const control = candidates.reduce((a, b) => a.or(b)).filter({ visible: true });
   const count = await control.count();
   if (count !== 1) {
@@ -135,7 +147,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong initial conversation'};
     await editor.fill(answer);
   }
+  if (summary && (await evidence.evaluate(el=>el.hasAttribute('open')))===expanding)
+    return {status:'wrong initial disclosure'};
   await control.click({ timeout: 3000 });
+  if (summary) {
+    await page.waitForURL(url => url.pathname===before.pathname &&
+      (expanding ? url.searchParams.get('verification')==='1' : !url.searchParams.has('verification')), {timeout:3000});
+    const pin = evidence.locator('.release-pin dd code').first();
+    const id = before.pathname.split('/').at(-1)!;
+    const digest = 'sha256:' + createHash('sha256').update('design-fixture:' + id).digest('hex');
+    if (!(await clicked.jsonValue()).activated || (await pin.isVisible()) !== expanding ||
+        (await pin.textContent())!==digest || (await evidence.evaluate(el=>el.hasAttribute('open')))!==expanding)
+      return {status:'incorrect release evidence'};
+  }
   await page.waitForLoadState('load', { timeout: 5000 });
   await page
     .locator('astro-island[client="load"][ssr]')

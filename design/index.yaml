@@ -28265,6 +28265,7 @@ screens:
       - label: Release verification
         destination: managed-app-treeseed-release-verification
         kind: open
+        control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
         destination: managed-app-catalog
         kind: open
@@ -28291,6 +28292,7 @@ screens:
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
         kind: open
+        control: {"role":"link","name":"0.0.9","releaseMenu":"0.1.0"}
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
         kind: open
@@ -28377,6 +28379,7 @@ screens:
       - label: Release verification
         destination: managed-app-treeseed-release
         kind: open
+        control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
         destination: managed-app-catalog
         kind: open
@@ -28403,9 +28406,11 @@ screens:
       - label: Release 0.1.0
         destination: managed-app-treeseed-release
         kind: open
+        control: {"role":"link","name":"0.1.0","releaseMenu":"0.1.0"}
       - label: Release 0.0.9
         destination: managed-app-treeseed-previous-release
         kind: open
+        control: {"role":"link","name":"0.0.9","releaseMenu":"0.1.0"}
       - label: TreeSeed README
         destination: managed-app-treeseed-listing
         kind: open
@@ -28540,6 +28545,7 @@ screens:
       - label: Release verification
         destination: managed-app-treedx-release-verification
         kind: open
+        control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
         destination: managed-app-catalog
         kind: open
@@ -28566,6 +28572,7 @@ screens:
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
         kind: open
+        control: {"role":"link","name":"0.2.0","releaseMenu":"0.3.0"}
       - label: TreeDX README
         destination: managed-app-treedx-listing
         kind: open
@@ -28652,6 +28659,7 @@ screens:
       - label: Release verification
         destination: managed-app-treedx-release
         kind: open
+        control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
         destination: managed-app-catalog
         kind: open
@@ -28678,9 +28686,11 @@ screens:
       - label: Release 0.3.0
         destination: managed-app-treedx-release
         kind: open
+        control: {"role":"link","name":"0.3.0","releaseMenu":"0.3.0"}
       - label: Release 0.2.0
         destination: managed-app-treedx-previous-release
         kind: open
+        control: {"role":"link","name":"0.2.0","releaseMenu":"0.3.0"}
       - label: TreeDX README
         destination: managed-app-treedx-listing
         kind: open
