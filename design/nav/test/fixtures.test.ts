@@ -433,3 +433,21 @@ test('a missed or failed health check preserves the applied release and staging 
     assert.equal(workbenchHealth(world('hub',origin),event),false);
   }
 });
+
+test('promotion observations require the matching approval and cannot skip stages', async () => {
+  const {promotionObservation}=await import('../../fixtures/operations/lifecycle.ts');
+  const {change}=world('promotion-queued',origin);
+  assert.ok(change?.approval);
+  const original=change.approval.digest;
+  change.approval.digest='sha256:'+'0'.repeat(64);
+  assert.equal(promotionObservation(change,'applying'),false);
+  change.approval.digest=original;
+  assert.equal(promotionObservation(change,'succeeded'),false);
+  for (const stage of ['applying','verifying','succeeded']) {
+    assert.ok(promotionObservation(change,stage));
+    assert.equal(change.operation?.state,stage);
+    assert.equal(promotionObservation(change,stage),false);
+  }
+  assert.deepEqual(change.environment.applied,change.plan.proposed);
+  assert.equal(promotionObservation(world('promotion-cancelled',origin).change,'applying'),false);
+});
