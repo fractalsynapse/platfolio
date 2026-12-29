@@ -187,3 +187,13 @@ test('decision polling uses the rendered evidence revision and notices changes w
     reset(run.id);
   }
 });
+
+test('tracker links retain selection, cursor and filters without duplicating the default Active address',async()=>{
+  const {trackerHref,trackerQuery}=await import('../../../../packages/ui/src/views/proposals/tracker.ts');
+  const team='/dashboard/teams/harbor-studio/projects/platfolio/proposals';
+  assert.equal(trackerHref('/proposals',trackerQuery(new URLSearchParams())), '/proposals');
+  const active=trackerQuery(new URLSearchParams('delivery=active&state=accepted&q=DNS&cursor=next'));
+  assert.equal(trackerHref(team,active,'dns-alert'),team+'?q=DNS&state=accepted&cursor=next&proposalId=dns-alert');
+  assert.equal(trackerHref('/proposals',{delivery:'delivered'},'restore-diff'),'/proposals/restore-diff?delivery=delivered');
+  assert.equal(trackerHref(team,{delivery:'active',projectId:'platfolio'}),team);
+});

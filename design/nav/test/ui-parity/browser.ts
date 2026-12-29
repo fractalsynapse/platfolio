@@ -168,6 +168,31 @@ async function sample(
     writeFileSync(join(output, 'details', id + '.entry.json'), JSON.stringify(b));
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
   if (linkStudy && audit) {
+    if (['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page)) {
+      // Only the study run reconstructs the former explicit Active query.
+      const marker = await nav.evaluateHandle(() => {
+        const changes: [HTMLAnchorElement,string][] = [];
+        for (const a of document.querySelectorAll<HTMLAnchorElement>('main a[href]')) {
+          const name=a.textContent?.trim();
+          if (!a.closest('.catalog-tabs,.proposal-results,.catalog-next') &&
+              !['Clear filters','Back to proposals','Restart the list'].includes(name ?? '')) continue;
+          const url = new URL(a.href);
+          if (url.origin!==location.origin || !url.pathname.includes('/proposals') || url.searchParams.has('delivery')) continue;
+          const href = a.getAttribute('href')!;
+          changes.push([a,href]);
+          a.setAttribute('href',url.pathname+'?delivery=active'+(url.search?'&'+url.search.slice(1):''));
+        }
+        return changes;
+      });
+      const original = await inspect(nav,prefix);
+      const previous = {
+        semantics:createHash('sha256').update(JSON.stringify(original)).digest('hex'),
+        pixels:audit.pixels, design:await quality(nav),
+      };
+      await marker.evaluate(changes=>{for(const [a,href] of changes) a.setAttribute('href',href)});
+      await marker.dispose();
+      return {label,width,theme,state,changed,counts,examples,audit,previous};
+    }
     const guide = catalog.screens[id]!.url!.startsWith('/docs/');
     const promotion = catalog.screens[id]!.scenario?.startsWith('promotion-');
     const history = catalog.screens[id]!.scenario==='promotion-verified';

@@ -14,8 +14,10 @@ const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
 const guide = process.argv.includes('--guide');
+const proposals = process.argv.includes('--proposals');
 const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
+  proposals ? ['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page) :
   promotion ? catalog.screens[id]!.page==='operation' && catalog.screens[id]!.scenario?.startsWith('promotion-') :
   catalog.screens[id]!.url?.startsWith(guide ? '/docs/' : '/dashboard/operations/'),
 );
@@ -65,6 +67,16 @@ for (const id of ids) {
         continue;
       }
       const prior = components.profiles[components.cells[key]];
+      if (proposals) {
+        if (pixels!==before.pixels || !isDeepStrictEqual(componentCell(audit),prior) ||
+            !isDeepStrictEqual(previous.design,audit.design)) {
+          fail('unexpected proposal display change');
+          continue;
+        }
+        reference.cells[key]={pixels,semantics};
+        changed.add(key);
+        continue;
+      }
       const removeLink = (quality: Quality) => {
         const controls = { ...quality.controls };
         const name = guide ? 'document/a enabled' : 'content/a enabled';
@@ -94,7 +106,7 @@ for (const id of ids) {
       changed.add(key);
     }
 }
-console.log(guide ? 'Guide screens' : 'Operation screens', ids.length, 'proven link changes', changed.size);
+console.log(proposals ? 'Proposal screens' : guide ? 'Guide screens' : 'Operation screens', ids.length, 'proven link changes', changed.size);
 for (const [name, cells] of Object.entries(failures)) console.log(name, cells.length, cells[0]);
 writeFileSync(join(out, 'proof.json'), JSON.stringify({ changed: [...changed], failures }, null, 2));
 assert.equal(Object.keys(failures).length, 0);
@@ -104,7 +116,7 @@ reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason: promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
+    reason: proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
       ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
       : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],
