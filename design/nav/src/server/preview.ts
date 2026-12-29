@@ -52,13 +52,15 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       },
       true,
     );
-    // Let islands handle local submissions first. Rewriting a cancelled
-    // submit leaves a synthetic action on the shared form after validation.
+    // Some islands cancel the first submit and later call native submit()
+    // without dispatching another event. Route explicit destinations early.
+    // Forms without an action already default to the current preview URL.
     document.addEventListener('submit', (e) => {
-      if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) return;
-      e.target.target = '_self';
-      e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
-    });
+      if (!(e.target instanceof HTMLFormElement)) return;
+      const action = e.target.getAttribute('action');
+      if (action) e.target.setAttribute('action', local(action));
+      if (e.target.hasAttribute('target')) e.target.target = '_self';
+    }, true);
     document.addEventListener('DOMContentLoaded', () => {
       if (window.parent !== window) window.parent.postMessage('preview-ready', location.origin);
     });
