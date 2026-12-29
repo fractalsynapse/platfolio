@@ -58,5 +58,11 @@ export function releaseTime(value: string): string {
   return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date) + ' UTC';
 }
 
+export function teamPlatformHref(teamPath: string, listing: string, release?: string, filters?: URLSearchParams) {
+  const query = new URLSearchParams(filters);
+  query.set('listing',listing);
+  if (release) query.set('release',release);
+  return teamPath + '/marketplace?' + query;
+}
 export const listingHref = (id: string) => '/marketplace/' + encodeURIComponent(id);
 export const releaseHref = (id: string, releaseId: string) => listingHref(id) + '/releases/' + encodeURIComponent(releaseId);

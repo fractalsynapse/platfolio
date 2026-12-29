@@ -14,11 +14,13 @@ const out = process.argv[2];
 assert.ok(out && !existsSync(join(out, 'report.json')));
 const source = inputs();
 const guide = process.argv.includes('--guide');
+const setup=process.argv.includes('--setup-links');
 const reconnect=process.argv.includes('--reconnected');
 const editions = process.argv.includes('--editions');
 const proposals = process.argv.includes('--proposals');
 const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
+  setup ? catalog.screens[id]!.page==='configuration' && catalog.screens[id]!.url?.includes('setup=') :
   reconnect ? catalog.screens[id]!.scenario==='review-deploy-workbench-staging-041-resumed' :
   editions ? catalog.screens[id]!.page==='team-proposal-priorities' :
   proposals ? ['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page) :
@@ -81,7 +83,11 @@ for (const id of ids) {
         changed.add(key);
         continue;
       }
-      if (proposals) {
+      if (setup && (cells[0].count!==1 || cells[0].changed!==0 || Object.keys(cells[0].counts).length)) {
+        fail('unexpected setup difference');
+        continue;
+      }
+      if (proposals || setup) {
         if (pixels!==before.pixels || !isDeepStrictEqual(componentCell(audit),prior) ||
             !isDeepStrictEqual(previous.design,audit.design)) {
           fail('unexpected proposal display change');
@@ -133,7 +139,7 @@ reference.presentationRevisions = [
   ...(reference.presentationRevisions ?? []),
   {
     revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    reason: reconnect ? 'Show verified provider recovery evidence on the resumed staging plan. Removing only that status restores the prior pixels and semantics.' : editions ? 'Shared public revision history on team priority details. Removing only the revision region restores prior pixels and semantics.' : proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
+    reason: setup ? 'Resolve release notes in the active team. Inverting only that URL restores prior semantics with identical pixels and components.' : reconnect ? 'Show verified provider recovery evidence on the resumed staging plan. Removing only that status restores the prior pixels and semantics.' : editions ? 'Shared public revision history on team priority details. Removing only the revision region restores prior pixels and semantics.' : proposals ? 'Canonical Active tracker links. Restoring only delivery=active reproduces prior semantics with identical pixels and components.' : promotion ? 'Shared promotion progress refresh and production history links. Removing the sole added link reproduces each prior reference.' : guide
       ? 'Documentation index link in the shared Starlight article. Removing it reproduces the previous pixels and semantics.'
       : 'View plan link on authorized operations. Removing the link reproduces the prior pixels and semantics.',
     screens: [...new Set([...changed].map((key) => key.split('/')[0]))],

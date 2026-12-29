@@ -193,6 +193,33 @@ async function sample(
     return {label,width,theme,state,changed,counts,examples,audit,outside,href,forms,controls};
   }
   if (linkStudy && audit) {
+    if (catalog.screens[id]!.page==='configuration') {
+      // Restore only the former public link with the same listing and release.
+      const marker=await nav.evaluateHandle(()=>{
+        const changes:[HTMLAnchorElement,string][]=[];
+        for (const a of document.querySelectorAll<HTMLAnchorElement>('main a[href]')) {
+          const url=new URL(a.href);
+          const listing=url.searchParams.get('listing');
+          const release=url.searchParams.get('release');
+          if (!listing || !release || !a.textContent?.endsWith(' release notes')) continue;
+          const team=location.pathname.split('/apps/')[0]!.split('/dashboard/teams/')[1];
+          const expected='/dashboard/teams/'+team+'/marketplace?'+new URLSearchParams({listing,release});
+          if (!team || a.getAttribute('href')!==expected || url.origin!==location.origin) throw Error('Wrong release scope');
+          changes.push([a,a.getAttribute('href')!]);
+          a.setAttribute('href','/marketplace/'+encodeURIComponent(listing)+'/releases/'+encodeURIComponent(release));
+        }
+        return changes;
+      });
+      const count=await marker.evaluate(changes=>changes.length);
+      if (count>1) throw Error('Duplicate setup release links');
+      const previous={
+        semantics:createHash('sha256').update(JSON.stringify(await inspect(nav,prefix))).digest('hex'),
+        pixels:audit.pixels,design:await quality(nav),
+      };
+      await marker.evaluate(changes=>{for(const [a,href] of changes)a.setAttribute('href',href)});
+      await marker.dispose();
+      return {label,width,theme,state,changed,counts,examples,audit,previous,count};
+    }
     if (['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page)) {
       // Only the study run reconstructs the former explicit Active query.
       const marker = await nav.evaluateHandle(() => {

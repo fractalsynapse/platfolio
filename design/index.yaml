@@ -1647,6 +1647,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - marketplace
       - team-marketplace
       - marketplace-listing
       - marketplace-releases
@@ -1661,6 +1662,11 @@ workflows:
     entry: managed-app-catalog
     screens:
       - managed-app-catalog
+      - managed-app-hub-marketplace
+      - managed-app-team-treeseed-listing
+      - managed-app-team-treeseed-release
+      - managed-app-team-treedx-listing
+      - managed-app-team-treedx-release
       - managed-app-treeseed-listing
       - managed-app-treeseed-releases
       - managed-app-treeseed-release
@@ -1706,6 +1712,11 @@ workflows:
     groups:
       Platforms catalog:
         managed-app-catalog: Browse Platforms
+        managed-app-hub-marketplace: Browse public platforms
+        managed-app-team-treeseed-listing: TreeSeed releases in Product Engineering
+        managed-app-team-treeseed-release: TreeSeed 0.1.0 in Product Engineering
+        managed-app-team-treedx-listing: TreeDX releases in Product Engineering
+        managed-app-team-treedx-release: TreeDX 0.3.0 in Product Engineering
         managed-app-treeseed-listing: TreeSeed overview
         managed-app-treeseed-releases: TreeSeed releases
         managed-app-treeseed-release: TreeSeed 0.1.0
@@ -28665,6 +28676,100 @@ screens:
       desktop-dark: composed/starter-organization-created-desktop-dark.webp
       compact-light: composed/starter-organization-created-compact-light.webp
       compact-dark: composed/starter-organization-created-compact-dark.webp
+  managed-app-hub-marketplace:
+    page: marketplace
+    title: Browse public platforms
+    review: draft
+    implementation: interactive
+    scenario: managed-public
+    url: "/marketplace"
+    state: browse
+    evidence:
+      - "Browse public platforms stays in the public hub and preserves the selected platform."
+    actions:
+      - label: "TreeSeed"
+        destination: managed-app-treeseed-listing
+        kind: open
+      - label: "TreeDX"
+        destination: managed-app-treedx-listing
+        kind: open
+    references: {}
+  managed-app-team-treeseed-listing:
+    page: team-marketplace
+    title: TreeSeed releases in Product Engineering
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: "/dashboard/teams/product-engineering/marketplace?listing=treeseed"
+    state: browse
+    evidence:
+      - "TreeSeed releases in Product Engineering stays in the Product Engineering workspace and preserves the selected platform."
+    actions:
+      - label: "0.1.0"
+        destination: managed-app-team-treeseed-release
+        kind: open
+      - label: "Marketplace"
+        destination: managed-app-catalog
+        kind: open
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
+    references: {}
+  managed-app-team-treeseed-release:
+    page: team-marketplace
+    title: TreeSeed 0.1.0 in Product Engineering
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: "/dashboard/teams/product-engineering/marketplace?listing=treeseed&release=treeseed-0.1.0"
+    state: browse
+    evidence:
+      - "TreeSeed 0.1.0 in Product Engineering stays in the Product Engineering workspace and preserves the selected platform."
+    actions:
+      - label: "All releases"
+        destination: managed-app-team-treeseed-listing
+        kind: open
+      - label: "Marketplace"
+        destination: managed-app-catalog
+        kind: open
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
+    references: {}
+  managed-app-team-treedx-listing:
+    page: team-marketplace
+    title: TreeDX releases in Product Engineering
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: "/dashboard/teams/product-engineering/marketplace?listing=treedx"
+    state: browse
+    evidence:
+      - "TreeDX releases in Product Engineering stays in the Product Engineering workspace and preserves the selected platform."
+    actions:
+      - label: "0.3.0"
+        destination: managed-app-team-treedx-release
+        kind: open
+      - label: "Marketplace"
+        destination: managed-app-catalog
+        kind: open
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
+    references: {}
+  managed-app-team-treedx-release:
+    page: team-marketplace
+    title: TreeDX 0.3.0 in Product Engineering
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: "/dashboard/teams/product-engineering/marketplace?listing=treedx&release=treedx-0.3.0"
+    state: browse
+    evidence:
+      - "TreeDX 0.3.0 in Product Engineering stays in the Product Engineering workspace and preserves the selected platform."
+    actions:
+      - label: "All releases"
+        destination: managed-app-team-treedx-listing
+        kind: open
+      - label: "Marketplace"
+        destination: managed-app-catalog
+        kind: open
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
+    references: {}
   managed-app-catalog:
     page: team-marketplace
     title: Product Engineering · Marketplace
@@ -28680,11 +28785,13 @@ screens:
       - "The Product Engineering catalog distinguishes hosted apps, shared services and starters."
     actions:
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
       - label: TreeDX
-        destination: managed-app-treedx-listing
+        destination: managed-app-team-treedx-listing
         kind: open
+        previousDestination: managed-app-treedx-listing
       - label: Integrations
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
@@ -28715,8 +28822,10 @@ screens:
       - "TreeSeed identifies the publisher, current release and available installation actions."
     actions:
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Deploy
         destination: managed-app-install
         kind: open
@@ -28764,8 +28873,10 @@ screens:
         destination: managed-app-install
         kind: open
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
@@ -28826,8 +28937,10 @@ screens:
         kind: open
         control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
@@ -28877,8 +28990,10 @@ screens:
       - "Opening TreeSeed 0.0.9 preserves that historical version through release inspection."
     actions:
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
@@ -28939,8 +29054,10 @@ screens:
         kind: open
         control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeSeed
         destination: managed-app-treeseed-listing
         kind: open
@@ -28994,8 +29111,10 @@ screens:
       - "TreeDX is presented as a shared service and identifies its consumer capability."
     actions:
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Deploy
         destination: managed-app-provider-configure
         kind: open
@@ -29043,8 +29162,10 @@ screens:
         destination: managed-app-provider-configure
         kind: open
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
         kind: open
@@ -29105,8 +29226,10 @@ screens:
         kind: open
         control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
         kind: open
@@ -29156,8 +29279,10 @@ screens:
       - "The older TreeDX 0.2.0 remains selectable without changing the current version."
     actions:
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
         kind: open
@@ -29218,8 +29343,10 @@ screens:
         kind: open
         control: {"role":"summary","name":"Release verification details"}
       - label: Marketplace
-        destination: managed-app-catalog
+        destination: managed-app-hub-marketplace
         kind: open
+        previousDestination: managed-app-catalog
+        control: {"role":"link","name":"Marketplace","navigation":"Breadcrumb"}
       - label: Back to TreeDX
         destination: managed-app-treedx-listing
         kind: open
@@ -29325,15 +29452,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Continue to workspace services
         destination: managed-app-configure-services
@@ -29366,15 +29499,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Review deployment
         destination: managed-app-review
@@ -29411,15 +29550,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Request Archives access
         destination: managed-app-storage-wait
@@ -29482,19 +29627,26 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: View TreeDX release
-        destination: managed-app-treedx-release
+        destination: managed-app-team-treedx-release
         kind: open
+        previousDestination: managed-app-treedx-release
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
@@ -29526,15 +29678,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeDX
-        destination: managed-app-treedx-listing
+        destination: managed-app-team-treedx-listing
         kind: open
+        previousDestination: managed-app-treedx-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treedx-0.3.0 release notes", region: content, screen: managed-app-team-treedx-release}
       - label: 0.3.0
-        destination: managed-app-treedx-release
+        destination: managed-app-team-treedx-release
         kind: open
+        previousDestination: managed-app-treedx-release
         control: {"role":"link","name":"treedx-0.3.0 release notes"}
       - label: Release notes
-        destination: managed-app-treedx-release
+        destination: managed-app-team-treedx-release
         kind: open
+        previousDestination: managed-app-treedx-release
         control: {"role":"link","name":"treedx-0.3.0 release notes"}
       - label: Review TreeDX deployment
         destination: managed-app-provider-review
@@ -29563,11 +29721,13 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeDX
-        destination: managed-app-treedx-listing
+        destination: managed-app-team-treedx-listing
         kind: open
+        previousDestination: managed-app-treedx-listing
       - label: 0.3.0
-        destination: managed-app-treedx-release
+        destination: managed-app-team-treedx-release
         kind: open
+        previousDestination: managed-app-treedx-release
       - label: Approve and deploy TreeDX
         destination: managed-app-provider-ready
         kind: open
@@ -29624,15 +29784,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Repair Railway connection
         destination: managed-app-hosting-repair
@@ -29718,15 +29884,21 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
+        control: {"role":"link","name":"All releases"}
+        via:
+          - {link: "treeseed-0.1.0 release notes", region: content, screen: managed-app-team-treeseed-release}
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Release notes
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
         control: {"role":"link","name":"treeseed-0.1.0 release notes"}
       - label: Open Shared Identity setup
         destination: managed-app-identity-setup
@@ -29788,11 +29960,13 @@ screens:
         destination: managed-app-catalog
         kind: open
       - label: TreeSeed
-        destination: managed-app-treeseed-listing
+        destination: managed-app-team-treeseed-listing
         kind: open
+        previousDestination: managed-app-treeseed-listing
       - label: 0.1.0
-        destination: managed-app-treeseed-release
+        destination: managed-app-team-treeseed-release
         kind: open
+        previousDestination: managed-app-treeseed-release
       - label: Configure deployment
         destination: managed-app-install
         kind: open

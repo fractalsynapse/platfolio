@@ -1,3 +1,4 @@
+import { marketMoves } from './marketplace-migrations.ts';
 import { reviewObservations } from '../../fixtures/operations/decisions.ts';
 import { ballotMigrations } from './ballot-migrations.ts';
 import { pageDifferences } from '../../nav/pages.mjs';
@@ -145,6 +146,15 @@ for (const [id,action] of ballotMigrations) {
   assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
   assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
 }
+for (const [key,{previous,destination}] of marketMoves) {
+  const id=key.split('/')[0]!;
+  const action=screens[id]?.actions?.find(a=>a.label===previous.label);
+  assert.equal(action?.previousDestination,previous.destination,key);
+  assert.equal(action?.kind,previous.kind,key);
+  assert.equal(action?.destination,destination,key);
+  assert.equal(screens[id]?.scenario,screens[destination]?.scenario,key);
+  has(screens,previous.destination);
+}
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
@@ -171,6 +181,7 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.previousDestination!==undefined) assert.equal(marketMoves.get(id+'/'+action.label)?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
@@ -239,7 +250,8 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(action.kind,'open',id);
       }
       const destinationPath=action.promotionReview?'/dashboard/teams/product-engineering/apps/field-notes/environments/staging':screens[action.destination]!.url!;
-      const team=destinationPath.split('/apps/')[0]!;
+      const team=action.previousDestination && s.scenario==='managed'
+        ? destinationPath.split('/marketplace?')[0]! : destinationPath.split('/apps/')[0]!;
       assert.match(team,/^\/dashboard\/teams\/[^/]+$/,id);
       if (!action.promotionReview) assert.ok(s.url?.startsWith(team+'/') || s.url?.startsWith('/dashboard/operations/provider-'),id);
       const visited=new Set([id,action.destination]);

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { marketMoves, newMarketScreens } from '../../../viewer/catalog/marketplace-migrations.ts';
 import { approvedMigration } from '../../../viewer/catalog/ballot-migrations.ts';
 // Compare an affected catalog slice against a preserved full run. This command
 // never changes the reference, the full report or any transition definitions.
@@ -133,9 +135,21 @@ for (const id of ids) {
     );
     const key = (e: (typeof edges)[number]) =>
       JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
-    const previous = new Map(before.screens[id]!.actions.map((edge) => [key(edge), edge]));
+    const original=before.screens[id]?.actions;
+    if(!original && !newMarketScreens.has(id)) throw Error('No original inventory for '+id);
+    const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
+      const move=marketMoves.get(id+'/'+edge.action.label);
+      if(edge.action.previousDestination && !previous.has(priorKey)){
+        if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
+          throw Error('Unexpected marketplace destination '+id);
+        priorKey=JSON.stringify([move.previous.kind,move.previous.label,move.previous.destination]);
+        const prior=previous.get(priorKey);
+        if(!prior || accepted(prior) || !isDeepStrictEqual(move.previous,prior.action))
+          throw Error('Unexpected prior action '+id+' '+priorKey);
+        migrations.push({id,previous:prior,replacement:edge,confirmed:accepted(edge)});
+      }
       const from=edge.action.migratedFrom;
       if (from && !previous.has(priorKey)) {
         priorKey=JSON.stringify([from.kind,from.label,from.destination]);

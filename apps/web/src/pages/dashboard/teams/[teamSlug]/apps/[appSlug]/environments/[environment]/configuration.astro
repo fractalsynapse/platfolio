@@ -4,7 +4,7 @@ import { appRoutes, lastProviderDeployment } from '@platfolio/ui/regions/app-ove
 import { createHash, randomUUID } from 'node:crypto';
 import { readGithubTags } from '../../../../../../../../server/github-tags.ts';
 import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
-import { releaseHref } from '@platfolio/ui/components/catalog.ts';
+import { teamPlatformHref } from '@platfolio/ui/components/catalog.ts';
 import { hostingForm } from '@platfolio/ui/components/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
@@ -374,7 +374,7 @@ const references = mappedInputs.flatMap(({ service, input }) => input.source ===
 const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
 const acquired = definition.sourceKind === 'acquisition';
 const starterProduction = app.kind === 'starter_template' && environment === 'production' && !activePin;
-const pinnedRelease = definition.listingId && definition.releaseId ? releaseHref(definition.listingId, definition.releaseId) : undefined;
+const pinnedRelease = definition.listingId && definition.releaseId ? teamPlatformHref(teamPath, definition.listingId, definition.releaseId) : undefined;
 const recipe = (editHosting || setup) && owner && acquired && read.data.mappings.definitionDigest === definition.definitionDigest
   ? await client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/recipe', {
     params: { path: appPath, query: { definitionDigest: definition.definitionDigest } },
