@@ -13676,7 +13676,8 @@ screens:
         destination: dashboard-search-current-team-8662d5a1
         kind: open
         expectedHeading: "Search or go to"
-        control: {"role":"link","name":"Fractal Synapse","menu":"Menu"}
+        searchTask: team
+        control: {"role":"link","name":"Fractal Synapse","menu":"Select team"}
     references:
       compact-dark: dashboard/search/compact-dark.webp
       compact-light: dashboard/search/compact-light.webp
@@ -13697,6 +13698,7 @@ screens:
       - label: "Search all teams"
         destination: dashboard-search-installation-0f7acce2
         kind: open
+        searchTask: installation
         control: {"role":"link","name":"Dashboard","menu":"Menu"}
     references:
       compact-dark: dashboard/search/current-team/compact-dark.webp
@@ -13718,7 +13720,8 @@ screens:
       - label: "Search the marketplace"
         destination: dashboard-search-marketplace-dd0893f0
         kind: open
-        control: {"role":"link","name":"Dashboard","menu":"Menu"}
+        searchTask: marketplace
+        control: {"role":"button","name":"Search or go to"}
     references:
       compact-dark: dashboard/search/installation/compact-dark.webp
       compact-light: dashboard/search/installation/compact-light.webp
@@ -13739,6 +13742,7 @@ screens:
       - label: "Marketplace"
         destination: marketplace-214020aa
         kind: open
+        searchTask: close
         control: {"role":"link","name":"Marketplace","menu":"Menu"}
     references:
       compact-dark: dashboard/search/marketplace/compact-dark.webp
@@ -13760,7 +13764,8 @@ screens:
       - label: "Broaden search"
         destination: dashboard-search-installation-0f7acce2
         kind: open
-        control: {"role":"link","name":"Dashboard","menu":"Menu"}
+        searchTask: installation
+        control: {"role":"button","name":"Search or go to"}
     references:
       compact-dark: dashboard/search/no-results/compact-dark.webp
       compact-light: dashboard/search/no-results/compact-light.webp

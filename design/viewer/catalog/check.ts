@@ -183,6 +183,12 @@ for (const [id,s] of Object.entries(screens)) {
       const expected={spokeStorefront:'dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e',pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
     }
+    if (action.searchTask !== undefined) {
+      assert.equal(s.page,'global-search',id);
+      const tasks={team:'search-current-team',installation:'search-installation',marketplace:'search-marketplace',close:'public'};
+      assert.equal(screens[action.destination]?.scenario,tasks[action.searchTask],id);
+      assert.equal(action.kind,'open',id);
+    }
     if (action.inspectInstalled !== undefined) {
       assert.equal(action.inspectInstalled,true,id);
       assert.equal(action.expectedState,'spokeStorefront',id);

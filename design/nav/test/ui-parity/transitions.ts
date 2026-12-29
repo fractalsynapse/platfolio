@@ -1,3 +1,4 @@
+import { leaveSearch, searchResults } from './search.ts';
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
 import { installed, storefront } from './installed.ts';
@@ -63,6 +64,10 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  if (action.searchTask) {
+    const invalid = world ? await leaveSearch(page,prefix,world) : 'fixture';
+    if (invalid) return {status:'wrong search entry',invalid};
+  }
   if (action.inspectPin) {
     const pin = world?.store.pins.find(p => p.id === action.inspectPin);
     if (!pin || pin.scope !== 'team') return {status:'missing owner pin'};
@@ -269,6 +274,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         return {status:'wrong feedback record',index:i};
     }
     return {status:'reached', heading, path, requests, state:action.expectedState};
+  }
+  if (action.searchTask && action.searchTask!=='close') {
+    if (path!==catalog.screens[action.destination]?.url || !world) return {status:'wrong search address',path};
+    if (before.href===after.href && !(await clicked.jsonValue())?.activated) return {status:'missing search click'};
+    const invalid = await searchResults(page,prefix,world,action.searchTask);
+    if (invalid) return {status:'wrong search results',invalid};
+    const title=await page.locator('.workspace-search h2').innerText();
+    if (title!=='Search or go to' || (action.expectedHeading && action.expectedHeading!==title))
+      return {status:'wrong search heading'};
+    return {status:'reached',heading:title,path,requests,state:action.searchTask};
   }
   if (before.href === after.href && beforeHeading?.trim() === heading && !started)
     return { status: 'no proven change', requests, methods, path, heading, click: await clicked.jsonValue().catch(() => undefined) };
