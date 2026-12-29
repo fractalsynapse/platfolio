@@ -65,7 +65,7 @@ export async function inventory(page: Page, prefix: string) {
       Array.from(document.querySelectorAll<HTMLAnchorElement>('details:not([open]) a[href]')).flatMap((a) => {
         const menu = a.closest('details')?.querySelector(':scope > summary')?.getAttribute('aria-label');
         const name = (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ');
-        if (!name || !menu || !/^[a-zA-Z0-9 -]+$/.test(menu) || a.origin !== location.origin || a.hash)
+        if (!name || !menu || !/^(?:Switch team, current team )?[a-zA-Z0-9 -]+$/.test(menu) || a.origin !== location.origin || a.hash)
           return [];
         return [
           {

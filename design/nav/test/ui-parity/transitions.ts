@@ -69,7 +69,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (invalid) return {status:'wrong search transition',invalid};
     return {status:'reached',path:'/dashboard',state:action.searchStep};
   }
-  if (action.searchTask) {
+  if (action.searchTask || (action.control?.menu && world?.scenario.startsWith('search'))) {
     const invalid = world ? await leaveSearch(page,prefix,world) : 'fixture';
     if (invalid) return {status:'wrong search entry',invalid};
   }
@@ -329,6 +329,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       const invalid = world ? await connections(page, world, path, state === 'hubConnections' ? 'hub' : 'spoke') : 'fixture';
       if (invalid) return {status:'wrong connection records',invalid};
       matched = heading === 'Connections';
+    } else if (state === 'stagingBuildBlocker') {
+      const record=world?.deployments.entries.find(d=>d.id==='example-build' &&
+        d.scope.appId==='product-engineering-workbench' && d.scope.environment==='staging');
+      const blocker=page.getByRole('region',{name:'First blocker',exact:true});
+      const review=blocker.getByRole('link',{name:'Review GitHub connection',exact:true});
+      matched=!!record && world?.scenario==='spoke' && record.state==='failed' &&
+        record.summary?.blocker==='GitHub access expired. Applied 0.3.9 remains active.' &&
+        heading==='Build evidence' &&
+        before.pathname===prefix+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments' &&
+        await blocker.getByText(record.summary.blocker,{exact:true}).isVisible() &&
+        await review.isVisible() && await review.getAttribute('href')==='/dashboard/teams/product-engineering/connections/github';
     } else if (state === 'spokeStorefront') {
       const invalid = world ? await storefront(page, world, path) : 'fixture';
       if (invalid) return {status:'wrong integration catalog',invalid};

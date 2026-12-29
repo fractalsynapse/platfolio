@@ -13713,6 +13713,10 @@ screens:
         kind: open
         searchTask: installation
         control: {"role":"link","name":"Dashboard","menu":"Menu"}
+      - label: "Product Engineering"
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {"role":"link","name":"Product Engineering","menu":"Switch team, current team Fractal Synapse"}
     references:
       compact-dark: dashboard/search/current-team/compact-dark.webp
       compact-light: dashboard/search/current-team/compact-light.webp
@@ -20969,6 +20973,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
+        control: {"role":"link","name":"Workbench"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-light.webp
@@ -21008,6 +21013,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
+        control: {"role":"link","name":"Workbench"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-light.webp
@@ -21193,6 +21199,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
+        control: {"role":"link","name":"Workbench"}
       - label: "Dependencies"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
         kind: open
@@ -21201,6 +21208,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f
         kind: open
         control: {"role":"link","name":"View deployment"}
+      - label: "Deployments"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
+        kind: open
+        control: {"role":"link","name":"Deployments","region":"content"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-light.webp
@@ -21683,6 +21694,11 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
         control: {"role":"link","name":"Overview","region":"content"}
+      - label: "Open blocker"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
+        kind: open
+        expectedState: stagingBuildBlocker
+        control: {"role":"link","name":"Open blocker"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/compact-light.webp
@@ -21702,6 +21718,7 @@ screens:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
         kind: open
+        control: {"role":"link","name":"Deployments","navigation":"Breadcrumb"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/compact-light.webp
@@ -21721,6 +21738,7 @@ screens:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
         kind: open
+        control: {"role":"link","name":"Deployments","navigation":"Environment navigation"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/from-team-deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/from-team-deployments/compact-light.webp

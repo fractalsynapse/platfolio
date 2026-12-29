@@ -83,7 +83,7 @@ for (const id of Object.keys(screens)) {
   if (!selected.includes(id)) continue;
   for (const a of screens[id]!.actions!) {
     const tag = id + ' · ' + a.label + ' → ' + a.destination;
-    if (a.control) continue;
+    if (a.control || a.searchStep) continue;
     if (a.kind === 'submit') {
       log('submission', tag);
       continue;
@@ -122,6 +122,7 @@ const distinct = (id: string) => {
 };
 for (const key of selected)
   for (const action of screens[key]!.actions!) {
+    if (action.searchTask || action.searchStep || action.expectedState) continue;
     const heading = distinct(action.destination);
     if (heading && !action.expectedHeading) {
       action.expectedHeading = heading;
@@ -179,7 +180,7 @@ const source = readFileSync('design/index.yaml', 'utf8');
 let id = '',
   i = 0;
 const output = source.replace(
-  /^  ([a-z0-9-]+):$|^        kind: (open|submit|recovery)(?:\n        (?:control|expectedHeading): .+)*$/gm,
+  /^  ([a-z0-9-]+):$|^        kind: (open|submit|recovery)(?:\n        [a-zA-Z]+: .+)*$/gm,
   (line, key) => {
     if (key) {
       id = key;
