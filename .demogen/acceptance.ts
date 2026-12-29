@@ -6,17 +6,23 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { readFileSync, writeFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { FREE_STARTER_RELEASE } from '../packages/manifest/src/template-catalog.ts'
+
+const release = {
+  package: '@fractalsynapse/demogen',
+  version: '0.1.5',
+  integrity: 'sha512-DR/zjdSEFAFCwY7KL2yOF3PhIiPVNPnj/b9y0W+6/KBjw89CohlpgQuIKCCCnfhzRW5r/IiUR/7QERJzddylbg==',
+  image: 'ghcr.io/fractalsynapse/demogen@sha256:c9d375443d6228b4c073cc4e27c68d82ebbd929da11b599eaba80de2be9524f6',
+}
 const editDir = process.env.DEMOGEN_EDIT_DIR
 const output = resolve(process.env.DEMOGEN_OUTPUT ?? '.demogen/output')
-const pkg = process.env.DEMOGEN_TARBALL
-const image = process.env.DEMOGEN_IMAGE
-if (!image || !pkg) throw Error('Set DEMOGEN_IMAGE and DEMOGEN_TARBALL to matching local candidates.')
-const digest = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], {
-  encoding: 'utf8',
-}).trim()
+const candidate = process.env.DEMOGEN_TARBALL
+const candidateImage = process.env.DEMOGEN_IMAGE
+if (Boolean(candidate) !== Boolean(candidateImage))
+  throw Error('Set both DEMOGEN_TARBALL and DEMOGEN_IMAGE to test a local candidate.')
+const image = candidateImage || release.image
 const home = mkdtempSync(join(tmpdir(), 'platfolio-demo-'))
 const root = join(home, '.demogen')
-const env = { PATH: process.env.PATH, HOME: process.env.HOME, DEMOGEN_IMAGE: digest, CI: 'true' }
+const env = { PATH: process.env.PATH, HOME: process.env.HOME, DEMOGEN_IMAGE: image, CI: 'true' }
 const bin = join(home, 'node_modules/.bin/demogen')
 const signal = new AbortController()
 for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => signal.abort())
@@ -200,6 +206,27 @@ async function capture(role: 'hub' | 'spoke', name: string) {
   }
 }
 try {
+  const pkg = candidate ? resolve(candidate) : join(home, 'fractalsynapse-demogen-' + release.version + '.tgz')
+  if (!candidate) {
+    await run('npm', [
+      'pack',
+      release.package + '@' + release.version,
+      '--registry=https://registry.npmjs.org/',
+      '--pack-destination',
+      home,
+      '--ignore-scripts',
+    ])
+  }
+  const tarball = readFileSync(pkg)
+  if (!candidate) {
+    const integrity = 'sha512-' + createHash('sha512').update(tarball).digest('base64')
+    if (integrity !== release.integrity) throw Error('Published Demogen tarball integrity check failed')
+    await run('docker', ['pull', image])
+  }
+  const digest = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], {
+    encoding: 'utf8',
+  }).trim()
+  env.DEMOGEN_IMAGE = digest
   cpSync('.demogen', root, {
     recursive: true,
     filter: (src) => !['.demogen/output', '.demogen/.cache'].includes(src),
@@ -215,8 +242,13 @@ try {
     '--ignore-scripts',
     '--prefix',
     home,
-    resolve(pkg),
+    pkg,
   ])
+  const installed = JSON.parse(
+    readFileSync(join(home, 'node_modules', release.package, 'package.json'), 'utf8'),
+  )
+  if (!candidate && installed.version !== release.version)
+    throw Error('Installed Demogen version does not match the pinned release')
   await demo('project', 'validate')
   await demo('runtime', 'inspect')
   const subset = process.argv.includes('--feedback-only')
@@ -306,13 +338,15 @@ try {
         writeFileSync(pointer, readFileSync(pointer, 'utf8').replace(root, saved))
       }
     }
-    const sha = createHash('sha256').update(readFileSync(pkg)).digest('hex')
+    const sha = createHash('sha256').update(tarball).digest('hex')
     writeFileSync(
       join(output, 'acceptance-report.json'),
       JSON.stringify(
         {
           scenes: reports,
           maxSourceGapMs: gaps,
+          demogenVersion: installed.version,
+          image: candidate ? digest : image,
           digest,
           tarballSha256: sha,
           revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
