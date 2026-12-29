@@ -219,6 +219,7 @@ export function inputs() {
     'design/nav/test/ui-parity/state.config.mjs',
     ...[
       'host',
+      'network',
       'ready',
       'inputs',
       'state-middleware',

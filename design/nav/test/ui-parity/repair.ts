@@ -1,6 +1,7 @@
 // Compare an affected catalog slice against a preserved full run. This command
 // never changes the reference, the full report or any transition definitions.
-import { execFileSync } from 'node:child_process';
+import { execute, isolatedCapture, supportsIsolation } from './network.ts';
+import { identityTarget } from '../../../viewer/catalog/targets.ts';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -53,25 +54,25 @@ if (values.full) {
   mkdirSync(out, { recursive: true });
 } else if (!values.recorded) {
   mkdirSync(out, { recursive: true });
+  const isolate = supportsIsolation();
+  function capture(phase:string[], selection:string[]) {
+    const args=['exec','tsx','design/nav/test/ui-parity/browser.ts',out,...phase];
+    if (!isolate) return execute([...args,...selection]);
+    const issuer = new Set(selection.filter(id=>{
+      const s=catalog.screens[id]!;
+      return catalog.pages[s.page]?.identity || identityTarget(s);
+    }));
+    isolatedCapture(args,selection,issuer);
+  }
   if (values.explain) {
     if (kind !== 'actions') throw Error('Explain applies only to actions');
     const targets = new Set(ids.flatMap(id=>catalog.screens[id]!.actions!.map(a=>a.destination)));
-    execFileSync('pnpm',['exec','tsx','design/nav/test/ui-parity/browser.ts',out,'--explain',...targets],
-      { stdio:'inherit' });
+    capture(['--explain'],[...targets]);
   }
-  execFileSync(
-    'pnpm',
-    [
-      'exec',
-      'tsx',
-      'design/nav/test/ui-parity/browser.ts',
-      out,
-      ...(kind === 'accessibility' || kind === 'matrix' ? [] : ['--' + kind]),
-      ...(values.explain ? ['--explain'] : []),
-      ...ids,
-    ],
-    { stdio: 'inherit' },
-  );
+  capture([
+    ...(kind === 'accessibility' || kind === 'matrix' ? [] : ['--'+kind]),
+    ...(values.explain ? ['--explain'] : []),
+  ],ids);
   if (signature !== inputs()) throw Error('Inputs changed during measurement');
   writeFileSync(join(out, 'selection.json'), JSON.stringify({ ids, kind, signature }));
 } else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))

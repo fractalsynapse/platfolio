@@ -1,3 +1,4 @@
+import { execute, isolatedCapture, supportsIsolation } from './network.ts';
 import { stability } from './stability.ts';
 import { readiness } from './readiness.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -55,23 +56,6 @@ function changed() {
         .filter(Boolean),
     ),
   ];
-}
-const namespace = ['--user', '--map-root-user', '--net', '--', 'sh', '-ec'];
-function execute(args: string[], loopback = false) {
-  const [cmd, ...argv] = loopback
-    ? [
-        'unshare',
-        ...namespace,
-        'ip link set lo up; exec "$@"',
-        'ui-loopback',
-        'pnpm',
-        ...args,
-      ]
-    : ['pnpm', ...args];
-  const status = spawnSync(cmd!, argv, { stdio: 'inherit' });
-  if (status.error) throw status.error;
-  if (status.status !== 0)
-    throw Error('Failed · ' + (loopback ? 'isolated ' : '') + 'pnpm ' + args.slice(0, 4).join(' '));
 }
 async function main() {
   if (values.help) {
@@ -212,29 +196,14 @@ async function main() {
     const ids = focused.screens.map((s) => s.id);
     // Select the transport before capturing. Explicit isolation remains mandatory.
     // Many hosted Linux runners disallow user namespaces.
-    const isolate = interrupted || values['isolate-network'] || (
-      command === 'verify' && mode === 'parity' && process.platform === 'linux' &&
-      spawnSync('unshare', [...namespace, 'ip link set lo up'], { stdio: 'ignore' }).status === 0
-    );
+    const isolate = interrupted || values['isolate-network'] ||
+      (command === 'verify' && mode === 'parity' && supportsIsolation());
     const issuer = new Set(focused.screens.filter((s) => s.owner === 'keycloak').map((s) => s.id));
     function capture(dir: string, phase: string[], selection = ids) {
       const args = ['exec', 'tsx', 'design/nav/test/ui-parity/browser.ts', dir, ...phase];
       if (!isolate)
         return execute([...args, ...(filtered || selection !== ids ? selection : [])]);
-      // Keycloak is published on Docker's host loopback. Run those cases
-      // separately. All other lanes, both sites and Chromium share only lo.
-      const local = selection.filter((id) => !issuer.has(id));
-      const identity = selection.filter((id) => issuer.has(id));
-      requireInventory('Browser network groups', selection, [...local, ...identity]);
-      console.log(
-        'Network isolation · ' +
-          local.length +
-          ' loopback targets · ' +
-          identity.length +
-          ' Keycloak targets before phase selection',
-      );
-      if (identity.length) execute([...args, ...identity]);
-      if (local.length) execute([...args, ...local], true);
+      isolatedCapture(args,selection,issuer);
     }
     if (!filtered && !ids.length) throw Error('Empty UI parity catalog');
     if (a.tree.issues.length && mode === 'parity') {
