@@ -1663,6 +1663,9 @@ with `--write` to apply the suggestions to the unchanged catalog. The planner
 cannot certify a transition. Run `pnpm run ui:repair actions --from <original-run> --out <actions>`
 for paired clicks and `progress.json`. The comparison rejects missing original
 actions. Run the complete gate for acceptance.
+Use `--full test-results/ui-parity` on the actions command to compare the
+fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
+groups unresolved tasks with controls and outcomes from the two applications.
 
 Open `test-results/ui-parity/report.html` and filter by **Unconfirmed actions**
 or **Layout or accessibility**. The visual verdict alone cannot establish

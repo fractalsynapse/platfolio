@@ -16,6 +16,7 @@ const { positionals, values } = parseArgs({
     workflow: { type: 'string' },
     screen: { type: 'string' },
     recorded: { type: 'boolean' },
+    full: { type: 'string' },
   },
 });
 const [kind] = positionals;
@@ -33,7 +34,14 @@ if (!ids.length) throw Error('No matching screens');
 const out = values.out;
 if (existsSync(join(out, 'report.json'))) throw Error('Use a separate directory for focused measurements');
 const signature = inputs();
-if (!values.recorded) {
+if (values.full) {
+  if (kind !== 'actions' || values.recorded)
+    throw Error('Use --full with actions for a preserved full verification');
+  const manifest = read(join(values.full, 'run.json'));
+  if (manifest.signature !== signature || !ids.every((id) => manifest.ids.includes(id)))
+    throw Error('Stale full run');
+  mkdirSync(out, { recursive: true });
+} else if (!values.recorded) {
   mkdirSync(out, { recursive: true });
   execFileSync(
     'pnpm',
@@ -85,7 +93,9 @@ for (const id of ids) {
       process.exitCode = 1;
     }
   } else if (kind === 'actions') {
-    const edges: (typeof before.screens)[string]['actions'] = read(join(out, 'actions', id + '.json'));
+    const edges: (typeof before.screens)[string]['actions'] = read(
+      join(values.full ?? out, 'actions', id + '.json'),
+    );
     if (JSON.stringify(edges.map((e) => e.action)) !== JSON.stringify(catalog.screens[id]!.actions))
       throw Error('Action inventory changed ' + id);
     const key = (e: (typeof edges)[number]) =>

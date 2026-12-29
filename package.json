@@ -72,6 +72,7 @@
     "ui:reference": "tsx design/nav/test/ui-parity/reference.ts",
     "ui:repair": "tsx design/nav/test/ui-parity/repair.ts",
     "ui:plan": "tsx design/nav/test/ui-parity/plan.ts",
+    "ui:diagnose": "tsx design/nav/test/ui-parity/diagnose.ts",
     "ui:impact": "tsx design/nav/test/ui-parity/cli.ts check --changed",
     "ui:verify": "pnpm run design:verify && pnpm run ui:clock && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
     "design:verify": "pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay"
