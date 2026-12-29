@@ -219,6 +219,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong initial conversation'};
     await editor.fill(answer);
   }
+  const filters = page.locator('main form.catalog-form');
+  if (action.proposalFilter) {
+    if (await filters.locator('[name=state]').inputValue() || await filters.locator('[name=q]').inputValue())
+      return {status:'unexpected initial filters'};
+    if (action.proposalFilter==='accepted') await filters.locator('[name=state]').selectOption('accepted');
+    else await filters.locator('[name=q]').fill('zebra');
+  }
   if (summary && (await evidence.evaluate(el=>el.hasAttribute('open')))===expanding)
     return {status:'wrong initial disclosure'};
   await control.click({ timeout: 3000 });
@@ -343,6 +350,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong search heading'};
     return {status:'reached',heading:title,path,requests,state:action.searchTask};
   }
+  if (action.proposalFilter) {
+    const accepted = action.proposalFilter==='accepted';
+    const rows=page.locator('main .proposal-results li');
+    if (heading!=='Proposals' || path!==catalog.screens[action.destination]?.url ||
+        methods.join()!=='GET' || requests.join()!=='200' ||
+        await filters.locator('[name=state]').inputValue()!==(accepted?'accepted':'') ||
+        await filters.locator('[name=q]').inputValue()!==(accepted?'':'zebra') ||
+        await rows.count()!==(accepted?1:0) || (accepted
+          ? !(await rows.getByRole('link',{name:'Preview restore impact',exact:true}).isVisible())
+          : !(await page.getByRole('link',{name:'Clear filters',exact:true}).isVisible())))
+      return {status:'incorrect proposal filter',path,requests};
+  }
   if (action.progressEvent) {
     if ((action.expectedHeading && heading!==action.expectedHeading) || before.href !== after.href || methods.join(',')!=='GET' || requests.join(',')!=='200' ||
         path!==catalog.screens[action.destination]?.url) return {status:'invalid progress refresh'};
@@ -354,10 +373,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const state = action.expectedState;
     const validRoute = catalog.screens[action.destination]?.url === path;
     let matched = false;
-    if (state === 'activeProposals') {
+    if (state === 'activeProposals' || state === 'publicProposals') {
       // A detail return preserves the ballot actor and current allocations.
       // Require the entire directory, including merged and delivered exclusions.
-      if (!world || !world.scenario.startsWith('priorities-') || world.installation.role!=='hub' ||
+      if (!world || (state==='publicProposals' ? !['public','delivered'].includes(world.scenario) :
+          !world.scenario.startsWith('priorities-')) || world.installation.role!=='hub' ||
           methods.join()!=='GET' || requests.join()!=='200' || heading!=='Proposals' || path!=='/proposals')
         return {status:'wrong proposal navigation'};
       const directory = page.locator('main');
@@ -373,7 +393,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (await feedbackButton.isVisible()!==ballot || await signedOut.isVisible()===ballot ||
           !(await active.isVisible()) || await active.getAttribute('aria-current')!=='page' ||
           await active.getAttribute('href')!=='/proposals' || await delivered.getAttribute('href')!=='/proposals?delivery=delivered' ||
-          await delivered.getAttribute('aria-current')!==null || await rows.count()!==records.length || records.length!==4 ||
+          await delivered.getAttribute('aria-current')!==null || await rows.count()!==records.length || records.length!==(world.scenario==='delivered'?3:4) ||
           await directory.locator('[name=delivery]').inputValue()!=='active' || await directory.locator('[name=sort]').inputValue()!=='priority')
         return {status:'wrong active proposal context',ballot};
       for (const key of ['state','q','topic','changedSince'])

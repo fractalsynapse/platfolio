@@ -59,3 +59,16 @@ const visibleStates = delivery === 'active' ? ['accepted', 'implementing', 'stag
   .proposal-results { display: grid; gap: .75rem; list-style: none; padding: 0; }
   .proposal-results h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
 </style>
+<script>
+  // Empty filter controls and default choices describe the unfiltered tracker.
+  // Keep shared links and submitted searches on the same canonical addresses.
+  for (const form of document.querySelectorAll<HTMLFormElement>('.catalog-tabs + form.catalog-form')) {
+    form.addEventListener('formdata', ({ formData }) => {
+      for (const field of ['q', 'topic', 'state', 'changedSince']) {
+        if (formData.get(field) === '') formData.delete(field);
+      }
+      if (formData.get('sort') === 'priority') formData.delete('sort');
+      if (formData.get('delivery') === 'active') formData.delete('delivery');
+    });
+  }
+</script>

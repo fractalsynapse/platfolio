@@ -186,8 +186,20 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(action.label,s.page==='proposal'?'Back to proposals':'Active',id);
         assert.equal(action.control?.name ?? action.label,s.scenario==='priorities-none'?'Clear filters':action.label,id);
       }
-      const expected={activeProposals:'proposals-team-credits-draft-8eec0ae3',stagingBuildBlocker:'dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7',spokeStorefront:'dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e',pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
+      if (action.expectedState==='publicProposals') {
+        assert.ok(s.scenario==='public'||s.scenario==='delivered',id);
+        assert.equal(s.page,'proposal',id);
+        assert.equal(action.control?.name,'Proposals',id);
+      }
+      const expected={publicProposals:'proposals-e9ed4fb3',activeProposals:'proposals-team-credits-draft-8eec0ae3',stagingBuildBlocker:'dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7',spokeStorefront:'dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e',pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
+    }
+    if (action.proposalFilter!==undefined) {
+      assert.ok(['accepted','empty'].includes(action.proposalFilter),id);
+      assert.ok(['proposals','team-proposals'].includes(s.page) && s.url?.endsWith('/proposals'),id);
+      assert.equal(action.kind,'submit',id);
+      assert.equal(action.control?.name,'Search',id);
+      assert.equal(screens[action.destination]!.url,s.url+(action.proposalFilter==='accepted'?'?state=accepted':'?q=zebra'),id);
     }
     if (action.searchStep !== undefined) {
       const [from,to]={

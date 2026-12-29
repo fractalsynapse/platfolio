@@ -19493,6 +19493,20 @@ screens:
         destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-d8da4a0b
         kind: open
         control: {"role":"link","name":"Delivered"}
+      - label: "Show accepted proposals"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-filtered-1bb1857c
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: accepted
+      - label: "Search for an unmatched proposal"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-no-results-e1243aa1
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: empty
+      - label: "Notify owners when a custom domain expires"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-active-proposal-f12b5cc1
+        kind: open
+        control: {"role":"link","name":"Notify owners when a custom domain expires"}
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/compact-light.webp
@@ -27185,6 +27199,20 @@ screens:
         destination: proposals-team-credits-draft-delivered-1523d549
         kind: open
         control: {"role":"link","name":"Delivered"}
+      - label: "Show accepted proposals"
+        destination: proposals-team-credits-draft-filtered-06bb06e7
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: accepted
+      - label: "Search for an unmatched proposal"
+        destination: proposals-team-credits-draft-no-results-9b169da3
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: empty
+      - label: "Notify owners when a custom domain expires"
+        destination: proposals-dns-alert-team-credits-draft-fb79d261
+        kind: open
+        control: {"role":"link","name":"Notify owners when a custom domain expires"}
     references:
       compact-dark: proposals/compact-dark.webp
       compact-light: proposals/compact-light.webp
@@ -27227,6 +27255,7 @@ screens:
       - label: "Proposals"
         destination: proposals-e9ed4fb3
         kind: open
+        expectedState: publicProposals
         control: {"role":"link","name":"Proposals"}
     references:
       compact-dark: proposals/guided-custom-domains/compact-dark.webp
@@ -27268,6 +27297,7 @@ screens:
       - label: "Proposals"
         destination: proposals-e9ed4fb3
         kind: open
+        expectedState: publicProposals
         control: {"role":"link","name":"Proposals"}
     references:
       compact-dark: proposals/guided-custom-domains/delivered/compact-dark.webp
@@ -27677,6 +27707,20 @@ screens:
         destination: proposals-team-credits-draft-delivered-1523d549
         kind: open
         control: {"role":"link","name":"Delivered"}
+      - label: "Show accepted proposals"
+        destination: proposals-team-credits-draft-filtered-06bb06e7
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: accepted
+      - label: "Search for an unmatched proposal"
+        destination: proposals-team-credits-draft-no-results-9b169da3
+        kind: submit
+        control: {"role":"button","name":"Search"}
+        proposalFilter: empty
+      - label: "Notify owners when a custom domain expires"
+        destination: proposals-dns-alert-team-credits-draft-fb79d261
+        kind: open
+        control: {"role":"link","name":"Notify owners when a custom domain expires"}
     references:
       compact-dark: proposals/team-credits-draft/compact-dark.webp
       compact-light: proposals/team-credits-draft/compact-light.webp
