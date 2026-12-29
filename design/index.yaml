@@ -18086,6 +18086,8 @@ screens:
       - label: "Send response"
         destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16
         kind: submit
+        feedbackTask: clarify
+        control: {role: button, name: Send response}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/compact-light.webp
@@ -18173,6 +18175,8 @@ screens:
       - label: "Reopen"
         destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528
         kind: submit
+        feedbackTask: reopen
+        control: {role: button, name: Save decision}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/compact-light.webp
@@ -18193,6 +18197,8 @@ screens:
       - label: "Save decision"
         destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-acknowledged-7a934b83
         kind: submit
+        feedbackTask: acknowledge
+        control: {role: button, name: Save decision}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/compact-light.webp
@@ -18589,6 +18595,11 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-d3ca2c00
         kind: open
         control: {"role":"link","name":"DNS verification status disappears after I reopen Domains"}
+      - label: "Review general feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528
+        kind: open
+        feedbackTask: inspect
+        control: {role: link, name: Thanks for the improved setup email}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-light.webp

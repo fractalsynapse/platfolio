@@ -78,6 +78,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (at!==page.url()) throw Error('Review draft left the page');
     return {status:'review draft edited',draft:action.reviewDraft};
   }
+  if (action.feedbackTask==='clarify') {
+    const field=page.getByRole('textbox',{name:'Message',exact:true});
+    if (await field.inputValue() || await page.locator('#kind').inputValue()!=='clarification')
+      throw Error('Expected an empty clarification request');
+    await field.fill('Does this also happen when you reopen the details without refreshing?');
+  }
+  if (action.feedbackTask==='acknowledge'||action.feedbackTask==='reopen') {
+    const decision=page.getByRole('combobox',{name:'Decision',exact:true});
+    if (!await decision.isVisible() || await decision.inputValue()!==action.feedbackTask)
+      throw Error('Unexpected feedback decision');
+    await decision.selectOption(action.feedbackTask);
+  }
   if (action.candidateDeploymentId) {
     const input=page.getByRole('textbox',{name:'Verified staging operation ID',exact:true});
     if (!await input.isEditable() || await input.inputValue()) throw Error('Expected an empty staging operation ID');
@@ -415,6 +427,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         (blocked ? await approve.count()!==0 : !await approve.isVisible() || !await approve.isEnabled()))
       return {status:'wrong promotion evidence'};
     return {status:'reached',path,heading,requests,methods,phase,expected,staged,id};
+  }
+  if (action.feedbackTask) {
+    const inspect=action.feedbackTask==='inspect';
+    if (path!==catalog.screens[action.destination]?.url || heading!=='Support' ||
+        requests.join()!==(inspect?'200':'303,200') || methods.join()!==(inspect?'GET':'POST,GET'))
+      throw Error('Incorrect feedback destination');
+    if (action.feedbackTask==='clarify') {
+      if (!await page.getByText('Does this also happen when you reopen the details without refreshing?',{exact:true}).isVisible())
+        throw Error('Clarification not recorded');
+    } else {
+      // The initialized review opens the disposition panel on entry. Follow
+      // the same task through the real disclosure after the redirect.
+      const details=page.locator('main details').filter({hasText:'Review feedback status'});
+      if (inspect || !prefix) {
+        if (await details.evaluate(el=>el.hasAttribute('open'))) throw Error('Unexpected open disposition panel');
+        await draftReview();
+      }
+      const decision=page.getByRole('combobox',{name:'Decision',exact:true});
+      if (!await decision.isVisible() || await decision.inputValue()!==(action.feedbackTask==='acknowledge'?'reopen':'acknowledge'))
+        throw Error('Unexpected saved disposition');
+    }
   }
   if (action.reviewDraft==='decision') {
     if (methods.join()!=='GET' || requests.join()!=='200' || heading!=='Review and delivery' ||

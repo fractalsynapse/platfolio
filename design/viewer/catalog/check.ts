@@ -163,6 +163,22 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.feedbackTask!==undefined) {
+      const [from,to]={
+        clarify:['triage-thread','triage-waiting'],
+        acknowledge:['triage-general','triage-acknowledged'],
+        reopen:['triage-acknowledged','triage-general'],
+        inspect:['triage-queue','triage-general'],
+      }[action.feedbackTask];
+      assert.equal(s.scenario,from,id);
+      assert.equal(screens[action.destination]?.scenario,to,id);
+      assert.equal(action.kind,action.feedbackTask==='inspect'?'open':'submit',id);
+      if (action.feedbackTask!=='inspect') {
+        assert.equal(action.control?.role,'button',id);
+        assert.equal(action.control.name,action.feedbackTask==='clarify'?'Send response':'Save decision',id);
+        assert.equal(s.url,screens[action.destination]?.url,id);
+      }
+    }
     if (action.inspectRelay!==undefined) {
       const target=screens[action.destination]!;
       assert.equal(action.inspectRelay,true,id);
