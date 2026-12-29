@@ -1,3 +1,4 @@
+import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
@@ -710,6 +711,14 @@ async function runCase(
         if (response.status!==204 || run.state.searchUnavailable!==(event==='recover'))
           throw Error('Unexpected search service state');
         run.state.searchUnavailable=event==='unavailable';
+      }
+      if (action.healthEvent) {
+        const event=action.healthEvent;
+        const response=await fetch(design+prefix+'/events/health',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || !workbenchHealth(run.state,event))
+          throw Error('Production observation failed');
       }
       if (action.publisherEvent) {
         const event = action.publisherEvent;

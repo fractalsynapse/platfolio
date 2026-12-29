@@ -221,6 +221,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
+    if (action.healthEvent !== undefined) {
+      const path='/dashboard/teams/product-engineering/apps/workbench';
+      assert.ok(['endpoint-down','health-overdue'].includes(action.healthEvent),id);
+      assert.equal(s.scenario,'spoke',id);
+      assert.ok(s.url===path || s.url===path+'/environments/production/deployments',id);
+      assert.equal(screens[action.destination]?.url,path+'/environments/production',id);
+      assert.equal(screens[action.destination]?.scenario,action.healthEvent,id);
+      assert.equal(action.kind,'open',id);
+    }
     if (action.publisherEvent !== undefined) {
       assert.ok(['retired','unlisted'].includes(action.publisherEvent) && s.url==='/marketplace',id);
       assert.equal(screens[action.destination]?.scenario,action.publisherEvent,id);

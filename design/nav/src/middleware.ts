@@ -1,3 +1,4 @@
+import { workbenchHealth } from '../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../fixtures/operations/publication-event.ts';
 import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
@@ -41,6 +42,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.dock='feedback';
     return new Response(null,{status:204});
+  }
+  if (path === '/events/health' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if ((event!=='health-overdue' && event!=='endpoint-down') || !screen.actions?.some(a=>a.healthEvent===event))
+      return new Response(null,{status:400});
+    return new Response(null,{status:workbenchHealth(w,event)?204:409});
   }
   if (path === '/events/search' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

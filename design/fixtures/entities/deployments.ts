@@ -11,6 +11,28 @@ const source = (sourceCommit:string,digit:string):Model['Pin'] =>
   ({kind:'source',sourceCommit,sourceTag:sourceCommit,digest:digest(digit),composeDigest:digest('f'),
     images:[{service:'web',repository:'studio.example/web',digest:digest(digit)}]});
 
+function observeHealth(environment:Model['Environment'],event:'health-overdue'|'endpoint-down') {
+  const probe=environment.evidence.find(item=>item.source==='application');
+  if (!probe || !environment.applied || environment.state!=='healthy') return false;
+  if (event==='health-overdue') {
+    environment.state='unknown';
+    environment.evidence=environment.evidence.map(item=>item.reference?item:
+      {...item,freshness:'stale',observedAt:'2026-12-26T14:24:00Z'});
+  } else {
+    environment.state='degraded';
+    probe.result='failed';
+  }
+  return true;
+}
+
+// A check arrives after the operator loaded the overview. Only the
+// production observation changes, never the applied pin or deployment log.
+export function workbenchHealth(world:import('./world.ts').World,event:'health-overdue'|'endpoint-down') {
+  if (world.scenario!=='spoke' || world.installation.role!=='spoke') return false;
+  const production=world.deployments.environments.get('product-engineering-workbench')?.find(e=>e.name==='production');
+  return !!production && observeHealth(production,event);
+}
+
 // Source builds stop at the step selected for review. A failed or retried build never replaces the running image.
 export function journal(installation:Model['Installation'],apps:Model['App'][],time:string,scenario:Scenario) {
   const entries:Deployment[] = [];
@@ -66,13 +88,7 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
           if (staging) add('example-build',release('0.4.0','4'),56,'build_source','GitHub access expired. Applied 0.3.9 remains active.');
           else {
             add('88e2cb2b-39ba-49bc-8ea1-91b7f11e3fef',release('0.4.0','4'),117,'promote_release');
-            if (scenario==='health-overdue') {
-              environment.state = 'unknown';
-              environment.evidence = environment.evidence.map(item=>item.reference?item:{...item,freshness:'stale',observedAt:'2026-12-26T14:24:00Z'});
-            } else if (scenario==='endpoint-down') {
-              environment.state = 'degraded';
-              environment.evidence.find(item=>item.source==='application')!.result = 'failed';
-            }
+            if (scenario==='health-overdue' || scenario==='endpoint-down') observeHealth(environment,scenario);
           }
         } else if (app.slug==='field-notes') {
           if (!staging && (scenario==='outage' || scenario.startsWith('rollback'))) {

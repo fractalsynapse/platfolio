@@ -20931,6 +20931,16 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
         control: {"role":"link","name":"Staging"}
+      - label: "Review failed production check"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
+        kind: open
+        healthEvent: endpoint-down
+        control: {"role":"link","name":"Production","region":"content"}
+      - label: "Review overdue production check"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f
+        kind: open
+        healthEvent: health-overdue
+        control: {"role":"link","name":"Review production","region":"context"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/compact-light.webp
@@ -20974,6 +20984,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
         control: {"role":"link","name":"Workbench"}
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
+        kind: open
+        control: {"role":"link","name":"Deployments","navigation":"Environment navigation"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-light.webp
@@ -20992,6 +21006,7 @@ screens:
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
+        healthEvent: endpoint-down
         kind: open
         control: {"role":"link","name":"Overview","region":"content"}
     references:
@@ -21014,6 +21029,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
         control: {"role":"link","name":"Workbench"}
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
+        kind: open
+        control: {"role":"link","name":"Deployments","navigation":"Environment navigation"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-light.webp

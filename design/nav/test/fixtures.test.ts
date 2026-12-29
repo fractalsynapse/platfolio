@@ -414,3 +414,22 @@ test('order reconciliation retains the receipt, paid period and delivery type fo
     } else assert.equal(state.session.recentResult,undefined);
   }
 });
+
+test('a missed or failed health check preserves the applied release and staging records', async () => {
+  const {workbenchHealth}=await import('../../fixtures/entities/deployments.ts');
+  for (const event of ['endpoint-down','health-overdue'] as const) {
+    const w=world('spoke',origin);
+    const envs=w.deployments.environments.get('product-engineering-workbench')!;
+    const previous=structuredClone(w.deployments.entries);
+    const staging=structuredClone(envs.find(e=>e.name==='staging'));
+    const production=envs.find(e=>e.name==='production')!;
+    const pin=structuredClone(production.applied);
+    assert.ok(workbenchHealth(w,event));
+    assert.equal(production.state,event==='endpoint-down'?'degraded':'unknown');
+    assert.deepEqual(production.applied,pin);
+    assert.deepEqual(envs.find(e=>e.name==='staging'),staging);
+    assert.deepEqual(w.deployments.entries,previous);
+    assert.equal(workbenchHealth(w,event),false);
+    assert.equal(workbenchHealth(world('hub',origin),event),false);
+  }
+});
