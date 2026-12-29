@@ -68,3 +68,48 @@ export async function searchResults(page:Page,prefix:string,world:World,scope:Sc
   await modal.locator('[data-search-result]').first().waitFor({timeout:3000});
   return validateResults(page,prefix,world,scope,query);
 }
+
+export async function searchStep(page:Page, prefix:string, world:World, step:'open'|'empty'|'unavailable'|'recover') {
+  const modal=dialog(page);
+  const field=modal.getByRole('textbox');
+  const before=page.url();
+  if (before!==new URL(prefix+'/dashboard',before).href) return 'dashboard address';
+  if (step==='open') {
+    if (await modal.isVisible()) return 'already open';
+    await page.locator('.search-trigger').click({timeout:3000});
+  } else {
+    const recovery=step==='recover';
+    if (!await modal.isVisible() || await field.inputValue()!==(recovery?'Workbench':'') ||
+        await modal.getByRole('combobox').inputValue()!=='installation' ||
+        !(await modal.getByText(recovery?'Search is unavailable':'Go to',{exact:true}).isVisible()))
+      return 'wrong initial search';
+    const query=step==='empty'?'No such service':'Workbench';
+    const capture=page.waitForResponse(response=>{
+      const u=new URL(response.url());
+      return u.origin===new URL(before).origin && u.pathname===prefix+'/dashboard/search.json' &&
+        u.searchParams.get('scope')==='installation' && u.searchParams.get('q')===query && !u.searchParams.has('teamId');
+    },{timeout:5000});
+    const [response]=await Promise.all([capture,recovery
+      ? modal.getByRole('button',{name:'Retry search',exact:true}).click({timeout:3000})
+      : field.fill(query)]);
+    if (response.status()!==(step==='unavailable'?503:200) || await field.inputValue()!==query || page.url()!==before)
+      return 'search request';
+    if (!recovery) {
+      const status=modal.getByRole('status');
+      await status.getByText(step==='empty'?'No results in this scope':'Search is unavailable',{exact:true}).waitFor({timeout:3000});
+      if (await modal.locator('[data-search-result]').count() ||
+          await status.getByRole('button',{name:'Retry search'}).count()!==Number(step==='unavailable'))
+        return 'incorrect search blocker';
+      return;
+    }
+    await modal.locator('[data-search-result]').first().waitFor({timeout:3000});
+    const invalid=await validateResults(page,prefix,world,'installation',query);
+    if (invalid) return invalid;
+    await modal.getByRole('button',{name:'Clear search',exact:true}).click({timeout:3000});
+  }
+  await field.and(page.locator(':focus')).waitFor({timeout:3000});
+  const link=modal.getByRole('region',{name:'Go to'}).locator('[data-search-result]');
+  if (await field.inputValue() || page.url()!==before || !await link.isVisible() ||
+      await link.locator('strong').innerText()!=='Your workspaces' || await link.getAttribute('href')!=='/dashboard')
+    return 'empty search destinations';
+}

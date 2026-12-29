@@ -702,6 +702,15 @@ async function runCase(
     }
     if (action) {
       await Promise.all([settle(web), settle(nav)]);
+      if (action.searchStep==='unavailable' || action.searchStep==='recover') {
+        const event=action.searchStep;
+        const response=await fetch(design+prefix+'/events/search',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || run.state.searchUnavailable!==(event==='recover'))
+          throw Error('Unexpected search service state');
+        run.state.searchUnavailable=event==='unavailable';
+      }
       if (action.publisherEvent) {
         const event = action.publisherEvent;
         const response = await fetch(design + prefix + '/events/publication', {

@@ -10548,6 +10548,11 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: "Search or go to"
+        destination: dashboard-search-48042b69
+        kind: open
+        searchStep: open
+        control: {"role":"button","name":"Search or go to"}
       - label: "Home"
         destination: home-c14cecec
         kind: open
@@ -13672,6 +13677,14 @@ screens:
     review: historical
     implementation: interactive
     actions:
+      - label: "Find no matching service"
+        destination: dashboard-search-no-results-428e1fb1
+        kind: open
+        searchStep: empty
+      - label: "Search during a service interruption"
+        destination: dashboard-search-unavailable-59f02d1d
+        kind: open
+        searchStep: unavailable
       - label: "Search this team"
         destination: dashboard-search-current-team-8662d5a1
         kind: open
@@ -13786,6 +13799,8 @@ screens:
       - label: "Retry search"
         destination: dashboard-search-48042b69
         kind: recovery
+        searchStep: recover
+        control: {"role":"button","name":"Retry search"}
     references:
       compact-dark: dashboard/search/unavailable/compact-dark.webp
       compact-light: dashboard/search/unavailable/compact-light.webp

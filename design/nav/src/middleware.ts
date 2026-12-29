@@ -42,6 +42,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     run.dock='feedback';
     return new Response(null,{status:204});
   }
+  if (path === '/events/search' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if ((event!=='recover' && event!=='unavailable') || !screen.actions?.some(a=>a.searchStep===event))
+      return new Response(null,{status:400});
+    if (w.searchUnavailable !== (event==='recover')) return new Response(null,{status:409});
+    w.searchUnavailable=event==='unavailable';
+    return new Response(null,{status:204});
+  }
   if (path === '/events/publication' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null, {status:403});
     const status = await ctx.request.text();

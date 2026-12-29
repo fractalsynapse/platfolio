@@ -1,4 +1,4 @@
-import { leaveSearch, searchResults } from './search.ts';
+import { leaveSearch, searchResults, searchStep } from './search.ts';
 import { launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
 import { installed, storefront } from './installed.ts';
@@ -64,6 +64,11 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  if (action.searchStep) {
+    const invalid=world ? await searchStep(page,prefix,world,action.searchStep) : 'fixture';
+    if (invalid) return {status:'wrong search transition',invalid};
+    return {status:'reached',path:'/dashboard',state:action.searchStep};
+  }
   if (action.searchTask) {
     const invalid = world ? await leaveSearch(page,prefix,world) : 'fixture';
     if (invalid) return {status:'wrong search entry',invalid};

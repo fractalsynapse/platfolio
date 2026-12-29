@@ -291,7 +291,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
     case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));
     case 'search': {
-      if (w.scenario==='search-unavailable') return problem(503,'Search is temporarily unavailable.');
+      if (w.searchUnavailable) return problem(503,'Search is temporarily unavailable.');
       const scope = query.get('scope');
       const visible = w.teams.filter(v => scope !== 'team' || v.id === query.get('teamId'));
       const hits = scope === 'marketplace' ? w.listings.filter(v => v.status === 'published').map(v =>
