@@ -4447,7 +4447,7 @@ export interface paths {
         put?: never;
         /**
          * Create a new immutable draft terms revision
-         * @description Save a new offer or a replacement revision. A replacement names the exact previous revision. Existing orders retain their reviewed terms and seller. Public listings never expose buyer-only fulfillment links.
+         * @description Save a new offer or a replacement revision. A replacement names the exact previous revision. Existing orders retain their reviewed terms and seller. Public listings never expose buyer-only fulfillment links. Outside the sandbox, the configured first-party publisher can draft exact one-time paid release access for $0.50 to $1.00 USD with Stripe off or paused.
          */
         post: operations["draftOffer"];
         delete?: never;
@@ -4465,7 +4465,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review activation or withdrawal of the exact offer revision */
+        /**
+         * Review activation or withdrawal of the exact offer revision
+         * @description Apply an approved terms revision independently of checkout. Activation does not create a payment session or change the checkout pause.
+         */
         post: operations["planOfferChange"];
         delete?: never;
         options?: never;

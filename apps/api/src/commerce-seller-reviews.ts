@@ -3,6 +3,7 @@ import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { marketplacePlatformDescriptorDigest, MarketplaceOfferRevisionSchema, type MarketplaceOfferRevision } from '@platfolio/contracts';
+import { ReleaseCheckoutPilotSchema } from '@platfolio/deployments/hosting/hub-billing-config';
 import type { KernelContext } from '@platfolio/kernel';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 import type { StripeConnect } from '../../control-plane/src/stripe-connect.ts';
@@ -22,6 +23,8 @@ const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(inpu
 const missing = { status: 404 } as const;
 const stale = { status: 409, reason: 'The offer, refund, or seller scope changed. Review the current terms.' } as const;
 const unavailable = { status: 503, reason: 'Platfolio couldn’t verify Stripe. Retry this approved change.' } as const;
+const releasePilotTerms = { status: 422, reason: 'Choose one-time access to an exact paid release for $0.50 to $1.00 USD.' } as const;
+const pilotAmount = ReleaseCheckoutPilotSchema.shape.amountMinor;
 
 function wording(amountMinor: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amountMinor / 100);
@@ -45,11 +48,21 @@ function offerView(quote: MarketplaceOfferRevision, sellerHandle: string, releas
 }
 
 export function bindCommerceSellerReviews(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
-  connect?: StripeConnect, firstParty?: { teamId: string; scope: string }) {
+  connect?: StripeConnect, firstParty?: { teamId: string; sandboxScope?: string }) {
   const { store } = context;
 
   const connected = (teamId: string) => connect?.teamId === teamId ? connect : undefined;
-  const paymentScope = (teamId: string) => firstParty?.teamId === teamId ? firstParty.scope : connected(teamId)?.provider.scope;
+  const paymentScope = (teamId: string) => firstParty?.teamId === teamId
+    ? firstParty.sandboxScope ?? 'marketplace:first-party-release'
+    : connected(teamId)?.provider.scope;
+  const releasePilot = (teamId: string) => firstParty?.teamId === teamId && !firstParty.sandboxScope;
+
+  function canActivate(terms: MarketplaceOfferRevision) {
+    if (!releasePilot(terms.sellerTeamId)) return true;
+    const offer = terms.offer;
+    return offer.kind === 'release' && offer.releaseAccessOnly && !offer.coverageInterval &&
+      !offer.connectedSeller && offer.price.currency === 'USD' && pilotAmount.safeParse(offer.price.amountMinor).success;
+  }
 
   async function owner(teamId: string, actor: string) {
     if (!paymentScope(teamId)) return false;
@@ -93,6 +106,8 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
     const input = body as Model['OfferWrite'];
     const processor = connected(teamId);
     const platform = firstParty?.teamId === teamId;
+    if (releasePilot(teamId) && (input.kind !== 'release' || input.benefit !== 'release_access' ||
+        !pilotAmount.safeParse(input.price.amountMinor).success)) return releasePilotTerms;
     if ((input.interval === 'month' && (!platform || input.benefit !== 'maintenance_coverage')) ||
         (input.kind === 'service' && (!processor || input.benefit !== 'service_delivery')) || input.price.currency !== 'usd' ||
         input.price.amountMinor < 50 || input.price.amountMinor > 99_999_999 || !input.terms.trim())
@@ -159,6 +174,7 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
         if (!record || record.sellerTeamId !== teamId || record.offer.kind === 'service') return missing;
         const available = input.action === 'activate';
         if (record.revision !== input.revision || available === record.offer.available) return stale;
+        if (available && !canActivate(record)) return releasePilotTerms;
         if (available && (record.offer.connectedSeller && (!sellerBound || !binding?.enabled) || !await publication(record))) return stale;
         const { sellerRevisionState: _state, ...offer } = record.offer;
         command = { kind: 'offer', terms: { ...record, revision: record.revision + 1,
@@ -224,7 +240,7 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
       if (!sellerBound || !await store.setMarketplaceSellerScope(saved.teamId, processor.provider.scope, false)) return stale;
     } else if (command.kind === 'offer') {
       if (command.terms.offer.available) {
-        if (!await publication(command.terms)) return stale;
+        if (!canActivate(command.terms) || !await publication(command.terms)) return stale;
         const offer = command.terms.offer;
         if (offer.kind === 'service') return stale;
         if (offer.connectedSeller) {
