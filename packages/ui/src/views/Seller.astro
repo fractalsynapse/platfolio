@@ -10,9 +10,10 @@ interface Props {
   settlements: Model['SettlementPage'] | undefined;
   offers: Model['OfferPage'] | undefined;
   firstParty: boolean;
+  releasePilot: boolean;
   error: string | undefined;
 }
-const { inputListing, seller, settlements, offers, firstParty, error } = Astro.props;
+const { inputListing, seller, settlements, offers, firstParty, releasePilot, error } = Astro.props;
 const state = seller?.status;
 const statuses = { not_connected: 'Ready to connect', requirements_due: 'Onboarding required', ready: 'Ready',
   restricted: 'Restricted', disconnected: 'Disconnected' };
@@ -58,16 +59,17 @@ const settlementStates = { pending: 'Pending', paid: 'Paid', reversed: 'Reversed
         <input type="hidden" name="key" value={randomUUID()} />
         <label for="listingId">Published listing ID</label><input id="listingId" name="listingId" value={inputListing} required />
         <label for="benefit">Benefit</label><select id="benefit" name="benefit">
-          <option value="release_access">Exact release access</option><option value="maintenance_coverage">Maintenance coverage</option>
+          <option value="release_access">Exact release access</option>
+          {!releasePilot && <option value="maintenance_coverage">Maintenance coverage</option>}
           {!firstParty && <option value="service_delivery">Service delivery</option>}
         </select>
-        {firstParty && <label for="interval">Coverage interval<select id="interval" name="interval">
+        {firstParty && !releasePilot && <label for="interval">Coverage interval<select id="interval" name="interval">
           <option value="once">One time</option><option value="month">Monthly</option>
         </select></label>}
-        <label for="price">Price in USD</label><input id="price" name="price" required type="number" min="0.50" max="999999.99" step="0.01" />
+        <label for="price">Price in USD</label><input id="price" name="price" required type="number" min="0.50" max={releasePilot ? '1.00' : '999999.99'} step="0.01" />
         <label for="terms">Public terms</label><textarea id="terms" name="terms" required maxlength="8000"></textarea>
-        <label for="releaseId">Release ID for exact access</label><input id="releaseId" name="releaseId" />
-        <label for="coverageDays">Days for maintenance coverage</label><input id="coverageDays" name="coverageDays" type="number" min="1" max="3650" />
+        <label for="releaseId">Release ID for exact access</label><input id="releaseId" name="releaseId" required={releasePilot} />
+        {!releasePilot && <><label for="coverageDays">Days for maintenance coverage</label><input id="coverageDays" name="coverageDays" type="number" min="1" max="3650" /></>}
         {!firstParty && <label>Private HTTPS link for service delivery<input name="deliveryUrl" type="url" /></label>}
         <button class="button primary" name="intent" value="draft" type="submit">Save draft</button>
       </form>
