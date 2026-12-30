@@ -280,6 +280,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
+  if (action.memoryChange) {
+    const form=control.locator('xpath=ancestor::form');
+    await form.locator('select[name=service]').selectOption(action.memoryChange.service,{timeout:3000});
+    await form.locator('input[name=memoryMiB]').fill(String(action.memoryChange.memoryMiB),{timeout:3000});
+  }
   const beforeHeading = await page.locator('main h1, #kc-page-title').first().innerText({ timeout: 3000 });
   const requests: number[] = [];
   const methods: string[] = [];
@@ -353,7 +358,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const notice = page.locator('[data-operation-progress]');
-    for (const stage of ['applying','verifying','succeeded'] as const) {
+    const retry=action.control?.name==='Retry cold redeploy';
+    if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
+        (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
+    const phases=retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
+    for (const stage of phases) {
       await page.waitForLoadState('load');
       if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
         return {status:'missing operation watcher',stage};
@@ -522,6 +531,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     }
     return {status:'reached', heading, path, requests, state:action.expectedState};
   }
+  if (action.observeThrough==='succeeded' && world?.scenario==='managed') {
+    const change=world.change;
+    const evidence=change?.plan.id==='managed-resize'?'1536 MiB':'TreeDX credential verified';
+    if (change?.operation?.state!=='succeeded' || change.operation.planId!==change.plan.id ||
+        !change.approval || change.approval.digest!==change.plan.digest ||
+        !(await page.locator('main').innerText()).includes(evidence))
+      return {status:'missing cold redeployment evidence',heading,path};
+  }
+  if (action.memoryChange && (methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+      heading!=='Review memory change' || !(await page.locator('main').innerText()).includes('1024 MiB → 1536 MiB') ||
+      !await page.getByRole('button',{name:'Approve memory change',exact:true}).isVisible()))
+    return {status:'wrong memory review',path,heading,methods,requests};
   if (action.searchTask && action.searchTask!=='close') {
     if (path!==catalog.screens[action.destination]?.url || !world) return {status:'wrong search address',path};
     if (before.href===after.href && !(await clicked.jsonValue())?.activated) return {status:'missing search click'};

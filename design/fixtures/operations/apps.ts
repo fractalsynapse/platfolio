@@ -227,12 +227,18 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   if (action==='redeploy' && body.expectedAppliedDigest && body.expectedAppliedDigest!==environment?.applied?.digest) {
     return problem(409,'The applied release changed. Review the new pin.');
   }
-  // Match the stable first plan ID used by a direct entry for this grant.
+  // Only the scoped initial request may create the plan shown by direct entry.
+  const maintenanceReview=w.scenario==='managed' && name==='production' && op==='planEnvironmentChange' &&
+    action==='redeploy' && environment?.applied && body.expectedAppliedDigest===environment.applied.digest
+    ? app.slug==='team-keycloak' && body.service==='keycloak' && Number(body.memoryMiB)===1536 &&
+      body.previousDeploymentId && !body.renewDependencyId ? 'managed-resize'
+    : app.slug==='research-library' && body.renewDependencyId==='storage' && !body.service ? 'managed-renew'
+    : undefined : undefined;
   // Subsequent reviews must not overwrite an existing approval.
   const firstReview=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
     op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
     (action==='recover_app_account' || action==='revoke_app_grant')
-      ? action==='recover_app_account'?'managed-recover':'managed-remove' : undefined;
+      ? action==='recover_app_account'?'managed-recover':'managed-remove' : maintenanceReview;
   const id=firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
     record:{target:app.displayName+' · '+name,submit:label,proof:label+' verified.',

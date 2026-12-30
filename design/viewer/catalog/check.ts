@@ -262,6 +262,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Review production promotion',region:'content'},id);
       assert.equal(action.via?.length,fresh?2:5,id);
     }
+    if (action.memoryChange!==undefined || action.destination==='managed-app-resize-review') {
+      assert.equal(id,'managed-app-resize-service');
+      assert.equal(action.destination,'managed-app-resize-review');
+      assert.deepEqual(action.memoryChange,{service:'keycloak',memoryMiB:1536});
+      assert.deepEqual(action.control,{role:'button',name:'Review memory change'});
+    }
     if (action.via!==undefined) {
       if (!action.promotionReview) {
         assert.ok(action.via.length && action.control?.role==='link',id);
@@ -432,7 +438,20 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
-    if (action.observeThrough !== undefined) {
+    if (action.observeThrough !== undefined && s.scenario==='managed') {
+      const retry=id==='managed-app-rotation-retry';
+      const resize=id==='managed-app-resize-review';
+      assert.ok(retry || resize || id==='managed-app-rotation-review',id);
+      const plan=resize?'managed-resize':'managed-renew';
+      assert.equal(s.url,retry?'/dashboard/operations/managed-renew?attention=1':
+        '/dashboard/changes/'+plan+(resize?'':'?setup=renewal'));
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,resize?'managed-app-resize-verified':'managed-app-rotation-verified');
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/'+plan);
+      assert.equal(action.control?.name ?? action.label,retry?'Retry cold redeploy':resize?'Approve memory change':'Approve credential renewal');
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.expectedHeading,'Cold redeploy verified');
+    } else if (action.observeThrough !== undefined) {
       const target = screens[action.destination]!;
       assert.equal(action.kind,'submit',id);
       assert.equal(s.page,'review-plan',id);

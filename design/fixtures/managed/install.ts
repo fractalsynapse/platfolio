@@ -277,6 +277,11 @@ export function startManaged(w: World, screen: string) {
   if (action === 'redeploy') change.plan.expected = selected.env.applied!;
   w.change = change;
   if (state === 'review' || state.endsWith('-review')) return;
+  // A failed credential verification can only follow an approved deployment.
+  if (state==='rotation-retry') {
+    const {id,digest,expiresAt}=change.plan;
+    change.approval={id:'approval-'+id,digest,planId:id,expiresAt};
+  }
   recordDecision(
     change,
     change.decision!,

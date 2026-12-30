@@ -30321,6 +30321,8 @@ screens:
       - label: Review memory change
         destination: managed-app-resize-review
         kind: open
+        control: {"role":"button","name":"Review memory change"}
+        memoryChange: {service: keycloak, memoryMiB: 1536}
     state: editing
     references:
       desktop-light: composed/managed-app-resize-service-desktop-light.webp
@@ -30344,9 +30346,12 @@ screens:
       - label: Approve memory change
         destination: managed-app-resize-verified
         kind: open
+        observeThrough: succeeded
+        expectedHeading: Cold redeploy verified
       - label: Back to configuration
         destination: managed-app-resize-service
         kind: open
+        control: {"role":"link","name":"Back to deployment"}
     state: review
     references:
       desktop-light: composed/managed-app-resize-review-desktop-light.webp
@@ -30393,6 +30398,7 @@ screens:
       - label: Review credential rotation
         destination: managed-app-rotation-review
         kind: open
+        control: {"role":"button","name":"Review credential renewal"}
       - label: Manage app access
         destination: managed-app-access
         kind: open
@@ -30419,6 +30425,9 @@ screens:
       - label: Approve rotation
         destination: managed-app-rotation-verified
         kind: open
+        observeThrough: succeeded
+        expectedHeading: Cold redeploy verified
+        control: {"role":"button","name":"Approve credential renewal"}
       - label: Cancel
         destination: managed-app-dependencies
         kind: open
@@ -30446,6 +30455,9 @@ screens:
       - label: Retry verification
         destination: managed-app-rotation-verified
         kind: open
+        observeThrough: succeeded
+        expectedHeading: Cold redeploy verified
+        control: {"role":"button","name":"Retry cold redeploy"}
       - label: Back to Dependencies
         destination: managed-app-dependencies
         kind: open
