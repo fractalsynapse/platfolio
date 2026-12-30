@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.52
+version: 0.1.54
 governance:
   state: versioned
   initialApproval:
@@ -810,7 +810,8 @@ routes:
     role: hub
     access: team_member
     operations: [ listHubPublishing, listPublishingListings, createListing, listIntegrationSubmissions, submitIntegrationPackage, getIntegrationSubmission ]
-    description: On Platforms, manage listings and review portable recipes from a public Git tag. On Integrations, manage package submissions.
+    description: Team owners manage listings and review portable recipes from a public Git tag.
+      Team members open the published Platforms releases. The Integrations tab is available when enabled.
   orders:
     label: Orders
     path: /dashboard/teams/{teamSlug}/orders

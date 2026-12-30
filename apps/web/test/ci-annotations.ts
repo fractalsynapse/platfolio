@@ -16,6 +16,12 @@ function failedStepSource(steps: TestStep[]): string | undefined {
 }
 
 export default class CiAnnotations implements Reporter {
+  private readonly title: string;
+
+  constructor({ title = 'Private workspace browser rehearsal' }: { title?: string } = {}) {
+    this.title = title;
+  }
+
   printsToStdio() { return true; }
 
   onTestEnd(test: TestCase, result: TestResult) {
@@ -26,10 +32,10 @@ export default class CiAnnotations implements Reporter {
       console.log(`::notice ${source}title=Vault recovery operation readback::${vault}`);
     }
     // Assertion text and attachments may contain form values or credential handoffs.
-    console.log(`::error ${source}title=Private workspace browser rehearsal::${result.status} after ${Math.round(result.duration / 1000)} seconds`);
+    console.log(`::error ${source}title=${this.title}::${result.status} after ${Math.round(result.duration / 1000)} seconds`);
   }
 
   onEnd(result: FullResult) {
-    console.log(`Private workspace browser rehearsal ${result.status}.`);
+    console.log(`${this.title} ${result.status}.`);
   }
 }
