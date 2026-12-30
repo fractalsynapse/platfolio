@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gaps, bridges } from './gaps.ts';
+import { gaps, bridges, leads } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -34,4 +34,15 @@ test('branch suggestions require one enabled link in the same region of both gat
     assert.deepEqual(pairedLinks([link],other,'pending'),[]);
     assert.deepEqual(pairedLinks(other,[link],'pending'),[]);
   }
+});
+
+test('diagnostic paths prefer proven detours and never turn a shared URL into an accepted edge',()=>{
+  const candidate={name:'Marketplace',region:'sidebar',states:3};
+  const paths=leads(['start'],id=>id==='start'?[{target:'other'},{target:'possible',candidate}]:
+    id==='other'?[{target:'possible'},{target:'start'}]:id==='possible'?[{target:'end',candidate}]:[]);
+  assert.deepEqual(paths.get('end'),{start:'start',pending:1,steps:[
+    {target:'other'},{target:'possible'},{target:'end',candidate},
+  ]});
+  assert.equal(paths.get('start')?.steps.length,0);
+  assert.equal(paths.has('blocked'),false);
 });

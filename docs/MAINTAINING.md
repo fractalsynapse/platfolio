@@ -1688,6 +1688,13 @@ Use `pnpm run ui:diagnose --actions <complete-action-report> --bridges` to
 find potential missing intermediate screens. Suggestions use captured actions
 that still match the index. Review the task and scope before adding a screen.
 Only a fresh in-workflow check establishes reachability.
+Use `pnpm run ui:diagnose --paths --workflow <id> --inventory <paired-inventory> --actions <complete-action-report>`
+to look beyond existing actions for shared controls on intermediate screens.
+Optionally supply `--focused <action-directory>` to use a newer diagnostic slice.
+The report prefers fewer untested links and then fewer steps. Each candidate
+shows how many states share the target address. A null suggestion means the
+paired links and recorded actions did not yield a path. These suggestions
+never contribute to readiness or change the catalog.
 Use `--destination <screen-id>` on the actions command to check every source
 that leads to the same screen, including its other outgoing controls.
 Use `--workflow <id>` to measure the gaps in the index and in the graph of

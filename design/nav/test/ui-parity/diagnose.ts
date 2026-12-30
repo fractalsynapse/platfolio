@@ -3,13 +3,15 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { bridges, gaps, pairedLinks } from './gaps.ts';
+import { leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
 
 const { values } = parseArgs({
   options: {
+    paths: { type: 'boolean' },
+    focused: { type: 'string' },
     bridges: { type: 'boolean' },
     branches: { type: 'boolean' },
     inventory: { type: 'string' },
@@ -24,13 +26,14 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
-if (values.branches || values.bridges) {
+if (values.paths || values.branches || values.bridges) {
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
   for (const [id,s] of Object.entries(catalog.screens)) {
     if (!values.actions) throw Error('Supply --actions <browser action report>');
-    const rows:Edge[]=JSON.parse(readFileSync(join(values.actions,'actions',id+'.json'),'utf8'));
-    if (values.branches) {
+    const local=values.focused && join(values.focused,'actions',id+'.json');
+    const rows:Edge[]=JSON.parse(readFileSync(local && existsSync(local)?local:join(values.actions,'actions',id+'.json'),'utf8'));
+    if (values.paths || values.branches) {
       if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
       const item=JSON.parse(readFileSync(join(values.inventory,'inventory',id+'.json'),'utf8'));
       if (item.id!==id || !item.discovery || item.errors.length) throw Error('Missing paired inventory for '+id);
@@ -39,11 +42,34 @@ if (values.branches || values.bridges) {
     edges.set(id,rows.filter(row=>accepted(row) && s.actions!.some(a=>
       JSON.stringify(a)===JSON.stringify(row.action))).map(row=>row.action.destination));
   }
+  const cache=new Map<string,Lead[]>();
+  function neighbors(key:string) {
+    if (!cache.has(key)) {
+      const {web,design}=pairs.get(key)!;
+      const steps:Lead[]=edges.get(key)!.map(target=>({target}));
+      for (const target of new Set(web.controls.flatMap(c=>c.targets))) {
+        if (!pairs.has(target) || catalog.screens[target]?.url===catalog.screens[key]?.url) continue;
+        for (const c of pairedLinks(web.controls,design.controls,target)) {
+          steps.push({target,candidate:{name:c.name,region:c.region,...(c.menu && {menu:c.menu}),states:c.targets.length}});
+        }
+      }
+      cache.set(key,steps);
+    }
+    return cache.get(key)!;
+  }
   for (const [id,w] of Object.entries(catalog.workflows)) {
     if (values.workflow && values.workflow!==id) continue;
-    if (values.branches) {
+    if (values.paths || values.branches) {
       const graph=gaps(w.entry,w.screens,key=>edges.get(key)!);
       const reachable=w.screens.filter(s=>!graph.missing.includes(s));
+      if (values.paths) {
+        const suggestions=leads(reachable,neighbors);
+        for (const target of graph.roots.flat()) {
+          if (values.destination && values.destination!==target) continue;
+          console.log(JSON.stringify({workflow:id,target,suggestion:suggestions.get(target)??null}));
+        }
+        continue;
+      }
       for (const group of graph.roots) for (const target of group) {
         if (values.destination && values.destination!==target) continue;
         const to=catalog.screens[target]!;

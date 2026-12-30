@@ -57,3 +57,29 @@ export function pairedLinks(web:Control[],design:Control[],target:string) {
     });
   });
 }
+
+// Diagnostic routing only. Traverse other workflows, preferring fewer
+// untested clicks and then shorter paths. An address can have many states.
+export type Lead={target:string; candidate?:Pick<Control,'name'|'region'|'menu'> & {states:number}};
+export function leads(starts:string[], neighbors:(id:string)=>Lead[]) {
+  const paths=new Map<string,{start:string;pending:number;steps:Lead[]}>();
+  const queue=new Set(starts);
+  for(const start of starts) paths.set(start,{start,pending:0,steps:[]});
+  const better=(a:{pending:number;steps:Lead[]},b:typeof a)=>
+    a.pending<b.pending || (a.pending===b.pending && a.steps.length<b.steps.length);
+  while(queue.size){
+    let key=queue.values().next().value!;
+    for(const id of queue) if(better(paths.get(id)!,paths.get(key)!)) key=id;
+    queue.delete(key);
+    const path=paths.get(key)!;
+    for(const step of neighbors(key)){
+      const pending=path.pending+Number(!!step.candidate);
+      const previous=paths.get(step.target);
+      if(previous && (previous.pending<pending ||
+          previous.pending===pending && previous.steps.length<=path.steps.length+1)) continue;
+      paths.set(step.target,{start:path.start,pending,steps:[...path.steps,step]});
+      queue.add(step.target);
+    }
+  }
+  return paths;
+}
