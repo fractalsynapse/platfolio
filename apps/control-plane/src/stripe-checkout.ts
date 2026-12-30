@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
-import { ConnectCheckoutPilotSchema, CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema, ReleaseCheckoutPilotSchema,
+import { ConnectCheckoutPilotSchema, CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema,
+  FirstPartyReleaseCheckoutSchema, ReleaseCheckoutPilotSchema,
   type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
@@ -66,6 +67,10 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
       const approval: unknown = JSON.parse(checkoutApproval);
       const release = ReleaseCheckoutPilotSchema.safeParse(approval);
       if (release.success) return { pilot: release.data };
+      const firstPartyRelease = FirstPartyReleaseCheckoutSchema.safeParse(approval);
+      if (firstPartyRelease.success && firstPartyRelease.data.sellerTeamId === env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM) {
+        return { firstPartyRelease: firstPartyRelease.data };
+      }
       if (mode === 'sandbox') {
         const coverage = CoverageCheckoutPilotSchema.safeParse(approval);
         if (coverage.success) return { coveragePilot: coverage.data };
@@ -73,9 +78,11 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
         if (connected.success) return { connectPilot: connected.data };
       }
     } catch { /* Keep configuration values out of errors. */ }
-    throw new Error('Set a valid Stripe release pilot, sandbox coverage pilot, or sandbox Connect pilot with an exact offer and price.');
+    throw new Error('Set a valid Stripe release pilot, first-party release for the configured publisher, sandbox coverage pilot, or sandbox Connect pilot with an exact offer and price.');
   })() : undefined;
-  if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot && !approved?.firstPartyRelease) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot or first-party release.');
+  }
   const checkout: MarketplaceCheckoutPolicy = {
     paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot || approved?.connectPilot ? 'paused' : 'open')) === 'paused',
     ...approved,
