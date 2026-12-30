@@ -93,31 +93,58 @@ export function inspector(
     }
     return e.target as Element;
   }
-  function draw() {
-    if (!anchor || !anchor.isConnected || !anchor.ownerDocument.defaultView) {
-      overlay.hidden = true;
-      return;
+  // Keep annotations outside the compared document. Clip them to each
+  // nested viewport before transforming coordinates into the viewer.
+  function bounds(element:Element){
+    if(!element.isConnected||!element.ownerDocument.defaultView)return
+    let {left,top,right,bottom}=element.getBoundingClientRect()
+    for(let f=element.ownerDocument.defaultView.frameElement;f;f=f.ownerDocument.defaultView?.frameElement??null){
+      const rect=f.getBoundingClientRect()
+      const scale=rect.width/(f as HTMLElement).offsetWidth
+      left=rect.left+scale*Math.max(0,left+f.clientLeft)
+      right=rect.left+scale*Math.min(f.clientWidth+f.clientLeft,right+f.clientLeft)
+      top=rect.top+scale*Math.max(0,top+f.clientTop)
+      bottom=rect.top+scale*Math.min(f.clientHeight+f.clientTop,bottom+f.clientTop)
+      if(!(right>left&&bottom>top))return
     }
-    let { x, y, width, height } = anchor.getBoundingClientRect();
-    for (
-      let f = anchor.ownerDocument.defaultView.frameElement;
-      f;
-      f = f.ownerDocument.defaultView?.frameElement ?? null
-    ) {
-      const rect = f.getBoundingClientRect(),
-        scale = rect.width / (f as HTMLElement).offsetWidth;
-      x = rect.left + x * scale;
-      y = rect.top + y * scale;
-      width *= scale;
-      height *= scale;
+    return {left,top,right,bottom}
+  }
+  const markers=new Map<HTMLButtonElement,{target:Target;el?:Element|undefined}>()
+  function draw(){
+    const placed:Array<{x:number;y:number}>=[]
+    for(const [pin,entry] of markers){
+      const rect=entry.el&&bounds(entry.el)
+      pin.hidden=!rect||mode
+      if(!rect)continue
+      const limit=frame.getBoundingClientRect()
+      let x=Math.min(limit.right-24,rect.right+2)
+      const y=Math.min(limit.bottom-24,Math.max(limit.top,rect.top-12))
+      while(placed.some(p=>Math.abs(y-p.y)<23&&Math.abs(x-p.x)<23))x-=24
+      if(x<limit.left){pin.hidden=true;continue}
+      placed.push({x,y})
+      pin.style.left=x+'px';pin.style.top=y+'px'
     }
-    overlay.hidden = !width || !height;
-    Object.assign(overlay.style, {
-      left: x + 'px',
-      top: y + 'px',
-      width: width + 'px',
-      height: height + 'px',
-    });
+    const rect=anchor&&bounds(anchor)
+    overlay.hidden=!rect
+    if(rect)Object.assign(overlay.style,{left:rect.left+'px',top:rect.top+'px',width:rect.right-rect.left+'px',height:rect.bottom-rect.top+'px'})
+  }
+  function mapTarget(target:Target){
+    const resolved=resolve(target)
+    return typeof resolved==='string'?undefined:resolved.el
+  }
+  function pins(entries:{target:Target;label:string;index:number;open:()=>void}[]){
+    for(const pin of markers.keys())pin.remove()
+    markers.clear()
+    for(const {target,index,label,open} of entries){
+      const pin=document.createElement('button')
+      pin.type='button';pin.className='review-pin'
+      pin.setAttribute('aria-label','Feedback '+index+' · '+label)
+      pin.textContent=String(index);pin.onclick=open
+      pin.hidden=true
+      document.body.append(pin)
+      markers.set(pin,{target,el:mapTarget(target)})
+    }
+    draw()
   }
   function mark(el: Element) {
     anchor = el;
@@ -130,7 +157,7 @@ export function inspector(
     release();
     mode = pressed = fixed = false;
     anchor = undefined;
-    overlay.hidden = true;
+    draw();
   }
   function select(el: Element) {
     const chain: Element[] = [];
@@ -156,9 +183,14 @@ export function inspector(
         if (f.contentDocument) bind(f.contentDocument);
       }
     }
+    let pending=0
     const observe = new MutationObserver(() => {
       attach();
-      if (anchor) draw();
+      if(!pending&&(markers.size||anchor))pending=requestAnimationFrame(()=>{
+        pending=0
+        for(const entry of markers.values())entry.el=mapTarget(entry.target)
+        draw()
+      })
     });
     observe.observe(doc, { subtree: true, childList: true });
     win.addEventListener('pagehide', () => observe.disconnect(), { once: true });
@@ -255,8 +287,7 @@ export function inspector(
       true,
     );
   }
-  function locate(t: Target, scroll = true) {
-    clear();
+  function resolve(t: Target) {
     let doc = frame.contentDocument;
     for (const p of t.frames)
       doc = doc
@@ -280,7 +311,13 @@ export function inspector(
       return hits.length
         ? 'Ambiguous element. Reassociate to choose the intended target.'
         : 'Element unavailable. Restore its state or reassociate.';
-    const { el, d } = hits[0]!;
+    return hits[0]!
+  }
+  function locate(t:Target,scroll=true){
+    clear()
+    const result=resolve(t)
+    if(typeof result==='string')return result
+    const {el,d}=result;
     if (scroll) {
       for (let n = el.parentElement; n; n = n.parentElement)
         if (n.localName === 'details') (n as HTMLDetailsElement).open = true;
@@ -307,13 +344,14 @@ export function inspector(
   });
   return {
     bind,
+    pins,
     clear,
     locate,
     overlay,
     start() {
       clear();
       protect(frame.contentDocument);
-      mode = true;
+      mode = true;draw()
       frame.focus();
       frame.contentWindow?.focus();
     },

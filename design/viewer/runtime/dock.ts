@@ -103,7 +103,7 @@ export function mountReview(
     sessionStorage.setItem(storage, [...visited].join(','));
   }
   function toggle(value: boolean) {
-    if (!value) picker.clear();
+    if (!value){ picker.clear();picker.pins([]) }
     dock.hidden = !value;
     open.setAttribute('aria-expanded', String(value));
     localStorage.setItem('design.dock.open', String(value));
@@ -446,6 +446,8 @@ export function mountReview(
         warn();
       };
       fields.prepend(field('Selected element', chain));
+    }
+    if(target&&!picker.overlay.hidden){
       const rect = picker.overlay.getBoundingClientRect();
       if (innerWidth > 650) {
         const x =
@@ -455,6 +457,7 @@ export function mountReview(
         dialog.style.margin = '0';
         dialog.style.left = Math.max(8, Math.min(x, innerWidth - dialog.offsetWidth - 8)) + 'px';
         dialog.style.top = Math.max(8, Math.min(rect.top, innerHeight - dialog.offsetHeight - 12)) + 'px';
+        extra.ontoggle=()=>{if(dialog.open)dialog.style.top=Math.max(8,Math.min(rect.top,innerHeight-dialog.offsetHeight-12))+'px'}
       }
     }
     dialog.onclose = () => picker.clear();
@@ -513,7 +516,9 @@ export function mountReview(
       filters.append(b);
     }
     content.append(filters);
-    for (const f of comments.filter((f) => group(f) === filter)) {
+    const visible=comments.filter(f=>group(f)===filter)
+    if(filter==='Open')picker.pins(visible.flatMap((f,i)=>f.target&&key(row)===key(f)?[{target:f.target,index:i+1,label:f.target.name||f.target.role,open:()=>focusFeedback(f)}]:[]))
+    for (const [i,f] of visible.entries()) {
       const card = node('article');
       card.id = f.id;
       const meta = [
@@ -524,7 +529,7 @@ export function mountReview(
         f.scope,
       ].join(' · ');
       card.append(
-        node('strong', f.target?.name || f.target?.id || 'Screen feedback'),
+        node('strong', (i+1)+' · '+(f.target?.name || f.target?.id || 'Screen feedback')),
         node('small', meta),
         node('p', f.text),
       );
@@ -726,7 +731,7 @@ export function mountReview(
     };
   }
   function render() {
-    content.replaceChildren();
+    picker.pins([]);content.replaceChildren();
     const count = c ? applicable(c).filter(activeNote).length : 0;
     open.textContent = count ? 'Review (' + count + ')' : 'Review';
     if (dock.hidden || !data) return;

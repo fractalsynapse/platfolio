@@ -95,6 +95,13 @@ try {
       await page.locator('#product').evaluate((e) => (e as HTMLIFrameElement).contentWindow!.location.href),
       before,
     );
+    const pin=page.locator('.review-pin')
+    await expect(pin).toBeVisible()
+    await pin.click()
+    await expect(dock.locator('article')).toBeFocused()
+    await page.locator('#dock-close').click()
+    await expect(pin).toHaveCount(0)
+    await page.locator('#review-open').click()
     // A cancelled retarget must never repurpose the following comment.
     await dock.getByRole('button', { name: 'Reassociate' }).click();
     await page.keyboard.press('Escape');
@@ -139,6 +146,27 @@ try {
     await expect(create).toBeVisible();
     const teamName = preview.locator('[data-review-id="team.name"]');
     await teamName.fill('Private test input');
+    // Same-origin nested documents, checkboxes and icons.
+    await teamName.evaluate(el=>{
+      const section=document.createElement('section')
+      const frame=document.createElement('iframe')
+      frame.id='nested-test'
+      frame.srcdoc='<form><button onclick="this.textContent=123"><span>Delete</span></button><input type="checkbox" aria-label="Check"></form>'
+      section.append(frame)
+      el.closest('main')!.prepend(section)
+    })
+    const nested=preview.frameLocator('#nested-test')
+    const checkbox=nested.getByRole('checkbox')
+    await checkbox.click({modifiers:['Control']})
+    await expect(checkbox).not.toBeChecked()
+    await expect(page.locator('#review-dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await nested.locator('button span').click({modifiers:['Control']})
+    await expect(page.getByLabel('Selected element').locator('option:checked')).toContainText('button')
+    await page.keyboard.press('Escape')
+    await expect(nested.locator('button')).toHaveText('Delete')
+    await preview.locator('#nested-test').evaluate(el=>el.parentElement!.remove())
+
     const writes: string[] = [];
     page.on('request', (r) => {
       if (r.method() === 'POST' && r.url().includes('/preview/')) writes.push(r.url());
