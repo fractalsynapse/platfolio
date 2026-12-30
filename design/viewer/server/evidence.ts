@@ -23,11 +23,13 @@ export function recordEvidence(output: string, ids: string[]) {
     if (row.id !== id || row.errors.length) continue;
     const evidence: Evidence = {};
     const tags = new Set<string>();
+    const targets:Record<string,unknown>={}
     for (const result of row.results) {
       if (result.state !== 'entry' || !result.audit) continue;
       const { audit } = result;
       if (audit.design.problems.length || audit.web.problems.length) continue;
       const cell = result.width + '/' + result.theme;
+      targets[cell]=audit.design.reviewTargets
       if (evidence[cell]) throw Error('Duplicate review cell ' + cell);
       evidence[cell] = fingerprint.parse({
         pixels: audit.pixels,
@@ -41,7 +43,7 @@ export function recordEvidence(output: string, ids: string[]) {
     }
     if (cells.every((c) => evidence[c])) {
       const file = join(dir, id + '.json');
-      writeFileSync(file + '.' + process.pid, JSON.stringify({ evidence, tags: [...tags] }));
+      writeFileSync(file + '.' + process.pid, JSON.stringify({ evidence, targets, tags: [...tags] }));
       renameSync(file + '.' + process.pid, file);
     }
   }

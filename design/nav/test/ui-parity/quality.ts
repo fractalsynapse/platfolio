@@ -107,7 +107,20 @@ export async function quality(page: Page) {
       )
         problems.push('layout: clipped control ' + key);
     }
-    return { controls, regions: [...regions], problems };
+    const reviewComponents=[...new Set([...document.querySelectorAll('[data-review-component]')].map(el=>el.getAttribute('data-review-component')!))].sort()
+    const targets=new Map<string,number>()
+    const fallback=new Map<string,number>()
+    for(const el of document.querySelectorAll('a[href],button,input:not([type=hidden]),textarea,select,summary,dialog,[role],[data-review-id]')){
+      const tag=el.getAttribute('data-review-id')
+      const bucket=tag?targets:fallback
+      // Group untagged controls without recording their text, values or record IDs.
+      const key=[el.closest('[data-region]')?.getAttribute('data-region'),el.closest('[data-review-record]')?.getAttribute('data-review-record'),
+        tag??el.localName,tag?'':el.getAttribute('aria-label')??el.getAttribute('name')??el.textContent?.trim()].join('/')
+      bucket.set(key,(bucket.get(key)??0)+1)
+    }
+    const count=(map:Map<string,number>,duplicate=false)=>[...map.values()].reduce((n,v)=>n+(duplicate&&v===1?0:v),0)
+    const reviewTargets={tagged:count(targets),duplicates:count(targets,true),fallback:count(fallback),ambiguous:count(fallback,true)}
+    return { controls, regions: [...regions], problems, reviewComponents, reviewTargets };
   });
   // Query the browser's computed accessible names, including labels and SVGs.
   const unnamed = await page

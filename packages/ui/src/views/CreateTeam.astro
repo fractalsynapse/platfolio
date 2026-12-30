@@ -11,12 +11,12 @@ const { description, displayName, slug, key, error } = Astro.props;
     <p>{description}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <form class="workspace-form" method="post">
+  <form data-review-id="team.create.form" data-review-component="CreateTeam" class="workspace-form" method="post">
     <input type="hidden" name="idempotency" value={key} />
     <TeamAddressFields client:load initialName={displayName} initialAddress={slug} />
     <p>You’ll be the team owner. You can invite people after the team is created.</p>
     <div class="workspace-actions">
-      <button type="submit" class="button primary">Create team</button>
+      <button data-review-id="team.create.submit" type="submit" class="button primary">Create team</button>
       <a href="/dashboard">Cancel</a>
     </div>
   </form>

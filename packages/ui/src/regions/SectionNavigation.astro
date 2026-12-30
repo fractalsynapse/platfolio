@@ -8,7 +8,7 @@ const { label, selector, destinations } = Astro.props;
 const current = destinations.find(({ match }) => match);
 const groups = [...new Set(destinations.map(({ group }) => group))];
 ---
-<nav class="section-navigation" aria-label={label}>
+<nav data-review-component="SectionNavigation" class="section-navigation" aria-label={label}>
   <div class="section-rail">
     {groups.map((group) => <div class="section-group">
       <span class="section-caption">{group}</span>

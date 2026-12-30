@@ -1,7 +1,7 @@
 import type { Quality } from './quality.ts';
 
 export type ComponentMatrix = Record<string, string[]>;
-export function componentCell(audit: Record<'design' | 'web', Quality>) {
+export function componentCell(audit: Record<'design' | 'web', Pick<Quality,'regions'|'controls'>>) {
   const states: string[] = [];
   for (const side of ['design', 'web'] as const) {
     for (const region of audit[side].regions) states.push(side + ' region ' + region);
