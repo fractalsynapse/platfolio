@@ -52,7 +52,12 @@ export class ReviewStore {
   constructor(base = directory(root, 'design', 'reviews')) {
     this.base = base;
   }
+  private guard() {
+    if (this.base === join(root, 'design', 'reviews')) directory(root, 'design', 'reviews');
+    else directory(this.base, '');
+  }
   read() {
+    this.guard();
     const reviews: Review[] = [],
       items: Feedback[] = [];
     const ids = new Set<string>();
@@ -87,7 +92,14 @@ export class ReviewStore {
             ids.add(row.id);
             if (row.history[0]?.status !== 'open') throw Error('Invalid feedback origin ' + path);
             for (const event of row.history) {
-              if (!event.affected.includes(key(row)) || event.affected.some((k) => !valid.has(k)))
+              if (
+                !event.affected.includes(key(row)) ||
+                event.affected.some((k) => !valid.has(k)) ||
+                new Set(event.affected).size !== event.affected.length ||
+                (event.scope === 'workflow' && event.affected.length !== 1) ||
+                (event.scope === 'screen' &&
+                  event.affected.some((k) => !all.some((c) => key(c) === k && c.screen === row.screen)))
+              )
                 throw Error('Invalid affected inventory ' + path);
               if (['resolved', 'accepted'].includes(event.status) && !event.resolution)
                 throw Error('Missing resolution ' + path);
@@ -110,6 +122,7 @@ export class ReviewStore {
     access: { human?: boolean; inventory?: Targets; evidence?: Evidence } = {},
   ) {
     const op = mutation.parse(input);
+    this.guard();
     mkdirSync(this.base, { recursive: true });
     const lock = join(this.base, '.writing');
     mkdirSync(lock);

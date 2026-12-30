@@ -63,6 +63,23 @@ try {
     }
     await dock.getByRole('button', { name: 'Add feedback' }).click();
     await page.getByRole('textbox', { name: 'Feedback', exact: true }).fill('Adjust the heading <script>');
+    if (!process.argv.includes('--with-evidence')) {
+      const peer = await browser.newPage();
+      await peer.goto(server.origin + '/viewer');
+      await peer.locator('#review-open').click();
+      await peer.getByLabel('Review status').selectOption('in-review');
+      await expect(peer.getByLabel('Review status')).toHaveValue('in-review');
+      await peer.close();
+      await page.locator('#review-submit').click();
+      await expect(page.locator('#review-error')).toContainText('Stale review');
+      await expect(dock.locator('article')).toHaveCount(0);
+      await expect(dock.getByLabel('Review status')).toHaveValue('in-review');
+      await page.keyboard.press('Escape');
+      await dock.getByRole('button', { name: 'Add feedback' }).click();
+      await expect(page.getByRole('textbox', { name: 'Feedback', exact: true })).toHaveValue(
+        'Adjust the heading <script>',
+      );
+    }
     await page.locator('#review-submit').click();
     await expect(dock.locator('article')).toContainText('Adjust the heading <script>');
     await page.reload();
@@ -95,13 +112,13 @@ try {
       await page.locator('#product').evaluate((e) => (e as HTMLIFrameElement).contentWindow!.location.href),
       before,
     );
-    const pin=page.locator('.review-pin')
-    await expect(pin).toBeVisible()
-    await pin.click()
-    await expect(dock.locator('article')).toBeFocused()
-    await page.locator('#dock-close').click()
-    await expect(pin).toHaveCount(0)
-    await page.locator('#review-open').click()
+    const pin = page.locator('.review-pin');
+    await expect(pin).toBeVisible();
+    await pin.click();
+    await expect(dock.locator('article')).toBeFocused();
+    await page.locator('#dock-close').click();
+    await expect(pin).toHaveCount(0);
+    await page.locator('#review-open').click();
     // A cancelled retarget must never repurpose the following comment.
     await dock.getByRole('button', { name: 'Reassociate' }).click();
     await page.keyboard.press('Escape');
@@ -147,25 +164,30 @@ try {
     const teamName = preview.locator('[data-review-id="team.name"]');
     await teamName.fill('Private test input');
     // Same-origin nested documents, checkboxes and icons.
-    await teamName.evaluate(el=>{
-      const section=document.createElement('section')
-      const frame=document.createElement('iframe')
-      frame.id='nested-test'
-      frame.srcdoc='<form><button onclick="this.textContent=123"><span>Delete</span></button><input type="checkbox" aria-label="Check"></form>'
-      section.append(frame)
-      el.closest('main')!.prepend(section)
-    })
-    const nested=preview.frameLocator('#nested-test')
-    const checkbox=nested.getByRole('checkbox')
-    await checkbox.click({modifiers:['Control']})
-    await expect(checkbox).not.toBeChecked()
-    await expect(page.locator('#review-dialog')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await nested.locator('button span').click({modifiers:['Control']})
-    await expect(page.getByLabel('Selected element').locator('option:checked')).toContainText('button')
-    await page.keyboard.press('Escape')
-    await expect(nested.locator('button')).toHaveText('Delete')
-    await preview.locator('#nested-test').evaluate(el=>el.parentElement!.remove())
+    await teamName.evaluate((el) => {
+      const section = document.createElement('section');
+      const frame = document.createElement('iframe');
+      frame.id = 'nested-test';
+      frame.srcdoc =
+        '<form><button onclick="this.textContent=123"><span>Delete</span></button><input type="checkbox" aria-label="Check"><label for="reason">Reason</label><input disabled id="reason" value="hidden-value"></form>';
+      section.append(frame);
+      el.closest('main')!.prepend(section);
+    });
+    const nested = preview.frameLocator('#nested-test');
+    const checkbox = nested.getByRole('checkbox');
+    await checkbox.click({ modifiers: ['Control'] });
+    await expect(checkbox).not.toBeChecked();
+    await expect(page.locator('#review-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await nested.locator('button span').click({ modifiers: ['Control'] });
+    await expect(page.getByLabel('Selected element').locator('option:checked')).toContainText('button');
+    await page.keyboard.press('Escape');
+    await expect(nested.locator('button')).toHaveText('Delete');
+    await nested.locator('#reason').click({ force: true, modifiers: ['Control'] });
+    await expect(page.locator('#review-dialog')).toContainText('Reason');
+    await expect(page.locator('#review-dialog')).not.toContainText('hidden-value');
+    await page.keyboard.press('Escape');
+    await preview.locator('#nested-test').evaluate((el) => el.parentElement!.remove());
 
     const writes: string[] = [];
     page.on('request', (r) => {

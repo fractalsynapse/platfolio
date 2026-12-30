@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { readFileSync, mkdirSync, existsSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { componentCell } from '../../nav/test/ui-parity/components.ts';
 import { cells, key, type Targets } from '../review.ts';
 import { catalog } from '../catalog/index.ts';
@@ -21,6 +21,12 @@ export function recordEvidence(output: string, ids: string[]) {
   const dir = join(cache, signature);
   mkdirSync(dir, { recursive: true });
   const report = JSON.parse(readFileSync(join(output, 'report.json'), 'utf8'));
+  // Supersede prior proof for measured failures, keeping unrelated focused captures.
+  const passed = new Set(ids);
+  for (const id of measured) {
+    if (Object.hasOwn(catalog.screens, id) && !passed.has(id))
+      rmSync(join(dir, id + '.json'), { force: true });
+  }
   if (report.viewer) {
     const progress: Record<string, string> = {};
     const ok = new Set(ids);

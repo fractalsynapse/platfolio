@@ -13,7 +13,7 @@ export const target = z.strictObject({
   role: name,
   name,
   path: z.string().max(2048),
-  frames: z.array(name).max(10),
+  frames: z.array(z.string().max(2048)).max(10),
   ancestors: z.array(name).max(30),
 });
 export const details = z.strictObject({

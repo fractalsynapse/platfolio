@@ -141,3 +141,32 @@ test('confirmed coverage, provenance, scoped decisions and unchanged content', (
   assert.equal(reviewStatus(row, data.reviews, store.read().items.map(current), {}), 'ready-for-review');
   assert.equal(initial, inputs());
 });
+
+import { runReview } from '../../viewer/server/commands.ts';
+test('agent commands honor context filters, preserve evidence and cannot approve', async (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'review-cli-'));
+  t.after(() => rmSync(base, { recursive: true }));
+  const store = new ReviewStore(base);
+  store.save(note, store.read().version, { human: true });
+  const item = () => current(store.read().items[0]!);
+  const id = item().id;
+  const run = (...args: string[]) => runReview(store, ['feedback', ...args], () => {});
+  const other = all.find((c) => c.screen !== source.screen)!;
+  await assert.rejects(run('--screen', other.screen, '--resolve', id), /outside/);
+  await assert.rejects(run('--component', 'unknown', '--claim', id), /outside/);
+  await assert.rejects(run('--claim', id, '--next'), /Select/);
+  await assert.rejects(run('--accept', id), /Unknown option/);
+  assert.equal(item().status, 'open');
+  await runReview(store, ['feedback', '--next', '--workflow', source.workflow], (value) =>
+    assert.deepEqual(value, item()),
+  );
+  await run('--claim', id);
+  assert.equal(item().status, 'in-progress');
+  await run('--decision', id, '--reason', 'Which alignment?');
+  assert.equal(item().reason, 'Which alignment?');
+  await run('--resolve', id, '--summary', 'Aligned', '--file', 'button.ts', '--verified', 'passed');
+  assert.deepEqual(item().resolution?.verification, ['passed']);
+  await run('--reopen', id);
+  assert.equal(item().status, 'reopened');
+  assert.equal(store.read().items[0]!.history.length, 5);
+});

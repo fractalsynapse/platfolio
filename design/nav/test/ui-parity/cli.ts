@@ -432,7 +432,8 @@ async function main() {
   if (results.length) {
     verifyArtifacts(output, review, results);
     await verifyDashboard(output, review);
-    if (!interrupted && !values['recorded'] && !values['repeat-entry'] && command!=='report') {
+    if (!interrupted && !values['recorded'] && !values['repeat-entry'] && !values['no-build'] &&
+        !values['recheck-journeys'] && command!=='report') {
       const {recordEvidence}=await import('../../../viewer/server/evidence.ts')
       recordEvidence(output,review.screens.filter(s=>!s.probe && s.assessment.disposition!=='resolve' && !s.errors.length).map(s=>s.id))
     }

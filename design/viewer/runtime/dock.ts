@@ -103,7 +103,10 @@ export function mountReview(
     sessionStorage.setItem(storage, [...visited].join(','));
   }
   function toggle(value: boolean) {
-    if (!value){ picker.clear();picker.pins([]) }
+    if (!value) {
+      picker.clear();
+      picker.pins([]);
+    }
     dock.hidden = !value;
     open.setAttribute('aria-expanded', String(value));
     localStorage.setItem('design.dock.open', String(value));
@@ -135,7 +138,8 @@ export function mountReview(
       data.nonce === next.nonce &&
       data.reviewer === next.reviewer &&
       JSON.stringify(data.impact) === JSON.stringify(next.impact) &&
-      Object.keys(data.inventory ?? {}).length === Object.keys(next.inventory ?? {}).length
+      JSON.stringify(data.inventory) === JSON.stringify(next.inventory) &&
+      JSON.stringify(data.technical) === JSON.stringify(next.technical)
     )
       return;
     data = next;
@@ -154,7 +158,15 @@ export function mountReview(
   }
   async function save(action: Mutation, source: Snapshot) {
     epoch++;
-    const result = await request(action, source);
+    const result = await request(action, source).catch(async (error: unknown) => {
+      if (error instanceof Error && error.message.startsWith('Stale review')) {
+        await refresh();
+        throw Error(
+          'Stale review. Close this form, check the latest changes and reopen before saving. Feedback text is retained in this tab.',
+        );
+      }
+      throw error;
+    });
     epoch++;
     update(result);
   }
@@ -216,6 +228,7 @@ export function mountReview(
     const comments = applicable(row);
     const blocked = comments.some((f) => activeNote(f) && f.blocking);
     dropdown.querySelector<HTMLOptionElement>('[value=accepted]')!.disabled = blocked;
+    dropdown.querySelector<HTMLOptionElement>('[value=ready-for-review]')!.disabled = blocked;
     dropdown.onchange = () => {
       const value = dropdown.value as 'accepted' | 'in-review' | 'changes-requested' | 'ready-for-review';
       dropdown.value = current;
@@ -430,6 +443,9 @@ export function mountReview(
           ' · ' +
           (target ? [target.role, target.name || target.id || target.region].join(' · ') : 'Whole screen'),
       ),
+      ...(item && text.value !== item.text
+        ? [node('p', 'Restored draft. Currently saved feedback — ' + item.text)]
+        : []),
       field('Feedback', text),
       extra,
       recipients,
@@ -447,7 +463,7 @@ export function mountReview(
       };
       fields.prepend(field('Selected element', chain));
     }
-    if(target&&!picker.overlay.hidden){
+    if (target && !picker.overlay.hidden) {
       const rect = picker.overlay.getBoundingClientRect();
       if (innerWidth > 650) {
         const x =
@@ -457,7 +473,10 @@ export function mountReview(
         dialog.style.margin = '0';
         dialog.style.left = Math.max(8, Math.min(x, innerWidth - dialog.offsetWidth - 8)) + 'px';
         dialog.style.top = Math.max(8, Math.min(rect.top, innerHeight - dialog.offsetHeight - 12)) + 'px';
-        extra.ontoggle=()=>{if(dialog.open)dialog.style.top=Math.max(8,Math.min(rect.top,innerHeight-dialog.offsetHeight-12))+'px'}
+        extra.ontoggle = () => {
+          if (dialog.open)
+            dialog.style.top = Math.max(8, Math.min(rect.top, innerHeight - dialog.offsetHeight - 12)) + 'px';
+        };
       }
     }
     dialog.onclose = () => picker.clear();
@@ -516,9 +535,23 @@ export function mountReview(
       filters.append(b);
     }
     content.append(filters);
-    const visible=comments.filter(f=>group(f)===filter)
-    if(filter==='Open')picker.pins(visible.flatMap((f,i)=>f.target&&key(row)===key(f)?[{target:f.target,index:i+1,label:f.target.name||f.target.role,open:()=>focusFeedback(f)}]:[]))
-    for (const [i,f] of visible.entries()) {
+    const visible = comments.filter((f) => group(f) === filter);
+    if (filter === 'Open')
+      picker.pins(
+        visible.flatMap((f, i) =>
+          f.target && key(row) === key(f)
+            ? [
+                {
+                  target: f.target,
+                  index: i + 1,
+                  label: f.target.name || f.target.role,
+                  open: () => focusFeedback(f),
+                },
+              ]
+            : [],
+        ),
+      );
+    for (const [i, f] of visible.entries()) {
       const card = node('article');
       card.id = f.id;
       const meta = [
@@ -529,7 +562,7 @@ export function mountReview(
         f.scope,
       ].join(' · ');
       card.append(
-        node('strong', (i+1)+' · '+(f.target?.name || f.target?.id || 'Screen feedback')),
+        node('strong', i + 1 + ' · ' + (f.target?.name || f.target?.id || 'Screen feedback')),
         node('small', meta),
         node('p', f.text),
       );
@@ -731,7 +764,8 @@ export function mountReview(
     };
   }
   function render() {
-    picker.pins([]);content.replaceChildren();
+    picker.pins([]);
+    content.replaceChildren();
     const count = c ? applicable(c).filter(activeNote).length : 0;
     open.textContent = count ? 'Review (' + count + ')' : 'Review';
     if (dock.hidden || !data) return;

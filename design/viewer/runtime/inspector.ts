@@ -21,7 +21,16 @@ function describe(el: Element): Target {
       : el.matches('button,summary,a,label,h1,h2,h3,h4')
         ? el.textContent
         : '';
-  const raw = (el.getAttribute('aria-label') || text || '').trim().replace(/\s+/g, ' ');
+  // Read static labels only. Never serialize a form value or a nested selected option.
+  const labels = el
+    .getAttribute('aria-labelledby')
+    ?.split(/\s+/)
+    .map((id) => el.ownerDocument.getElementById(id)) ?? [...((el as HTMLInputElement).labels ?? [])];
+  const labelled = labels
+    .filter((label) => label && !label.closest(privateContent) && !label.querySelector(privateContent))
+    .map((label) => label!.textContent)
+    .join(' ');
+  const raw = (labelled || el.getAttribute('aria-label') || text || '').trim().replace(/\s+/g, ' ');
   const name =
     el.closest('[data-private],[data-feedback-redact],[contenteditable]') ||
     raw.length > 100 ||
@@ -95,56 +104,72 @@ export function inspector(
   }
   // Keep annotations outside the compared document. Clip them to each
   // nested viewport before transforming coordinates into the viewer.
-  function bounds(element:Element){
-    if(!element.isConnected||!element.ownerDocument.defaultView)return
-    let {left,top,right,bottom}=element.getBoundingClientRect()
-    for(let f=element.ownerDocument.defaultView.frameElement;f;f=f.ownerDocument.defaultView?.frameElement??null){
-      const rect=f.getBoundingClientRect()
-      const scale=rect.width/(f as HTMLElement).offsetWidth
-      left=rect.left+scale*Math.max(0,left+f.clientLeft)
-      right=rect.left+scale*Math.min(f.clientWidth+f.clientLeft,right+f.clientLeft)
-      top=rect.top+scale*Math.max(0,top+f.clientTop)
-      bottom=rect.top+scale*Math.min(f.clientHeight+f.clientTop,bottom+f.clientTop)
-      if(!(right>left&&bottom>top))return
+  function bounds(element: Element) {
+    if (!element.isConnected || !element.ownerDocument.defaultView) return;
+    let { left, top, right, bottom } = element.getBoundingClientRect();
+    for (
+      let f = element.ownerDocument.defaultView.frameElement;
+      f;
+      f = f.ownerDocument.defaultView?.frameElement ?? null
+    ) {
+      const rect = f.getBoundingClientRect();
+      const scale = rect.width / (f as HTMLElement).offsetWidth;
+      left = rect.left + scale * Math.max(0, left + f.clientLeft);
+      right = rect.left + scale * Math.min(f.clientWidth + f.clientLeft, right + f.clientLeft);
+      top = rect.top + scale * Math.max(0, top + f.clientTop);
+      bottom = rect.top + scale * Math.min(f.clientHeight + f.clientTop, bottom + f.clientTop);
+      if (!(right > left && bottom > top)) return;
     }
-    return {left,top,right,bottom}
+    return { left, top, right, bottom };
   }
-  const markers=new Map<HTMLButtonElement,{target:Target;el?:Element|undefined}>()
-  function draw(){
-    const placed:Array<{x:number;y:number}>=[]
-    for(const [pin,entry] of markers){
-      const rect=entry.el&&bounds(entry.el)
-      pin.hidden=!rect||mode
-      if(!rect)continue
-      const limit=frame.getBoundingClientRect()
-      let x=Math.min(limit.right-24,rect.right+2)
-      const y=Math.min(limit.bottom-24,Math.max(limit.top,rect.top-12))
-      while(placed.some(p=>Math.abs(y-p.y)<23&&Math.abs(x-p.x)<23))x-=24
-      if(x<limit.left){pin.hidden=true;continue}
-      placed.push({x,y})
-      pin.style.left=x+'px';pin.style.top=y+'px'
+  const markers = new Map<HTMLButtonElement, { target: Target; el?: Element | undefined }>();
+  function draw() {
+    const placed: Array<{ x: number; y: number }> = [];
+    for (const [pin, entry] of markers) {
+      const rect = entry.el && bounds(entry.el);
+      pin.hidden = !rect || mode;
+      if (!rect) continue;
+      const limit = frame.getBoundingClientRect();
+      let x = Math.min(limit.right - 24, rect.right + 2);
+      const y = Math.min(limit.bottom - 24, Math.max(limit.top, rect.top - 12));
+      while (placed.some((p) => Math.abs(y - p.y) < 23 && Math.abs(x - p.x) < 23)) x -= 24;
+      if (x < limit.left) {
+        pin.hidden = true;
+        continue;
+      }
+      placed.push({ x, y });
+      pin.style.left = x + 'px';
+      pin.style.top = y + 'px';
     }
-    const rect=anchor&&bounds(anchor)
-    overlay.hidden=!rect
-    if(rect)Object.assign(overlay.style,{left:rect.left+'px',top:rect.top+'px',width:rect.right-rect.left+'px',height:rect.bottom-rect.top+'px'})
+    const rect = anchor && bounds(anchor);
+    overlay.hidden = !rect;
+    if (rect)
+      Object.assign(overlay.style, {
+        left: rect.left + 'px',
+        top: rect.top + 'px',
+        width: rect.right - rect.left + 'px',
+        height: rect.bottom - rect.top + 'px',
+      });
   }
-  function mapTarget(target:Target){
-    const resolved=resolve(target)
-    return typeof resolved==='string'?undefined:resolved.el
+  function mapTarget(target: Target) {
+    const resolved = resolve(target);
+    return typeof resolved === 'string' ? undefined : resolved.el;
   }
-  function pins(entries:{target:Target;label:string;index:number;open:()=>void}[]){
-    for(const pin of markers.keys())pin.remove()
-    markers.clear()
-    for(const {target,index,label,open} of entries){
-      const pin=document.createElement('button')
-      pin.type='button';pin.className='review-pin'
-      pin.setAttribute('aria-label','Feedback '+index+' · '+label)
-      pin.textContent=String(index);pin.onclick=open
-      pin.hidden=true
-      document.body.append(pin)
-      markers.set(pin,{target,el:mapTarget(target)})
+  function pins(entries: { target: Target; label: string; index: number; open: () => void }[]) {
+    for (const pin of markers.keys()) pin.remove();
+    markers.clear();
+    for (const { target, index, label, open } of entries) {
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.className = 'review-pin';
+      pin.setAttribute('aria-label', 'Feedback ' + index + ' · ' + label);
+      pin.textContent = String(index);
+      pin.onclick = open;
+      pin.hidden = true;
+      document.body.append(pin);
+      markers.set(pin, { target, el: mapTarget(target) });
     }
-    draw()
+    draw();
   }
   function mark(el: Element) {
     anchor = el;
@@ -183,14 +208,15 @@ export function inspector(
         if (f.contentDocument) bind(f.contentDocument);
       }
     }
-    let pending=0
+    let pending = 0;
     const observe = new MutationObserver(() => {
       attach();
-      if(!pending&&(markers.size||anchor))pending=requestAnimationFrame(()=>{
-        pending=0
-        for(const entry of markers.values())entry.el=mapTarget(entry.target)
-        draw()
-      })
+      if (!pending && (markers.size || anchor))
+        pending = requestAnimationFrame(() => {
+          pending = 0;
+          for (const entry of markers.values()) entry.el = mapTarget(entry.target);
+          draw();
+        });
     });
     observe.observe(doc, { subtree: true, childList: true });
     win.addEventListener('pagehide', () => observe.disconnect(), { once: true });
@@ -244,6 +270,10 @@ export function inspector(
           if (!selecting(mouse) && !pressed) return;
           stop(e);
           if (type === 'pointerdown' || type === 'mousedown') pressed = true;
+          if (type === 'pointerup' && boundary(mouse).closest(':disabled')) {
+            select(boundary(mouse));
+            return;
+          }
           if (type === 'click' || type === 'auxclick' || type === 'contextmenu') select(boundary(mouse));
         },
         true,
@@ -311,13 +341,13 @@ export function inspector(
       return hits.length
         ? 'Ambiguous element. Reassociate to choose the intended target.'
         : 'Element unavailable. Restore its state or reassociate.';
-    return hits[0]!
+    return hits[0]!;
   }
-  function locate(t:Target,scroll=true){
-    clear()
-    const result=resolve(t)
-    if(typeof result==='string')return result
-    const {el,d}=result;
+  function locate(t: Target, scroll = true) {
+    clear();
+    const result = resolve(t);
+    if (typeof result === 'string') return result;
+    const { el, d } = result;
     if (scroll) {
       for (let n = el.parentElement; n; n = n.parentElement)
         if (n.localName === 'details') (n as HTMLDetailsElement).open = true;
@@ -351,7 +381,8 @@ export function inspector(
     start() {
       clear();
       protect(frame.contentDocument);
-      mode = true;draw()
+      mode = true;
+      draw();
       frame.focus();
       frame.contentWindow?.focus();
     },

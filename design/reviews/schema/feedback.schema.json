@@ -120,7 +120,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "maxLength": 256
+                  "maxLength": 2048
                 }
               },
               "ancestors": {
