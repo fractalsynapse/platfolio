@@ -157,6 +157,7 @@ workflows:
       - marketplace-releases
       - integrations
       - integration
+      - home
     entry: marketplace-214020aa
     screens:
       - marketplace-214020aa
@@ -192,6 +193,8 @@ workflows:
       - marketplace-integrations-server-store-listing-31d3a432
       - marketplace-integrations-storefront-public-spoke-5b497c53
       - marketplace-integrations-storefront-public-27cbe4af
+      - home-c14cecec
+      - walkthrough-16ee1848
     operations:
       - listIntegrations
       - getIntegration
@@ -27739,9 +27742,25 @@ screens:
     evidence:
       - "Hub Marketplace · Integrations catalog · Check the release and its available actions in this context."
     actions:
+      - label: "Review the official GitHub release"
+        destination: marketplace-integrations-github-official-ba831c7a
+        kind: open
+        integrationBrowse: official
+        control: {role: link, name: GitHub}
+      - label: "Browse hub integrations"
+        destination: marketplace-integrations-storefront-public-27cbe4af
+        kind: open
+        integrationBrowse: hub-selection
+        control: {role: link, name: All integrations}
+      - label: "Browse private workspace integrations"
+        destination: marketplace-integrations-storefront-public-spoke-5b497c53
+        kind: open
+        integrationBrowse: private-selection
+        control: {role: link, name: All integrations}
       - label: "GitHub"
         destination: marketplace-integrations-github-store-listing-add17993
         kind: open
+        integrationBrowse: catalog
         control: {"role":"link","name":"GitHub"}
     references:
       compact-dark: marketplace/integrations/catalog/compact-dark.webp
@@ -28035,6 +28054,8 @@ screens:
       - label: "GitHub"
         destination: marketplace-integrations-github-store-listing-add17993
         kind: open
+        integrationBrowse: private
+        control: {"role":"link","name":"GitHub"}
     references:
       compact-dark: marketplace/integrations/storefront/public-spoke/compact-dark.webp
       compact-light: marketplace/integrations/storefront/public-spoke/compact-light.webp
@@ -28054,6 +28075,7 @@ screens:
       - label: "GitHub"
         destination: marketplace-integrations-github-store-listing-add17993
         kind: open
+        integrationBrowse: hub
         control: {"role":"link","name":"GitHub"}
     references:
       compact-dark: marketplace/integrations/storefront/public/compact-dark.webp

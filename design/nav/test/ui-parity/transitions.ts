@@ -1000,6 +1000,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.integrationBrowse) {
+    if (path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200')
+      throw Error('Incorrect integration navigation');
+    const step=action.integrationBrowse;
+    if (step.endsWith('-selection')) {
+      if (await page.locator('article.integration-card').count()!==(step==='hub-selection'?2:4))
+        throw Error('Incorrect catalog availability');
+    } else {
+      if (!await page.getByText('@platfolio/github@1.3.0',{exact:true}).isVisible() ||
+          !await page.getByRole('heading',{name:'GitHub',exact:true}).isVisible() ||
+          await page.getByRole('link',{name:'Choose destination',exact:true}).count())
+        throw Error('Incorrect public GitHub listing');
+    }
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.integrationReview) {
     if (path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200')
       throw Error('Wrong review navigation');
@@ -1870,6 +1885,38 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  if (action.integrationBrowse) {
+    const step=action.integrationBrowse;
+    const scope=step==='private'||step==='hub'?step:'catalog';
+    if (!source || !world || world.scenario!=='store-public-all-'+scope || world.installation.role!=='hub')
+      throw Error('Missing public catalog');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
+    const keys=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url==='/integrations');
+    const pins=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
+        uniqueState(source,keys,pins,semanticHash(tree)))) throw Error('Unexpected initial integration catalog');
+    visited.push(source);
+    if (step==='private'||step==='official') {
+      const filter=step==='private'?'All integrations':'Source control & CI';
+      const path=step==='private'?'/integrations':'/integrations?category=source_control_ci';
+      const views=await Promise.all([web,nav].map(async(page,i)=>{
+        const start=new URL(page.url());
+        const root=i?prefix:'';
+        const link=page.getByRole('navigation',{name:'Integration categories'}).getByRole('link',{name:filter,exact:true});
+        if (start.pathname!==root+'/integrations' || await link.getAttribute('href')!==path ||
+            (await page.getByRole('link',{name:'GitHub',exact:true}).count())!==(step==='private'?0:1))
+          throw Error('Wrong initial catalog controls');
+        const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),link.click()]);
+        if (response?.status()!==200 || response.request().method()!=='GET' || page.url()!==start.origin+root+path ||
+            (await page.locator('article.integration-card').count())!==(step==='private'?6:1) ||
+            !(await page.getByRole('link',{name:'GitHub',exact:true}).isVisible())) throw Error('Wrong GitHub filter results');
+        await settleLayout(page);
+        return inspect(page,root);
+      }));
+      if (compare(views[0]!,views[1]!).length) throw Error('Catalog mismatch');
+      visited.push(path);
+    }
+  }
   if (action.integrationReview) {
     if (!source || world?.installation.role!=='hub') throw Error('Missing hub review');
     const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
@@ -2751,6 +2798,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         throw Error('Wrong publication '+JSON.stringify(destinationAudit));
       await Promise.all([publication(web,world),publication(nav,world)]);
       visited.push('field-notes:published-delivery');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.integrationBrowse && !action.integrationBrowse.endsWith('-selection')) {
+      const pair=['marketplace-integrations-github-official-ba831c7a','marketplace-integrations-github-store-listing-add17993'];
+      if (!isDeepStrictEqual(siblings,pair) || !isDeepStrictEqual(destinationAudit.matches,pair) ||
+          !catalog.comparisons.some(group=>group.states.some(row=>isDeepStrictEqual(row,pair))) ||
+          id!==pair[action.integrationBrowse==='official'?0:1] ||
+          (action.integrationBrowse==='official')!==visited.includes('/integrations?category=source_control_ci'))
+        throw Error('Missing approved GitHub pair '+JSON.stringify(destinationAudit));
       left.status=right.status='reached';
       reached=true;
     } else if (action.teamEvent==='sandbox-railway' || action.teamEvent==='sandbox-runner') {

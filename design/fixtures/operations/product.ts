@@ -6,7 +6,7 @@ import { serviceOperation } from './services.ts';
 import { launchOperation } from './launch.ts';
 import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
-import { storeOperation } from './store.ts';
+import { storeOperation, visibleIntegration } from './store.ts';
 import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
@@ -280,7 +280,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     }
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
-    case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
+    case 'listIntegrations': return page(w.integrations.filter(v=>visibleIntegration(w,v.id) && matches(v.name+' '+v.capabilities.join(' '))
       && (!query.has('category') || query.get('category')===v.category)));
     case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
     case 'getFeedbackCreditReview': case 'approveFeedbackCredit': return creditOperation(w,operation,path,body);

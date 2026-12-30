@@ -1,3 +1,4 @@
+import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
@@ -113,6 +114,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=screen.actions?.find(a=>a.accountEvent===name)?.accountEvent;
     if (!event || w!==run.operator) return new Response(null,{status:400});
     return new Response(null,{status:await observeAccount(w,event)?204:409});
+  }
+  if (path==='/events/catalog' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if (!screen.actions?.some(a=>a.integrationBrowse===event)) return new Response(null,{status:400});
+    return new Response(null,{status:catalogEvent(w,event)?204:409});
   }
   if (path==='/events/integration-review' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

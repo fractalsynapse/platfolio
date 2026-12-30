@@ -1,3 +1,4 @@
+import {catalogEvent} from '../../../fixtures/operations/store.ts';
 import { receiveReview } from '../../../fixtures/operations/editions.ts';
 import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-events.ts';
 import {observeService} from '../../../fixtures/managed/events.ts';
@@ -1049,6 +1050,12 @@ async function runCase(
         });
         if (response.status!==204 || !workbenchHealth(run.state,event))
           throw Error('Production observation failed');
+      }
+      if (action.integrationBrowse && ['private','hub-selection','private-selection'].includes(action.integrationBrowse)) {
+        const event=action.integrationBrowse;
+        const response=await fetch(design+prefix+'/events/catalog',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !catalogEvent(run.state,event)) throw Error('Invalid catalog event');
+        anonymousChecks.push('catalog:'+event);
       }
       if (action.integrationReview && action.integrationReview!=='reason') {
         const event=action.integrationReview;

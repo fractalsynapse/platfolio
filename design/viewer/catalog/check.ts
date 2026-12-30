@@ -370,6 +370,16 @@ for (const [id,s] of Object.entries(screens)) {
       } else assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement);
       assert.equal(action.kind,'open');
     }
+    if (action.integrationBrowse!==undefined) {
+      const step=action.integrationBrowse;
+      const from=step==='hub'||step==='private'?step:'catalog';
+      const scope=step.endsWith('-selection');
+      assert.equal(s.scenario,'store-public-all-'+from,id);
+      assert.equal(screens[action.destination]?.scenario,scope?'store-public-all-'+step.split('-')[0]:
+        step==='official'?'store-public-github-official':'store-public-github-public',id);
+      assert.equal(action.kind,'open',id);
+      assert.deepEqual(action.control,{role:'link',name:scope?'All integrations':'GitHub'},id);
+    }
     if (action.integrationReview!==undefined) {
       const [start,end,control]={
         reason:['history','decision',{role:'link',name:'@northline/zone-tools@1.0.6'}],

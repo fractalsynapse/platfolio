@@ -149,6 +149,29 @@ export function accepted(edge: Edge) {
             ['GET listOffers 200  ','GET getPlatformRelease 200  ','GET listOffers 200  '])) return false;
     }
   }
+  if (edge.action.integrationBrowse) {
+    const step=edge.action.integrationBrowse;
+    const scope=step==='private'||step==='hub'?step:'catalog';
+    const source=Object.keys(catalog.screens).find(k=>catalog.screens[k]!.scenario==='store-public-all-'+scope);
+    const selection=step.endsWith('-selection');
+    const visits=[...(selection||step==='private'?['catalog:'+step]:[]),source,
+      ...(step==='private'?['/integrations']:step==='official'?['/integrations?category=source_control_ci']:[])];
+    const targets=['marketplace-integrations-github-official-ba831c7a','marketplace-integrations-github-store-listing-add17993'];
+    if (!source || !edge.contracts || !edge.result?.destinationAudit || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,visits) ||
+        !isDeepStrictEqual(edge.result.destinationAudit.matches,selection?[edge.action.destination]:targets) ||
+        (!selection && edge.action.destination!==targets[step==='official'?0:1])) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const row=edge.result[side];
+      if (!('methods' in row) || !isDeepStrictEqual(row.methods,['GET']) || !isDeepStrictEqual(row.requests,[200]) ||
+          row.path!==catalog.screens[edge.action.destination]?.url || !isDeepStrictEqual(trace,[
+            'GET listIntegrations 200  ',
+            ...(step==='official'?['GET listIntegrations 200  category']:selection||step==='private'?['GET listIntegrations 200  ']:[]),
+            ...(selection?[]:['GET getIntegration 200  ','GET listIntegrationPackageReleases 200  limit']),
+          ])) return false;
+    }
+  }
   if (edge.action.integrationReview) {
     const event=edge.action.integrationReview;
     const start=event==='reason'?'history':event==='history-synced'?'queue':'official';
