@@ -559,6 +559,14 @@ for (const [id,s] of Object.entries(screens)) {
       const job='/dashboard/operations/10000000-0000-4000-a000-000000000001';
       assert.equal(s.url,watch?job:job.replace('/operations/','/changes/')+'?setup=platform');
       assert.equal(screens[action.destination]?.url,job);
+    } else if (action.returnAfterRedeploy!==undefined) {
+      assert.equal(action.returnAfterRedeploy,true);
+      assert.equal(id,'dashboard-teams-product-engineering-deployments-studio-web-staging-09a71f70');
+      assert.equal(action.kind,'submit');
+      assert.equal(action.observeThrough,'succeeded');
+      assert.deepEqual(action.control,{role:'button',name:'Redeploy the current pin'});
+      assert.equal(action.destination,'dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6');
+      assert.equal(s.url,screens[action.destination]?.url);
     } else if (action.observeThrough !== undefined && ['launch-update','launch-update-review'].includes(s.scenario!)) {
       assert.equal(s.url,'/dashboard/changes/update-studio-sandbox',id);
       assert.equal(action.kind,'submit',id);

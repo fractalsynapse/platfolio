@@ -471,7 +471,7 @@ async function runCase(
     let removed = 0;
     // An approval can enter the polling page after the click. Hold the same
     // clock on both sides until the queued response has been measured.
-    const operation = path.startsWith('/dashboard/operations/') ||
+    const operation = path.startsWith('/dashboard/operations/') || action?.returnAfterRedeploy ||
       !!(action && catalog.screens[action.destination]?.url?.startsWith('/dashboard/operations/'));
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
     await Promise.all(

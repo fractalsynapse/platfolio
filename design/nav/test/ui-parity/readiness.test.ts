@@ -287,3 +287,20 @@ test('checkout waits for the streamed order document and submits exactly once', 
     await browser.close();
   }
 });
+
+test('a filtered deployment return requires both list reads and the intervening approval',()=>{
+  const target='dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6';
+  const list=catalog.screens[target]!.url!;
+  const read='GET listDeployments 200  appId,environment,limit';
+  const web=[read,'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',read];
+  const edge={
+    action:{label:'Redeploy',destination:target,kind:'submit',returnAfterRedeploy:true},
+    errors:[],contracts:{web,design:web.slice()},
+    result:{passed:true,differences:0,web:{status:'reached'},design:{status:'reached'},
+      visited:['/dashboard/changes/redeploy-studio-web-staging?'+new URLSearchParams({from:list}),list],
+      destinationAudit:{beforeHashes:['before','before'],matches:[target]}},
+  } as Parameters<typeof accepted>[0];
+  assert.equal(accepted(edge),true);
+  for(const design of [web.slice(1),web.slice(0,-1),[read,web[2]!,read],[...web,read]])
+    assert.equal(accepted({...edge,contracts:{web,design}}),false);
+});

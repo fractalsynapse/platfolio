@@ -22532,6 +22532,12 @@ screens:
     evidence:
       - "The pending redeploy identifies the requesting agent and the human approval still required."
     actions:
+      - label: Redeploy and return to Studio Web staging
+        destination: dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6
+        kind: submit
+        returnAfterRedeploy: true
+        observeThrough: succeeded
+        control: {role: button, name: Redeploy the current pin}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -22552,6 +22558,10 @@ screens:
     evidence:
       - "Returning from verification restores the Studio Web deployment filters."
     actions:
+      - label: Clear filters
+        destination: dashboard-teams-product-engineering-deployments-across-environments-3f71166e
+        kind: open
+        control: {role: link, name: Clear filters, region: content}
       - label: View deployment activity
         destination: dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2
         kind: open

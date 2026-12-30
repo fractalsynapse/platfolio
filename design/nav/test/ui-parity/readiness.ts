@@ -34,6 +34,20 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.returnAfterRedeploy) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    const list=catalog.screens[edge.action.destination]?.url;
+    if (!list || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['/dashboard/changes/redeploy-studio-web-staging?'+new URLSearchParams({from:list}),list]))
+      return false;
+    const read='GET listDeployments 200  appId,environment,limit';
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ') || line.startsWith('GET listDeployments ')),
+          [read,'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',read])) return false;
+    }
+  }
   if (edge.action.diskHold) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || proof.beforeHashes?.length!==2 || !edge.contracts ||

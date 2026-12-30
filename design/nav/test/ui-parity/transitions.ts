@@ -692,6 +692,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     }
     return {status:'reached', heading, path, requests, state:action.expectedState};
   }
+  if (action.returnAfterRedeploy) {
+    const target='/dashboard/operations/redeploy-studio-web-staging?'+new URLSearchParams({from:catalog.screens[action.destination]!.url!});
+    if (path!==target || methods.join()!=='POST,GET,GET,GET,GET' || requests.join()!=='303,200,200,200,200' ||
+        !await page.getByRole('link',{name:'View deployment evidence',exact:true}).isVisible())
+      return {status:'wrong deployment return',methods,requests,path};
+    return {status:'redeployment verified',methods,requests,path};
+  }
   if (action.observeThrough==='succeeded' && world?.scenario.startsWith('launch-')) {
     const op=world.change?.operation;
     if (op?.state!=='succeeded' || op.scope.teamId!=='fractalsynapse' || op.scope.spokeId!=='studio-sandbox' ||
@@ -1253,6 +1260,32 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  const planId='redeploy-studio-web-staging';
+  const filteredReturn='?'+new URLSearchParams({from:url??''});
+  async function pairedLink(label:string,target:string) {
+    await Promise.all(([ [web,''],[nav,prefix] ] as const).map(async ([page,base])=>{
+      const link=page.getByRole('link',{name:label,exact:true});
+      const from=new URL(page.url());
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+      if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+          page.url()!==from.origin+base+target || await page.locator('[data-preview-error]').count())
+        throw Error('Wrong '+label+' navigation '+page.url());
+    }));
+    const differences=compare(await inspect(web,''),await inspect(nav,prefix));
+    if (differences.length) throw Error('Unequal '+label+' state '+JSON.stringify(differences[0]));
+    visited.push(target);
+  }
+  if (action.returnAfterRedeploy) {
+    const change=world?.change;
+    if (!url || !beforeHashes || !change || change.plan.id!==planId || change.plan.action!=='redeploy' ||
+        change.operation || change.approval || change.plan.blockers.length || !change.plan.expected?.digest)
+      throw Error('Expected pending retained pin');
+    await pairedLink('Review plan','/dashboard/changes/'+planId+filteredReturn);
+    for (const page of [web,nav])
+      if (!await page.getByRole('link',{name:'Return to deployments',exact:true}).isVisible() ||
+          !(await page.locator('main').innerText()).includes(change.plan.expected.digest))
+        throw Error('Missing review return or pin');
+  }
   if (action.adminMenu) {
     if (!source || world?.installation.role!=='spoke' || url!=='/dashboard/administration')
       throw Error('Expected private administration');
@@ -1281,6 +1314,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (action.returnAfterRedeploy) {
+    const change=world?.change;
+    if (!url || !change || change.operation?.state!=='succeeded' || change.operation.planId!==planId ||
+        change.operation.blockers.length || change.environment?.applied?.digest!==change.plan.expected?.digest ||
+        ![left,right].every(r=>r.status==='redeployment verified') ||
+        compare(await inspect(web,''),await inspect(nav,prefix)).length)
+      throw Error('Wrong scoped redeployment '+JSON.stringify([left,right]));
+    await pairedLink('Return to deployments',url);
+    left.path=right.path=url;
+  }
   if (action.reviewRailway) {
     const connection=world?.access.byTeam.get('product-engineering')?.find(c=>c.id==='railway');
     if (world?.access.reviews.size || connection?.status!=='verified' ||
@@ -1316,6 +1359,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
