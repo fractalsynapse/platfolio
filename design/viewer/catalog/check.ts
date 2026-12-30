@@ -727,6 +727,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'spoke');
       assert.deepEqual(action.control,{role:'link',name:'Production',region:'content'});
     }
+    if (action.vaultStep!==undefined) {
+      const first=action.vaultStep==='initialize';
+      assert.ok(first || action.vaultStep==='unlock');
+      assert.equal(s.scenario,first?'setup-vault':'setup-recovery');
+      assert.equal(screens[action.destination]?.scenario,first?'setup-recovery':'setup-services');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:first?'Initialize vault':'Verify secret storage'});
+    }
     if (action.verifyRelay!==undefined) {
       assert.equal(action.verifyRelay,true);
       assert.equal(s.scenario,'setup-mail');

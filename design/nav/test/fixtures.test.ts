@@ -625,3 +625,22 @@ test('initial inbox scope is fixed before the first read and survives navigation
     }
   }
 });
+
+test('production browser recovery handoffs are bound to the disposable worker, action and sample',async()=>{
+  const {workerPublicKey,registerRecovery,validRecovery}=await import('../../fixtures/operations/railway-review.ts');
+  const {encryptVaultHandoff}=await import('../../../packages/workspaces/src/recovery-crypto.ts');
+  const left=fixture('setup-vault').state;
+  const right=fixture('setup-vault').state;
+  const key=workerPublicKey(left);
+  workerPublicKey(right);
+  assert.equal(validRecovery(left,'initialize','example-initialize'),true);
+  for(const state of [left,right]) registerRecovery(state,'sample-owner','sample-recovery-file');
+  const envelope=await encryptVaultHandoff(key,'initialize','sample-owner');
+  assert.equal(validRecovery(left,'initialize','example-initialize'),false);
+  assert.equal(validRecovery(left,'initialize',envelope),true);
+  assert.equal(validRecovery(right,'initialize',envelope),false);
+  assert.equal(validRecovery(left,'unlock',envelope),false);
+  assert.equal(validRecovery(left,'unlock',await encryptVaultHandoff(key,'unlock','wrong-fixture')),false);
+  assert.equal(validRecovery(left,'unlock',await encryptVaultHandoff(key,'unlock','synthetic-local-recovery')),true);
+  assert.throws(()=>registerRecovery(left,'another-owner','another-file'),/Invalid local vault session/);
+});

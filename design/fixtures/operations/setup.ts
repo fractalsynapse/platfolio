@@ -1,4 +1,4 @@
-import {workerPublicKey} from './railway-review.ts';
+import {workerPublicKey,validRecovery,recoveryFile} from './railway-review.ts';
 import {installationCheck} from '../scenarios/inspection.ts';
 import type { Scenario } from '../scenarios/index.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -69,7 +69,7 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       return ok({state:setup.vault,autoUnseal:setup.vault!=='sealed',workerPublicKey:workerPublicKey(w),
         ...(setup.vault==='sealed' && {recovery:{rel:'recovery',href:w.installation.origin+'/api/v2/setup/vault/recovery/'+recoveryId}})});
     case 'runVaultRecovery':
-      if (body.encryptedHandoff!=='example-'+body.action || setup.currentStep!=='prepare_vault') return invalid;
+      if (!validRecovery(w,body.action!,body.encryptedHandoff!) || setup.currentStep!=='prepare_vault') return invalid;
       if (body.action==='initialize' && setup.vault==='uninitialized') {
         setup.vault='sealed';
         return ok(finish('initialize_vault'),202);
@@ -79,7 +79,7 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       setup.currentStep='connect_services';
       return ok(finish('unlock_vault'),202);
     case 'downloadVaultRecovery':
-      return path.operationId===recoveryId && setup.vault==='sealed' ? ok({encryptedRecovery:'example-recovery'}) : missing;
+      return path.operationId===recoveryId && setup.vault==='sealed' ? ok({encryptedRecovery:recoveryFile(w)}) : missing;
     case 'getRegistry': return ok({mode:'included',status:'verified'});
     case 'getMarketplaceConnection':
       return ok({state:setup.marketplace,hubTeamId:'fractalsynapse'});

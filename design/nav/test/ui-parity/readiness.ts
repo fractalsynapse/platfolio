@@ -136,6 +136,22 @@ export function accepted(edge: Edge) {
       if (trace.slice(save?trace.indexOf(writes[0]!)+1:0).filter(line=>line.startsWith('GET getTeamBallot 200 ')).length<2) return false;
     }
   }
+  if (edge.action.vaultStep) {
+    const step=edge.action.vaultStep;
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['/dashboard/setup','setup:'+step])) return false;
+    for(const trace of [edge.contracts.web,edge.contracts.design]){
+      const write='POST runVaultRecovery 202 action,encryptedHandoff ';
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[write])) return false;
+      const downloads=trace.filter(line=>line.startsWith('GET downloadVaultRecovery 200 '));
+      if (downloads.length!==(step==='initialize'?0:1) ||
+          (downloads.length && trace.indexOf(downloads[0]!)>trace.indexOf(write))) return false;
+      const reads=trace.slice(trace.indexOf(write)+1);
+      if (!reads.some(line=>line.startsWith('GET getOperation 202 ')) ||
+          !reads.some(line=>line.startsWith('GET getSetup 200 ')) ||
+          !reads.some(line=>line.startsWith(step==='initialize'?'GET getVault 200 ':'GET getRegistry 200 '))) return false;
+    }
+  }
   if (edge.action.verifyRelay) {
     if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
         !isDeepStrictEqual(edge.result.visited,['/dashboard/setup','setup:relay'])) return false;

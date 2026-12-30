@@ -14103,6 +14103,8 @@ screens:
       - label: "Confirm recovery file"
         destination: dashboard-setup-workspace-services-505b9c0a
         kind: submit
+        vaultStep: unlock
+        control: {role: button, name: Verify secret storage}
     references:
       compact-dark: dashboard/setup/recovery-file/compact-dark.webp
       compact-light: dashboard/setup/recovery-file/compact-light.webp
@@ -14123,6 +14125,8 @@ screens:
         destination: dashboard-setup-recovery-file-c0de875b
         kind: submit
         expectedHeading: "Save the vault recovery file"
+        vaultStep: initialize
+        control: {role: button, name: Initialize vault}
     references:
       compact-dark: dashboard/setup/secret-storage/compact-dark.webp
       compact-light: dashboard/setup/secret-storage/compact-light.webp

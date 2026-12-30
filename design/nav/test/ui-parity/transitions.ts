@@ -587,7 +587,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
-  if (action.label==='Continue to Stripe') await paymentDocument(page,control);
+  if (action.vaultStep) {
+    const {submitVault}=await import('./vault.ts');
+    await submitVault(page,control,action.vaultStep);
+  } else if (action.label==='Continue to Stripe') await paymentDocument(page,control);
   else if (name==='Continue with GitHub') {
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}), control.click({timeout:3000})]);
     const cancel=action.label==='Cancel GitHub consent';
@@ -693,6 +696,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.vaultStep) {
+    // Navigation here is triggered by the island's 202 response.
+    const expected=action.vaultStep==='initialize'?'Recovery file ready':'Secret storage verified';
+    if (heading!==expected || path!=='/dashboard/operations/'+action.vaultStep+'-vault-1?from=setup' ||
+        methods.join()!=='GET' || requests.join()!=='200')
+      throw Error('Wrong vault receipt '+JSON.stringify([heading,path,methods,requests]));
+    return {status:'vault receipt',heading,path,requests,methods};
+  }
   if (action.verifyRelay) {
     if (heading!=='Mail relay verified' || path!=='/dashboard/operations/verify-mail-1?from=setup' ||
         methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
@@ -1518,10 +1529,42 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       return {web:left,design:right,differences:0,passed:true};
     }
   }
+  if (action.vaultStep) {
+    const {prepareVault}=await import('./vault.ts');
+    if (!source || !url || !world) throw Error('Missing setup source');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const siblings=Object.keys(catalog.screens).filter(id=>catalog.screens[id]!.url===url);
+    if (compare(...initial).length || !hashes.every(hash=>uniqueState(source,siblings,reference,hash)))
+      throw Error('Unexpected initial vault step');
+    await prepareVault(web,nav,action.vaultStep,world);
+  }
   const [left, right] = await Promise.all([
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (action.vaultStep) {
+    const first=action.vaultStep==='initialize';
+    const owner=world?.owner;
+    const receipt=owner?.jobs.get(action.vaultStep+'-vault-1');
+    if (!url || !owner || owner.jobs.size!==1 || receipt?.state!=='succeeded' ||
+        receipt.action!==action.vaultStep+'_vault' || owner.setup.vault!==(first?'sealed':'ready') ||
+        owner.setup.currentStep!==(first?'prepare_vault':'connect_services') ||
+        ![left,right].every(r=>r.status==='vault receipt') ||
+        compare(await inspect(web,''),await inspect(nav,prefix)).length)
+      throw Error('Invalid vault operation or verification result');
+    await pairedLink('Return to setup',url);
+    const expected=first?'Save the vault recovery file':'Connect services';
+    for (const page of [web,nav]) {
+      await page.locator('astro-island[ssr]').first().waitFor({state:'detached',timeout:5000});
+      if (await page.locator('main h1').innerText()!==expected ||
+          (action.expectedHeading && action.expectedHeading!==expected)) throw Error('Unexpected next setup step');
+    }
+    left.path=right.path=url;
+    left.heading=right.heading=expected;
+    visited.push('setup:'+action.vaultStep);
+  }
   if (action.verifyRelay) {
     const owner=world?.owner;
     if (!url || !owner || owner.setup.mail!=='ready' || owner.setup.currentStep!=='prepare_vault' ||
@@ -1538,7 +1581,6 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     }
     left.path=right.path=url;
     left.heading=right.heading=action.expectedHeading!;
-    left.status=right.status='ambiguous destination';
     visited.push('setup:relay');
   }
   if (action.setupChoice) {
@@ -1623,7 +1665,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
   const removalRead=!!(action.diskHold && beforeHashes && left.status==='removal observed' && right.status==='removal observed');
   const filtered=!!(action.deploymentFilters && left.status==='filtered deployments' && right.status==='filtered deployments');
-  const ambiguous = filtered || removalRead || edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const returnedToSetup=(action.vaultStep && left.status==='vault receipt' && right.status==='vault receipt') ||
+    (action.verifyRelay && left.status==='relay verified' && right.status==='relay verified');
+  const ambiguous = returnedToSetup || filtered || removalRead || edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(

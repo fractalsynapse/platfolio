@@ -348,6 +348,11 @@ test('workspace approval evidence only joins the exact reviewed launch pair',asy
 
 test('setup submissions require independent writes and readback on both sides',()=>{
   for (const [id,step,trace] of [
+    ['dashboard-setup-secret-storage-ebe17d61','initialize',[
+      'POST runVaultRecovery 202 action,encryptedHandoff ','GET getOperation 202  ','GET getSetup 200  ','GET getVault 200  ']],
+    ['dashboard-setup-recovery-file-c0de875b','unlock',[
+      'GET downloadVaultRecovery 200  ','POST runVaultRecovery 202 action,encryptedHandoff ','GET getOperation 202  ',
+      'GET getSetup 200  ','GET getRegistry 200  ']],
     ['dashboard-setup-7a5facda','relay',[
       'PUT verifyMail 202 from,host,password,port,transport,username ','GET getOperation 202  ','GET getVault 200  ']],
     ['dashboard-setup-marketplace-blocked-55eaf581','retry',[
@@ -357,7 +362,7 @@ test('setup submissions require independent writes and readback on both sides',(
       'PUT setSetupChoice 200 marketplace,registry ','GET getSetup 200  ','GET getMarketplaceConnection 200  ','GET getRegistry 200  ']],
   ] as const) {
     const web=trace.slice();
-    const action=catalog.screens[id]!.actions!.find(a=>step==='relay'?a.verifyRelay:a.setupChoice===step)!;
+    const action=catalog.screens[id]!.actions!.find(a=>step==='relay'?a.verifyRelay:(a.vaultStep??a.setupChoice)===step)!;
     const edge={action,errors:[],contracts:{web,design:web.slice()},result:{
       passed:true,differences:0,web:{status:'reached'},design:{status:'reached'},
       visited:[...(step==='defer'?[]:['/dashboard/setup']),'setup:'+step],
