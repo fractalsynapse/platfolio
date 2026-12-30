@@ -52,7 +52,8 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
     }
     messages.set(report.id,thread);
     reports.set(report.id,report);
-    reports.set('pf-1040',{...report,attachments:undefined,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
+    const {attachments: _evidence,...summary}=report;
+    reports.set('pf-1040',{...summary,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
     reports.set('pf-1024',{id:'pf-1024',kind:'idea',context,createdAt:time,message:'Show the applied version in Deployments',status:'delivered',proposalId:'restore-diff'});
     intents.set('review-dns',{id:'review-dns',reportId:report.id,credits:3,confirmed:mode==='confirmed',stale:mode==='stale'});
   }
