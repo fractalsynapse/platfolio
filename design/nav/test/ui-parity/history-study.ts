@@ -16,8 +16,11 @@ const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const ids:string[]=read(out,'selection.json').ids;
 const commerce=['fractal-development-november-refund','fractal-development-january-unpaid',
   'fractal-saved-release-draft','fractal-saved-service-draft'];
-if (ids.length!==1) assert.deepEqual(ids,commerce);
-const study=ids.length===commerce.length?{
+const hosting=['workbench-hosting-from-file','workbench-hosting-from-repository'];
+if (ids.length!==1) assert.deepEqual(ids,ids.length===2?hosting:commerce);
+const study=ids.length===hosting.length?{
+  base:'af373f5cc',reason:'Keep the inspected Workbench source when configuring staging from an upload or repository.',
+}:ids.length===commerce.length?{
   base:'69ae3489f',reason:'Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.',
 }:new Map([
   ['fractal-first-integration-submit',{base:'bb5906158',reason:'Opening the first submission retains the empty publisher history in both applications.'}],

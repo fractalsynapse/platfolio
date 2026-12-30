@@ -1160,6 +1160,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {...await saveSellerDraft(page,control,prefix,action.destination==='fractal-saved-service-draft',methods,requests,world)};
   } else if (action.destination==='fractal-development-november-refund' || action.destination==='fractal-development-january-unpaid') {
     return {...await returnToBilling(page,control,prefix,action.destination==='fractal-development-january-unpaid',methods,requests,world)};
+  } else if (action.label==='Configure hosting' && action.control?.name==='Configure staging') {
+    const base='/dashboard/teams/product-engineering/apps/';
+    const path=base+'workbench/environments/staging/configuration?hosting=edit';
+    const mode=action.destination==='workbench-hosting-from-file'?'inspect-file':'inspect';
+    if (before.href!==before.origin+prefix+base+'new?draft=product-engineering-workbench' || world?.appRecords.mode!==mode)
+      throw Error('Wrong inspected Workbench source');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (page.url()!==before.origin+prefix+path || requests.join()!=='200' || methods.join()!=='GET')
+      throw Error('Wrong Workbench editor '+page.url());
+    return {status:'ambiguous destination',path,requests,methods,inspected:mode};
   } else if (action.label==='Configure hosting' && action.control?.name==='Choose hosting') {
     const base='/dashboard/teams/product-engineering/apps/';
     const app='product-engineering-studio-web';

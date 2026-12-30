@@ -28,3 +28,11 @@ historyMoves.set('dashboard-teams-fractalsynapse-seller-new-service-offer-47e3ac
   previous:{"label":"Save draft","destination":"dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27","kind":"submit"},
   destination:'fractal-saved-service-draft',
 });
+historyMoves.set('dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c/Configure hosting',{
+  previous:{label:'Configure hosting',kind:'open',destination:'dashboard-teams-product-engineering-apps-new-configure-compose-cee40263'},
+  destination:'workbench-hosting-from-file',
+});
+historyMoves.set('dashboard-teams-product-engineering-apps-new-inspect-ef88add0/Configure hosting',{
+  previous:{label:'Configure hosting',kind:'open',destination:'dashboard-teams-product-engineering-apps-new-configure-compose-cee40263'},
+  destination:'workbench-hosting-from-repository',
+});

@@ -814,7 +814,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -1029,7 +1031,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -1266,7 +1270,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -1353,7 +1359,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -1512,7 +1520,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -1605,7 +1615,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -3111,7 +3123,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -4146,7 +4160,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -4695,7 +4711,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-file-0d3f079e
       - dashboard-teams-product-engineering-apps-new-hosting-57327853
       - dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+      - workbench-hosting-from-file
       - dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+      - workbench-hosting-from-repository
       - dashboard-teams-product-engineering-apps-new-market-d77fa156
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
@@ -21542,6 +21560,22 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/new/hosting/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/new/hosting/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/new/hosting/light.webp
+  workbench-hosting-from-file:
+    page: app-new
+    title: Configure Workbench staging from an uploaded file
+    review: draft
+    implementation: interactive
+    scenario: app-inspect-file
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?hosting=edit
+    state: workbench-hosting-from-file
+    evidence:
+      - Workbench retains the inspected Compose source and opens the Staging hosting editor.
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: sidebar}
+    references: {}
   dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c:
     page: app-new
     title: Inspect services from an uploaded file
@@ -21554,13 +21588,31 @@ screens:
       - "Inspect services from an uploaded file. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configure hosting"
-        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        destination: workbench-hosting-from-file
+        previousDestination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
         kind: open
+        control: {role: link, name: Configure staging}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/inspect-file/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/inspect-file/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/new/inspect-file/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/new/inspect-file/light.webp
+  workbench-hosting-from-repository:
+    page: app-new
+    title: Configure Workbench staging from the repository
+    review: draft
+    implementation: interactive
+    scenario: app-inspect
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?hosting=edit
+    state: workbench-hosting-from-repository
+    evidence:
+      - Workbench retains the inspected Compose source and opens the Staging hosting editor.
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: sidebar}
+    references: {}
   dashboard-teams-product-engineering-apps-new-inspect-ef88add0:
     page: app-new
     title: Inspect detected services
@@ -21573,8 +21625,10 @@ screens:
       - "Inspect detected services. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configure hosting"
-        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        destination: workbench-hosting-from-repository
+        previousDestination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
         kind: open
+        control: {role: link, name: Configure staging}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/inspect/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/inspect/compact-light.webp

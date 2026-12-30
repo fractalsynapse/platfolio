@@ -986,6 +986,20 @@ export function accepted(edge: Edge) {
           side.billingCycle!==(id==='fractal-development-january-unpaid'?'january-2027':'november-2026')) return false;
     }
   }
+  if (edge.action.label==='Configure hosting' && edge.action.control?.name==='Configure staging') {
+    const id=edge.action.destination;
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id])) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      const trace=edge.contracts[key];
+      if (!('inspected' in side) || side.inspected!==(id==='workbench-hosting-from-file'?'inspect-file':'inspect') ||
+          side.path!==catalog.screens[id]?.url || !isDeepStrictEqual(side.methods,['GET']) ||
+          !isDeepStrictEqual(side.requests,[200]) || trace.some(line=>!line.startsWith('GET ')) ||
+          !trace.includes('GET getHostingMappings 200  ') || !trace.includes('GET getConfiguration 200  ') ||
+          trace.filter(line=>line==='GET getAppComposeSource 200  ').length!==2) return false;
+    }
+  }
   if (edge.action.label==='Configure hosting' && edge.action.control?.name==='Choose hosting') {
     const result=edge.result;
     if (!edge.contracts || !result?.destinationAudit ||

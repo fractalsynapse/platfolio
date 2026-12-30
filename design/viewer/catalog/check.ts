@@ -160,20 +160,25 @@ for (const [key,{previous,destination}] of historyMoves) {
   const id=key.split('/')[0]!;
   const source=screens[id]!;
   const arrival=screens[destination]!;
+  const workbench=destination==='workbench-hosting-from-file' || destination==='workbench-hosting-from-repository';
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
-    {...previous,destination,previousDestination:previous.destination},id);
+    {...previous,destination,previousDestination:previous.destination,
+      ...(workbench && {control:{role:'link',name:'Configure staging'}})},id);
   const saved=destination==='fractal-saved-release-draft' || destination==='fractal-saved-service-draft';
   const billing=destination==='fractal-development-november-refund' || destination==='fractal-development-january-unpaid';
   if (saved) {
     assert.equal(source.page,'seller');
     assert.equal(arrival.scenario,destination==='fractal-saved-release-draft'?'commerce-seller-saved-release':'commerce-seller-saved-service');
   } else assert.equal(arrival.scenario,source.scenario,id);
-  if (destination==='starter-web-production-add-domain') {
+  if (workbench) {
+    assert.equal(source.url,'/dashboard/teams/product-engineering/apps/new?draft=product-engineering-workbench');
+    assert.equal(arrival.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?hosting=edit');
+  } else if (destination==='starter-web-production-add-domain') {
     assert.equal(source.url,'/dashboard/teams/product-engineering/apps/starter-web/environments/production/domains');
     assert.equal(arrival.url,source.url+'?add=1',id);
   } else assert.equal(arrival.url,screens[previous.destination]?.url,id);
   assert.equal(arrival.page,source.page,id);
-  const back=saved || billing?'dashboard-teams-fractalsynapse-c58a1a61':id;
+  const back=workbench?'config-apps-with-identity':saved || billing?'dashboard-teams-fractalsynapse-c58a1a61':id;
   assert.ok(arrival.actions?.some(a=>a.destination===back),id);
 }
 for (const [key,{previous,destination}] of subscriptionMoves) {
