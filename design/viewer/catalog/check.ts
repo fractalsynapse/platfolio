@@ -841,6 +841,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,'succeeded',id);
       assert.equal(screens[action.destination]?.scenario,'launch-updated',id);
       assert.equal(screens[action.destination]?.url,'/dashboard/operations/update-studio-sandbox',id);
+    } else if (['service-backup','service-rollback','service-restore'].includes(s.scenario!) && action.label==='Verify') {
+      const [job,button,heading]=s.scenario==='service-backup'?['backed-up','Create backup','Checkpoint verified']:
+        s.scenario==='service-rollback'?['rolled-back','Roll back images','Image rollback verified']:
+        ['restored','Approve checkpoint restore','Restore verified'];
+      assert.equal(action.kind,'submit');
+      assert.equal(s.url,'/dashboard/changes/worker-'+(job==='backed-up'?'backup':job));
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/worker-'+job);
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.expectedHeading,heading);
+      assert.deepEqual(action.control,{role:'button',name:button});
     } else if (action.observeThrough!==undefined && s.scenario==='service-approved') {
       assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access');
       assert.equal(screens[action.destination]?.url,s.url);

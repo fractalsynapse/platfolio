@@ -452,3 +452,16 @@ test('integration destinations recheck ownership and installation on both gatewa
   assert.ok(!check(trace.slice(0,-1),trace));
   assert.ok(!check(trace,[...trace,'POST activateIntegration 200  ']));
 });
+
+test('worker verification requires one approval, application and all three poll and document pairs',()=>{
+  const action=catalog.screens['dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-review-9afb2d48']!.actions![0]!;
+  const side={status:'reached',heading:'Checkpoint verified',path:'/dashboard/operations/worker-backed-up',requests:[303,200,200,200,200]};
+  const result={web:side,design:side,passed:true,differences:0};
+  const trace=['GET getPlan 200  ','POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+    ...Array<string>(7).fill('GET getOperation 202  ')];
+  const check=(web:string[],design:string[])=>accepted({action,errors:[],result,contracts:{web,design}});
+  assert.ok(check(trace,trace));
+  assert.ok(!check(trace.slice(0,-1),trace));
+  assert.ok(!check(trace,trace.filter(line=>!line.includes('approvePlan'))));
+  assert.ok(!check(trace,[...trace,trace[2]!]));
+});

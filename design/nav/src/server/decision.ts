@@ -27,7 +27,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
       : plan.action === 'remove'
         ? 'workbench/staging'
         : undefined;
-  const opPath = { operationId: id };
+  const opPath = { operationId: change.operation?.id ?? id };
   const resultPath = '/dashboard/operations/' + id;
   let error: string | undefined;
   if (Astro.request.method === 'POST') {
@@ -53,7 +53,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
           params,
           body: { digest, approvalId: approval.data.id },
         });
-        if (applied.data) return Astro.redirect(resultPath, 303);
+        if (applied.data) return Astro.redirect('/dashboard/operations/'+encodeURIComponent(applied.data.id), 303);
         error = applied.error?.title;
       } else error = approval.error?.title;
     }

@@ -749,11 +749,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Unverified identity binding');
     return {status:'binding verified',path:before.pathname.slice(prefix.length)+before.search,methods,requests};
   } else if (action.observeThrough) {
-    const operation = before.pathname.replace('/changes/', '/operations/');
+    const worker=before.pathname.startsWith(prefix+'/dashboard/changes/worker-');
+    const operation = worker ? prefix+catalog.screens[action.destination]!.url :
+      before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (worker && !prefix) {
+      const change=world?.change;
+      const job=change?.operation;
+      const scope=job?.scope;
+      if (!change || !job || before.pathname!=='/dashboard/changes/'+change.plan.id ||
+          job.id!==operation.split('/').pop() || job.planId!==change.plan.id || job.state!=='succeeded' ||
+          change.approval?.digest!==change.plan.digest || change.approval.planId!==job.planId ||
+          scope?.teamId!=='product-engineering' || scope.appId!=='product-engineering-starter-worker' ||
+          scope.environment!=='staging' || !job.evidence.some(e=>e.source==='application' && e.result==='verified'))
+        throw Error('Invalid Starter Worker approval or verification evidence');
+    }
     if (action.control?.name==='Stop workloads and keep data') {
       const change=world?.change;
       if (change?.plan.id!=='stop-workbench-staging' || change.plan.action!=='stop_keep_data' ||

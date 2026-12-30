@@ -549,7 +549,7 @@ async function runCase(
           // Ordinary GETs, screenshots and other cases never advance a job.
           if (action?.observeThrough && url.origin === (ctx === live ? origin : design) &&
               route.request().method() === 'GET' && route.request().headers().accept === 'application/json' &&
-              url.pathname === (ctx === live ? '' : prefix)+'/dashboard/operations/'+run.state.change?.plan.id) {
+              url.pathname === (ctx === live ? '' : prefix)+'/dashboard/operations/'+(run.state.change?.operation?.id ?? run.state.change?.plan.id)) {
             if (ctx === live) {
               const change = run.state.change!;
               if (!change.operation || change.operation.planId !== change.plan.id ||

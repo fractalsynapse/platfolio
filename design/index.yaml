@@ -24969,6 +24969,9 @@ screens:
     actions:
       - label: "Verify"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-verified-9cb77d4b
+        control: {role: button, name: Create backup}
+        observeThrough: succeeded
+        expectedHeading: Checkpoint verified
         kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-review/compact-dark.webp
@@ -25003,13 +25006,16 @@ screens:
     review: historical
     implementation: interactive
     scenario: service-rollback
-    url: "/dashboard/changes/worker-rollback"
+    url: "/dashboard/changes/worker-rolled-back"
     state: rollback
     evidence:
       - "Server application rollback · Review. Verify the selected application and environment."
     actions:
       - label: "Verify"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-verified-61d0c626
+        control: {role: button, name: Roll back images}
+        observeThrough: succeeded
+        expectedHeading: Image rollback verified
         kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-review/compact-dark.webp
@@ -25089,13 +25095,16 @@ screens:
     review: historical
     implementation: interactive
     scenario: service-restore
-    url: "/dashboard/changes/worker-restore"
+    url: "/dashboard/changes/worker-restored"
     state: restore
     evidence:
       - "Railway volume restore · Review. Verify the selected application and environment."
     actions:
       - label: "Verify"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-restore-verified-0309d6c8
+        control: {role: button, name: Approve checkpoint restore}
+        observeThrough: succeeded
+        expectedHeading: Restore verified
         kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-review/compact-dark.webp

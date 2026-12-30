@@ -76,7 +76,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     if (operation==='getPlan') return ok({...plan,decision:recordedDecision(w)?.decision});
     if (operation==='getAppReviewRecipient' && w.scenario==='managed')
       return owner.role!=='owner' ? denied : ok(w.appRecords.reviewRecipient ? { address:w.appRecords.reviewRecipient } : {});
-    if (operation==='getOperation') return ok(job && {...job,decisionSubject:recordedDecision(w)?.decisionSubject},202);
+    if (operation==='getOperation') return ok(job && {...job,decisionSubject:w.scenario==='service-backup' && job?.action==='create_checkpoint' ? undefined : recordedDecision(w)?.decisionSubject},202);
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
     if (operation==='approvePlan' || operation==='applyPlan') {

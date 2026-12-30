@@ -55,6 +55,21 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
+  if (edge.action.label==='Verify' && edge.action.observeThrough==='succeeded' &&
+      edge.action.destination.startsWith('dashboard-teams-workspace-apps-starter-worker-')) {
+    const path=catalog.screens[edge.action.destination]?.url;
+    const writes=['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest '];
+    if (!path || !edge.result || !edge.contracts) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const result=edge.result[side];
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes) ||
+          trace.indexOf('GET getPlan 200  ')<0 || trace.indexOf('GET getPlan 200  ')>trace.indexOf(writes[0]!) ||
+          trace.slice(trace.indexOf(writes[1]!)+1).filter(line=>line==='GET getOperation 202  ').length!==7 ||
+          !('path' in result) || result.path!==path || result.heading!==edge.action.expectedHeading ||
+          !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
+    }
+  }
   if (edge.action.integrationOwner) {
     if (!edge.contracts || !edge.result) return false;
     const reads=['GET getIntegration 200  ','GET listIntegrationPackageReleases 200  limit',

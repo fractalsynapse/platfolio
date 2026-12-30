@@ -70,7 +70,12 @@ export function startMaintenance(w:World) {
   const server=['blocked','verified','rollback','rolled-back'].includes(mode);
   const action=backup?'Create backup':restore?'Restore volume':'Roll back image';
   const scope={...consumer,appId:teamId+'-starter-worker'};
-  const change=submittedDecision(w.installation,time,{id:'worker-'+mode,scope,action:backup?'create_checkpoint':restore?'restore':'rollback_images',
+  // The recorded backup request issues a distinct checkpoint job. Native
+  // restore and rollback reviews use the same ID for plan and operation.
+  const id=mode==='rollback'?'worker-rolled-back':
+    mode==='restore'?'worker-restored':'worker-'+mode;
+  const change=submittedDecision(w.installation,time,{id,scope,
+    ...(mode==='backup' && {operationId:'worker-backed-up'}),action:backup?'create_checkpoint':restore?'restore':'rollback_images',
     back:'/dashboard/teams/product-engineering/backups',record:{target:'Starter Worker · Staging · '+(server?'Server':'Railway'),submit:action,
       changes:[backup?'Capture the job-data volume and pinned image.':restore?'Restore job-data from the latest verified checkpoint.':'Return to the previous verified image without replacing the volume.',
         'Verify the worker heartbeat and access to the existing jobs.'],proof:'The worker can read its data and accept jobs.'},

@@ -61,10 +61,11 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
     observe('platfolio',plan.changes[1] ?? changes[1],succeeded || state==='verifying'?'verified':'pending');
     observe('application',!failed && note || (change.summary && !('record' in seed) ? 'Confirmed · '+change.summary : proof),succeeded?'verified':state==='failed'?'failed':state==='uncertain'?'unknown':'pending');
   }
-  const operation:Model['Operation'] = {id,scope,state,planId:id,action,createdAt:time,evidence,
+  const operationId='record' in seed ? seed.operationId ?? id : id;
+  const operation:Model['Operation'] = {id:operationId,scope,state,planId:id,action,createdAt:time,evidence,
     blockers:failed ? [{code:'precondition_failed',message:note}] : [],
     retryable:failed || state==='waiting',cancellable:state==='queued',
-    link:{rel:'operation',href:origin+'/dashboard/operations/'+id}};
+    link:{rel:'operation',href:origin+'/dashboard/operations/'+operationId}};
   if (plan.firstAdministratorRequested) operation.firstAdministrator=succeeded?'sent':'pending';
   const dedicatedRemoval = id === 'remove-field-notes-project';
   if (dedicatedRemoval || id === 'remove-workbench-staging' && state === 'uncertain') {
@@ -107,13 +108,14 @@ export interface SubmittedDecision {
   note:'';
   record:{target:string;submit:string;proof:string;changes:[string,string]};
   back:string;
+  operationId?:string;
   applicationReceipt?:string;
   current?:()=>boolean;
   onState?:(state:Model['OperationState'])=>void;
   complete:()=>void;
 }
 export function submittedDecision(installation:Model['Installation'],time:string,
-  options:Pick<SubmittedDecision,'id'|'record'|'back'|'applicationReceipt'|'current'|'onState'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
+  options:Pick<SubmittedDecision,'id'|'operationId'|'record'|'back'|'applicationReceipt'|'current'|'onState'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
   const {id,scope,record,action,blocker}=options;
   const digest='sha256:'+createHash('sha256').update(JSON.stringify([id,scope,action,record])).digest('hex');
   return {plan:{id,scope,action,digest,changes:record.changes,approval:'human',expiresAt:'2099-01-01T00:00:00Z',
