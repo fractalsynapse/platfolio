@@ -492,7 +492,18 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.firstAdministrator,'jordan@example.test');
       assert.deepEqual(action.control,{role:'button',name:'Review deployment'});
     }
-    if (action.watchLifecycle!==undefined) {
+    if (action.diskHold!==undefined || id==='app-removal-shared-project-disk-hold' ||
+        id==='app-removal-dedicated-project-disk-hold') {
+      const shared=action.diskHold==='shared';
+      assert.equal(action.diskHold,shared?'shared':'dedicated');
+      assert.equal(id,'app-removal-'+action.diskHold+'-project-disk-hold');
+      assert.equal(action.label,shared?'Check removal again':'Permanently remove project');
+      assert.equal(action.kind,shared?'recovery':'submit');
+      assert.equal(action.observeThrough,shared?undefined:'succeeded');
+      assert.equal(action.destination,shared?id:'app-removal-dedicated-project-verified');
+      assert.equal(action.expectedHeading,shared?'Removal awaiting verification':'Production removed');
+      assert.equal(s.url,screens[action.destination]?.url);
+    } else if (action.watchLifecycle!==undefined) {
       const waiting=action.watchLifecycle==='waiting';
       const resume=s.scenario==='resume-verifying';
       assert.equal(s.scenario,resume?'resume-verifying':waiting?'restore-waiting':'restore-verifying',id);

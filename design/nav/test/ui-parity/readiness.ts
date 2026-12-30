@@ -34,6 +34,17 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.diskHold) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!proof || proof.beforeHashes?.length!==2 || !edge.contracts ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const write=edge.action.diskHold==='shared'?'POST retryOperation 202  ':
+      'POST confirmRailwayAppProjectRemoval 202 projectName ';
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[write]) ||
+          !trace.slice(trace.indexOf(write)+1).includes('GET getOperation 202  ')) return false;
+    }
+  }
   if (edge.action.reviewRailway) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.contracts || !proof || proof.matches.length!==2 || !edge.result || !('visited' in edge.result) ||

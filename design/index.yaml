@@ -12758,6 +12758,7 @@ screens:
     actions:
       - label: Check removal again
         destination: app-removal-shared-project-disk-hold
+        diskHold: shared
         kind: recovery
         expectedHeading: "Removal awaiting verification"
     references: {}
@@ -12776,6 +12777,8 @@ screens:
     actions:
       - label: Permanently remove project
         destination: app-removal-dedicated-project-verified
+        diskHold: dedicated
+        observeThrough: succeeded
         kind: submit
         expectedHeading: "Production removed"
     references: {}

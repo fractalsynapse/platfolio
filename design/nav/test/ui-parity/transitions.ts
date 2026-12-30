@@ -365,6 +365,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if(action.grantTask==='send' && !(await page.locator('main').innerText()).includes('alex@example.test'))
     throw Error('Wrong recovery recipient');
+  if (action.diskHold) {
+    const shared=action.diskHold==='shared';
+    const operation=world?.change?.operation;
+    const project=operation?.railwayAppRemoval?.project;
+    const panel=page.locator('details.app-project-removal');
+    if (!operation || operation.state!=='uncertain' || operation.action!=='remove' ||
+        operation.railwayAppRemoval?.disksHeldForDeletion!==1 ||
+        operation.scope.teamId!=='product-engineering' ||
+        operation.scope.appId!=='product-engineering-'+(shared?'workbench':'field-notes') ||
+        operation.scope.environment!==(shared?'staging':'production') ||
+        !(await page.getByText('Railway is holding 1 disk for deletion.',{exact:true}).isVisible()) ||
+        await panel.count()!==(shared?0:1)) throw Error('Wrong removal scope');
+    if (shared) {
+      if (project || await page.locator('[name=projectName]').count()) throw Error('Shared project removal exposed');
+    } else {
+      if (project?.name!=='field-notes' || project.confirmedAt || await panel.evaluate(el=>el.hasAttribute('open')))
+        throw Error('Expected unconfirmed dedicated project');
+      await panel.getByText('Review permanent project removal',{exact:true}).click({timeout:3000});
+      if (await panel.locator('strong').innerText()!==project.name) throw Error('Mismatched project name');
+      await panel.getByRole('textbox',{name:'Type the Railway project name to confirm',exact:true}).fill(project.name);
+    }
+  }
   const group = grantReview ? grant : action.control?.capturedAt
     ? container.locator('ul.recovery-list > li')
       .filter({has:page.locator('time[datetime="'+action.control.capturedAt+'"]')})
@@ -690,6 +712,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !(await page.getByText(revision==='original'?'Identify missing DNS records during custom domain setup.':
           'Show progress as the domain becomes available.',{exact:true}).isVisible()))
       return {status:'incorrect proposal edition',path};
+  }
+  if (action.diskHold) {
+    const shared=action.diskHold==='shared';
+    const operation=world?.change?.operation;
+    const removal=operation?.railwayAppRemoval;
+    if (before.href!==after.href || heading!==action.expectedHeading || path!==catalog.screens[action.destination]?.url ||
+        !removal || await page.locator('details.app-project-removal,[name=projectName]').count() ||
+        await page.locator('.railway-hold').count()!==(shared?1:0) ||
+        removal.disksHeldForDeletion!==(shared?1:0) || operation?.state!==(shared?'uncertain':'succeeded') ||
+        (shared ? !!removal.project || methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+          !await page.getByText('Railway is holding 1 disk for deletion.',{exact:true}).isVisible() ||
+          !await page.getByRole('button',{name:'Check removal again',exact:true}).isEnabled()
+        : !removal.project?.confirmedAt || removal.project.name!=='field-notes'))
+      return {status:'wrong project outcome',heading,path,requests};
+    return {status:'removal observed',path,heading,requests};
   }
   if (action.progressEvent) {
     if ((action.expectedHeading && heading!==action.expectedHeading) || before.href !== after.href || methods.join(',')!=='GET' || requests.join(',')!=='200' ||
@@ -1135,6 +1172,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
+  if (source && action.diskHold && catalog.screens[source]?.url===url) {
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (compare(...initial).length) throw Error('Removal scope differs before submission');
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===url);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
+  }
   if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
@@ -1186,7 +1231,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
   const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
-  const ambiguous = edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const removalRead=!!(action.diskHold && beforeHashes && left.status==='removal observed' && right.status==='removal observed');
+  const ambiguous = removalRead || edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(
@@ -1263,7 +1309,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((posted || refreshed || drafted || edited) && {beforeHashes}),
+      ...((removalRead || posted || refreshed || drafted || edited) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
@@ -1272,6 +1318,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
     // The two receipts are the same shared UI. Require the exact approved
     // trees for both plus the distinct reviewed and consumed token intent.
+    if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
+      throw Error('Unexpected change to retained disk or dedicated project');
     if (action.reviewRailway) {
       if (!railwayReceipt(id,action.reviewRailway,siblings,destinationAudit.matches) ||
           ![left,right].every(result=>result.requests?.join()==='303,200' && result.heading==='Railway'))
