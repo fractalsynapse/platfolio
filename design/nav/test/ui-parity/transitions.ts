@@ -131,7 +131,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
     const phases=action.watchLifecycle==='waiting' ? ['verifying'] as const :
-      action.watchLifecycle==='verifying' ? ['succeeded'] as const :
+      action.watchLifecycle==='verifying' || action.watchBucket ? ['succeeded'] as const :
       action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
     for (const stage of phases) {
       await page.waitForLoadState('load');
@@ -191,6 +191,31 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (address!==page.url() || await toggle.locator('..').getAttribute('open')===null)
       return {status:'switcher did not open'};
     return {status:'switcher opened'};
+  }
+  if (action.watchBucket) {
+    const before=new URL(page.url());
+    const change=world?.change;
+    const start=change?.operation;
+    const spec=providerTasks.bucket;
+    const connection=world?.access.byTeam.get('product-engineering')?.find(c=>c.id===spec.provider);
+    if (!change || start?.state!=='verifying' || start.action!=='verify_bucket' ||
+        start.planId!=='provider-bucket' || start.planId!==change.plan.id ||
+        start.scope.appId!=='product-engineering-studio-web' || start.scope.environment!=='staging' ||
+        change.approval?.digest!==change.plan.digest || change.approval.planId!==start.planId ||
+        connection?.allowedResources?.join()!==spec.resource || connection.evidence?.reference!==String(spec.resource) ||
+        before.pathname!==prefix+'/dashboard/operations/'+start.id || before.search)
+      throw Error('Wrong initial R2 grant or approval');
+    const failure=await watch(before.pathname,before);
+    if (failure) return failure;
+    const heading=await page.locator('main h1').innerText();
+    if (page.url()!==before.href || heading!==spec.subject+' · '+spec.resource ||
+        !(await page.locator('main').innerText()).includes(spec.proof) ||
+        change.operation?.state!=='succeeded' || connection.evidence?.reference!==spec.proof ||
+        !change.operation.evidence.some(e=>e.source==='application' && e.result==='verified' &&
+          e.reference===spec.proof+' '+spec.resource) ||
+        !connection.usedBy?.some(c=>c.appId===start.scope.appId && c.environment===start.scope.environment))
+      throw Error('R2 object readback failed');
+    return {status:'bucket verified',heading,path:before.pathname.slice(prefix.length)};
   }
   if (action.watchLifecycle) {
     const before=new URL(page.url());
@@ -1898,6 +1923,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
+    action.watchBucket && left.status==='bucket verified' && right.status==='bucket verified' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||

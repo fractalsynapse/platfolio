@@ -24386,6 +24386,8 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-verified-a36d05a3
         kind: submit
+        watchBucket: true
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verifying/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verifying/compact-light.webp

@@ -48,6 +48,7 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
   const {id,action,scope} = plan;
   const {target,changes,proof} = "record" in seed ? seed.record : decisions[seed.id];
   const succeeded = state==='succeeded';
+  if (succeeded && 'record' in seed && seed.applicationReceipt) note=seed.applicationReceipt;
   const failed = state==='failed' || state==='uncertain';
   const received = state!=='queued' && state!=='cancelled';
   const evidence:Model['Observation'][] = [];
@@ -106,12 +107,13 @@ export interface SubmittedDecision {
   note:'';
   record:{target:string;submit:string;proof:string;changes:[string,string]};
   back:string;
+  applicationReceipt?:string;
   current?:()=>boolean;
   onState?:(state:Model['OperationState'])=>void;
   complete:()=>void;
 }
 export function submittedDecision(installation:Model['Installation'],time:string,
-  options:Pick<SubmittedDecision,'id'|'record'|'back'|'current'|'onState'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
+  options:Pick<SubmittedDecision,'id'|'record'|'back'|'applicationReceipt'|'current'|'onState'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
   const {id,scope,record,action,blocker}=options;
   const digest='sha256:'+createHash('sha256').update(JSON.stringify([id,scope,action,record])).digest('hex');
   return {plan:{id,scope,action,digest,changes:record.changes,approval:'human',expiresAt:'2099-01-01T00:00:00Z',

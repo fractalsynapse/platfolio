@@ -718,6 +718,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,shared?id:'app-removal-dedicated-project-verified');
       assert.equal(action.expectedHeading,shared?'Removal awaiting verification':'Production removed');
       assert.equal(s.url,screens[action.destination]?.url);
+    } else if (action.watchBucket!==undefined || s.scenario==='provider-bucket-progress') {
+      assert.equal(s.scenario,'provider-bucket-progress');
+      assert.equal(s.url,'/dashboard/operations/provider-bucket');
+      assert.equal(action.kind,'submit');
+      assert.equal(action.watchBucket,true);
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(screens[action.destination]?.scenario,'provider-bucket-observed');
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.ok(!action.control && !action.expectedState);
     } else if (action.watchLifecycle!==undefined) {
       const waiting=action.watchLifecycle==='waiting';
       const resume=s.scenario==='resume-verifying';

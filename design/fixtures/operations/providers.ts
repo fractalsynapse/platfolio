@@ -28,6 +28,7 @@ export function startProvider(w:World,authorized=false) {
   const scope={installationId:w.installation.id,teamId,appId:teamId+'-'+(task==='server'?'starter-worker':task==='signin'?'workbench':'studio-web'),environment:'staging'};
   const change=submittedDecision(w.installation,time,{id,scope,action:'verify_'+task,
     record:{target:subject+' · '+resource,submit,proof,changes:[...changes]},
+    ...(task==='bucket' && phase==='progress' ? {applicationReceipt:proof+' '+resource} : {}),
     back:providerPath+'?grant='+task,
     ...(blocked?{blocker:'Authorize the selected resource before continuing.'}:{}),
     current:()=>connection.status==='verified'&&Boolean(connection.allowedResources?.includes(resource)),
@@ -43,6 +44,10 @@ export function startProvider(w:World,authorized=false) {
     }});
   w.change=change;
   if (!authorized && ['progress','verified','observed'].includes(phase)) {
+    if (task==='bucket') {
+      const {id,digest,expiresAt}=change.plan;
+      change.approval={id:'approval-'+id,planId:id,digest,expiresAt};
+    }
     recordDecision(change,change.decision!,phase==='progress'?'verifying':'succeeded',phase==='observed'?proof+' '+resource:'');
   }
 }
