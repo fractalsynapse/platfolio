@@ -38,3 +38,33 @@ test('issuer links resolve by the requested action and never forward credentials
     mock.close();
   }
 });
+
+test('issuer form simulations are bound to the rendered step and never accept a submission', async () => {
+  const requests:string[]=[];
+  const renderer=createServer((req,res)=>{
+    requests.push(req.url!);
+    res.writeHead(200,{'content-type':'text/html'}).end('<body></body>');
+  });
+  const broker=await issuerNavigation(await listen(renderer),async()=>{throw Error('Unexpected application request')});
+  try {
+    for (const [step,form,continuation] of [
+      ['register','kc-register-form','/identity/verify-email?step=verify'],
+      ['update','kc-passwd-update-form','/identity/action-result?step=updated'],
+      ['recovery','kc-reset-password-form','/identity/action-result?step=sent'],
+      ['first','kc-form-login','/identity/update-password?step=required'],
+      ['resume','kc-form-login','/marketplace/starter-web/releases/0.1.0'],
+      ['invalid','kc-form-login','/marketplace/starter-web/releases/0.1.0'],
+    ] as const) {
+      const html=await (await fetch(broker.origin+'/realms/platfolio/design/'+step)).text();
+      assert.ok(html.includes('form.id === "'+form+'"'));
+      assert.ok(html.includes('location.assign("'+continuation+'")'));
+    }
+    assert.equal(await (await fetch(broker.origin+'/sign-in')).text(),'<body></body>');
+    assert.equal((await fetch(broker.origin+'/identity/continue',{method:'POST',body:'synthetic'})).status,405);
+    assert.equal(requests.length,7);
+  } finally {
+    broker.stop();
+    renderer.closeAllConnections();
+    renderer.close();
+  }
+});

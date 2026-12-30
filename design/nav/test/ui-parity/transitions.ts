@@ -337,6 +337,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await panel.getByRole('button',{name:'Review disable',exact:true}).isVisible()))
       return {status:'unavailable pin controls'};
   }
+  if (action.destination==='realms-platfolio-login-actions-reset-credentials-3c9de481' && action.label==='Forgot password') {
+    const start=new URL(page.url());
+    if (start.pathname!==(prefix?prefix+'/identity/auth-error':'/realms/platfolio/design/expired') ||
+        (prefix && start.search!=='?step=expired') ||
+        !(await page.getByText('This reset link has expired. Request a fresh link to reset your password.',{exact:true}).isVisible()))
+      throw Error('Missing expired reset link');
+    const [restart]=await Promise.all([
+      page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('link',{name:'Back to sign in',exact:true}).click({timeout:3000}),
+    ]);
+    if (restart?.status()!==200 || restart.request().method()!=='GET' ||
+        page.url()!==start.origin+prefix+'/sign-in' ||
+        !(await page.getByRole('heading',{name:'Sign in to Platfolio',exact:true}).isVisible()))
+      throw Error('Missing recovery restart');
+  }
   const before = new URL(page.url());
   const walkthrough = page.getByRole('region', { name: 'Marketplace walkthrough', exact: true });
   const pause = walkthrough.getByRole('button', { name: 'Pause walkthrough', exact: true });
@@ -606,7 +621,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
   if (action.previousDestination && action.destination==='keycloak-sign-in') {
-    const restart=action.label==='Resume sign-in' && !prefix;
+    const restart=name==='Resume sign-in' && !prefix;
     if (path!=='/sign-in' || after.hash || requests.join()!==(restart?'303,200':'200') ||
         methods.join()!==(restart?'GET,GET':'GET') ||
         !(await page.getByRole('heading',{name:'Sign in to Platfolio',exact:true}).isVisible()) ||

@@ -11,6 +11,35 @@ const continuations = new Map([
   ['/realms/platfolio/login-actions/restart', '/sign-in'],
   ['/realms/platfolio/login-actions/authenticate', '/sign-in'],
 ]);
+// The disposable realm renders the real theme but cannot authenticate a user.
+// Only known form contexts can simulate a successful submit. Never forward
+// field values, even to the loopback broker. The form itself must still match.
+const forms = new Map([
+  ['first', 'kc-form-login'],
+  ['invalid', 'kc-form-login'],
+  ['resume', 'kc-form-login'],
+  ['register', 'kc-register-form'],
+  ['update', 'kc-passwd-update-form'],
+  ['recovery', 'kc-reset-password-form'],
+]);
+function bindSubmission(path: string, html: string) {
+  const step = path.split('/').pop()!;
+  const form = forms.get(step);
+  if (!form || path !== '/realms/platfolio/design/' + step) return html;
+  const next = Object.keys(initialIdentity).map(route => identityExample(step,route)).find(Boolean)?.next;
+  if (!next) throw Error('No issuer continuation for ' + step);
+  return html.replace('</body>', `<script>
+    document.addEventListener('beforeinput', event => event.preventDefault());
+    document.addEventListener('submit', event => {
+      event.preventDefault();
+      const form = event.target;
+      if (event.isTrusted && event.submitter && form.id === ${JSON.stringify(form)} &&
+          form.method === 'post' && form.action === location.origin+'/identity/continue')
+        location.assign(${JSON.stringify(next)});
+    }, true);
+    for (const form of document.forms) form.noValidate = true;
+  </script></body>`);
+}
 export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>) {
   const server = createServer(async (req, res) => {
     try {
@@ -40,7 +69,7 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       const response = await fetch(upstream + path, { redirect: 'error' });
       const type = response.headers.get('content-type') ?? 'application/octet-stream';
       const body = type.startsWith('text/html')
-        ? (await response.text()).replaceAll(upstream, origin)
+        ? bindSubmission(path, (await response.text()).replaceAll(upstream, origin))
         : Buffer.from(await response.arrayBuffer());
       res.writeHead(response.status, { 'content-type': type }).end(body);
     } catch {

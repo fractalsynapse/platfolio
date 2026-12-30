@@ -28240,6 +28240,7 @@ screens:
       - label: "Forgot password"
         destination: realms-platfolio-login-actions-reset-credentials-3c9de481
         kind: recovery
+        control: {role: link, name: "Forgot password?"}
     references:
       desktop-dark: realms/platfolio/login-actions/action-token/expired-link/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/expired-link/light.webp
@@ -28255,8 +28256,10 @@ screens:
       - "The user can retry without exposing a provider error or token."
     actions:
       - label: "Hub sign-in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: recovery
+        control: {role: link, name: "Back to sign in"}
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/authorization-error/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/authorization-error/light.webp
@@ -28274,6 +28277,7 @@ screens:
       - label: "Required first password change"
         destination: realms-platfolio-login-actions-required-action-update-password-first-owner-bffa00b0
         kind: open
+        control: {role: button, name: "Sign in"}
     references:
       compact-dark: realms/platfolio/login-actions/authenticate/first-owner/compact-dark.webp
       compact-light: realms/platfolio/login-actions/authenticate/first-owner/compact-light.webp
@@ -28293,6 +28297,7 @@ screens:
       - label: "Changelog with 0.1.0 selected /marketplace/starter-web/releases/0.1.0"
         destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
         kind: recovery
+        control: {role: button, name: "Sign in"}
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/invalid-credentials/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/invalid-credentials/light.webp
@@ -28308,8 +28313,10 @@ screens:
       - "An expired session has a direct way to restart sign-in."
     actions:
       - label: "Hub sign-in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: recovery
+        control: {role: link, name: "Resume sign-in"}
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/session-expired/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/session-expired/light.webp
@@ -28327,6 +28334,7 @@ screens:
       - label: "Verify your email"
         destination: realms-platfolio-login-actions-required-action-verify-email-f3683cf5
         kind: open
+        control: {role: button, name: "Create an account"}
     references:
       compact-dark: realms/platfolio/login-actions/registration/compact-dark.webp
       compact-light: realms/platfolio/login-actions/registration/compact-light.webp
@@ -28344,8 +28352,10 @@ screens:
       - "After updating the password the user can sign in again."
     actions:
       - label: "Hub sign-in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: open
+        control: {role: link, name: "Back to sign in"}
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/password-updated/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/password-updated/light.webp
@@ -28363,6 +28373,7 @@ screens:
       - label: "Password updated"
         destination: realms-platfolio-login-actions-required-action-password-updated-18ed3ea6
         kind: open
+        control: {role: button, name: "Save new password"}
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/update-password/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/update-password/light.webp
@@ -28435,6 +28446,7 @@ screens:
       - label: "Check your email after requesting a reset"
         destination: realms-platfolio-login-actions-reset-credentials-check-your-email-9dc0424b
         kind: open
+        control: {role: button, name: "Request reset link"}
     references:
       compact-dark: realms/platfolio/login-actions/reset-credentials/compact-dark.webp
       compact-light: realms/platfolio/login-actions/reset-credentials/compact-light.webp
@@ -28471,6 +28483,7 @@ screens:
       - label: "Changelog with 0.1.0 selected /marketplace/starter-web/releases/0.1.0"
         destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
         kind: open
+        control: {role: button, name: "Sign in"}
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/compact-light.webp

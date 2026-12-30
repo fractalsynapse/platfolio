@@ -364,6 +364,8 @@ async function runCase(
     const pages = await Promise.all(
       [challenge.href, design + prefix + s.url].map(async (address) => {
         const p = await browser.newPage({
+          viewport: { width: 1440, height: 950 },
+          colorScheme: "light",
           locale: 'en-US',
           timezoneId: 'UTC',
           reducedMotion: 'reduce',

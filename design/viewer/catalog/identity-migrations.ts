@@ -11,3 +11,15 @@ for (const id of ['keycloak-action-result','keycloak-session-expired','keycloak-
     destination:'keycloak-sign-in',
   });
 }
+
+export const issuerRestarts = new Map([
+  ['realms-platfolio-login-actions-authenticate-authorization-error-f85f7199','error'],
+  ['realms-platfolio-login-actions-authenticate-session-expired-326e43da','timeout'],
+  ['realms-platfolio-login-actions-required-action-password-updated-18ed3ea6','updated'],
+]);
+for(const [id,state] of issuerRestarts) {
+  identityMoves.set(id+'/Hub sign-in',{
+    previous:{label:'Hub sign-in',kind:state==='updated'?'open':'recovery',destination:'realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91'},
+    destination:'keycloak-sign-in',
+  });
+}

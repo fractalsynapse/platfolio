@@ -1,4 +1,4 @@
-import {identityMoves} from './identity-migrations.ts';
+import {identityMoves, issuerRestarts} from './identity-migrations.ts';
 import { workspaceMoves } from './workspace-migrations.ts';
 import { marketMoves } from './marketplace-migrations.ts';
 import { reviewObservations } from '../../fixtures/operations/decisions.ts';
@@ -151,12 +151,20 @@ for (const [id,action] of ballotMigrations) {
 for (const [key,{previous,destination}] of identityMoves) {
   const id=key.split('/')[0]!;
   const screen=screens[id]!;
-  assert.equal(screen.scenario,'identity');
-  assert.equal(screen.page,id);
+  const state=issuerRestarts.get(id);
+  if (state) {
+    assert.equal(screen.scenario,'identity-hub');
+    assert.equal(screen.state,state);
+    assert.equal(screen.url,({error:'/identity/auth-error',timeout:'/identity/session-expired',updated:'/identity/action-result'} as Record<string,string>)[state]+'?step='+state);
+  } else {
+    assert.equal(screen.scenario,'identity');
+    assert.equal(screen.page,id);
+  }
   assert.equal(screens[destination]?.url,'/sign-in');
   assert.equal(screens[previous.destination]?.url,'/sign-in?step=resume');
   assert.deepEqual(screen.actions?.find(action=>action.label===previous.label),
-    {...previous,destination,previousDestination:previous.destination},key);
+      {...previous,destination,previousDestination:previous.destination,
+      ...(state?{control:{role:'link',name:state==='timeout'?'Resume sign-in':'Back to sign in'}}:{})},key);
 }
 for (const [key,{previous,destination}] of workspaceMoves) {
   const id=key.split('/')[0]!;
