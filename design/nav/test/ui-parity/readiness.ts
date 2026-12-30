@@ -434,6 +434,15 @@ export function accepted(edge: Edge) {
           !trace.includes('GET getAppDeploymentDefinition 200  ')) return false;
     }
   }
+  if (edge.action.destination==='dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7' && edge.action.previousDestination) {
+    const result=edge.result;
+    if (!edge.contracts || !result || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['config-studio-label'])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (trace.some(line=>!line.startsWith('GET ')) ||
+          trace.filter(line=>line==='GET getConfiguration 200  ').length!==3) return false;
+  }
   if (edge.action.configurationApp) {
     const result=edge.result;
     const id=edge.action.destination;

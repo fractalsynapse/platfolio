@@ -1497,6 +1497,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong managed service return '+JSON.stringify({heading,path,methods,requests}));
     return {status:before.href===after.href?'service refreshed':'ambiguous destination',path,heading,requests,methods};
   }
+  if (action.destination==='dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7' && action.previousDestination) {
+    const record=world?.appRecords.settings.get('product-engineering-studio-web/staging');
+    if (world?.scenario!=='app-changed' || world.installation.role!=='spoke' ||
+        record?.scope.teamId!=='product-engineering' || record.scope.appId!=='product-engineering-studio-web' ||
+        record.scope.environment!=='staging' ||
+        record.config.nonsecretValues.find(v=>v.name==='UI_BRAND')?.value!=='Studio Field Log' ||
+        before.pathname!==after.pathname || before.search || after.search!=='?view=app-settings' ||
+        path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200' ||
+        !await page.locator('main dt').filter({hasText:/^Saved public header label$/}).locator('+ dd')
+          .filter({hasText:/^Studio Field Log$/}).isVisible())
+      throw Error('Saved Studio Web label was not retained');
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.configurationApp) {
     const slug=action.configurationApp;
     const env=slug==='shared-identity'?'production':'staging';

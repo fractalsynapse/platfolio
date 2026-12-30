@@ -136,3 +136,9 @@ const restoreReturn:Action={label:'Back to Lifecycle',kind:'open',control:{role:
   destination:'dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb'};
 migrate('dashboard-operations-restore-workbench-staging-verified-38a27421',restoreReturn,
   {...restoreReturn,destination:'workbench-staging-restored-lifecycle'});
+
+const savedLabel='dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7';
+const settings:Action={label:'App settings',kind:'open',control:{role:'link',name:'App settings'},
+  destination:'dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e'};
+migrate(savedLabel,settings,{...settings,destination:savedLabel,
+  via:[{link:'Configuration',region:'content',screen:'config-studio-label'}]});

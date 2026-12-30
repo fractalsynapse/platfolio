@@ -21631,7 +21631,9 @@ screens:
       - "App settings after verified change. Confirm the application, deployment source and target environment."
     actions:
       - label: "App settings"
-        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7
+        previousDestination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        via: [{link: Configuration, region: content, screen: config-studio-label}]
         kind: open
         control: {"role":"link","name":"App settings"}
     references:
