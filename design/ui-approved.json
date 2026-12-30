@@ -26352,6 +26352,54 @@
     "studio-sandbox-removed-team-overview/360/dark": {
       "pixels": "47d43bb28b557eecae4efca1a68135b9d64e7862282349ab46cbf0ef252b5050",
       "semantics": "5fab5d7c90f77c8e7a1b394599f33c44178c394577cd4f000b8913b79c4254c6"
+    },
+    "fractal-credits-25/1440/light": {
+      "pixels": "6352d7d9c69fc00c31a63975ef4a1d0a08552addc24782df98da0db2f3700e4e",
+      "semantics": "323a6fe5b0ac01010edac9b7f36c19814b70866af529411a8558098ea9067f99"
+    },
+    "fractal-credits-25/1440/dark": {
+      "pixels": "4c87bcee65db3734d9ff1e00e90e0d8202d470abd945f7f31beac97a68fcbcec",
+      "semantics": "dfccefdbaa95f9a6456e5dee9fc1c50095a4e3b67d57c1b0d18b230f5ed128f7"
+    },
+    "fractal-credits-25/768/light": {
+      "pixels": "73c376dcafb62be64e89ff59589786f971f8a994ab6fa05891f73c2f7ca0ce5c",
+      "semantics": "5c61c695b231cce54a02a0a4084f9e05c93f5cd857298cd65d5aecd5928599c8"
+    },
+    "fractal-credits-25/768/dark": {
+      "pixels": "ddfb0a66979a89e97caef4cafe8f1b3e0b7b3d93d74ba299bf61ce504d5beb31",
+      "semantics": "7614a10036329ff0663f962e01203b4778b0e2f894372b6ec79480ac9d380933"
+    },
+    "fractal-credits-25/360/light": {
+      "pixels": "5097170e3e76fecfaa000e7527a68a3ddaccf94d993b494772d480f4ec5017bd",
+      "semantics": "bb60e69f203887fc6739451d5c3fd0d27dd9db2c3df7536b8348f9d5c266b4e2"
+    },
+    "fractal-credits-25/360/dark": {
+      "pixels": "356b818351572cdb75c0cc19bb658a07ee554683208609f77b11f168fe01881e",
+      "semantics": "72449c49592fe2cffd63c4ec702d4918c003951a2ade0552b1d076bc018085f3"
+    },
+    "harbor-resume-renewal/1440/light": {
+      "pixels": "17dfb7a5bdb3c1c01d805ff936791d07e22b101e56e5022cca1d1915237e82a7",
+      "semantics": "8275b866027bae3b6b349d9f8cea6f994048c4a626d3445eb3fe75baea9f6962"
+    },
+    "harbor-resume-renewal/1440/dark": {
+      "pixels": "4202e39df862a3dc79c6edae5d2d6e14f3aad494373fb44a8f188712c38c1d9c",
+      "semantics": "c4da5a777f841f5ba1347491f6fdb82d5c56715948d938cb861cf0a4718489e8"
+    },
+    "harbor-resume-renewal/768/light": {
+      "pixels": "d588ce868f711f0aa9d9a9998f1af9a7de70b4c938a8cd9e2e27faab38f8b745",
+      "semantics": "e660ec3c1aaf841da6edaf16d96b2295e783ad3f003dffa7ab580bfa4f48d36c"
+    },
+    "harbor-resume-renewal/768/dark": {
+      "pixels": "12879e1e2290509e5ebe56a399f039a1435ffdbd93d6cb66ff07c0bc8260b1d9",
+      "semantics": "6a27249c2bc3bbe29d82b073264101856ed57527ca7bb249c587dd3a88ebe96c"
+    },
+    "harbor-resume-renewal/360/light": {
+      "pixels": "a399bffbadf4ac8249cb764357f602bb9e1acfe3e54ddab38eaa3a19586644ad",
+      "semantics": "ed0a857dcf2f0e7a8886d0227a2b4a5fa4d53720c158172476e87523f1b9ff57"
+    },
+    "harbor-resume-renewal/360/dark": {
+      "pixels": "719b43c2c0d16c4885a94e66947529f8922eadfc9f68698997ce8ec2aae7f34b",
+      "semantics": "8603d80d28b507f7454d871f8e99f28a914a760227f32a457f16dd1dc9ba1804"
     }
   },
   "semanticRevisions": [
@@ -26738,6 +26786,14 @@
       "reason": "Team owner returns from verified Studio Sandbox removal with no administration grant.",
       "screens": [
         "studio-sandbox-removed-team-overview"
+      ]
+    },
+    {
+      "revision": "c70dbf92a92093dc56e1937d80d9617e9e9c3e1b",
+      "reason": "Keep the monthly quote in Fractal Synapse and the ending subscription review in Harbor Studio. Both browser arrivals match their new screens.",
+      "screens": [
+        "fractal-credits-25",
+        "harbor-resume-renewal"
       ]
     }
   ]
