@@ -26448,6 +26448,102 @@
     "starter-web-production-add-domain/360/dark": {
       "pixels": "f71174bb6cf0b3bbfefe38bef306858b16213b71190ff804e5c58b2e49c573e6",
       "semantics": "70c145ed56182e25e8558f6da10cba2ca8a5788d9532abc6e10ccac34654fb4a"
+    },
+    "fractal-development-november-refund/1440/light": {
+      "pixels": "d1bd1dd38fe2b9baa94da969b523be8a955886348b88b84953cbf2f3da7c11d6",
+      "semantics": "298af71b61789cb1b3d918ef2e4c7e26235addd2d88886f17400893485058730"
+    },
+    "fractal-development-november-refund/1440/dark": {
+      "pixels": "5adc6253903630292fb7be4c064b0661cf2ae414a0a3ff93cfdf8c2504d32509",
+      "semantics": "0bb1282fe5d88829790261c41418dc599e6fb001f3e5878dffce69ec89a301a6"
+    },
+    "fractal-development-november-refund/768/light": {
+      "pixels": "5f0b075f3e4f9eda8798c9cf9664ee1c8244baa2b79faf5105b9712662606356",
+      "semantics": "2aefeebf780e9ced3aec608f20377b38865af0c94ac72863b4be92317a2021f7"
+    },
+    "fractal-development-november-refund/768/dark": {
+      "pixels": "9843818f8c1c59fcd4646f88d7ff00917b9b749ec72790eda0e8f6a4ae64596a",
+      "semantics": "611e4e8ab2f79570d7ceb5368947762e7aabd99883488648a487533a3461cdb4"
+    },
+    "fractal-development-november-refund/360/light": {
+      "pixels": "3bca7d122ade3cdab01e1f07b7463ca987ea18f4710fc071204a372c23cb3dba",
+      "semantics": "269d736f1ca366a7bff83813463608d170bcaff1350a886ff74c5429c9fe161d"
+    },
+    "fractal-development-november-refund/360/dark": {
+      "pixels": "01c03b2ba600aef2d1121113958f9b841ed0c0ba649830babb9b7e9171c0cc9d",
+      "semantics": "eab23589f28b27c7fc0ebdfd237d845135262c36a248e7c70be9b6c5ed1abd87"
+    },
+    "fractal-development-january-unpaid/1440/light": {
+      "pixels": "29ae74665950967ca1d973b5c1b53d30ed174133fd5b24350c7d011489d673f0",
+      "semantics": "8d2eb181775783a4083511cea78c2458a837bd95bb2be61b93e530d4d1c6c8bb"
+    },
+    "fractal-development-january-unpaid/1440/dark": {
+      "pixels": "6147a2b8153e25ce19ec9d7731599764322b2286d6367ecc7a7ef7883d425f51",
+      "semantics": "515d079bc81158fd7f536e2e66fb69ae789e2b358216da5bc85c9c7536e26295"
+    },
+    "fractal-development-january-unpaid/768/light": {
+      "pixels": "8bbe643699488bb2d51e7058c91299b8c074b414502dca0be4e2478474c104b6",
+      "semantics": "0a2af843cfc71238b673cf7776baaa25ccb3353113c83d6e6ef289ba9b3f2caf"
+    },
+    "fractal-development-january-unpaid/768/dark": {
+      "pixels": "2238cd5ce3740405a3c93014f33f300292609ba39522ae070fe98b0c20796d7d",
+      "semantics": "ee3b7f77c342336c7a3c4fb6201b5756ce7408f39f33c0dffdd16d9fbb554016"
+    },
+    "fractal-development-january-unpaid/360/light": {
+      "pixels": "0d9db963fb90fe0f845a7a6e74833d95ac12a90637d6e66c3d8743a8800a2187",
+      "semantics": "7229a7605f79808def275726366330632ade03980d85e717bca488b262834a2a"
+    },
+    "fractal-development-january-unpaid/360/dark": {
+      "pixels": "2809c59514aed2694893f931b137147ecf24ed799b985cd9a929fac57f379731",
+      "semantics": "ae3fe47bd057b1a845b2523193e030d1f910237c31077f5a9a0897ad60f3c6b8"
+    },
+    "fractal-saved-release-draft/1440/light": {
+      "pixels": "b9db188590f8966f0b7dc9d5f1fb645639c82379f6e365b4d348532ab42d3921",
+      "semantics": "a60b3a77ed595b0fdc554a96e3290018e972665a745630a95a83bb64fede692b"
+    },
+    "fractal-saved-release-draft/1440/dark": {
+      "pixels": "21bd7fc542208adea5cc9b224998bcc2b0b4c63e8c641bcb8b228b24a446af79",
+      "semantics": "619ed446916633aab1bc0237e360968fbb4924daec281826c5d4b808ae1544ba"
+    },
+    "fractal-saved-release-draft/768/light": {
+      "pixels": "c3b032adab6d5efcbb40c496f0af44de755b193eaa036cf649cf16ad1ba9dee6",
+      "semantics": "073f423778e0cce0e2dd4a75567298e1c0b5ffa34d0dd5b5cdeef2a2abbb1ba5"
+    },
+    "fractal-saved-release-draft/768/dark": {
+      "pixels": "7968be9f09404134a55846b509752812944ec4be55bf21e34c8009e96d24184b",
+      "semantics": "45be395fd6b5aa583cb7b37081ff6cf7529af2cedf1b65ee5af46865294a41ce"
+    },
+    "fractal-saved-release-draft/360/light": {
+      "pixels": "b891fd2405484dad9b714d21572f48c6b6e931a5aec711f24c5923d03cde8788",
+      "semantics": "23970ae215d5f82fd54b411cf9d0b59f1af010f88e249df7de34e06ab353a831"
+    },
+    "fractal-saved-release-draft/360/dark": {
+      "pixels": "86b2033343a25820c4d3ec08fb6ef918904acc86a0ac0d5bf77a293628a7ff78",
+      "semantics": "3d06038c1e6c35221dad880acb4262bc3eb1a1308eae028cd6db5d482978b7cb"
+    },
+    "fractal-saved-service-draft/1440/light": {
+      "pixels": "0ed75c567aa1c7ac0d18aba9bc21a64cefe9f0fc0f9cea391f1a28e0a4cb9d91",
+      "semantics": "37d0d802c1601c95f601fb20129894e312324c53690a66c42b28fee81891abd0"
+    },
+    "fractal-saved-service-draft/1440/dark": {
+      "pixels": "c2d2e0cb73a8f36c976310ad522214af3d2990bf301a6f8cda8153b692da4184",
+      "semantics": "091777c56f45e9f101404765ca810010580c6c1c3062ea61481d6a6132c53c3a"
+    },
+    "fractal-saved-service-draft/768/light": {
+      "pixels": "e18641e5cd8dd9c0c9a5767568d20b7b2230f1acc1b91658b3c9f5ff6cb5c1b5",
+      "semantics": "5c624b68bc2af831876bf04da54520601c81ec22cc8fcac8a57e496cf1d04d52"
+    },
+    "fractal-saved-service-draft/768/dark": {
+      "pixels": "81d8ea504b15b42e8bca77385efb84e45bc80d01790d1f91089071afe3f83d62",
+      "semantics": "a03e27eac8f9bae7e8cea908e0d4027e66495457a760dee277d43cd161c7d0db"
+    },
+    "fractal-saved-service-draft/360/light": {
+      "pixels": "4dbb69933c44b156311d289fe6e7dbcb63977fadf1efbb3b99de284a3ff9c5f9",
+      "semantics": "848e61e991beb53869045dc692fb45422637dd4f1af095cbeecde7c3da765369"
+    },
+    "fractal-saved-service-draft/360/dark": {
+      "pixels": "e51e8c0c85347085a2c396b8a40fd7430a3b1dce2a7d8616084a223f59260bc1",
+      "semantics": "00d383c92637142306eca8500b83100f8a6aa0a074ef8614f8563ecc775fe502"
     }
   },
   "semanticRevisions": [
@@ -26864,6 +26960,16 @@
       "reason": "The add-domain link retains Starter Web production and its verified DNS records.",
       "screens": [
         "starter-web-production-add-domain"
+      ]
+    },
+    {
+      "revision": "0fa3cb489bca5a03239ce9b4a3777b3e90652387",
+      "reason": "Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.",
+      "screens": [
+        "fractal-development-november-refund",
+        "fractal-development-january-unpaid",
+        "fractal-saved-release-draft",
+        "fractal-saved-service-draft"
       ]
     }
   ]
