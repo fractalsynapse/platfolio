@@ -2305,6 +2305,13 @@ workflows:
       - marketplace-listing
       - marketplace-release
       - person-profile
+      - account
+      - app
+      - account-sign-in
+      - home
+      - marketplace
+      - team-deployments
+      - deployments
     entry: dashboard-ee4d911e
     screens:
       - dashboard-ee4d911e
@@ -2342,6 +2349,15 @@ workflows:
       - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
       - marketplace-workbench-releases-0-4-0-deploy-7398223c
       - people-adrianwebb-b3795514
+      - dashboard-account-4d4a04b5
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - home-c14cecec
+      - marketplace-214020aa
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
+      - dashboard-teams-product-engineering-deployments-4dbab43d
+      - dashboard-teams-product-engineering-deployments-studio-web-staging-09a71f70
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
     operations:
       - checkEnvironment
       - listActivity
