@@ -727,6 +727,24 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'spoke');
       assert.deepEqual(action.control,{role:'link',name:'Production',region:'content'});
     }
+    if (action.verifyRelay!==undefined) {
+      assert.equal(action.verifyRelay,true);
+      assert.equal(s.scenario,'setup-mail');
+      assert.equal(action.kind,'submit');
+      assert.equal(screens[action.destination]?.scenario,'setup-vault');
+      assert.equal(action.expectedHeading,'Prepare secret storage');
+      assert.deepEqual(action.control,{role:'button',name:'Verify and save relay'});
+    }
+    if (action.setupChoice!==undefined) {
+      const choice=action.setupChoice;
+      assert.ok(['connect','retry','defer'].includes(choice));
+      assert.equal(s.scenario,choice==='retry'?'setup-retry':'setup-services');
+      assert.equal(action.kind,'submit');
+      assert.equal(screens[action.destination]?.scenario,choice==='defer'?'setup-ready':'setup-connected');
+      assert.deepEqual(action.control,{role:'button',name:choice==='retry'?'Retry marketplace connection':'Finish setup'});
+      assert.equal(s.url,'/dashboard/setup');
+      assert.equal(s.url,screens[action.destination]?.url);
+    }
     if (action.initialInbox!==undefined) {
       const empty=action.initialInbox==='empty';
       assert.ok(empty || action.initialInbox==='failed-build');

@@ -562,6 +562,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await editor.fill(answer);
   }
   const filters = page.locator('main form.catalog-form');
+  if (action.setupChoice) {
+    const choice=page.locator('input[name=marketplace]');
+    const failed=action.setupChoice==='retry';
+    if (world?.owner?.setup.currentStep!=='connect_services' ||
+        world.owner.setup.marketplace!==(failed?'failed':'unconnected') ||
+        await control.getAttribute('value')!=='services' || !await choice.isChecked() ||
+        await page.getByText('Platfolio could not verify the marketplace connection. Retry from setup or connect later.',{exact:true}).isVisible()!==failed)
+      throw Error('Wrong starting marketplace choice');
+    if (action.setupChoice==='defer') await choice.uncheck({timeout:3000});
+  }
   if (action.proposalFilter) {
     if (await filters.locator('[name=state]').inputValue() || await filters.locator('[name=q]').inputValue())
       return {status:'unexpected initial filters'};
@@ -683,6 +693,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.verifyRelay) {
+    if (heading!=='Mail relay verified' || path!=='/dashboard/operations/verify-mail-1?from=setup' ||
+        methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        !await page.getByText('Your installation sent the verification email and saved the relay.',{exact:true}).isVisible())
+      throw Error('Unexpected mail receipt '+JSON.stringify([path,heading,methods,requests]));
+    return {status:'relay verified',path,heading,requests,methods};
+  }
+  if (action.setupChoice) {
+    const enroll=action.setupChoice!=='defer';
+    const next=enroll?'/dashboard/operations/enroll-marketplace-1?from=setup':'/dashboard/setup';
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || path!==next ||
+        heading!==(enroll?'Marketplace connected':'Your workspace is ready'))
+      throw Error('Incorrect setup submission '+JSON.stringify([path,heading,methods,requests]));
+    return {status:'setup saved',path,heading,methods,requests};
+  }
   if (action.label==='Launch another workspace') {
     const input=page.locator('main input[name=name]');
     if (path!=='/dashboard/teams/fractalsynapse/spokes/new' || methods.join()!=='GET' || requests.join()!=='200' ||
@@ -1406,6 +1431,29 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
+  if (action.verifyRelay) {
+    if (!source || world?.owner?.setup.currentStep!=='verify_mail' || world.owner.relay.state!=='unconfigured')
+      throw Error('Expected first relay verification');
+    const password=(page:Page)=>page.locator('[data-smtp-settings] input[name=password][type=password]');
+    if (!await password(web).isEditable() || await password(web).inputValue()!=='example-only' ||
+        await password(nav).isEditable() || await password(nav).inputValue()!=='example-only')
+      throw Error('Unexpected initial relay inputs');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    if (hashes[1]!==reference[source+'/1440/light']?.semantics) throw Error('Unexpected protected setup entry');
+    await password(web).blur();
+    const {isolate}=await import('./reach.ts');
+    await isolate(nav,'synthetic-password');
+    const differences=compare(await inspect(web,''),await inspect(nav,prefix));
+    await password(nav).evaluate((field:HTMLInputElement)=>{field.readOnly=true});
+    if (differences.length) throw Error('Unexpected relay input discrepancy '+JSON.stringify(differences[0]));
+    for(const page of [web,nav]) {
+      const port=page.locator('[data-smtp-settings] input[name=port]');
+      await port.fill('587');
+      if (await page.getByLabel('Encryption',{exact:true}).isVisible()) throw Error('Expected automatic STARTTLS');
+    }
+  }
   if (source && action.diskHold && catalog.screens[source]?.url===url) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (compare(...initial).length) throw Error('Removal scope differs before submission');
@@ -1474,6 +1522,51 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (action.verifyRelay) {
+    const owner=world?.owner;
+    if (!url || !owner || owner.setup.mail!=='ready' || owner.setup.currentStep!=='prepare_vault' ||
+        owner.relay.port!==587 || owner.relay.transport!=='starttls' || owner.relay.state!=='ready' ||
+        owner.jobs.size!==1 || owner.jobs.get('verify-mail-1')?.state!=='succeeded' ||
+        ![left,right].every(r=>r.status==='relay verified') ||
+        compare(await inspect(web,''),await inspect(nav,prefix)).length)
+      throw Error('Unexpected saved relay or operation');
+    await pairedLink('Return to setup',url);
+    for(const page of [web,nav]) {
+      await page.locator('astro-island[ssr]').first().waitFor({state:'detached',timeout:5000});
+      if ((await page.locator('main h1').innerText()).trim()!==action.expectedHeading)
+        throw Error('Expected vault preparation after mail verification');
+    }
+    left.path=right.path=url;
+    left.heading=right.heading=action.expectedHeading!;
+    left.status=right.status='ambiguous destination';
+    visited.push('setup:relay');
+  }
+  if (action.setupChoice) {
+    const enroll=action.setupChoice!=='defer';
+    const setup=world?.owner?.setup;
+    if (!beforeHashes || !url || !source || !setup || setup.currentStep!=='ready' || setup.required ||
+        setup.vault!=='ready' || setup.registry!=='ready' || setup.mail!=='ready' ||
+        setup.marketplace!==(enroll?'connected':'unconnected') || world?.owner?.jobs.size!==Number(enroll) ||
+        ![left,right].every(r=>r.status==='setup saved') || compare(await inspect(web,''),await inspect(nav,prefix)).length)
+      throw Error('Unexpected service settings or receipt');
+    if (enroll) {
+      const job=world?.owner?.jobs.get('enroll-marketplace-1');
+      if (job?.action!=='enroll_marketplace' || job.state!=='succeeded' || job.scope.installationId!=='studio')
+        throw Error('Missing enrollment operation');
+      await pairedLink('Return to setup',url);
+    }
+    for (const page of [web,nav]) {
+      const team=page.locator('.setup-marketplace-team');
+      if (enroll ? !(await team.innerText({timeout:3000})).includes('fractalsynapse') : await team.count()!==0)
+        throw Error('Wrong connected hub team');
+    }
+    for (const page of [web,nav]) {
+      if (await page.locator('main h1').innerText()!=='Your workspace is ready') throw Error('Setup did not finish');
+    }
+    left.heading=right.heading='Your workspace is ready';
+    visited.push('setup:'+action.setupChoice);
+    left.path=right.path=url;
+  }
   if (action.returnAfterRedeploy) {
     const change=world?.change;
     if (!url || !change || change.operation?.state!=='succeeded' || change.operation.planId!==planId ||
@@ -1519,6 +1612,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||

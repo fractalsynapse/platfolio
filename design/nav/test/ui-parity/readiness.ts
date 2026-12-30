@@ -136,6 +136,32 @@ export function accepted(edge: Edge) {
       if (trace.slice(save?trace.indexOf(writes[0]!)+1:0).filter(line=>line.startsWith('GET getTeamBallot 200 ')).length<2) return false;
     }
   }
+  if (edge.action.verifyRelay) {
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['/dashboard/setup','setup:relay'])) return false;
+    for(const trace of [edge.contracts.web,edge.contracts.design]){
+      const write='PUT verifyMail 202 from,host,password,port,transport,username ';
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[write])) return false;
+      const reads=trace.slice(trace.indexOf(write)+1);
+      if (!reads.some(line=>line.startsWith('GET getOperation 202 ')) ||
+          !reads.some(line=>line.startsWith('GET getVault 200 '))) return false;
+    }
+  }
+  if (edge.action.setupChoice) {
+    const choice=edge.action.setupChoice;
+    const writes=['PUT setSetupChoice 200 marketplace,registry '];
+    if (choice!=='defer') writes.push('POST enrollMarketplace 202 enable,hubTeamId ');
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        edge.result.visited?.at(-1)!=='setup:'+choice) return false;
+    for(const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
+      const reads=trace.slice(trace.indexOf(writes.at(-1)!)+1);
+      if (!reads.some(line=>line.startsWith('GET getSetup 200 ')) ||
+          !reads.some(line=>line.startsWith('GET getMarketplaceConnection 200 ')) ||
+          !reads.some(line=>line.startsWith('GET getRegistry 200 ')) ||
+          (choice!=='defer' && !reads.some(line=>line.startsWith('GET getOperation 202 ')))) return false;
+    }
+  }
   if (edge.action.inspectRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (!proof || proof.raw?.length!==2 || proof.typed?.length!==1 || proof.isolated?.length!==0 ||

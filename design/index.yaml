@@ -14020,6 +14020,8 @@ screens:
         destination: dashboard-setup-secret-storage-ebe17d61
         kind: submit
         expectedHeading: "Prepare secret storage"
+        verifyRelay: true
+        control: {role: button, name: Verify and save relay}
     references:
       compact-dark: dashboard/setup/compact-dark.webp
       compact-light: dashboard/setup/compact-light.webp
@@ -14039,6 +14041,8 @@ screens:
       - label: "Retry enrollment"
         destination: dashboard-setup-marketplace-connected-779343f2
         kind: submit
+        setupChoice: retry
+        control: {role: button, name: Retry marketplace connection}
     references:
       compact-dark: dashboard/setup/marketplace-blocked/compact-dark.webp
       compact-light: dashboard/setup/marketplace-blocked/compact-light.webp
@@ -14135,9 +14139,16 @@ screens:
     evidence:
       - "The owner can select marketplace and registry services for this installation."
     actions:
+      - label: Finish setup with marketplace enrollment
+        destination: dashboard-setup-marketplace-connected-779343f2
+        kind: submit
+        setupChoice: connect
+        control: {role: button, name: Finish setup}
       - label: "Finish setup"
         destination: dashboard-setup-ready-57e1db6d
         kind: submit
+        setupChoice: defer
+        control: {role: button, name: Finish setup}
     references:
       compact-dark: dashboard/setup/workspace-services/compact-dark.webp
       compact-light: dashboard/setup/workspace-services/compact-light.webp

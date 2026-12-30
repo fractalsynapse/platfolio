@@ -345,3 +345,30 @@ test('workspace approval evidence only joins the exact reviewed launch pair',asy
   update.change!.plan.scope.spokeId='other';
   assert.ok(!workspaceProof(update,'update'));
 });
+
+test('setup submissions require independent writes and readback on both sides',()=>{
+  for (const [id,step,trace] of [
+    ['dashboard-setup-7a5facda','relay',[
+      'PUT verifyMail 202 from,host,password,port,transport,username ','GET getOperation 202  ','GET getVault 200  ']],
+    ['dashboard-setup-marketplace-blocked-55eaf581','retry',[
+      'PUT setSetupChoice 200 marketplace,registry ','POST enrollMarketplace 202 enable,hubTeamId ',
+      'GET getOperation 202  ','GET getSetup 200  ','GET getMarketplaceConnection 200  ','GET getRegistry 200  ']],
+    ['dashboard-setup-workspace-services-505b9c0a','defer',[
+      'PUT setSetupChoice 200 marketplace,registry ','GET getSetup 200  ','GET getMarketplaceConnection 200  ','GET getRegistry 200  ']],
+  ] as const) {
+    const web=trace.slice();
+    const action=catalog.screens[id]!.actions!.find(a=>step==='relay'?a.verifyRelay:a.setupChoice===step)!;
+    const edge={action,errors:[],contracts:{web,design:web.slice()},result:{
+      passed:true,differences:0,web:{status:'reached'},design:{status:'reached'},
+      visited:[...(step==='defer'?[]:['/dashboard/setup']),'setup:'+step],
+      destinationAudit:{matches:[action.destination],theme:['light','light'],width:[1440,1440],hashes:['after','after']},
+    }} as Parameters<typeof accepted>[0];
+    assert.ok(accepted(edge));
+    for(const i of web.keys()){
+      const reduced=web.filter((_,j)=>i!==j);
+      assert.ok(!accepted({...edge,contracts:{web,design:reduced}}));
+      assert.ok(!accepted({...edge,contracts:{web:reduced,design:web}}));
+    }
+    assert.ok(!accepted({...edge,contracts:{web,design:[...web,web[0]!]}}));
+  }
+});
