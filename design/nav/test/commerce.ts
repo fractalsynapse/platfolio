@@ -42,9 +42,42 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await click('Cancel renewal');
   await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:15000});
   await go('dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797');
-  await product.getByText('Prepare a refund',{exact:true}).click();
+  const sale=main.locator('li:has(input[name=orderId][value="pf-1048"])');
+  await expect(sale).toHaveCount(1);
+  await expect(sale).toContainText('Sale · Paid · $1.00');
+  await sale.getByText('Prepare a refund',{exact:true}).click();
+  const amount=sale.locator('input[name=amountMinor]');
+  await expect(amount).toHaveAttribute('max','100');
+  await expect(amount).toHaveValue('');
+  const seller=await main.evaluate(()=>location.href);
   await click('Review refund');
-  await expect(main).toContainText('Return $1.00 on pf-1048');
-  await click('Refund payment');
-  await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:15000});
+  await expect(main).toContainText('Return the full payment through Stripe.');
+  await expect(main).toContainText('Verify both the customer refund and the marketplace fee reversal.');
+  await click('Approve change');
+  const waiting='Waiting for Stripe to confirm the original refund.';
+  await expect(main).toContainText(waiting,{timeout:15000});
+  const receipt=main.locator('li').filter({hasText:'The payment and fee are reconciled.'});
+  await expect(receipt).toHaveCount(1);
+  await expect(receipt.locator('span')).toHaveText('Unconfirmed');
+  const address=await main.evaluate(()=>location.href);
+  expect(address).toBe(seller.replace('/dashboard/teams/fractalsynapse/seller','/dashboard/operations/refund-pf-1048'));
+  const frame=page.frame({url:address})!;
+  async function processor(event:string) {
+    const response=await page.request.post(address.split('/dashboard/')[0]+'/events/refund',{
+      data:event,headers:{origin:new URL(address).origin},maxRedirects:0,
+    });
+    expect(response.status()).toBe(204);
+    const loaded=await frame.goto(address);
+    expect(loaded?.status()).toBe(200);
+    expect(frame.url()).toBe(address);
+  }
+  await processor('customer-refunded');
+  await expect(main).toContainText('Stripe confirmed the customer refund. The marketplace fee is still pending.');
+  await expect(receipt.locator('span')).toHaveText('Unconfirmed');
+  await processor('fee-reversed');
+  await expect(receipt.locator('span')).toHaveText('Verified');
+  await expect(main).not.toContainText('still pending');
+  expect((await frame.goto(seller))?.status()).toBe(200);
+  await expect(main.locator('li').filter({hasText:'Refund · Paid · $1.00'})).toHaveCount(1);
+  await expect(main.locator('li').filter({hasText:'Fee · Reversed · $0.10'})).toHaveCount(1);
 }

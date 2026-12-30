@@ -801,7 +801,7 @@ test('only confirmed workspace retirement removes the listing and keeps its reco
 
 test('a pending full refund holds the original seller payment and fee until confirmation',async()=>{
   const {client,state}=fixture('commerce-seller-sales-pf-1048');
-  const {settle}=await import('../../fixtures/operations/commerce.ts');
+  const {settle,refundEvent}=await import('../../fixtures/operations/commerce.ts');
   const before=structuredClone(state.commerce.settlements);
   const plan=await client.POST('/teams/{teamId}/seller/refund-plans',{params:{...params,path:{teamId:'fractalsynapse'}},
     body:{orderId:'pf-1048',reason:'requested_by_customer'}});
@@ -818,4 +818,17 @@ test('a pending full refund holds the original seller payment and fee until conf
     assert.equal(state.commerce.pending?.id,planId);
     assert.deepEqual(state.commerce.settlements,before);
   }
+  assert.equal(refundEvent(state,'fee-reversed'),false);
+  assert.equal(refundEvent(state,'customer-refunded'),true);
+  assert.equal(refundEvent(state,'customer-refunded'),false);
+  assert.equal(state.change?.operation?.state,'uncertain');
+  assert.equal(state.commerce.settlements.filter(x=>x.kind==='refund').length,1);
+  assert.equal(state.commerce.settlements.filter(x=>x.state==='reversed').length,0);
+  assert.equal(refundEvent(state,'fee-reversed'),true);
+  assert.equal(refundEvent(state,'fee-reversed'),false);
+  settle(state);
+  assert.equal(state.change?.operation?.state,'succeeded');
+  assert.equal(state.commerce.pending,undefined);
+  assert.equal(state.commerce.settlements.length,before.length+2);
+  assert.equal(state.commerce.settlements.filter(x=>x.state==='reversed' && x.amount.amountMinor===10).length,1);
 });

@@ -18,7 +18,7 @@ import { entryOutcome } from '../../fixtures/entities/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { advance, observeAppDomain, settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
-import { settle } from '../../fixtures/operations/commerce.ts';
+import { refundEvent, settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world, observeFieldNotes } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
@@ -185,6 +185,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if ((event!=='health-overdue' && event!=='endpoint-down') || !screen.actions?.some(a=>a.healthEvent===event))
       return new Response(null,{status:400});
     return new Response(null,{status:workbenchHealth(w,event)?204:409});
+  }
+  if (path==='/events/refund' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    return new Response(null,{status:refundEvent(w,await ctx.request.text())?204:409});
   }
   if (path === '/events/search' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

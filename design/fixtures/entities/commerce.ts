@@ -119,6 +119,11 @@ export function commerce(scenario:string,origin:string) {
   const settlements:Model['Settlement'][]=[];
   const add = (kind:Model['Settlement']['kind'],amount:number,status:Model['Settlement']['state'],orderId?:string) =>
     settlements.push({id:kind+'-'+(orderId??'231'),amount:usd(amount),observedAt:begins,kind,state:status,...(orderId && {orderId})});
+  if (['review-refund-pf-1048','job-refund-pf-1048','job-refund-pf-1048-fee-pending'].includes(scenario)) {
+    add('sale',100,'paid','pf-1048');
+    add('fee',10,'paid','pf-1048');
+    if (scenario.endsWith('-fee-pending')) add('refund',100,'paid','pf-1048');
+  }
   if (mode.startsWith('seller-') && !['seller-connect','seller-not-connected','seller-new-offer','seller-new-service-offer'].includes(mode)) {
     const partial=mode.includes('partial');
     const order=partial?'pf-1064':mode.includes('pf-1048')?'pf-1048':'pf-1042';

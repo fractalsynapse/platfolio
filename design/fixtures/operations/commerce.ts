@@ -1,4 +1,5 @@
-import { decisions } from '../scenarios/decisions.ts';
+import {recordDecision} from './decisions.ts';
+import { decisions,decisionScenarios } from '../scenarios/decisions.ts';
 import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
 import { createHash } from 'node:crypto';
 import { creditQuote, ends, usd } from '../entities/commerce.ts';
@@ -7,6 +8,40 @@ import type { Model } from '../../nav/src/server/contracts.ts';
 import type { DecisionSeed } from './decisions.ts';
 import { changeFor } from './lifecycle.ts';
 import { ok, denied, missing, problem } from './response.ts';
+
+// The processor reports the customer credit and the marketplace fee
+// separately. A status poll cannot synthesize either settlement.
+export function refundEvent(w:World,event:string) {
+  const change=w.change;
+  const job=change?.operation;
+  const id='refund-pf-1048';
+  if (w.installation.role!=='hub' || w.commerce.teamId!=='fractalsynapse' ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') ||
+      !change?.decision || change.plan.id!==id || change.plan.scope.teamId!==w.commerce.teamId ||
+      change.plan.scope.installationId!==w.installation.id || change.approval?.planId!==id ||
+      change.approval.digest!==change.plan.digest || job?.state!=='uncertain' || job.planId!==id ||
+      job.id!==id || job.action!=='review_seller_refund' || job.blockers.length!==1 ||
+      w.commerce.pending && w.commerce.pending.id!==id) return false;
+  const entries=w.commerce.settlements;
+  const rows=entries.filter(s=>s.orderId==='pf-1048');
+  const sale=rows.find(s=>s.kind==='sale' && s.state==='paid');
+  const fee=rows.find(s=>s.kind==='fee' && s.state==='paid');
+  if (sale?.amount.amountMinor!==100 || sale.amount.currency!=='usd' ||
+      fee?.amount.amountMinor!==10 || fee.amount.currency!=='usd') return false;
+  const received=decisionScenarios['job-refund-pf-1048-fee-pending'].note;
+  const expected=job.blockers[0]!.message;
+  if (event==='customer-refunded' && expected===decisionScenarios['job-refund-pf-1048'].note && rows.length===2) {
+    entries.unshift({...sale,id:'refund-pf-1048',kind:'refund'});
+    recordDecision(change,change.decision,'uncertain',received);
+    return true;
+  }
+  if (event!=='fee-reversed' || expected!==received || rows.length!==3 ||
+      !rows.some(s=>s.kind==='refund' && s.state==='paid' && s.amount.currency==='usd' && s.amount.amountMinor===100)) return false;
+  entries.unshift({...fee,id:'returned-pf-1048',state:'reversed'});
+  w.commerce.pending=undefined;
+  recordDecision(change,change.decision,'succeeded');
+  return true;
+}
 
 export function settle(w:World) {
   const pending=w.commerce.pending;
