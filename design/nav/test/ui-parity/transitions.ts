@@ -695,6 +695,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         (await deploy.isVisible()) &&
         (await deploy.getAttribute('href')) === path + '/deploy' &&
         !(await page.getByText('Checkout paused', { exact: true }).count());
+    } else if (state==='remainingPlatforms') {
+      if (!world || world.installation.role!=='hub' || !['unlisted','retired'].includes(world.scenario) ||
+          world.listings.find(l=>l.id==='field-notes')?.status!==world.scenario)
+        return {status:'unexpected publication context'};
+      const cards=page.locator('main article.catalog-card');
+      const visible=world.listings.filter(l=>l.status==='published');
+      matched=path==='/marketplace' && heading==='Find your next platform.' &&
+        visible.map(l=>l.id).join(',')==='starter-web,workbench' && await cards.count()===visible.length &&
+        !await page.locator('main a[href="/marketplace/field-notes"]').count() &&
+        (await Promise.all(visible.map(async(item,i)=>{
+          const card=cards.nth(i);
+          const link=card.getByRole('link',{name:item.title,exact:true});
+          return await link.isVisible() && await link.getAttribute('href')==='/marketplace/'+item.id &&
+            await card.getByText(item.summary!,{exact:true}).isVisible() &&
+            await card.locator('a.publisher-link').getAttribute('href')==='/teams/'+item.publisher.handle;
+        }))).every(Boolean);
     } else if (state === 'catalog') {
       // The basic, hub-only and private catalogs each omit providers.
       const providers = ['Railway', 'GitHub', 'Cloudflare', 'Codex', 'Server', 'Northline DNS'];

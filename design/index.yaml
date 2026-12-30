@@ -26832,6 +26832,7 @@ screens:
       - label: "Explore platforms"
         destination: marketplace-214020aa
         kind: open
+        expectedState: remainingPlatforms
         control: {"role":"link","name":"Marketplace","region":"header"}
     references:
       compact-dark: marketplace/field-notes/retired/compact-dark.webp
@@ -26852,6 +26853,7 @@ screens:
       - label: "Explore platforms"
         destination: marketplace-214020aa
         kind: open
+        expectedState: remainingPlatforms
         control: {"role":"link","name":"Marketplace","region":"header"}
     references:
       compact-dark: marketplace/field-notes/unlisted/compact-dark.webp

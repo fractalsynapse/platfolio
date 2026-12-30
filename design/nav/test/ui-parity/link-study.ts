@@ -20,7 +20,7 @@ const editions = process.argv.includes('--editions');
 const proposals = process.argv.includes('--proposals');
 const promotion = process.argv.includes('--promotion');
 const ids = Object.keys(catalog.screens).filter((id) =>
-  setup ? catalog.screens[id]!.page==='configuration' && catalog.screens[id]!.url?.includes('setup=') :
+  setup ? catalog.screens[id]!.url?.includes('/configuration?setup=') :
   reconnect ? catalog.screens[id]!.scenario==='review-deploy-workbench-staging-041-resumed' :
   editions ? catalog.screens[id]!.page==='team-proposal-priorities' :
   proposals ? ['proposals','proposal','team-proposals'].includes(catalog.screens[id]!.page) :

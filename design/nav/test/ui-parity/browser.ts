@@ -193,7 +193,7 @@ async function sample(
     return {label,width,theme,state,changed,counts,examples,audit,outside,href,forms,controls};
   }
   if (linkStudy && audit) {
-    if (catalog.screens[id]!.page==='configuration') {
+    if (catalog.screens[id]!.url?.includes('/configuration?setup=')) {
       // Restore only the former public link with the same listing and release.
       const marker=await nav.evaluateHandle(()=>{
         const changes:[HTMLAnchorElement,string][]=[];
