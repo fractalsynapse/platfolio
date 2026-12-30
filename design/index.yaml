@@ -10045,6 +10045,10 @@ screens:
         kind: open
         expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
+      - label: "Review separate projects and backups"
+        destination: dashboard-changes-remove-studio-sandbox-confirm-000d304d
+        kind: open
+        removalStep: acknowledge
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/compact-dark.webp
       compact-light: dashboard/changes/remove-studio-sandbox/compact-light.webp
@@ -10074,6 +10078,10 @@ screens:
         kind: open
         expectedState: teamOverview
         control: {"role":"link","name":"Fractal Synapse workspace home"}
+      - label: "Enter Studio Sandbox"
+        destination: dashboard-changes-remove-studio-sandbox-project-name-entered-7b6a1a4f
+        kind: open
+        removalStep: name
     references:
       compact-dark: dashboard/changes/remove-studio-sandbox/confirm/compact-dark.webp
       compact-light: dashboard/changes/remove-studio-sandbox/confirm/compact-light.webp

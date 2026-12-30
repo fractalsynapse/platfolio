@@ -3,7 +3,7 @@ import type {World} from '../../../fixtures/entities/world.ts';
 
 const project='remove-studio-sandbox', environment='remove-workbench-staging';
 
-export async function confirmRemoval(page:Page,prefix:string,state:World|undefined,scope:'workspace'|'staging') {
+export async function confirmRemoval(page:Page,prefix:string,state:World|undefined,scope:'workspace'|'staging',step?:'acknowledge'|'name') {
   const workspace=scope==='workspace';
   const id=workspace?project:environment;
   const change=state?.change;
@@ -33,6 +33,15 @@ export async function confirmRemoval(page:Page,prefix:string,state:World|undefin
     const input=form.locator('input[name='+name+'][required]');
     if (await input.isChecked()!==(checked||entered)) throw Error('Unexpected prefilled acknowledgment');
     if (!checked && !entered) await input.check({timeout:3000});
+  }
+  if (step) {
+    if (!workspace || entered || checked!==(step==='name')) throw Error('Invalid removal step');
+    if (checked) await field.fill(target);
+    await form.locator(':focus').blur();
+    if (await form.locator('input:checked').count()!==2 || await field.inputValue()!==(checked?target:'') ||
+        await form.evaluate((el:HTMLFormElement)=>el.matches(':valid'))!==checked)
+      throw Error('Invalid partial confirmation');
+    return;
   }
   if (!entered) await field.fill(target);
   if (!await form.evaluate((el:HTMLFormElement)=>el.checkValidity())) throw Error('Invalid scope confirmation');

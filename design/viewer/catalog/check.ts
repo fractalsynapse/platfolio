@@ -959,6 +959,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,action.workspacePlan==='apply'?'succeeded':undefined,id);
       assert.ok(!action.expectedHeading && !action.expectedState,id);
     }
+    if (action.removalStep!==undefined) {
+      const name=action.removalStep==='name';
+      assert.ok(name || action.removalStep==='acknowledge');
+      const base='review-remove-studio-sandbox';
+      assert.equal(s.scenario,name?base+'-confirm':base,id);
+      assert.equal(screens[action.destination]?.scenario,base+(name?'-project-name-entered':'-confirm'),id);
+      assert.equal(action.label,name?'Enter Studio Sandbox':'Review separate projects and backups',id);
+      assert.equal(action.kind,'open');
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.deepEqual(Object.keys(action).sort(),['destination','kind','label','removalStep']);
+    }
     const workspaceRemoval=action.destination==='dashboard-operations-remove-studio-sandbox-cf1dc0a6';
     if (workspaceRemoval || action.destination==='dashboard-operations-remove-workbench-staging-verified-3dcce4b0' ||
         action.removalScope!==undefined) {

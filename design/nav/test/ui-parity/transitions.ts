@@ -348,6 +348,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (page.url()!==filtered.origin+filtered.pathname || await form.locator('[name='+name+']').inputValue()!=='')
       return {status:'failed to return to unfiltered priorities'};
   }
+  if (action.removalStep) {
+    const start=page.url();
+    await confirmRemoval(page,prefix,world,'workspace',action.removalStep);
+    if (page.url()!==start) throw Error('Unexpected removal navigation');
+    return {status:'confirmation edited',state:action.removalStep};
+  }
   if (action.ballotStep) {
     const start=new URL(page.url());
     const invalid=world ? await editShortlist(page,world,action.ballotStep) : 'missing fixture';
@@ -2574,7 +2580,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.removalStep || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2799,7 +2805,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
-  const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
+  const partial=!!(beforeHashes && action.removalStep && left.status==='confirmation edited' && right.status==='confirmation edited');
+  const edited=partial || !!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
   const removalRead=!!(action.diskHold && beforeHashes && left.status==='removal observed' && right.status==='removal observed');
   const filtered=!!(action.deploymentFilters && left.status==='filtered deployments' && right.status==='filtered deployments');
   const returnedToSetup=(action.vaultStep && left.status==='vault receipt' && right.status==='vault receipt') ||
@@ -2936,6 +2943,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
     let entryTrees=trees;
+    if (partial) {
+      // Compare the actual scroll after editing first, then return to the
+      // top of the document for the independently approved entry sample.
+      await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
+        for(let parent=main.parentElement;parent;parent=parent.parentElement) parent.scrollTo({top:0,behavior:'instant'});
+      })));
+      entryTrees=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+      diffs.push(...compare(...entryTrees));
+    }
     if ('arrivalAnchor' in left || 'arrivalAnchor' in right) {
       if (!('arrivalAnchor' in left && left.arrivalAnchor && 'arrivalAnchor' in right && right.arrivalAnchor===left.arrivalAnchor))
         throw Error('Mismatched arrival anchors');

@@ -570,6 +570,16 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace,expected)) return false;
     }
   }
+  if (edge.action.removalStep) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      if (edge.contracts[side].some(v=>!v.startsWith('GET ')) || !('state' in row) ||
+          row.state!==edge.action.removalStep || row.status!=='reached') return false;
+    }
+  }
   if (edge.action.removalScope) {
     const workspace=edge.action.removalScope==='workspace';
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
