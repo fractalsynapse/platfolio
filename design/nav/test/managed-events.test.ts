@@ -92,3 +92,17 @@ test('realm setup verifies the deployment and restores only an existing offer',a
   assert.deepEqual(w.services.catalog.filter(c=>c.id===offer.id),[offer]);
   assert.equal(w.services.bindings.some(b=>b.serviceId===offer.id),false);
 });
+
+test('Starter Web review prepares a team import without creating a deployment',()=>{
+  const w=setup('starter-review');
+  const id='product-engineering-starter-web';
+  const app=w.apps.find(row=>row.id===id);
+  assert.equal(app?.teamId,'product-engineering');
+  assert.equal(app?.kind,'starter_template');
+  assert.deepEqual(w.appRecords.sources.get(id),{
+    kind:'starter',connectionId:'github',repository:'platfolio-fixtures/research-web',releaseId:'0.1.0',
+  });
+  assert.deepEqual(w.deployments.environments.get(id),[]);
+  assert.deepEqual([...w.deployments.operations.values()].filter(op=>op.scope.appId===id)
+    .map(op=>[op.action,op.state]),[['prepare_app','succeeded']]);
+});

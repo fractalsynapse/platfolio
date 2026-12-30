@@ -676,6 +676,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
+  if (action.starterImport==='prepare') {
+    if (world?.scenario!=='managed' || world.installation.role!=='spoke' ||
+        !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner') ||
+        before.pathname!==prefix+'/dashboard/teams/product-engineering/apps/new' ||
+        before.search!=='?receipt=starter-web' || world.apps.some(a=>a.id==='product-engineering-starter-web'))
+      throw Error('Missing initial starter receipt or duplicate app');
+    await page.locator('main input[name=displayName]').fill('Starter Web',{timeout:3000});
+    await page.locator('main select[name=repository]').selectOption('platfolio-fixtures/research-web',{timeout:3000});
+  }
   if (action.label==='Pay invoice on Stripe' &&
       (before.pathname!==prefix+'/dashboard/teams/fractalsynapse/development' ||
        before.search!=='?invoice=INV-1301&due=1' || !await page.getByRole('heading',{name:'Payment due',exact:true}).isVisible() ||
@@ -1010,6 +1019,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !job.evidence.some(e=>e.source==='application' && e.result===(failed?'failed':'verified')))))
       throw Error('Incorrect renewal result '+JSON.stringify({heading,requests,methods,state:job?.state}));
     return {status:retry?'renewal recovered':'ambiguous destination',path,heading,requests,methods};
+  }
+  if (action.starterImport) {
+    const prepare=action.starterImport==='prepare';
+    const app=world?.apps.find(a=>a.id==='product-engineering-starter-web');
+    const source=app && world?.appRecords.sources.get(app.id);
+    if (path!==catalog.screens[action.destination]?.url || after.hash ||
+        requests.join()!==(prepare?'303,200':'200') || methods.join()!==(prepare?'POST,GET':'GET') ||
+        world?.scenario!=='managed' || app?.teamId!=='product-engineering' || app.displayName!=='Starter Web' ||
+        app.kind!=='starter_template' || app.environments.length || app.state!=='ready' ||
+        source?.kind!=='starter' || source.connectionId!=='github' || source.releaseId!=='0.1.0' ||
+        source.repository!=='platfolio-fixtures/research-web' || source.createRepository ||
+        world.change || world.deployments.environments.get(app.id)?.length!==0)
+      throw Error('Incorrect starter draft '+JSON.stringify({path,heading,requests,methods,app,source}));
+    if (prepare ? heading!=='App and target' || !await page.getByText('Staging and Production',{exact:true}).isVisible() ||
+          !await page.getByRole('heading',{name:'Starter Web',exact:true}).isVisible() ||
+          !await page.getByRole('button',{name:'Choose hosting',exact:true}).isVisible()
+        : heading!=='Start a project' || !await page.getByRole('button',{name:'Review starter import'}).isVisible())
+      throw Error('Incorrect starter form');
+    return {status:'ambiguous destination',path,heading,methods,requests};
   }
   if (action.teamEvent || action.reviewOwner || action.control?.record==='invitation') {
     if (path!==catalog.screens[action.destination]?.url || after.hash || requests.join()!=='200' ||
@@ -1987,6 +2015,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           team!=='product-engineering' || connection?.status!=='expired' ||
           connection.railwayAccess?.method!=='workspace_token' || world.access.reviews.size)
         throw Error('Expected expired workspace token before repair');
+    } else if (action.starterImport==='reopen') {
+      const draft=world.appRecords.sources.get('product-engineering-starter-web');
+      if (source!=='managed-app-starter-review' || world.scenario!=='managed' || team!=='product-engineering' ||
+          draft?.kind!=='starter' || draft.repository!=='platfolio-fixtures/research-web' ||
+          !world.editions.receipts.some(r=>r.id==='starter-web' && r.teamId===team && r.releaseId===draft.releaseId))
+        throw Error('Wrong starter import source');
     } else if (action.label==='Start from the Starter Web receipt') {
       if (source!=='managed-app-catalog' || world.scenario!=='managed' || world.installation.role!=='spoke' ||
           team!=='product-engineering' || !world.editions.receipts.some(receipt=>receipt.teamId===team &&

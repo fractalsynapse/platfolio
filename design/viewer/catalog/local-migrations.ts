@@ -8,6 +8,20 @@ function migrate(source:string,previous:Action,next:Action,original?:Action) {
   const replacement={...next,previousDestination:previous.destination};
   localMoves.set(source+'/'+next.label,{previous,destination:next.destination,replacement,...(original&&{original})});
 }
+const starterForm='managed-app-starter-configure';
+const starterReview='managed-app-starter-review';
+const acquisitions='/dashboard/teams/product-engineering/marketplace/acquisitions';
+migrate(starterForm,{label:'Review starter deployment',kind:'open',destination:starterReview},
+  {label:'Review starter import',kind:'submit',destination:starterReview,starterImport:'prepare',
+    control:{role:'button',name:'Review starter import'}});
+migrate(starterReview,{label:'Edit starter configuration',kind:'open',destination:starterForm},
+  {label:'Reopen the Starter Web form from Acquisitions',kind:'open',destination:starterForm,starterImport:'reopen',
+    control:{role:'link',name:'Start from this release',region:'content'},via:[
+      {link:'Marketplace',region:'sidebar',screen:'managed-app-catalog'},
+      {link:'Acquisitions',region:'context',route:'receipts',path:acquisitions},
+      {link:'Starter Web 0.1.0',region:'content',route:'receipt',path:acquisitions+'/starter-web'},
+    ]});
+
 const dashboard='dashboard-private-workspace-d07e59d2';
 for (const [suffix,privateLogin] of [
   ['07343792','private'],['github-sign-in-2846b076','provider'],['linked-hub-option-3306ee21','hub'],

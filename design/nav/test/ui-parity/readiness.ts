@@ -147,6 +147,29 @@ export function accepted(edge: Edge) {
             ['GET getConnection 200  ','GET getVault 200  '])) return false;
     }
   }
+  if (edge.action.starterImport) {
+    const preparing=edge.action.starterImport==='prepare';
+    const id=preparing?'managed-app-starter-review':'managed-app-starter-configure';
+    const result=edge.result;
+    const path='/dashboard/teams/product-engineering/marketplace/acquisitions';
+    if (!edge.contracts || !result?.destinationAudit || edge.action.destination!==id ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],
+          preparing?[]:['managed-app-catalog',path,path+'/starter-web'])) return false;
+    const draft=['GET getApp 200  ','GET getAppDeploymentDefinition 200  ','GET getAppComposeSource 200  '];
+    const receipt=['GET getReceipt 200  ','GET listConnections 200  integrationId'];
+    for (const side of ['web','design'] as const) {
+      const response=result[side];
+      if (!('path' in response) || response.path!==catalog.screens[id]?.url ||
+          !('methods' in response) || !isDeepStrictEqual(response.methods,preparing?['POST','GET']:['GET']) ||
+          !isDeepStrictEqual(response.requests,preparing?[303,200]:[200])) return false;
+      const trace=edge.contracts[side].filter(t=>!t.startsWith('GET ') ||
+        /^GET (getApp|getAppDeploymentDefinition|getAppComposeSource|getReceipt|listConnections|listPlatforms|listReceipts) /.test(t));
+      if (!isDeepStrictEqual(trace,preparing
+        ? [...receipt,...receipt,'POST prepareApp 202 displayName,slug,source ',...draft]
+        : [...draft,'GET listPlatforms 200  limit','GET listReceipts 200  limit','GET getReceipt 200  ',...receipt])) return false;
+    }
+  }
   if (edge.action.label==='Start from the Starter Web receipt') {
     const result=edge.result;
     const path='/dashboard/teams/product-engineering/marketplace/acquisitions';

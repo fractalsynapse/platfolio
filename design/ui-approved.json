@@ -24986,28 +24986,28 @@
       "semantics": "eeaa9bca045cf9c1a9eac64ed54bbe1b0eef2766f12c7bf5281867355e116b98"
     },
     "managed-app-starter-review/1440/light": {
-      "pixels": "4d6b6fac084f0aedaaf104675b37608b8c629f48b471bab4a0ab164a8d3a1e47",
-      "semantics": "1889964bfab79d87e4acd4e660d772affdb1d23b62a1dbd54f5199209f569774"
+      "pixels": "793555c49e7014b623a3f837c79d19c54d10af7390de155e01a83f28c4370fa6",
+      "semantics": "41d56039b68f084a2d2a7b4c6456fb8b583ca7ef9cfc1ea5ba1e95b970270155"
     },
     "managed-app-starter-review/1440/dark": {
-      "pixels": "0b73fb6c49496f2c4c7ea3c275b3a8b6a560c92a0b81c4691edc7c44048d1ea6",
-      "semantics": "1cdca6fdc6894ec6c5b6ab2c68d7ad4077b9d628a24e434d8bed77358a215014"
+      "pixels": "aa7c4468ccba3e0f04d53cd6e4e0f34a5dd1c64a62a505db5ce26fb0972c1c95",
+      "semantics": "d98cf0d77dc40157adbe1eff07cdefd90c4f176ccb7bebe4bc3aabef22175dcc"
     },
     "managed-app-starter-review/768/light": {
-      "pixels": "d4999eea551077560ee2ad766ba79c4c58f331f9f4e2befc7d18a98c810fdc44",
-      "semantics": "9692f2e1fa54e0f0b2ea89f4d6ccec98f12150c369408e2d3deeaf18edf6ae69"
+      "pixels": "c9b72e06366f98d93afd16ccc87043993407a26e32c82338d6f91be422e0941a",
+      "semantics": "c83283cd5b9e980c92af46172e2bbf8b2ca2567d990aee75371da721cd54ae57"
     },
     "managed-app-starter-review/768/dark": {
-      "pixels": "b2970f4dedaac4a863231501b6cd0cef35cc8a7906b7b009e16c0b002cae1d9b",
-      "semantics": "c09ae49732de0dd435d8190907f2e4212b901c2ed4469c76b9e71c5574833c0d"
+      "pixels": "46834524885511940c7ce0f6a5b848bcbbe185eceadf30931e3c5a34051e31eb",
+      "semantics": "e03551c9a073ea39dba442afeccf1d09d16df44bc827e7f7c147e6332e28e6d5"
     },
     "managed-app-starter-review/360/light": {
-      "pixels": "8c87f76ff8d74091105e0761a773986d64c8d30ac4d7588aad8eadebc36fb175",
-      "semantics": "f6918bbd40bfdc7facd3f6f19307c62a61848a2d47de04371d5b76d4503dae86"
+      "pixels": "ae429a89de11a85621d4a4a1b4b175c8444930ec40ebdf59fd0619b8730afa00",
+      "semantics": "77c3e34fa73cde5cda95d13747dfc5470f16bbd271c3e7aa1bc8f29af358e790"
     },
     "managed-app-starter-review/360/dark": {
-      "pixels": "a65840a55f610bb4f7f757db91653da56597e40551c81d35c71c8d4f6ccc6739",
-      "semantics": "4998537159b5d1ad6cf4586bea1e89d90af324ac2bd830e4a06a087ff3d96a18"
+      "pixels": "8677d0f56b1ac1e873571e2bcee401967e0d0ee0c7012ee236fa0d64f7742aa0",
+      "semantics": "db9be4a3550d40359a01c85c6305a187c4b77e9048aeea9a44bbb2d9a13fd715"
     },
     "managed-app-install/1440/light": {
       "pixels": "7820ef23ab1f1b5c303c79d0fa53a5f19d26a684e3c57b7bac1b0d2bbe4c8b3c",
@@ -26607,6 +26607,13 @@
         "config-identity",
         "config-signin",
         "config-server"
+      ]
+    },
+    {
+      "revision": "a4e55374d6f05488f7b610f1f3c151db15f73cd8",
+      "reason": "Use the submitted Starter Web repository import review for Staging and Production. Preserve the unrelated Research Library deployment in design/reference/starter-deployment-history.json.",
+      "screens": [
+        "managed-app-starter-review"
       ]
     }
   ]

@@ -513,6 +513,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-hosting-repair');
       assert.deepEqual(action.control,{role:'link',name:'Review Railway access'});
       assert.deepEqual(action.via,[{link:'Connections',region:'sidebar',screen:'dashboard-teams-product-engineering-connections-bd106fe5'}]);
+    } else if (action.starterImport==='reopen') {
+      assert.equal(s.page,'app-new');
+      assert.equal(id,'managed-app-starter-review');
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/new?draft=product-engineering-starter-web');
+      assert.deepEqual(action,localMoves.get(id+'/'+action.label)!.replacement);
     } else if (action.label==='Start from the Starter Web receipt') {
       assert.equal(id,'managed-app-catalog');
       assert.equal(action.destination,'managed-app-starter-configure');

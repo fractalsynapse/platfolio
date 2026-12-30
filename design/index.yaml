@@ -30163,16 +30163,19 @@ screens:
     proposed: true
     visualReview:
       basis: composed
-      finding: "Starter deployment · Preserve source and environment selections in the two-column review."
+      finding: "Starter import · Review the GitHub source and both target environments before choosing hosting. The original production deployment remains historical evidence."
     implementation: interactive
     scenario: managed
     url: /dashboard/teams/product-engineering/apps/new?receipt=starter-web
     evidence:
       - "The starter configuration asks for a repository and shows staging and production targets."
     actions:
-      - label: Review starter deployment
+      - label: Review starter import
         destination: managed-app-starter-review
-        kind: open
+        previousDestination: managed-app-starter-review
+        kind: submit
+        starterImport: prepare
+        control: {role: button, name: Review starter import}
     state: editing
     references:
       desktop-light: composed/managed-app-starter-configure-desktop-light.webp
@@ -30180,22 +30183,29 @@ screens:
       compact-light: composed/managed-app-starter-configure-compact-light.webp
       compact-dark: composed/managed-app-starter-configure-compact-dark.webp
   managed-app-starter-review:
-    page: review-plan
-    title: Starter Web 0.1.0 · Review starter deployment
+    page: app-new
+    title: Starter Web 0.1.0 · Review starter import
     review: reviewed
     proposed: true
     visualReview:
       basis: composed
-      finding: "Starter deployment · Preserve source and environment selections in the two-column review."
+      finding: "Starter import · Review the GitHub source and both target environments before choosing hosting. The original production deployment remains historical evidence."
     implementation: interactive
     scenario: managed
-    url: /dashboard/changes/managed-starter
+    url: /dashboard/teams/product-engineering/apps/new?draft=product-engineering-starter-web
     evidence:
-      - "The review retains the chosen repository and Starter Web 0.1.0."
+      - "Review the prepared Starter Web project for Staging and Production without starting a deployment."
     actions:
-      - label: Edit starter configuration
+      - label: Reopen the Starter Web form from Acquisitions
         destination: managed-app-starter-configure
+        previousDestination: managed-app-starter-configure
         kind: open
+        starterImport: reopen
+        control: {role: link, name: Start from this release, region: content}
+        via:
+          - {link: Marketplace, region: sidebar, screen: managed-app-catalog}
+          - {link: Acquisitions, region: context, route: receipts, path: /dashboard/teams/product-engineering/marketplace/acquisitions}
+          - {link: Starter Web 0.1.0, region: content, route: receipt, path: /dashboard/teams/product-engineering/marketplace/acquisitions/starter-web}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
