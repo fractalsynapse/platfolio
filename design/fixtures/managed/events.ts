@@ -1,6 +1,7 @@
 import type {World} from '../entities/world.ts';
 
 export const serviceEvents={
+  'realm-unconfigured':['identity-setup','configure-services','Workspace services'],
   'identity-renamed':['dependencies','resize-service','Edit hosting settings'],
   'storage-withdrawn':['install','storage-missing','Workspace services'],
   'archives-published':['install','storage-choice','Workspace services'],
@@ -15,6 +16,24 @@ export type ServiceEvent=keyof typeof serviceEvents;
 // A provider observation changes the existing acquisition in place. Never
 // replace the review world, approve an outstanding request or mutate its plan.
 export function observeService(w:World,event:ServiceEvent) {
+  if (event==='realm-unconfigured') {
+    const team='product-engineering';
+    const id=team+'-team-keycloak';
+    const env=w.deployments.environments.get(id)?.find(e=>e.name==='production');
+    const evidence=env?.evidence?.[0];
+    const offer=w.services.unavailableIdentity;
+    if (w.scenario!=='managed' || w.installation.role!=='spoke' || w.services.realm ||
+        !w.teams.some(t=>t.id===team && t.role==='owner') ||
+        w.services.catalog.some(c=>c.capability==='identity' && c.publicationState==='published') ||
+        env?.state!=='healthy' || env.applied?.kind!=='release' ||
+        env.applied.releaseId!=='shared-identity-0.1.0' || evidence?.result!=='verified' ||
+        offer?.id!=='team-keycloak' || offer.publicationState!=='published') return false;
+    // A replacement deployment has no configured application realm yet.
+    const deploymentId='10000000-0000-4000-a000-000000000035';
+    evidence.reference=deploymentId;
+    w.services.realm={state:'unconfigured',deploymentId,canProvision:true,origin:'https://identity.studio.example'};
+    return true;
+  }
   if (event==='identity-renamed') {
     const team='product-engineering';
     const id=team+'-team-keycloak';
@@ -63,6 +82,9 @@ export function observeService(w:World,event:ServiceEvent) {
     catalog.push({...service,id:'treedx',name:'TreeDX'});
   }
   if (event==='archives-published') catalog.push({...service,id:'archives',name:'Archives'});
-  service.publicationState='retired';
+  if (event==='identity-withdrawn') {
+    w.services.unavailableIdentity=service;
+    catalog.splice(catalog.indexOf(service),1);
+  } else service.publicationState='retired';
   return true;
 }

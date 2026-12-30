@@ -30756,6 +30756,14 @@ screens:
       - label: Provision application realm
         destination: managed-app-configure-services
         kind: open
+        serviceEvent: realm-unconfigured
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+          - {link: Configure deployment, screen: managed-app-install, region: content}
+        control: {role: link, name: Workspace services}
       - label: Back to saved install
         destination: managed-app-identity-blocked
         kind: open

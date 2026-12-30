@@ -68,3 +68,27 @@ test('renaming the live identity service preserves its deployment and consumer b
   assert.deepEqual(w.services.bindings,bindings);
   assert.equal(observeService(w,'identity-renamed'),false);
 });
+
+test('realm setup verifies the deployment and restores only an existing offer',async()=>{
+  const {serviceOperation}=await import('../../fixtures/operations/services.ts');
+  const w=setup('install');
+  const offer=structuredClone(w.services.catalog.find(c=>c.id==='team-keycloak'));
+  assert.ok(offer);
+  assert.ok(observeService(w,'identity-withdrawn'));
+  assert.ok(observeService(w,'realm-unconfigured'));
+  assert.ok(!observeService(w,'realm-unconfigured'));
+  const path={teamId:'product-engineering',appId:'product-engineering-team-keycloak',environment:'production'};
+  const team=w.teams.find(t=>t.id===path.teamId)!;
+  const deploymentId=w.services.realm!.deploymentId!;
+  const provision=(id:string)=>serviceOperation(w,'configureIdentityProvider',path,
+    JSON.parse(JSON.stringify({realm:'applications',deploymentId:id,provision:true})),new URLSearchParams())?.status;
+  team.role='member';
+  assert.equal(provision(deploymentId),403);
+  team.role='owner';
+  assert.equal(provision('stale'),409);
+  assert.ok(!w.services.catalog.some(c=>c.id===offer.id));
+  assert.equal(provision(deploymentId),200);
+  assert.equal(provision(deploymentId),409);
+  assert.deepEqual(w.services.catalog.filter(c=>c.id===offer.id),[offer]);
+  assert.equal(w.services.bindings.some(b=>b.serviceId===offer.id),false);
+});

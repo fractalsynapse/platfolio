@@ -100,8 +100,19 @@ export function accepted(edge: Edge) {
     const via=edge.action.via?.map(step=>'screen' in step?step.screen:step.path)??[];
     if (!edge.contracts || !result || !result.destinationAudit || !('visited' in result) ||
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
-        !isDeepStrictEqual(result.visited,['provider:'+edge.action.serviceEvent,...via])) return false;
+        !isDeepStrictEqual(result.visited,['provider:'+edge.action.serviceEvent,
+          ...(edge.action.serviceEvent==='realm-unconfigured'?['realm:unconfigured','realm:saved']:[]),...via])) return false;
     for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (edge.action.serviceEvent==='realm-unconfigured') {
+        const save='PUT configureIdentityProvider 200 deploymentId,provision,realm ';
+        const read='GET getIdentityProviderSetup 200  ';
+        if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[save]) ||
+            trace.slice(0,trace.indexOf(save)).filter(line=>line===read).length!==2 ||
+            trace.slice(trace.indexOf(save)+1).filter(line=>line===read).length!==1 ||
+            trace.lastIndexOf('GET discoverServices 200  limit,teamId')<=trace.lastIndexOf(read) ||
+            !trace.includes('GET getAppDeploymentDefinition 200  ')) return false;
+        continue;
+      }
       if (trace.some(line=>!line.startsWith('GET ')) || (edge.action.serviceEvent==='identity-renamed'
             ? !trace.includes('GET getConfiguration 200  ') || trace.filter(line=>line==='GET getAppDeploymentDefinition 200  ').length<2
             : !trace.includes('GET discoverServices 200  limit,teamId')) ||

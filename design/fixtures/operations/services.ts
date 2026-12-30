@@ -1,3 +1,4 @@
+import {workerPublicKey} from './railway-review.ts';
 import {outcomes} from '../../../packages/ui/src/content/outcomes.ts';
 import type {World} from '../entities/world.ts';
 import type {Model} from '../../nav/src/server/contracts.ts';
@@ -60,7 +61,7 @@ export function services(scenario:string) {
     requests[0]!.state=mode==='approve'?'approved':'denied';
     bindings[0]!.state=mode==='approve'?'approved':'revoked';
   }
-  return {mode,catalog,requests,bindings,request,requestResult:undefined as Model['Event']|undefined};
+  return {mode,catalog,requests,bindings,request,unavailableIdentity:undefined as Model['ServiceContract']|undefined,realm:undefined as Model['IdentityProviderSetup']|undefined,requestResult:undefined as Model['Event']|undefined};
 }
 export function startMaintenance(w:World) {
   const mode=w.services.mode;
@@ -105,6 +106,33 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
   if (op==='listProvidedServices') return ok({items:provided?catalog:[]});
   if (op==='listBindings') return ok({items:managed?bindings:[]});
   if (!owner) return denied;
+  if (w.scenario==='managed' && (op==='getIdentityProviderSetup'||op==='configureIdentityProvider')) {
+    const id=teamId+'-team-keycloak';
+    const realm=w.services.realm;
+    if (path.appId===id && path.teamId===teamId && path.environment==='production' && realm) {
+      const env=w.deployments.environments.get(id)?.find(e=>e.name==='production');
+      if (env?.state!=='healthy' || env.evidence?.[0]?.reference!==realm.deploymentId)
+        return problem(409,'Deployment changed');
+      if (op==='getIdentityProviderSetup') return ok({...realm,workerPublicKey:workerPublicKey(w)});
+      const offer=w.services.unavailableIdentity;
+      if (offer?.publicationState!=='published' || offer.id!=='team-keycloak' ||
+          offer.audience!=='workspace' || offer.capability!=='identity' || catalog.some(c=>c.id===offer.id) ||
+          realm.state!=='unconfigured' || !realm.canProvision || body.deploymentId!==realm.deploymentId ||
+          !Object.is(body.provision,true) || Object.keys(body).sort().join()!=='deploymentId,provision,realm' ||
+          !/^[A-Za-z0-9_-]{1,100}$/.test(body.realm??'') || body.realm?.toLowerCase()==='master')
+        return problem(409,'Check the deployment and realm');
+      realm.state='ready';
+      realm.issuer=realm.origin+'/realms/'+body.realm;
+      realm.managed=true;
+      realm.verifiedAt=time;
+      // Provisioning restores discovery of the existing workspace offer.
+      // It cannot authorize a new publication or change the audience.
+      catalog.push(offer);
+      w.services.unavailableIdentity=undefined;
+      return ok(realm);
+    }
+    if (op==='configureIdentityProvider') return denied;
+  }
   if (op==='getIdentityProviderSetup'||op==='configureIdentityProvider') return ok({state:'ready',verifiedAt:time,origin:'https://identity.studio.example',issuer:'https://identity.studio.example/realms/studio'});
   if (op==='draftService' && provided) {
     const draft:Model['ServiceContract']={id:'contract-'+w.revision,name:body.name!,version:body.version!,capability:body.capability!,

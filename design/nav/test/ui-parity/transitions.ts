@@ -1520,6 +1520,46 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  if (action.serviceEvent==='realm-unconfigured') {
+    if (source!=='managed-app-identity-setup' || !world || world.services.realm?.state!=='unconfigured')
+      throw Error('Expected an unconfigured provider');
+    const setup=catalog.screens[source]!.url!;
+    for (const stage of ['unconfigured','saved']) {
+      const views=await Promise.all([web,nav].map(async(page,index)=>{
+        const url=new URL(page.url()).origin+(index?prefix:'')+setup;
+        if (page.url()!==url) throw Error('Left identity setup');
+        const button=page.getByRole('button',{name:'Provision application realm',exact:true});
+        const status=page.getByRole('status');
+        if (stage==='unconfigured') {
+          if (!await status.filter({hasText:'Shared Identity is ready'}).isVisible())
+            throw Error('Expected initial ready provider');
+          const response=await page.reload({waitUntil:'load',timeout:5000});
+          await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+          if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+              page.url()!==url || !await button.isVisible() ||
+              await page.locator('#application-realm').inputValue()!=='applications')
+            throw Error('Missing managed realm form');
+        } else {
+          const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),button.click({timeout:3000})]);
+          const submit=response?.request().redirectedFrom();
+          if (response?.status()!==200 || response.request().method()!=='GET' ||
+              submit?.method()!=='POST' || submit.url()!==url || submit.redirectedFrom() ||
+              (await submit.response())?.status()!==303 || page.url()!==url+'&saved=1' ||
+              !await status.filter({hasText:'Shared Identity verified and saved'}).isVisible() ||
+              !await page.getByText('https://identity.studio.example/realms/applications',{exact:true}).isVisible())
+            throw Error('Realm was not saved '+JSON.stringify([response?.status(),page.url(),await status.allTextContents()]));
+        }
+        await page.mouse.move(0,0);
+        await page.evaluate(async()=>{await document.fonts.ready});
+        return inspect(page,index?prefix:'');
+      }));
+      const delta=compare(views[0]!,views[1]!);
+      if (delta.length) throw Error('Identity setup mismatch '+JSON.stringify(delta[0]));
+      visited.push('realm:'+stage);
+    }
+    if (!world.services.realm.managed || world.services.realm.issuer!=='https://identity.studio.example/realms/applications')
+      throw Error('Provider did not verify the dedicated application realm');
+  }
   let adminEntry: Awaited<ReturnType<typeof inspect>> | undefined;
   if (action.localJourney) {
     if (!source || !world || world.scenario!==catalog.screens[source]?.scenario ||
@@ -1832,6 +1872,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           team!=='product-engineering' || !world.editions.receipts.some(receipt=>receipt.teamId===team &&
             receipt.id==='starter-web' && receipt.version==='0.1.0' && receipt.pin.kind==='source'))
         throw Error('Missing team starter receipt');
+    } else if (action.serviceEvent==='realm-unconfigured') {
+      if (team!=='product-engineering' || world.services.realm?.state!=='ready' ||
+          !world.services.catalog.some(c=>c.id==='team-keycloak' && c.publicationState==='published') ||
+          !world.deployments.environments.get(team+'-research-library')?.some(e=>e.name==='production' &&
+            e.state==='unconfigured' && !e.applied)) throw Error('Unexpected publication or deployment');
     } else if (action.serviceEvent==='identity-renamed') {
       if (source!=='managed-app-dependencies' || team!=='product-engineering' ||
           !world.apps.some(a=>a.teamId===team && a.slug==='team-keycloak' && a.displayName==='Shared Identity Smoke'))

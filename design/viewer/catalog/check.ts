@@ -442,7 +442,7 @@ for (const [id,s] of Object.entries(screens)) {
         {link:'Configuration',route:'configuration',path:path('configuration'),region:'content'}
       ]);
       assert.deepEqual(action.control,{role:'link',region:'content',name:'Configure deployment'});
-    } else if (action.via!==undefined && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup'].includes(action.label)) {
+    } else if (action.via!==undefined && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup','Provision application realm'].includes(action.label)) {
       const resume={
         'managed-app-provider-ready':'managed-app-configure-services',
         'managed-app-hosting-repair':'managed-app-hosting-blocked',
@@ -452,7 +452,9 @@ for (const [id,s] of Object.entries(screens)) {
       };
       assert.equal(s.scenario,'managed');
       assert.equal(action.kind,'open');
-      assert.equal(action.destination,resume[id as keyof typeof resume]);
+      const provision=action.serviceEvent==='realm-unconfigured';
+      if (provision) assert.equal(action.label,'Provision application realm');
+      assert.equal(action.destination,provision?'managed-app-configure-services':resume[id as keyof typeof resume]);
       const identity=id==='managed-app-identity-blocked';
       const services=['managed-app-provider-ready','managed-app-identity-setup'].includes(id);
       const sub=identity?'dependencies':'configuration';
@@ -466,7 +468,7 @@ for (const [id,s] of Object.entries(screens)) {
         {link:identity?'Dependencies':'Configuration',route:sub,path:path(sub),region:'content'},
         ...(services?[{link:'Configure deployment',screen:'managed-app-install',region:'content'}]:[])
       ]);
-      assert.deepEqual(action.control,{role:'link',region:'content',name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
+      assert.deepEqual(action.control,{role:'link',...(!provision && {region:'content'}),name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
     } else if (action.label==='Repair Railway connection' && s.scenario==='managed') {
       assert.equal(id,'managed-app-hosting-blocked');
       assert.equal(action.destination,'managed-app-hosting-repair');

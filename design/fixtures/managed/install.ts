@@ -161,8 +161,7 @@ export function startManaged(w: World, screen: string) {
       availability: 'connect_running',
       publicationState: 'published',
     });
-  if (state !== 'identity-blocked' && state !== 'identity-setup')
-    w.services.catalog.push({
+  const identityOffer: Model['ServiceContract'] = {
       id: 'team-keycloak',
       name: 'Team Keycloak',
       capability: 'identity',
@@ -170,7 +169,10 @@ export function startManaged(w: World, screen: string) {
       audience: 'workspace',
       availability: 'connect_running',
       publicationState: 'published',
-    });
+  };
+  if (state === 'identity-blocked' || state === 'identity-setup')
+    w.services.unavailableIdentity = identityOffer;
+  else w.services.catalog.push(identityOffer);
   if (!['storage-choice', 'storage-missing'].includes(state))
     w.services.bindings.push({
       id: serviceId,
