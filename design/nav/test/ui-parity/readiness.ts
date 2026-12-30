@@ -102,6 +102,26 @@ export function accepted(edge: Edge) {
       }
     }
   }
+  if (edge.action.privateTeam) {
+    const step=edge.action.privateTeam;
+    const result=edge.result;
+    const accept=step==='accept';
+    const id=edge.action.destination;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],step==='deployment'
+          ? ['/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging']:[])) return false;
+    for (const side of ['web','design'] as const) {
+      const response=result[side];
+      const trace=edge.contracts[side];
+      const read={overview:'listApps',members:'listMembers',invitations:'listTeamInvitations',
+        deployment:'getDeployment',accept:'getEnvironment'}[step];
+      if (!('path' in response) || response.path!==catalog.screens[id]?.url ||
+          !('methods' in response) || !isDeepStrictEqual(response.methods,accept?['POST','GET']:['GET']) ||
+          !isDeepStrictEqual(response.requests,accept?[303,200]:[200]) ||
+          !trace.some(t=>t.startsWith('GET '+read+' 200 ')) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),accept?['POST acceptInvitation 200  ']:[])) return false;
+    }
+  }
   if (edge.action.teamEvent || edge.action.reviewOwner || edge.action.control?.record==='invitation') {
     const event=edge.action.teamEvent;
     const sandbox=event==='sandbox-railway'||event==='sandbox-runner';

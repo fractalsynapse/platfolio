@@ -26256,6 +26256,30 @@
     "config-server/360/dark": {
       "pixels": "c10215f43f2043ff8e1be61ddd80ff1ef898ee97c86cba12e5e9aaf192589801",
       "semantics": "9fce0f0b0e252a1ad3faa53497d16240280cccad0afb2a3b4c2ef9b229073bc7"
+    },
+    "workbench-production-invited-member/1440/light": {
+      "pixels": "a3e07ee86a60f0297ea20d5ced2ce7615928f653059253bae99457e783acb023",
+      "semantics": "2ed9b1943ddd6e033c950eae944729e2768ba8ccfebe8c321fdb9e5d787c6224"
+    },
+    "workbench-production-invited-member/1440/dark": {
+      "pixels": "219189a145426e833b760c1b087a8d306c9d50f5fecfe760324220d38f911c74",
+      "semantics": "5206d3bd8de85fa114551881167aa6b8720337d0e93b5aea01e021378215437b"
+    },
+    "workbench-production-invited-member/768/light": {
+      "pixels": "3878452732c0ca753a37dbca8ca01528be976c72e8c20921f35b1249347f5baf",
+      "semantics": "2a68d23279b60a76cdf546923c84389285166c5c3885f13ce8950ab8a492f13b"
+    },
+    "workbench-production-invited-member/768/dark": {
+      "pixels": "a3480a0f0c927e8198024ebd86f7b2077be0fc07e90f70b6b19c321d875f3fc0",
+      "semantics": "b2b352f0ca7422002d288c9dff6ae495170cb80973b52fcc922ab6055b8cf253"
+    },
+    "workbench-production-invited-member/360/light": {
+      "pixels": "1d4ff3556f0b2c520dd1586e2d7e52b4d171f9e42c71b03a0f091d2f7e40f1e9",
+      "semantics": "e2de2a03fa8c983788577c612629f4c068ed4650aca9ad064bf32b9773685c6c"
+    },
+    "workbench-production-invited-member/360/dark": {
+      "pixels": "73e516a51fb76fa9fcc022059b57d06dba536231584489bed99ee34b41a75e4d",
+      "semantics": "27ccb4ab00184a6b42da0a30807d30cbd455026373df443958c2643a776af7c2"
     }
   },
   "semanticRevisions": [
@@ -26614,6 +26638,13 @@
       "reason": "Use the submitted Starter Web repository import review for Staging and Production. Preserve the unrelated Research Library deployment in design/reference/starter-deployment-history.json.",
       "screens": [
         "managed-app-starter-review"
+      ]
+    },
+    {
+      "revision": "7544cbda5ffaccb57ad71cb2d812546b798939f6",
+      "reason": "Explicit acceptance resumes Workbench production as a member. Retain the owner view separately.",
+      "screens": [
+        "workbench-production-invited-member"
       ]
     }
   ]

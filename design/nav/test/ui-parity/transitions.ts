@@ -1050,6 +1050,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Incorrect starter form');
     return {status:'ambiguous destination',path,heading,methods,requests};
   }
+  if (action.privateTeam) {
+    const accept=action.privateTeam==='accept';
+    if (path!==catalog.screens[action.destination]?.url || after.hash || world?.installation.role!=='spoke' ||
+        requests.join()!==(accept?'303,200':'200') || methods.join()!==(accept?'POST,GET':'GET'))
+      throw Error('Wrong private team destination '+JSON.stringify({path,requests,methods}));
+    if (accept && !prefix && (!world.teams.some(x=>x.id==='fractalsynapse' && x.role==='member') ||
+        world.invitations.find(i=>i.id==='welcome')?.status!=='accepted'))
+      throw Error('Invitation did not create a membership');
+    return {status:'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.teamEvent || action.reviewOwner || action.control?.record==='invitation') {
     if (path!==catalog.screens[action.destination]?.url || after.hash || requests.join()!=='200' ||
         methods.join()!=='GET' || world?.installation.role!=='hub') throw Error('Wrong team return '+path);
@@ -2175,9 +2185,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const planId='redeploy-studio-web-staging';
   const filteredReturn='?'+new URLSearchParams({from:url??''});
-  async function pairedLink(label:string,target:string) {
+  async function pairedLink(label:string,target:string,scopeByHref=false) {
     await Promise.all(([ [web,''],[nav,prefix] ] as const).map(async ([page,base])=>{
-      const link=page.getByRole('link',{name:label,exact:true});
+      const links=page.getByRole('link',{name:label,exact:true});
+      const link=scopeByHref?links.and(page.locator('main a[href="'+target+'"]')):links;
       const from=new URL(page.url());
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
       if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
@@ -2187,6 +2198,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const differences=compare(await inspect(web,''),await inspect(nav,prefix));
     if (differences.length) throw Error('Unequal '+label+' state '+JSON.stringify(differences[0]));
     visited.push(target);
+  }
+  if (action.privateTeam) {
+    if (action.privateTeam==='accept') {
+      if (world?.scenario!=='continue-to-app' || world.teams.some(t=>t.id==='fractalsynapse') ||
+          !world.invitations.some(i=>i.id==='welcome' && i.teamId==='fractalsynapse' &&
+            i.status==='pending' && i.address===world.session.verifiedPrimaryEmail)) throw Error('Missing verified invitee');
+    } else if (world?.scenario!=='spoke' || !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner'))
+      throw Error('Missing private team owner');
+    if (action.privateTeam==='deployment')
+      await pairedLink('Open Staging','/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging',true);
   }
   if (action.returnAfterRedeploy) {
     const change=world?.change;

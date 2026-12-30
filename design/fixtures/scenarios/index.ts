@@ -40,7 +40,7 @@ export const scenarios = {
   'spoke-inbox': {world:'spoke'}, switcher: {world:'hub'}, active: {world:'hub'}, spoke: {world:'spoke'},
   'review-role': {world:'hub'}, member: {world:'member'}, review: {world:'invitee'},
   expired: {world:'invitee'}, unavailable: {world:'invitee'}, empty: {world:'hub'},
-  'continue-to-app': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
+  'continue-to-app': {world:'spoke-invitee'}, 'joined-workbench': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
   search: {world:'hub', query:''},
   'search-current-team': {world:'spoke', query:'Workbench', scope:'team'},
   'search-installation': {world:'spoke', query:'Workbench', scope:'installation'},

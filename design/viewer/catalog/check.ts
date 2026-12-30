@@ -357,6 +357,18 @@ for (const [id,s] of Object.entries(screens)) {
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
+    if (action.privateTeam) {
+      const [from,to]={
+        overview:['dashboard-private-workspace-d07e59d2','dashboard-teams-product-engineering-d91ac6c7'],
+        members:['dashboard-teams-product-engineering-d91ac6c7','dashboard-teams-product-engineering-members-5034be06'],
+        invitations:['dashboard-teams-product-engineering-members-5034be06','dashboard-teams-product-engineering-members-invitations-8208c6d7'],
+        deployment:['dashboard-teams-product-engineering-d91ac6c7','dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7'],
+        accept:['dashboard-invitations-continue-to-app-55930638','workbench-production-invited-member'],
+      }[action.privateTeam];
+      assert.equal(id,from);
+      assert.equal(action.destination,to);
+      assert.equal(action.kind,action.privateTeam==='accept'?'submit':'open');
+    }
     if (action.reviewOwner) {
       assert.equal(id,'dashboard-teams-fractalsynapse-c58a1a61');
       assert.equal(action.destination,'dashboard-teams-fractalsynapse-members-review-role-18837206');

@@ -1,3 +1,4 @@
+import {acceptInvitation} from './accept-invitation.ts';
 import { receipt } from '../entities/receipt.ts';
 import { recordedDecision } from './decision-context.ts';
 import { appOperation } from './apps.ts';
@@ -172,18 +173,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return ok(created, 201);
     }
     case 'listInvitations': return page(w.invitations.filter(v => v.address === w.session.verifiedPrimaryEmail));
-    case 'acceptInvitation': {
-      if (!invite || invite.address !== w.session.verifiedPrimaryEmail) return missing;
-      if (invite.status !== 'pending') return problem(409, 'A new invitation is required.');
-      const entry = w.directory.find(v => v.id === invite.teamId);
-      if (!entry) return missing;
-      invite.status = 'accepted';
-      const joined = { ...entry, role: invite.role };
-      w.teams.push(joined);
-      w.members.set(joined.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: invite.role },
-        { id: 'sam', displayName: 'Sam Rivera', role: 'owner' }]);
-      return ok(joined);
-    }
+    case 'acceptInvitation': return acceptInvitation(w,invite);
     case 'listTeamInvitations': return page(w.invitations.filter(v => v.teamId === t!.id));
     case 'replaceInvitation':
     case 'inviteMember': {

@@ -1,3 +1,4 @@
+import {acceptInvitation} from '../operations/accept-invitation.ts';
 import type {IdentityMailbox} from './identity-mail.ts';
 import { startProvider } from '../operations/providers.ts';
 import { startApps } from '../operations/apps.ts';
@@ -45,6 +46,9 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
   startApps(run.state);
   if (scenario==='managed' || scenario==='managed-public') startManaged(run.state,screen);
   startProvider(run.state);
+  if (scenario==='joined-workbench' &&
+      acceptInvitation(run.state,run.state.invitations.find(i=>i.id==='welcome')).status!==200)
+    throw Error('Missing Workbench invitation');
   initialized.add(run);
   runs.set(id, run);
   return run;

@@ -141,7 +141,12 @@ for (const id of ids) {
     const key = (e: (typeof edges)[number]) =>
       JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
     const original=before.screens[id]?.actions;
-    if(!original && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
+    // This member arrival was added after the 1,094-screen run. Never let
+    // a later report lose it or the earlier owner screen.
+    const memberArrival=id==='workbench-production-invited-member' && !Object.hasOwn(before.screens,id) &&
+      before.summary.screens<=1094 && before.summary.screens===Object.keys(before.screens).length &&
+      before.screens['dashboard-teams-fractalsynapse-apps-workbench-environments-production-invitation-accepted-9c66c04b']?.actions.length;
+    if(!original && !memberArrival && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
