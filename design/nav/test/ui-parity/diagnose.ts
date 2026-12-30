@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
+import { missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
@@ -12,7 +12,7 @@ const { values } = parseArgs({
   options: {
     graphs: { type: 'boolean' },
     paths: { type: 'boolean' },
-    focused: { type: 'string' },
+    focused: { type: 'string', multiple:true },
     bridges: { type: 'boolean' },
     branches: { type: 'boolean' },
     inventory: { type: 'string' },
@@ -33,15 +33,24 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     values.graphs && values.actions ? JSON.parse(readFileSync(join(values.actions,'report.json'),'utf8')):undefined;
   if (values.graphs && !report?.viewer) throw Error('Missing original workflow report');
   const previous=report?.viewer;
-  const totals={workflows:0,improved:0,regained:0,lost:0,removed:0,disconnected:0,unreachable:0};
+  const totals={workflows:0,improved:0,regained:0,addedUnreachable:0,lost:0,removed:0,disconnected:0,unreachable:0};
   if (previous) for (const id of Object.keys(previous.workflows))
     if (!catalog.workflows[id]) throw Error('Lost workflow '+id);
+  const focused=new Map<string,string>();
+  for(const dir of values.focused??[]) {
+    const selection=JSON.parse(readFileSync(join(dir,'selection.json'),'utf8'));
+    if(selection.kind!=='actions' || !selection.ids?.length) throw Error('Expected focused actions in '+dir);
+    for(const id of selection.ids) {
+      if(!catalog.screens[id] || focused.has(id)) throw Error('Unknown or overlapping focused screen '+id);
+      focused.set(id,join(dir,'actions',id+'.json'));
+    }
+  }
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
   for (const [id,s] of Object.entries(catalog.screens)) {
     if (!values.actions) throw Error('Supply --actions <browser action report>');
-    const local=values.focused && join(values.focused,'actions',id+'.json');
-    const rows:Edge[]=JSON.parse(readFileSync(local && existsSync(local)?local:join(values.actions,'actions',id+'.json'),'utf8'));
+    const local=focused.get(id);
+    const rows:Edge[]=JSON.parse(readFileSync(local??join(values.actions,'actions',id+'.json'),'utf8'));
     if (values.paths || values.branches) {
       if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
       const item=JSON.parse(readFileSync(join(values.inventory,'inventory',id+'.json'),'utf8'));
@@ -77,7 +86,8 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
       if(new Set(members).size!==prior.screens) throw Error('Incomplete original workflow '+id);
       const removed=members.filter(key=>!w.screens.includes(key));
       const regained=prior.unreachable.filter(key=>w.screens.includes(key) && !clicked.missing.includes(key));
-      const lost=clicked.missing.filter(key=>!prior.unreachable.includes(key));
+      const {lost,addedUnreachable}=missingChanges(members,prior.unreachable,clicked.missing);
+      totals.addedUnreachable+=addedUnreachable.length;
       totals.workflows++;
       if (regained.length) totals.improved++;
       totals.regained+=regained.length;
@@ -86,9 +96,9 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
       totals.disconnected+=Number(index.missing.length>0);
       totals.unreachable+=Number(clicked.missing.length>0);
       console.log(JSON.stringify({workflow:id,entry:w.entry,screens:w.screens.length,removed,
-        disconnected:index.missing.length,unreachable:clicked.missing.length,regained,lost,
+        disconnected:index.missing.length,unreachable:clicked.missing.length,regained,lost,addedUnreachable,
         requiredEntries:index.roots,unverifiedEntries:clicked.roots}));
-      if(lost.length || removed.length) process.exitCode=1;
+      if(lost.length || addedUnreachable.length || removed.length) process.exitCode=1;
       continue;
     }
     if (values.paths || values.branches) {

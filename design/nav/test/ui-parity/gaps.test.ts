@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gaps, bridges, leads } from './gaps.ts';
+import { missingChanges, gaps, bridges, leads } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -45,4 +45,10 @@ test('diagnostic paths prefer proven detours and never turn a shared URL into an
   ]});
   assert.equal(paths.get('start')?.steps.length,0);
   assert.equal(paths.has('blocked'),false);
+});
+
+test('separate regressions from new disconnected members without losing either gap',()=>{
+  assert.deepEqual(missingChanges(['root','old','blocked'],['blocked'],['old','blocked','new']),{
+    lost:['old'],addedUnreachable:['new'],
+  });
 });

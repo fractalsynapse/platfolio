@@ -83,3 +83,11 @@ export function leads(starts:string[], neighbors:(id:string)=>Lead[]) {
   }
   return paths;
 }
+
+// Both categories fail the comparison. Distinguish new work from regressions.
+export function missingChanges(members:string[],previouslyMissing:string[],missing:string[]) {
+  return {
+    lost:missing.filter(id=>members.includes(id) && !previouslyMissing.includes(id)),
+    addedUnreachable:missing.filter(id=>!members.includes(id)),
+  };
+}
