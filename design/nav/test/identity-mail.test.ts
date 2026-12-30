@@ -66,3 +66,16 @@ test('only the hub login and release retry accept a simulated login failure',()=
     assert.equal(loginFailure(step,'access-denied'),undefined);
   assert.equal(loginFailure('login','/dashboard'),undefined);
 });
+
+test('offline identity guards are installed before stylesheets and credentials can be reached',async()=>{
+  const {identityPage,templates}=await import('../src/server/identity.ts');
+  for (const route of Object.keys(templates) as (keyof typeof templates)[]) {
+    const html=await identityPage(route,'/preview/local').text();
+    const end=html.indexOf('</script>');
+    const guard=html.slice(0,end);
+    assert.ok(end>0 && end<html.indexOf('<body'),route);
+    assert.doesNotMatch(guard,/<(?:link|input|form)\b/);
+    for (const event of ['beforeinput','submit'])
+      assert.ok(guard.includes("document.addEventListener('"+event+"', event => event.preventDefault(), true)"),route);
+  }
+});

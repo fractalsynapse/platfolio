@@ -66,14 +66,18 @@ export function identityPage(
   let html = readDesign('fixtures/identity/' + file + '.html')
     .replace(
       '<head>',
-      `<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`,
+      `<head><script>
+      // Install before any stylesheets or form fields. A slow asset can
+      // block the trailing script while a parsed input is already usable.
+      document.addEventListener('beforeinput', event => event.preventDefault(), true);
+      document.addEventListener('submit', event => event.preventDefault(), true);
+      document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`,
     )
     .replace(
       '</body>',
       `<script>
       // This document cannot submit or store credentials. Activate the intended
       // transition with sample values, even when a real form requires input.
-      document.addEventListener('beforeinput', event => event.preventDefault());
       for (const form of document.forms) form.noValidate = true;
       document.addEventListener('submit', e=>{ e.preventDefault();
         ${submit};
