@@ -910,6 +910,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Incorrect renewal result '+JSON.stringify({heading,requests,methods,state:job?.state}));
     return {status:retry?'renewal recovered':'ambiguous destination',path,heading,requests,methods};
   }
+  if (action.destination==='managed-app-hosting-repair') {
+    const field=page.locator('form[aria-label="Railway workspace token"] input[type=password]');
+    if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
+        after.hash || await field.count()!==1 || await field.inputValue()!=='')
+      throw Error('Incorrect Railway repair page '+JSON.stringify({path,heading,requests,methods}));
+    const {follow:prepare}=await import('./reach.ts');
+    await prepare(page,catalog.screens[action.destination]!,[],async()=>{throw Error('Unexpected token submission')});
+    if (await field.inputValue()!=='example-only-workspace' || page.url()!==after.href || methods.join()!=='GET')
+      throw Error('Incorrect synthetic replacement input');
+    return {status:'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.label==='Start from the Starter Web receipt') {
     if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
         after.hash || heading!=='Start a project') throw Error('Incorrect starter release or import form');
@@ -1810,6 +1821,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             provider.scope.appId!==team+'-treedx' || provider.scope.environment!=='production')) ||
           (source?.startsWith('managed-app-identity-') && world.services.catalog.some(c=>c.capability==='identity')))
         throw Error('Unexpected saved TreeSeed installation');
+    } else if (action.destination==='managed-app-hosting-repair') {
+      const connection=world.access.byTeam.get(team!)?.find(item=>item.id==='railway');
+      if (source!=='managed-app-hosting-blocked' || world.installation.role!=='spoke' ||
+          team!=='product-engineering' || connection?.status!=='expired' ||
+          connection.railwayAccess?.method!=='workspace_token' || world.access.reviews.size)
+        throw Error('Expected expired workspace token before repair');
     } else if (action.label==='Start from the Starter Web receipt') {
       if (source!=='managed-app-catalog' || world.scenario!=='managed' || world.installation.role!=='spoke' ||
           team!=='product-engineering' || !world.editions.receipts.some(receipt=>receipt.teamId===team &&

@@ -30594,6 +30594,9 @@ screens:
       - label: Repair Railway connection
         destination: managed-app-hosting-repair
         kind: open
+        control: {role: link, name: Review Railway access}
+        via:
+          - {link: Connections, region: sidebar, screen: dashboard-teams-product-engineering-connections-bd106fe5}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
@@ -30621,7 +30624,9 @@ screens:
       finding: "Connection repair · Preserve the selected Railway workspace and return path after repair."
     implementation: interactive
     scenario: managed
-    url: /dashboard/teams/product-engineering/connections/railway?replace=1
+    # Expired workspace tokens already open the replacement form at the
+    # connection address. ?replace=1 requests replacement of a verified token.
+    url: /dashboard/teams/product-engineering/connections/railway
     evidence:
       - "Repair keeps the Internal Platfolio connection and intended provider scope visible."
     actions:

@@ -71,6 +71,17 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.destination==='managed-app-hosting-repair') {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-connections-bd106fe5'])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (trace.some(line=>!line.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(line=>/^GET (getConnection|getVault) /.test(line)),
+            ['GET getConnection 200  ','GET getVault 200  '])) return false;
+    }
+  }
   if (edge.action.label==='Start from the Starter Web receipt') {
     const result=edge.result;
     const path='/dashboard/teams/product-engineering/marketplace/acquisitions';
