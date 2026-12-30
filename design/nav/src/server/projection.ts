@@ -4,11 +4,10 @@ import type { APIContext } from 'astro';
 import type { PageInputs } from '../../../../apps/web/src/server/page-inputs.d.ts';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { gatewayDecision } from '../../../fixtures/scenarios/decisions.ts';
-import { providerPath } from '../../../fixtures/operations/providers.ts';
+import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
 import { agentInputs } from './agents.ts';
 import { invoiceInputs } from './billing.ts';
 import { decisionPage } from './decision.ts';
-import { grantInputs } from './grant.ts';
 import { inspectionPage } from './inspection.ts';
 import { selectionInputs } from './integration-destination.ts';
 
@@ -116,8 +115,9 @@ export async function projection(
         ? { recovery: { inspection } }
         : { administration: { inspection } };
   }
-  if (path === providerPath && query.has('grant') && w.scenario.startsWith('provider-')) {
-    const configuration = await grantInputs(entry);
-    return configuration instanceof Response ? configuration : { configuration };
+  if (path===providerPath && ctx.request.method==='POST' && query.has('grant') && w.scenario.startsWith('provider-')) {
+    const form=await ctx.request.clone().formData().catch(()=>null);
+    const resource=form?.get('resource');
+    if (typeof resource==='string') observeGrant(w,query.get('grant'),resource);
   }
 }

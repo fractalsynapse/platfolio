@@ -51,7 +51,7 @@ export function alternatePage(screen: Screen) {
   if ((submitted || Object.hasOwn(decisionScenarios, scenario)) && !gatewayDecision(scenario)) return decision;
   const host = applicationHost(screen);
   if (host) return host;
-  if (scenario.startsWith('provider-')) return query.has('grant') ? 'grant' : decision;
+  if (scenario.startsWith('provider-')) return query.has('grant') ? undefined : decision;
   if (
     query.has('invoice') &&
     (scenario.startsWith('commerce-development-invoice') || scenario === 'commerce-development-payment-due')

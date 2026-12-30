@@ -53,6 +53,10 @@ if (resource && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(()=>null);
   if (form?.get('resource') === resource.resource && resource.status === 'verified')
     return redirect('/dashboard/changes/' + encodeURIComponent(resource.planId));
+  // A matching selection may still be waiting on provider consent. Show
+  // the pending instructions without granting access or opening the plan.
+  if (form?.get('resource') === resource.resource && resource.status === 'pending')
+    return redirect(Astro.url.pathname + '?grant=' + encodeURIComponent(resource.task));
   resourceError = true;
 }
 if (read?.response.status === 404) return Astro.rewrite('/404');

@@ -24064,6 +24064,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-new-integration-github-import-review-5bb4dded
         kind: submit
+        providerGrant: import
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-scope-mismatch/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-scope-mismatch/compact-light.webp
@@ -24144,6 +24145,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-review-dd3190f9
         kind: submit
+        providerGrant: signin
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-light.webp
@@ -24264,6 +24266,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-review-19c40b3f
         kind: submit
+        providerGrant: railway
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-authorize/compact-light.webp
@@ -24323,6 +24326,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-review-e92c4de4
         kind: submit
+        providerGrant: bucket
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-light.webp
@@ -24422,6 +24426,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-authorize-1d845bbb
         kind: submit
+        providerGrant: railway
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-light.webp
@@ -24791,6 +24796,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72
         kind: submit
+        providerGrant: server
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-light.webp
@@ -24810,6 +24816,7 @@ screens:
       - label: "Verify access and continue"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a
         kind: submit
+        providerGrant: server
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-light.webp

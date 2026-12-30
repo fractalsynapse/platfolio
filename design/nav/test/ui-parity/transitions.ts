@@ -1,3 +1,5 @@
+import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
+import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
@@ -524,11 +526,29 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const dns=page.locator('[data-domain-results]');
   const priorDns=action.dnsProbe ? await dns.ariaSnapshot() : undefined;
   const beforeHeading = await page.locator('main h1, #kc-page-title').first().innerText({ timeout: 3000 });
+  let grantSubmitted=false;
+  if (action.providerGrant) {
+    const task=action.providerGrant;
+    const {resource,subject}=providerTasks[task];
+    const field=control.locator('xpath=ancestor::form').getByLabel('Authorized resource');
+    if (!world || before.pathname!==prefix+providerPath || before.search!=='?grant='+task ||
+        !await page.getByRole('heading',{name:subject,exact:true}).isVisible() ||
+        await field.inputValue({timeout:3000})!==(task==='import'?'other':'') ||
+        (task==='import' && !await page.getByRole('alert').filter({hasText:'does not match'}).isVisible()))
+      throw Error('Wrong initial provider resource');
+    await field.selectOption(resource,{timeout:3000});
+    if (!prefix && !observeGrant(world,task,await field.inputValue())) throw Error('Unexpected provider scope');
+  }
   const requests: number[] = [];
   const methods: string[] = [];
   page.on('response', (r) => {
     const request = r.request();
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      if (action.providerGrant && request.url()===before.href && request.method()==='POST') {
+        const form=new URLSearchParams(request.postData()??'');
+        grantSubmitted=form.getAll('resource').length===1 && form.get('resource')===providerTasks[action.providerGrant].resource &&
+          form.get('next')==='review';
+      }
       requests.push(r.status());
       methods.push(request.method());
     }
@@ -782,6 +802,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.providerGrant) {
+    const task=action.providerGrant;
+    const pending=catalog.screens[action.destination]?.state==='authorize';
+    const spec=providerTasks[task];
+    const connection=world?.access.byTeam.get('product-engineering')?.find(c=>c.id===spec.provider);
+    if (!grantSubmitted || requests.join()!=='303,200' || methods.join()!=='POST,GET' ||
+        path!==catalog.screens[action.destination]?.url || world?.providerPhase!==(pending?'authorize':'review') ||
+        connection?.status!==(pending?'pending':'verified') || connection.allowedResources?.join()!==(pending?'':spec.resource) ||
+        world.change?.plan.id!=='provider-'+task || world.change.approval || world.change.operation ||
+        (pending ? !await page.getByRole('status').filter({hasText:spec.changes[1]}).isVisible() :
+          !await page.getByRole('button',{name:spec.submit,exact:true}).isVisible()))
+      throw Error('Incorrect provider confirmation '+JSON.stringify([grantSubmitted,requests,methods,path,world?.providerPhase]));
+  }
   if (action.previousDestination && action.destination==='keycloak-sign-in') {
     const restart=name==='Resume sign-in' && !prefix;
     if (path!=='/sign-in' || after.hash || requests.join()!==(restart?'303,200':'200') ||

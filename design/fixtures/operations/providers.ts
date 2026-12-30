@@ -8,7 +8,7 @@ export const providerPath='/dashboard/teams/product-engineering/apps/studio-web/
 export function providerTask(w:World) {
   if (!Object.hasOwn(providerScenarios,w.scenario)) return;
   const {task,phase}=providerScenarios[w.scenario as keyof typeof providerScenarios];
-  return {...providerTasks[task],task,phase};
+  return {...providerTasks[task],task,phase:w.providerPhase ?? phase};
 }
 
 export function startProvider(w:World,authorized=false) {
@@ -45,4 +45,24 @@ export function startProvider(w:World,authorized=false) {
   if (!authorized && ['progress','verified','observed'].includes(phase)) {
     recordDecision(change,change.decision!,phase==='progress'?'verifying':'succeeded',phase==='observed'?proof+' '+resource:'');
   }
+}
+
+// Simulate a provider observation at resource submission. Selecting an unrelated
+// project must never advance the task or replace a previously approved plan.
+export function observeGrant(w:World, task:string|null, resource:string|null) {
+  const entry=providerTask(w);
+  const change=w.change;
+  if (!entry || entry.task!==task || entry.resource!==resource ||
+      !change || change.plan.id!=='provider-'+task || change.approval || change.operation ||
+      !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
+      !['needed','blocked','authorize'].includes(entry.phase)) return false;
+  const connection=w.access.byTeam.get(teamId)?.find(c=>c.id===entry.provider);
+  if (!connection || connection.status!=='pending' || connection.allowedResources?.length) return false;
+  if (entry.phase==='needed' && (task==='railway' || task==='server')) {
+    w.providerPhase='authorize';
+  } else {
+    startProvider(w,true);
+    w.providerPhase='review';
+  }
+  return true;
 }

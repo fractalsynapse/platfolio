@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { world } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { enroll } from '../../fixtures/operations/enrollment.ts';
-import { startProvider } from '../../fixtures/operations/providers.ts';
+import { observeGrant, startProvider } from '../../fixtures/operations/providers.ts';
 import { tick, transition } from '../../fixtures/operations/lifecycle.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
@@ -94,4 +94,25 @@ test('catalog and app reads bind declared MCP arguments to the same scoped recor
   assert.equal((await invokeTool(privateApp,'platfolio_get_app',{...request,other:1})).status,400);
   assert.equal(privateApp.toolTraces[0]?.operation,'getApp');
   assert.equal(privateApp.traces[0]?.operation,'getApp');
+});
+
+test('only a matching scoped resource advances a pending Railway grant, without approving it',()=>{
+  const {state}=app('provider-railway-needed');
+  startProvider(state);
+  const link=state.access.byTeam.get(path.teamId)!.find(c=>c.id==='railway')!;
+  const resource=link.evidence!.reference!;
+  assert.equal(observeGrant(state,'server',resource),false);
+  assert.equal(observeGrant(state,'railway','other'),false);
+  assert.equal(state.providerPhase,undefined);
+  assert.equal(observeGrant(state,'railway',resource),true);
+  assert.equal(state.providerPhase,'authorize');
+  assert.equal(link.status,'pending');
+  assert.deepEqual(link.allowedResources,[]);
+  assert.equal(observeGrant(state,'railway',resource),true);
+  assert.equal(state.providerPhase,'review');
+  assert.equal(link.status,'verified');
+  assert.deepEqual(link.allowedResources,[resource]);
+  assert.equal(observeGrant(state,'railway',resource),false);
+  assert.equal(state.change?.approval,undefined);
+  assert.equal(state.change?.operation,undefined);
 });

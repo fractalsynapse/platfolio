@@ -334,6 +334,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Review production promotion',region:'content'},id);
       assert.equal(action.via?.length,fresh?2:5,id);
     }
+    if (action.providerGrant!==undefined || (s.scenario?.startsWith('provider-') && s.url?.includes('?grant=') && action.label==='Verify access and continue')) {
+      const task=action.providerGrant;
+      assert.ok(task && ['import','signin','railway','server','bucket'].includes(task));
+      const staged=task==='railway' || task==='server';
+      assert.equal(action.label,'Verify access and continue');
+      assert.equal(action.kind,'submit');
+      assert.equal(s.scenario,'provider-'+task+'-'+s.state);
+      assert.ok(task==='import'?s.state==='blocked':s.state==='needed'||staged&&s.state==='authorize');
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant='+task);
+      const pending=staged && s.state==='needed';
+      assert.equal(screens[action.destination]?.scenario,'provider-'+task+(pending?'-authorize':'-review'));
+      assert.equal(screens[action.destination]?.url,pending?s.url:'/dashboard/changes/provider-'+task);
+    }
     if (action.memoryChange!==undefined || action.destination==='managed-app-resize-review') {
       assert.equal(id,'managed-app-resize-service');
       assert.equal(action.destination,'managed-app-resize-review');

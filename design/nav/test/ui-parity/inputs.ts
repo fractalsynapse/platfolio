@@ -8,7 +8,6 @@ import { entryOutcome } from '../../../fixtures/entities/outcome.ts';
 import { agentInputs } from '../../src/server/agents.ts';
 import { invoiceInputs } from '../../src/server/billing.ts';
 import { decisionPage } from '../../src/server/decision.ts';
-import { grantInputs } from '../../src/server/grant.ts';
 import { selectionInputs } from '../../src/server/integration-destination.ts';
 import { proposalInputs } from '../../src/server/proposal.ts';
 
@@ -50,8 +49,6 @@ async function project(screen: Screen, url: URL): Promise<PageInputs> {
       return { review: { decision: required(await decisionPage(entry, false)) } };
     case 'operation-decision':
       return { progress: { decision: required(await decisionPage(entry, true)) } };
-    case 'grant':
-      return { configuration: required(await grantInputs(entry)) };
     case 'inspection':
     case 'recovery-check': {
       const check = installationCheck(state, url.searchParams.get('inspect')!);
