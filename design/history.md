@@ -4454,12 +4454,15 @@ on a public hub. The proposed pilot admits one grant per eligible stable team an
 reviewed enrollment. Materialize the free grant under the budget transaction on first write; reads can show the eligible allowance without issuing an extra grant. Ordinary reporter intake can operate independently of the credit program.
 
 Use a first-party $0.50 USD per-credit monthly recurring price with a proposed sandbox range of
-1–1,000 extra units. The owner chooses the quantity or equivalent monthly budget. Zero stops
-renewal at period end. An approved quantity change uses the next eligible UTC invoice and
-leaves the calendar anchor and current funded cycle intact. A finalized invoice retains its terms.
-Read the exact account, mode, subscription, invoice, quantity, price, total and period before
-granting credits. A late payment belongs to its original period and enters billing reconciliation
-if that period has ended.
+1–1,000 extra units. The owner chooses the quantity or equivalent monthly budget. The
+December 30, 2026 decision replaces the scheduled first payment with a charge for the current UTC
+credit month. Grant the quoted whole units as soon as payment is verified while that month is open.
+Show the amount due now, when these credits expire, and the next renewal before checkout.
+Zero stops renewal at period end. An approved renewal quantity change uses the next eligible UTC
+invoice and leaves the calendar anchor and current funded cycle intact. A finalized invoice retains
+its terms. Read the exact account, mode, subscription, invoice, quantity, price, total and period
+before granting credits. A late payment belongs to its original period and enters billing
+reconciliation if that period has ended. [Current subscription design](reference/24-production-commerce-rollout.md#subscription-design)
 
 For a unit-priced partial refund, retain the whole units covered by the remaining confirmed
 credit payment. Reverse unused units first, then unserved reservations, then counted

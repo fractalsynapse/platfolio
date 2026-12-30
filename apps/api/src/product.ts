@@ -17,13 +17,14 @@ import { bindCommerceOrders } from './commerce-orders.ts';
 import { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
 import { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
 import { stripeDevelopment } from '../../control-plane/src/stripe-development.ts';
-import { stripeCheckout } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeCheckout, stripeConnection } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeCatalog } from '../../control-plane/src/stripe-catalog.ts';
 import { stripeConnect } from '../../control-plane/src/stripe-connect.ts';
 import { scoped } from '../../control-plane/src/capabilities.ts';
 import { bindSupportPriority } from './support-priority.ts';
 import { bindTeamPriority } from './team-priority.ts';
 import { publicProposalReaders } from './public-proposals.ts';
-import { enrollStagingPriorityTeam } from './staging-platform-store.ts';
+import { enablePriorityCreditProgram, enrollStagingPriorityTeam } from './staging-platform-store.ts';
 import { isPlatformCatalogOperation, loadStagingPlatform, stagingCheckoutPublication, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
@@ -703,10 +704,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
       const stripe = hostsMarketplace ? config.stripeCheckout : undefined;
       const sandboxStripe = stripe?.mode === 'sandbox' ? stripe : undefined;
-      const development = sandboxStripe?.development ? stripeDevelopment(sandboxStripe, fetchKeys) : undefined;
+      const development = stripe?.development ? stripeDevelopment(stripe, fetchKeys) : undefined;
       const creditCheckout = development ? {
         ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
-          ...(sandboxStripe?.checkout ? { marketplaceCheckoutPolicy: sandboxStripe.checkout } : {}) },
+          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
         async () => ({ ok: false, response: { status: 404, body: {} } })),
         projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
         testClockTime: development.testClockTime,
@@ -714,9 +715,32 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const supportDrafts = config.support?.role === 'private'
         ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
       const connect = sandboxStripe ? stripeConnect(sandboxStripe, fetchKeys) : undefined;
-      const coverage = sandboxStripe ? stripeCoverage(sandboxStripe, fetchKeys) : undefined;
+      const coverage = stripe ? stripeCoverage(stripe, fetchKeys) : undefined;
+      const catalogConnection = stripe?.checkout?.catalog ? stripeConnection(stripe, fetchKeys) : undefined;
+      const catalog = catalogConnection && stripe ? stripeCatalog(catalogConnection.call, stripe.mode === 'live') : undefined;
+      const syncCatalog = catalogConnection && catalog ? async (offer: Parameters<typeof catalog>[0]) => {
+        await catalogConnection.verifyAccount();
+        return catalog(offer);
+      } : undefined;
+      if (syncCatalog && config.marketplacePublisherTeam) {
+        const previous = await context.store.listSellerMarketplaceOffers(config.marketplacePublisherTeam);
+        for (const row of previous) {
+          if (row.offer.available && row.offer.kind === 'release' && !row.offer.connectedSeller) {
+            await syncCatalog(row).catch(() => context.logger.warn('The first-party Stripe catalog could not reconcile an active offer.'));
+          }
+        }
+      }
+      if (development?.immediateFunding) {
+        try {
+          const unit = await development.unitPrice();
+          if (unit) await development.initialPrice(unit);
+        } catch {
+          context.logger.warn('The first-party Stripe catalog could not reconcile priority credit prices.');
+        }
+      }
       const firstParty = hostsMarketplace && config.marketplacePublisherTeam
-        ? { teamId: config.marketplacePublisherTeam, ...(coverage ? { sandboxScope: coverage.scope } : {}) }
+        ? { teamId: config.marketplacePublisherTeam, ...(coverage ? { coverageScope: coverage.scope } : {}),
+          ...(syncCatalog ? { syncCatalog } : {}) }
         : undefined;
       const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
       const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
@@ -808,6 +832,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const developmentPilot = development?.config.pilot;
       const database = context.store.config;
+      const creditCatalog = stripe?.checkout?.catalog?.priorityCredits;
+      if (creditCatalog) {
+        if (proposalProject !== creditCatalog.projectId || !database.connectionString) {
+          throw new Error('Priority credits require the enabled hub proposal project and persistent storage.');
+        }
+        await enablePriorityCreditProgram(database.connectionString, database.schema, creditCatalog.projectId,
+          creditCatalog.cutoverMonth + '-01T00:00:00Z');
+      }
       if (previewSpec && development && developmentPilot && proposalProject === development.config.projectId && database.connectionString) {
         await enrollStagingPriorityTeam(database.connectionString, database.schema, proposalProject,
           developmentPilot.teamId, developmentPilot.cutoverMonth + '-01T00:00:00Z').catch(() => {
@@ -821,7 +853,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const checkoutPolicy = stripe?.checkout ?? { paused: stripe?.mode !== 'sandbox' };
       const commerce = bindCommerceOrders(contract, context, stripe && commerceProvider
         ? marketplaceCheckout(scoped, true, commerceProvider, undefined, undefined,
-          connect, checkoutPolicy)
+          connect, checkoutPolicy, coverage)
         : undefined, checkoutPolicy.paused, creditCheckout,
         previewSpec ? async (teamId, quote) => stagingCheckoutPublication(await preview, teamId, quote) : undefined);
       const feedbackReporter = bindFeedbackReporter(contract, context, config.support, fetchKeys);

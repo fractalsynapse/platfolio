@@ -18,6 +18,23 @@ Run `pnpm run design` first. Use the [readable index](http://127.0.0.1:4328/refe
 compare the current screen with its archived images. The notes below describe the original work.
 Draft labels in those notes preserve the status at capture time. See [index.yaml](../index.yaml) for current status.
 
+## Subscription workflow review
+
+The existing viewer states provide the layout and navigation references. The December 30,
+2026 design updates the required copy and outcomes below. The archived images still show
+their original billing evidence. [Subscription design](../reference/24-production-commerce-rollout.md#subscription-design)
+
+| State | Revision to review | Desktop | Compact |
+| --- | --- | --- | --- |
+| Review first credit purchase | Show the charge due now, credits funded by that payment, their UTC expiry, and the next renewal. | [Desktop](viewer.html#capture/dashboard/teams/harbor-studio/development/team-credits-draft/purchase/light.webp) | [Compact](viewer.html#capture/dashboard/teams/harbor-studio/development/team-credits-draft/purchase/compact-light.webp) |
+| Payment pending | Show that the existing allowance remains available while payment is verified. | [Desktop](viewer.html#capture/dashboard/teams/harbor-studio/orders/development-inv-1042/team-credits-draft/pending/light.webp) | [Compact](viewer.html#capture/dashboard/teams/harbor-studio/orders/development-inv-1042/team-credits-draft/pending/compact-light.webp) |
+| Confirmed invoice and credit balance | Reuse the funded balance layout for the first confirmed invoice and link to Proposal priorities. | [Desktop](viewer.html#capture/dashboard/teams/harbor-studio/development/team-credits-draft/payment-recovered/light.webp) | [Compact](viewer.html#capture/dashboard/teams/harbor-studio/development/team-credits-draft/payment-recovered/compact-light.webp) |
+| Platform coverage ended | Keep the exact acquired release and its receipt accessible. State that the buyer can run or restore acquired versions and needs coverage for new acquisitions. | [Desktop](viewer.html#capture/dashboard/teams/harbor-studio/orders/pf-1042/coverage-ended/light.webp) | [Compact](viewer.html#capture/dashboard/teams/harbor-studio/orders/pf-1042/coverage-ended/compact-light.webp) |
+| Open an acquired release after coverage ends | Show the existing receipt and the availability of the retained artifacts for recovery. | [Desktop](viewer.html#capture/dashboard/teams/product-engineering/marketplace/acquisitions/coverage-ended/light.webp) | [Compact](viewer.html#capture/dashboard/teams/product-engineering/marketplace/acquisitions/coverage-ended/compact-light.webp) |
+
+The historical **First invoice scheduled** capture documents the earlier next-month
+start. The first purchase now uses the review, pending payment, and confirmed balance states.
+
 ## Draft organization starter repositories
 
 The existing starter workflow includes a new repository form, an occupied-name state, the approval, and the verified outcome. All screens reuse the existing chrome and have light and dark variants. [Workflow and acceptance](../history.md#31-start-a-new-source-project-from-a-starter-template)

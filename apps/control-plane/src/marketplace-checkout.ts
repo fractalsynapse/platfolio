@@ -64,7 +64,13 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
     if (approval) return releaseAllowed(buyerTeamId, quote);
     if (connectApproval) return connectAllowed(buyerTeamId, quote);
+    if (policy.catalog) return catalogAllowed(quote);
     return !coveragePilot || coverageAllowed(buyerTeamId, quote, 'purchase');
+  }
+
+  function catalogAllowed(quote: MarketplaceOfferRevision) {
+    return policy.catalog?.sellerTeamId === quote.sellerTeamId && quote.offer.kind === 'release' &&
+      !quote.offer.connectedSeller && quote.offer.price.currency === 'USD';
   }
 
   async function start(store: OrderWriter, record: MarketplaceOrderRecord): Promise<
@@ -74,6 +80,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     const { order, sessionRef, providerScope } = record;
     const processor = providerFor(providerScope);
     if (!processor) throw new Error('The original processor account is unavailable.');
+    if (policy.catalog && (processor !== provider || !catalogAllowed(order.quote))) return { blocked: limited() };
     if (coveragePilot && (processor !== provider || order.connectFeeMinor !== undefined ||
         !coverageAllowed(order.buyerTeamId, order.quote, order.purpose))) return { blocked: limited() };
     if (connectApproval && (processor !== connect?.provider || order.connectFeeMinor === undefined ||
@@ -142,9 +149,9 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         input.revision !== approval.revision || input.purpose !== 'purchase')) return limited();
     const operation = 'beginMarketplaceCheckout';
     try {
-      if (policy.firstPartyRelease) {
+      if (policy.firstPartyRelease || policy.catalog) {
         const quote = await store.getMarketplaceOffer(input.offerId);
-        if (!quote || !releaseAllowed(teamId, quote)) return limited();
+        if (!quote || input.revision !== quote.revision || !canStartQuote(teamId, quote)) return limited();
       }
       if (coveragePilot) {
         if (teamId !== coveragePilot.oneTime.buyerTeamId && teamId !== coveragePilot.monthly.buyerTeamId) return limited();

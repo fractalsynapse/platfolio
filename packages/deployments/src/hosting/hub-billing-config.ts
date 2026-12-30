@@ -34,6 +34,13 @@ export const ReleaseCheckoutPilotSchema = z.strictObject({ ...checkoutTeams, ...
 export const FirstPartyReleaseCheckoutSchema = z.strictObject({
   kind: z.literal('first_party_release'), ...checkoutTeams, ...checkoutOffer,
 }).refine(separateCheckoutTeams);
+export const CatalogCheckoutSchema = z.strictObject({
+  kind: z.literal('marketplace'), sellerTeamId: checkoutTeamId,
+  priorityCredits: z.strictObject({
+    projectId: DevelopmentBillingConfigSchema.shape.projectId,
+    cutoverMonth: z.string().regex(/^20[0-9]{2}-(0[1-9]|1[0-2])$/),
+  }).optional(),
+});
 const coverageOffer = z.strictObject({ ...checkoutOffer, buyerTeamId: checkoutTeamId });
 export const CoverageCheckoutPilotSchema = z.strictObject({
   kind: z.literal('sandbox_coverage'), sellerTeamId: checkoutTeamId,
@@ -49,6 +56,7 @@ export interface MarketplaceCheckoutPolicy {
   paused: boolean;
   pilot?: z.infer<typeof ReleaseCheckoutPilotSchema>;
   firstPartyRelease?: z.infer<typeof FirstPartyReleaseCheckoutSchema>;
+  catalog?: z.infer<typeof CatalogCheckoutSchema>;
   coveragePilot?: z.infer<typeof CoverageCheckoutPilotSchema>;
   connectPilot?: z.infer<typeof ConnectCheckoutPilotSchema>;
 }

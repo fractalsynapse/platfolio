@@ -44,6 +44,11 @@ export const DevelopmentSubscriptionSchema = z.object({
   status: z.enum(['checkout', 'scheduled', 'active', 'past-due', 'canceled']),
   renews: z.boolean(),
   next: DevelopmentPriceSchema,
+  initialInvoice: z.strictObject({
+    price: DevelopmentPriceSchema,
+    customerRef: z.string().regex(/^cus_[A-Za-z0-9]+$/).optional(),
+    invoiceRef: z.string().regex(/^in_[A-Za-z0-9]+$/).optional(),
+  }).optional(),
   sessionRef: z.string().optional(),
   subscriptionRef: z.string().optional(),
   renewalRevision: z.number().int().nonnegative().optional(),
@@ -62,6 +67,7 @@ export const DevelopmentPeriodSchema = z.object({
   cycleEnd: z.iso.datetime(),
   payment: z.enum(['unpaid', 'paid', 'refunded']),
   netPaidCredits: z.number().int().min(0).max(1000).optional(),
+  late: z.literal(true).optional(),
   price: DevelopmentPriceSchema,
 }).strict();
 export type DevelopmentPeriod = z.infer<typeof DevelopmentPeriodSchema>;

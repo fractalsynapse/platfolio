@@ -350,8 +350,13 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       stripePolicy.pilot || stripePolicy.connectPilot || stripePolicy.coveragePilot)) {
     throw new Error('First-party checkout requires the configured marketplace publisher and one checkout policy.');
   }
-  if (config.stripeCheckout?.mode === 'live' && stripePolicy?.paused === false && !stripePolicy.pilot && !stripePolicy.firstPartyRelease) {
-    throw new Error('Opening live Stripe checkout requires an approved release pilot or first-party release.');
+  if (stripePolicy?.catalog && (stripePolicy.catalog.sellerTeamId !== config.marketplacePublisherTeam ||
+      stripePolicy.pilot || stripePolicy.firstPartyRelease || stripePolicy.connectPilot || stripePolicy.coveragePilot)) {
+    throw new Error('Catalog checkout requires the configured marketplace publisher and one checkout policy.');
+  }
+  if (config.stripeCheckout?.mode === 'live' && stripePolicy?.paused === false &&
+      !stripePolicy.pilot && !stripePolicy.firstPartyRelease && !stripePolicy.catalog) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot or marketplace catalog.');
   }
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
@@ -466,7 +471,8 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
           marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
         ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
-        ...(config.stripeCheckout?.mode === 'sandbox' ? { marketplaceCoverage: stripeCoverage(config.stripeCheckout, fetchImpl)! } : {}),
+        ...(config.stripeCheckout && (config.stripeCheckout.mode === 'sandbox' || config.stripeCheckout.checkout?.catalog) ?
+          { marketplaceCoverage: stripeCoverage(config.stripeCheckout, fetchImpl)! } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),

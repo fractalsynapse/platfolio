@@ -4444,7 +4444,7 @@ export interface paths {
         };
         /**
          * Read the exact offer revision, eligibility, and price for the buyer team
-         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity and return the exact monthly charge and first eligible billing period.
+         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity and return the exact monthly charge and first eligible credit period. For immediate funding, return the current credit month's dates, the payment due now, and the next renewal date.
          */
         get: operations["quoteOffer"];
         put?: never;
@@ -4508,7 +4508,7 @@ export interface paths {
         put?: never;
         /**
          * Start or resume Checkout for the exact approved offer terms
-         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
+         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period. An immediate-funded offer uses a Stripe-hosted first invoice for the current period and returns that same open invoice on retry. An outdated credit period requires a new review. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
          */
         post: operations["startCheckout"];
         delete?: never;
@@ -9487,6 +9487,8 @@ export interface components {
             amount: components["schemas"]["Price"];
             periodStartsAt?: components["schemas"]["Timestamp"];
             periodEndsAt?: components["schemas"]["Timestamp"];
+            /** @constant */
+            creditFunding?: "reconciliation_required";
             paymentRecovery?: components["schemas"]["Link"];
         };
         OrderInvoicePage: {
@@ -9939,6 +9941,11 @@ export interface components {
             unitAmountMinor: 50;
             monthlyPrice: components["schemas"]["Price"];
             effectiveAt: components["schemas"]["Timestamp"];
+            initialPayment?: {
+                amount: components["schemas"]["Price"];
+                periodEndsAt: components["schemas"]["Timestamp"];
+                nextRenewalAt: components["schemas"]["Timestamp"];
+            };
         };
         Credits: {
             periodId: components["schemas"]["Id"];
