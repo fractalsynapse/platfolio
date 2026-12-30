@@ -572,6 +572,17 @@ export function accepted(edge: Edge) {
     }
   }
   const handover=edge.action.destination==='dashboard-operations-export-workbench-staging-b641525e';
+  if (edge.action.agentApply) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      const trace=edge.contracts[side].filter(v=>!v.startsWith('GET '));
+      if (!('requests' in row) || !isDeepStrictEqual(row.requests,[303,200,200,200,200]) ||
+          !isDeepStrictEqual(trace,['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest '])) return false;
+    }
+  }
   if (edge.action.observeThrough==='waiting' || handover) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     const matches=[edge.action.destination];

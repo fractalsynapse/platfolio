@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { world } from '../../fixtures/entities/world.ts';
-import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { decisions, decisionScenarios, gatewayDecision } from '../../fixtures/scenarios/decisions.ts';
@@ -72,4 +72,26 @@ test('only a human can unlock the reviewed agent action and a readiness retry ke
   tick(blocked.change,operationId);
   assert.equal(blocked.change.operation?.id,operationId);
   assert.equal(blocked.change.operation?.state,'succeeded');
+});
+
+test('GR-061 consumes one matching human approval for Studio Web staging only',async()=>{
+  const {state,change,approve}=example('review-mcp-redeploy-studio-web-staging');
+  assert.equal((await applyStagingRedeploy(state)).status,409);
+  const receipt=await approve();
+  assert.equal(receipt.response.status,200);
+  const {plan}=change;
+  plan.scope.environment='production';
+  assert.equal((await applyStagingRedeploy(state)).status,409);
+  plan.scope.environment='staging';
+  const digest=plan.digest;
+  plan.digest='sha256:'+'f'.repeat(64);
+  assert.equal((await applyStagingRedeploy(state)).status,409);
+  plan.digest=digest;
+  assert.equal(change.operation,undefined);
+  assert.equal(state.toolTraces.length,0);
+  assert.equal((await applyStagingRedeploy(state)).status,202);
+  assert.equal((await applyStagingRedeploy(state)).status,409);
+  assert.equal(state.toolTraces.length,1);
+  assert.equal(state.toolTraces[0]?.handoff,receipt.data?.id);
+  assert.equal(state.traces.filter(row=>row.operation==='applyPlan').length,1);
 });

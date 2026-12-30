@@ -1190,6 +1190,14 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(seed?.phase,action.observeThrough,id);
       }
     }
+    if (action.agentApply!==undefined || action.label==='Approve redeploy' && s.scenario==='review-mcp-redeploy-studio-web-staging') {
+      assert.equal(s.scenario,'review-mcp-redeploy-studio-web-staging');
+      assert.equal(action.agentApply,true);
+      assert.equal(action.label,'Approve redeploy');
+      assert.equal(action.observeThrough,'applying');
+      assert.equal(screens[action.destination]?.scenario,'job-mcp-redeploy-studio-web-staging');
+      assert.equal(action.expectedHeading,screens[action.destination]?.title);
+    }
     if (action.progressEvent==='rollback-verified') {
       assert.equal(s.scenario,'rollback-verifying');
       assert.equal(action.destination,'rollback-verified');

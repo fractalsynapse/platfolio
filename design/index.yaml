@@ -9414,6 +9414,8 @@ screens:
         destination: dashboard-operations-mcp-redeploy-studio-web-staging-fe551f4c
         kind: submit
         expectedHeading: "Agent submitted one operation with the human approval"
+        agentApply: true
+        observeThrough: applying
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open

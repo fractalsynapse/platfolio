@@ -24,7 +24,7 @@ import { world, observeFieldNotes } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
-import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { notifyRelease } from '../../fixtures/entities/world.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
@@ -204,6 +204,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
     http:run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+  if (path==='/events/agent' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply))
+      return new Response(null,{status:403});
+    return applyStagingRedeploy(w);
+  }
   if (path === '/mcp' && ctx.request.method==='POST') {
     const request = await ctx.request.json().catch(()=>null);
     if (typeof request?.name!=='string') return new Response('Expected a tool name',{status:400});

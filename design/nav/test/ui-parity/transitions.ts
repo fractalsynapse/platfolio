@@ -956,7 +956,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await page.getByText('Studio Sandbox launch stopped partway',{exact:true}).count())
       throw Error('Incorrect unread marketplace filter');
   }
-  if (action.observeThrough && action.control?.name==='Review and connect') {
+  if (action.agentApply) {
+    if (!world || methods.join()!=='POST,GET' || requests.join()!=='303,200')
+      throw Error('Expected a human approval only');
+    const {agentHandoff}=await import('./agent.ts');
+    const operation=await agentHandoff(page,prefix,world,before);
+    const failure=await watch(operation,before);
+    if (failure) return failure;
+    const heading=await page.locator('main h1').innerText();
+    const path=operation.slice(prefix.length);
+    if (heading!==action.expectedHeading || path!==catalog.screens[action.destination]?.url ||
+        methods.join()!=='POST,GET,GET,GET,GET' || requests.join()!=='303,200,200,200,200')
+      throw Error('Unexpected agent operation '+JSON.stringify([heading,path,methods,requests]));
+    return {status:'ambiguous destination',heading,path,methods,requests};
+  } else if (action.observeThrough && action.control?.name==='Review and connect') {
     const change=world?.change;
     const id=change?.plan.id;
     const binding=world?.services.bindings.find(b=>b.id==='access');
