@@ -173,14 +173,15 @@ test('catalog policies are constrained, including on proposed screens and synthe
   }
 });
 
-test('the feedback API fixture requires the isolated origin and a one-use frame handoff', async (t) => {
+for(const scenario of ['report-list','report-attachments'] as const)
+test('the feedback API fixture requires the isolated origin and a one-use frame handoff '+scenario, async (t) => {
   const { createServer } = await import('node:http');
   const { listen } = await import('../server.ts');
   const { session, reset } = await import('../../../fixtures/runtime/session.ts');
   const { reporterApi } = await import('./reach-feedback.ts');
   const origin = 'http://127.0.0.1:4328';
   const id = crypto.randomUUID();
-  const state = session(id, 'local-review', 'report-list', origin).state;
+  const state = session(id, 'local-review', scenario, origin).state;
   const respond = reporterApi(state);
   const server = createServer(async (req, res) => {
     const result = await respond(req);
@@ -217,6 +218,16 @@ test('the feedback API fixture requires the isolated origin and a one-use frame 
     items[0].message,
   );
   assert.ok(state.reports.has('pf-1047'));
+  if(scenario==='report-list') return;
+  const file=items[0].attachments[0];
+  assert.equal(file.name,'dns-check.txt');
+  assert.equal(items[1].attachments,undefined);
+  const download=(id:string)=>request('/reports/'+id+'/attachments/'+file.id,sessionCredential);
+  const evidence=await download(items[0].id);
+  assert.equal(evidence.status,200);
+  assert.equal(await evidence.text(),'Expected CNAME for preview.studio.example');
+  assert.equal((await download(items[1].id)).status,404);
+  assert.equal((await download(items[2].id)).status,404);
 });
 
 test('repeat captures flag instability and never turn a failed first observation into fixture approval', () => {

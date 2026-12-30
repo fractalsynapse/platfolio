@@ -46,13 +46,13 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
     if (mode==='replied') thread.push({id:'answer',authorKind:'reporter',createdAt:time,message:'Only after reloading the whole page.'});
     if (mode==='attachments') {
       const file=new File(['Expected CNAME for preview.studio.example'],'dns-check.txt',{type:'text/plain'});
-      const metadata={id:'evidence',name:file.name,mediaType:file.type,sizeBytes:file.size};
+      const metadata={id:'00000000-0000-4000-8000-000000000047',name:file.name,mediaType:file.type,sizeBytes:file.size};
       attachments.set(metadata.id,{metadata,file});
       report.attachments=[metadata];
     }
     messages.set(report.id,thread);
     reports.set(report.id,report);
-    reports.set('pf-1040',{...report,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
+    reports.set('pf-1040',{...report,attachments:undefined,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
     reports.set('pf-1024',{id:'pf-1024',kind:'idea',context,createdAt:time,message:'Show the applied version in Deployments',status:'delivered',proposalId:'restore-diff'});
     intents.set('review-dns',{id:'review-dns',reportId:report.id,credits:3,confirmed:mode==='confirmed',stale:mode==='stale'});
   }
