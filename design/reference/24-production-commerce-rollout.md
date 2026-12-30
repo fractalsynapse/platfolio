@@ -43,7 +43,31 @@ is historical evidence.
 
 ## 4. One attended live purchase
 
+The configured first-party publisher's Hub owner can draft, review, activate or withdraw a one-time
+offer for an exact published paid-access release with Stripe off or checkout paused. The price is
+$0.50–$1.00 USD for this pilot. Offer activation records terms and does not issue a Checkout session.
+An active offer remains subject to the separate live account, buyer, exact revision and one-order
+checkout gates. Recurring coverage and connected-seller authoring remain sandbox workflows.
+
 1. Before live configuration, confirm the authorized Stripe account and legal seller, approved currency and jurisdiction, tax treatment, settlement account, refund terms and who can pause checkout or revoke the credential. Use a dedicated restricted live server key and a separate production webhook signing secret supplied through protected CI and Railway secret storage. Grant only the Checkout and read-back permissions required by the verified adapter. Keep refunds manual in Stripe Dashboard and exclude payout, transfer, bank-account and refund write permissions from the app key. Set alerts for webhook failure, queued work and paid-but-unfulfilled orders. [Stripe restricted keys](https://docs.stripe.com/keys-best-practices#customize-api-access-with-restricted-api-keys)
 2. Connect Stripe while checkout is paused. Verify the Stripe endpoint, account, scope and protected configuration. Complete synthetic checkout and refund rehearsals in the sandbox. For the first live sale, select a buyer who genuinely wants the release and has their own authorized team and enrolled spoke. Confirm the exact offer revision and amount with the maintainer. Approve the live window independently of the software release and cleanup. Ask the buyer to confirm the total and seller in Stripe's hosted Checkout before paying. [Stripe testing rules](https://docs.stripe.com/testing#use-test-cards)
 3. Pause checkout immediately afterward and expire any remaining open sessions. Keep processing enabled. For an urgent pause, set `PLATFOLIO_STRIPE_CHECKOUT=paused` on the production Railway API and in protected CI so a rerun preserves it. Confirm the active deployment refuses new checkout. Match one Stripe charge, one order, one receipt, and the expected digest on the buyer's spoke. Verify the release launches and recovers from its retained copy. Compare Stripe's gross charge, fee and net balance entry with the order. If the buyer has a legitimate refund under the published terms, approve it separately, issue it manually, and match the refund and resulting access in both systems. Record evidence without storing card data or Stripe secrets.
 4. On any mismatch, leave checkout paused, keep the worker and webhook connected, reconcile with Stripe, and preserve the order database and receipt history. If credentials are compromised, revoke and replace the key, preserve accounting records, and verify reconciliation after rotation. Use forward fixes once payment records exist. Review the actual Stripe settlement before increasing exposure. Recurring billing needs its own invoice, failure, renewal and cancellation acceptance. Connect needs its own seller, refund, dispute and payout audit, including who covers negative balances. [Stripe Connect balances](https://docs.stripe.com/connect/account-balances)
+
+### Protected settings for the first live window
+
+Keep `PLATFOLIO_STRIPE_MODE=off` and `PLATFOLIO_STRIPE_CHECKOUT=paused` until the verified release is deployed and the live account is approved. In the protected `production-hub` environment, set `PLATFOLIO_STRIPE_ACCOUNT` to the expected Stripe account ID. Store the restricted live server key as `PLATFOLIO_STRIPE_KEY` and the live endpoint signing secret as `PLATFOLIO_STRIPE_WEBHOOK_SECRET`. Use Checkout Sessions write access and read access for account identity, payment intents, charges and refunds. Checkout sends an inline fixed USD price with adaptive pricing and automatic tax disabled. Confirm the merchant can honor the $1.00 total before opening checkout. [Restricted keys](https://docs.stripe.com/keys-best-practices#customize-api-access-with-restricted-api-keys)
+
+In Stripe Workbench Live, select **Your account** and **Snapshot** for an event destination at `https://api.platfolio.dev/api/v2/webhooks/stripe`. Subscribe to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated` and `refund.failed`. Verify the configured account and signed endpoint while checkout remains paused. Keep a separate Stripe Dashboard operator for manual refunds and session expiry. [Stripe event destinations](https://docs.stripe.com/webhooks#set-up-your-endpoint)
+
+Set the protected `PLATFOLIO_STRIPE_RELEASE_PILOT` variable only after confirming a separate buyer team and its enrolled spoke. The production Shared Identity pilot uses the exact offer below. Replace the buyer placeholder with the admitted team's stable Hub ID. This variable scopes the purchase and does not open checkout.
+
+```json
+{
+  "buyerTeamId": "APPROVED_BUYER_TEAM_ID",
+  "sellerTeamId": "APPROVED_SELLER_TEAM_ID",
+  "offerId": "167d49b1-052b-4bdd-872d-9765e0e5fd2c",
+  "revision": 2,
+  "amountMinor": 100
+}
+```

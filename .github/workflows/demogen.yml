@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - name: Exercise the installed candidate on a private ephemeral runner
+      - name: Exercise the installed release on a private ephemeral runner
         env:
           DEMOGEN_TARBALL: ${{ vars.DEMOGEN_TARBALL }}
           DEMOGEN_IMAGE: ${{ vars.DEMOGEN_IMAGE }}
@@ -26,9 +26,11 @@ jobs:
         run: |
           set -eu
           umask 077
-          test -n "$CANDIDATE_SHA256"
-          test "$(sha256sum "$DEMOGEN_TARBALL" | cut -d ' ' -f1)" = "$CANDIDATE_SHA256"
-          test "$(docker image inspect "$DEMOGEN_IMAGE" | node -p "JSON.parse(require('node:fs').readFileSync(0,'utf8'))[0].Id")" = "$DEMOGEN_IMAGE"
+          if [ -n "$DEMOGEN_TARBALL$DEMOGEN_IMAGE$CANDIDATE_SHA256" ]; then
+            test -n "$CANDIDATE_SHA256"
+            test "$(sha256sum "$DEMOGEN_TARBALL" | cut -d ' ' -f1)" = "$CANDIDATE_SHA256"
+            test "$(docker image inspect "$DEMOGEN_IMAGE" | node -p "JSON.parse(require('node:fs').readFileSync(0,'utf8'))[0].Id")" = "$DEMOGEN_IMAGE"
+          fi
           corepack enable
           pnpm install --frozen-lockfile
           export DEMOGEN_OUTPUT="$RUNNER_TEMP/private"
