@@ -29008,6 +29008,7 @@ screens:
       - label: "Private spoke sign-in"
         destination: realms-platfolio-protocol-openid-connect-auth-spoke-07343792
         kind: recovery
+        control: {role: link, name: Back to sign in}
     references:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/light.webp

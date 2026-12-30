@@ -950,6 +950,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.label==='Private spoke sign-in') {
+    if (path!=='/sign-in?step=private' || path!==catalog.screens[action.destination]?.url ||
+        methods.join()!=='GET,GET' || requests.join()!=='303,200' ||
+        !await page.locator('#kc-form-login #kc-login').isVisible() ||
+        await page.locator('#kc-register,#social-github,#platfolio-hub-link:visible').count())
+      throw Error('Expected private sign-in after unavailable mail '+JSON.stringify({path,methods,requests}));
+    return {status:'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.identityForm) {
     const count=action.identityForm==='recovery'?2:1;
     if (methods.length!==count || requests.length!==count || requests.some(n=>n!==200) ||

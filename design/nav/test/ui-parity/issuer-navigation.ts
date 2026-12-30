@@ -42,7 +42,7 @@ function bindSubmission(path: string, html: string) {
     for (const form of document.forms) form.noValidate = true;
   </script></body>`);
 }
-export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string, owner?: {origin:string;handle:string}) {
+export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string, owner?: {origin:string;handle:string}, privateRealm=false) {
   const mailbox:IdentityMailbox={};
   const server = createServer(async (req, res) => {
     try {
@@ -62,6 +62,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (url.origin !== origin) return void res.writeHead(403).end();
       const mail=!url.search && readVerification(mailbox,url.pathname,'');
       if (mail) return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
+      if (privateRealm && req.url==='/sign-in')
+        return void res.writeHead(303,{location:'/sign-in?step=private'}).end();
       const destination = continuations.get(url.pathname);
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;

@@ -359,6 +359,7 @@ async function runCase(
           () => (site ??= service.prepare(id, 'public', '/').then((p) => p.origin)),
           step==='github' || step==='retry' ? design+prefix : undefined,
           owner ? {origin:owner.origin,handle} : undefined,
+          s.scenario==='identity-private',
         )
       : undefined;
     const challenge = new URL('/realms/platfolio/design/' + step, broker?.origin ?? keycloak.origin);
