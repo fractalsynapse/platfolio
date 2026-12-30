@@ -81,7 +81,8 @@
     "ui:addresses": "tsx design/nav/test/ui-parity/addresses.ts",
     "ui:impact": "tsx design/nav/test/ui-parity/cli.ts check --changed",
     "ui:verify": "pnpm run design:verify && pnpm run ui:clock && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
-    "design:verify": "pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay"
+    "design:reviews:test": "tsx --test design/nav/test/reviews.test.ts && pnpm --filter @platfolio/design build && tsx design/nav/test/review-browser.ts",
+    "design:verify": "pnpm run design:reviews:check && pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay && tsx design/nav/test/review-browser.ts"
   },
   "devDependencies": {
     "@astrojs/compiler": "4.0.0",
