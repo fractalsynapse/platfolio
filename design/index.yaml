@@ -31229,6 +31229,12 @@ screens:
     evidence:
       - "Rotation review names the affected binding and consuming application."
     actions:
+      - label: Review failed credential verification
+        destination: managed-app-rotation-retry
+        kind: submit
+        observeThrough: failed
+        expectedHeading: App deployment
+        control: {role: button, name: Approve credential renewal}
       - label: Approve rotation
         destination: managed-app-rotation-verified
         kind: open
@@ -31255,7 +31261,7 @@ screens:
       finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
-    url: /dashboard/operations/managed-renew?attention=1
+    url: /dashboard/operations/managed-renew
     evidence:
       - "Failed verification identifies the rotation step requiring recovery and keeps secret values hidden."
     actions:

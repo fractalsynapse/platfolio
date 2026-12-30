@@ -41,6 +41,7 @@ export const lifecycle = {
 } as const satisfies Record<string,Seed>;
 
 export interface Change {
+  failCredentialCheck?:true;
   verification?: Model['AppHandoverVerification'];
   decision?: DecisionSeed;
   summary?: string;
@@ -139,9 +140,24 @@ export function transition(change:Change,state:Stage) {
   return operation;
 }
 // Advance on a progress poll, never on an ordinary reload or a trace read.
+export function expectCredentialFailure(change:Change|undefined) {
+  if (!change || change.plan.id!=='managed-renew' || change.plan.action!=='redeploy' ||
+      change.plan.scope.appId!=='product-engineering-research-library' ||
+      change.plan.scope.environment!=='production' || !change.decision || change.operation ||
+      change.approval || change.failCredentialCheck) return false;
+  change.failCredentialCheck=true;
+  return true;
+}
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
   if (change.decision && change.operation.state==='waiting') return;
+  if (change.failCredentialCheck && change.decision && change.operation.state==='verifying' &&
+      change.plan.id==='managed-renew' && change.operation.planId===change.plan.id &&
+      change.approval?.digest===change.plan.digest && change.approval.planId===change.plan.id) {
+    delete change.failCredentialCheck;
+    recordDecision(change,change.decision,'failed','Research Library could not verify the replacement TreeDX credential.');
+    return;
+  }
   const next:Partial<Record<Stage,Stage>> = {waiting:'verifying',queued:'applying',applying:'verifying',verifying:'succeeded'};
   const state = next[change.operation.state];
   if (state) transition(change,state);

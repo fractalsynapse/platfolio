@@ -909,12 +909,20 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Approve and deploy'});
       assert.equal(action.observeThrough,'succeeded');
       assert.equal(action.expectedHeading,'Deployment verified');
+    } else if (action.observeThrough==='failed' || action.destination==='managed-app-rotation-retry') {
+      assert.equal(id,'managed-app-rotation-review');
+      assert.equal(action.kind,'submit');
+      assert.equal(action.observeThrough,'failed');
+      assert.equal(action.destination,'managed-app-rotation-retry');
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/managed-renew');
+      assert.deepEqual(action.control,{role:'button',name:'Approve credential renewal'});
+      assert.equal(action.expectedHeading,'App deployment');
     } else if (action.observeThrough !== undefined && s.scenario==='managed') {
       const retry=id==='managed-app-rotation-retry';
       const resize=id==='managed-app-resize-review';
       assert.ok(retry || resize || id==='managed-app-rotation-review',id);
       const plan=resize?'managed-resize':'managed-renew';
-      assert.equal(s.url,retry?'/dashboard/operations/managed-renew?attention=1':
+      assert.equal(s.url,retry?'/dashboard/operations/managed-renew':
         '/dashboard/changes/'+plan+(resize?'':'?setup=renewal'));
       assert.equal(action.kind,'open');
       assert.equal(action.destination,resize?'managed-app-resize-verified':'managed-app-rotation-verified');

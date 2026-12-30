@@ -2,7 +2,7 @@ import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
-import { tick, progressObservation } from '../../../fixtures/operations/lifecycle.ts';
+import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
@@ -951,6 +951,12 @@ async function runCase(
         // Deliver the same external observation to the web API fixture.
         if (!observeAppDomain(run.state,action.dnsProbe))
           throw Error('Unexpected application DNS observation');
+      }
+      if (action.observeThrough==='failed') {
+        const response=await fetch(design+prefix+'/events/credential-check',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !expectCredentialFailure(run.state.change))
+          throw Error('Expected an unsubmitted credential renewal');
+        anonymousChecks.push('provider:credential-check-failed');
       }
       if (action.serviceEvent) {
         const event=action.serviceEvent;

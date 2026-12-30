@@ -30,3 +30,23 @@ test('service observations refuse the wrong grant state, deployment or role',()=
   assert.ok(!observeService(w,'archives-published'));
   assert.equal(w.services.bindings.find(b=>b.serviceId==='treedx')?.state,'ready');
 });
+
+test('a failed replacement credential is reported only on the approved verification poll',async()=>{
+  const {approve,expectCredentialFailure,tick,transition}=await import('../../fixtures/operations/lifecycle.ts');
+  const change=setup('rotation-review').change!;
+  assert.ok(!expectCredentialFailure(setup('resize-review').change));
+  assert.ok(expectCredentialFailure(change));
+  assert.ok(!expectCredentialFailure(change));
+  assert.equal(change.operation,undefined);
+  approve(change);
+  transition(change,'queued');
+  const state=()=>change.operation?.state;
+  for(const step of ['applying','verifying','failed']) {
+    tick(change,change.plan.id);
+    assert.equal(state(),step);
+  }
+  assert.ok(!expectCredentialFailure(change));
+  assert.equal(change.failCredentialCheck,undefined);
+  tick(change,change.plan.id);
+  assert.equal(state(),'failed');
+});

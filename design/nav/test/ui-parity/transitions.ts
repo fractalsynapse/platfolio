@@ -129,9 +129,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   } | undefined> {
     const notice = page.locator('[data-operation-progress]');
     const retry=action.control?.name==='Retry cold redeploy';
-    if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
+    if (retry && (before.pathname!==prefix+'/dashboard/operations/managed-renew' || before.search!=='' || new URL(page.url()).search ||
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
-    const phases=action.watchLifecycle==='waiting' ? ['verifying'] as const :
+    const phases=action.observeThrough==='failed'?['applying','verifying','failed'] as const :
+      action.watchLifecycle==='waiting' ? ['verifying'] as const :
       action.watchLifecycle==='verifying' || action.watchBucket ? ['succeeded'] as const :
       action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
     for (const stage of phases) {
@@ -156,8 +157,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (checklist && (await notice.count() || !(await page.getByText('Ready to verify',{exact:true}).isVisible())))
         return {status:'missing manual handover'};
       if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
-          data.working!==(stage!=='succeeded') || data.ready!==(stage==='succeeded') ||
-          (stage!=='succeeded' && rendered!==data.revision) ||
+          data.working!==(stage!=='succeeded' && stage!=='failed') || data.ready!==(stage==='succeeded') ||
+          (stage==='failed' ? rendered!==null : stage!=='succeeded' && rendered!==data.revision) ||
           (!prefix && world?.change?.operation?.state!==stage) || new URL(page.url()).pathname!==operation)
         return {status:'incorrect operation progress',stage,actual:{
           status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
@@ -894,6 +895,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await row.getByText((hub?'Platfolio Hub':'Fractal Studio')+' · Owner',{exact:true}).isVisible() ||
         !await review.isVisible() || await review.getAttribute('href')!==href)
       return {status:'wrong integration owner destination',path,requests};
+  }
+  if (action.observeThrough && path==='/dashboard/operations/managed-renew') {
+    const failed=action.observeThrough==='failed';
+    const retry=action.control?.name==='Retry cold redeploy';
+    const job=world?.change?.operation;
+    const button=page.getByRole('button',{name:'Retry cold redeploy',exact:true});
+    if (heading!==action.expectedHeading || path!==catalog.screens[action.destination]?.url ||
+        requests.join()!==(retry?'303,200,200':'303,200,200,200,200') ||
+        methods.join()!==(retry?'POST,GET,GET':'POST,GET,GET,GET,GET') ||
+        await button.isVisible()!==failed || (!prefix && (job?.state!==(failed?'failed':'succeeded') ||
+          job.planId!=='managed-renew' || job.retryable!==failed ||
+          !job.evidence.some(e=>e.source==='application' && e.result===(failed?'failed':'verified')))))
+      throw Error('Incorrect renewal result '+JSON.stringify({heading,requests,methods,state:job?.state}));
+    return {status:retry?'renewal recovered':'ambiguous destination',path,heading,requests,methods};
   }
   if (action.serviceEvent) {
     if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
@@ -1907,8 +1922,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
-      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
+  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -2098,6 +2113,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const refreshed = !!(beforeHashes && (
     action.control?.name==='Create replacement key' && left.status==='replacement issued' && right.status==='replacement issued' ||
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
+    action.control?.name==='Retry cold redeploy' && left.status==='renewal recovered' && right.status==='renewal recovered' ||
     action.serviceEvent==='storage-connected' && left.status==='service refreshed' && right.status==='service refreshed' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||

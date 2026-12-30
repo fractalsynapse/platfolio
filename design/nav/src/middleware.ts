@@ -1,3 +1,4 @@
+import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
 import {observeService} from '../../fixtures/managed/events.ts';
 import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
@@ -110,6 +111,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (event!=='release_published' || !screen.actions?.some(a=>a.inboxEvent===event))
       return new Response(null,{status:400});
     return new Response(null,{status:notifyRelease(w)?204:409});
+  }
+  if (path==='/events/credential-check' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    if (key!=='managed-app-rotation-review' || !screen.actions?.some(a=>a.observeThrough==='failed'))
+      return new Response(null,{status:400});
+    return new Response(null,{status:expectCredentialFailure(w.change)?204:409});
   }
   if (path==='/events/workspace-service' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

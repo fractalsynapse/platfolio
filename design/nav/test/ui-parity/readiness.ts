@@ -340,10 +340,12 @@ export function accepted(edge: Edge) {
       : ['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest '];
     for (const trace of [edge.contracts.web,edge.contracts.design])
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
-    if (watchDeployment || destination==='managed-app-progress') {
+    if (edge.action.observeThrough==='failed' && (!('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['provider:credential-check-failed']))) return false;
+    if (watchDeployment || destination==='managed-app-progress' || destination.startsWith('managed-app-rotation-')) {
       const proof='destinationAudit' in edge.result && edge.result.destinationAudit;
       if (!proof || !isDeepStrictEqual(proof.matches,[destination]) ||
-          (watchDeployment && proof.beforeHashes?.length!==2)) return false;
+          ((watchDeployment || control?.name==='Retry cold redeploy') && proof.beforeHashes?.length!==2)) return false;
     }
   }
   if (edge.action.reviewObservation) {
