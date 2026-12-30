@@ -38,7 +38,7 @@ import { bridge } from './server/preview.ts';
 export const onRequest = defineMiddleware(async (ctx,next) => {
   const { pathname, search: query, origin } = ctx.url;
   if (pathname.startsWith('/identity-assets/')) return identityAsset(pathname.slice(17));
-  if (pathname === '/viewer' || pathname.startsWith('/history/') || pathname === '/reference') return next();
+  if (pathname === '/viewer' || pathname === '/viewer-reviews' || pathname.startsWith('/history/') || pathname === '/reference') return next();
   const match = /^\/preview\/([0-9a-f-]{36})\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
   // A product handler's Astro.rewrite('/404') re-enters middleware.
   // The outer request already owns session, presentation and link rewriting.

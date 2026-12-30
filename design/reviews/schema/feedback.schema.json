@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "workflow": {
+      "type": "string",
+      "pattern": "^(?:\\d+\\.\\d+|other)$"
+    },
+    "screen": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "contract": {
+      "type": "string",
+      "const": "platfolio.design.feedback"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^fb-[a-f0-9]{32}$"
+    },
+    "page": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "scenario": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000
+    },
+    "history": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "expected": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "general",
+              "layout",
+              "appearance",
+              "component",
+              "copy",
+              "navigation",
+              "interaction",
+              "responsive",
+              "accessibility",
+              "functionality",
+              "fixture"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "normal",
+              "low"
+            ]
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "screen",
+              "page",
+              "component",
+              "region",
+              "global"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "component": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "region": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "record": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "role": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "frames": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              },
+              "ancestors": {
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            },
+            "required": [
+              "id",
+              "component",
+              "region",
+              "record",
+              "role",
+              "name",
+              "path",
+              "frames",
+              "ancestors"
+            ],
+            "additionalProperties": false
+          },
+          "theme": {
+            "type": "string",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "viewport": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "desktop",
+              "tablet",
+              "compact"
+            ]
+          },
+          "width": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 65536
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "by": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40,64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "in-progress",
+              "needs-decision",
+              "resolved",
+              "accepted",
+              "withdrawn",
+              "reopened"
+            ]
+          },
+          "affected": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000
+            }
+          },
+          "resolution": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12000
+              },
+              "files": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12000
+                }
+              },
+              "verification": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12000
+                }
+              }
+            },
+            "required": [
+              "summary",
+              "files",
+              "verification"
+            ],
+            "additionalProperties": false
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "text",
+          "expected",
+          "category",
+          "priority",
+          "blocking",
+          "scope",
+          "theme",
+          "viewport",
+          "width",
+          "at",
+          "by",
+          "revision",
+          "status",
+          "affected"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "workflow",
+    "screen",
+    "contract",
+    "version",
+    "id",
+    "page",
+    "scenario",
+    "history"
+  ],
+  "additionalProperties": false
+}
