@@ -14381,6 +14381,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reconnected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reconnected/compact-light.webp
@@ -14400,6 +14403,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reuse-github/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reuse-github/compact-light.webp
@@ -20254,6 +20260,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/first-deploy/compact-light.webp
@@ -20471,6 +20480,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/compact-light.webp
@@ -20490,6 +20502,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/publishing-entry/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/publishing-entry/compact-light.webp
@@ -22185,6 +22200,9 @@ screens:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        control: {role: link, name: Configuration, region: content}
+        via:
+          - {link: Staging, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-light.webp

@@ -349,6 +349,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.control?.role,'link',id);
       assert.equal(screens['managed-app-access']?.url,path('configuration')+'?view=app-access');
       assert.equal(screens['managed-app-dependencies']?.url,path('environment')+'/dependencies');
+    } else if (action.via!==undefined && action.label==='Configuration') {
+      const base='/dashboard/teams/product-engineering/apps/';
+      const env=s.url!.split('/deployments/')[0]!;
+      assert.ok(['workbench','field-notes'].some(slug=>env===base+slug+'/environments/staging'));
+      assert.ok(s.url!.startsWith(env+'/deployments/'));
+      assert.equal(action.kind,'open');
+      assert.equal(screens[action.destination]?.url,env+'/configuration');
+      assert.deepEqual(action.control,{role:'link',region:'content',name:'Configuration'});
+      const step=action.via[0]!;
+      assert.ok('screen' in step && screens[step.screen]?.url===env);
+      assert.deepEqual(action.via,[{link:'Staging',region:'content',screen:step.screen}]);
     } else if (action.via!==undefined && action.label==='Launch another workspace') {
       assert.ok(['launch-blocked','launch-retired','launch-removing'].includes(s.scenario!));
       assert.equal(action.kind,'open');
