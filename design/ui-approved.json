@@ -6650,52 +6650,52 @@
       "semantics": "6625395e6c734c7290d83b2ef45bbcc2de3c1648a8dccd8e4ccaa848b8a61ffa"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/1440/light": {
-      "pixels": "1222978240b171cc65a945a99e13865de1563afe48d41c16329a9d7c8b0bfe93",
-      "semantics": "30a11dddb6d6b3595f2436c0d2fd824f6d1809c06315023904672e665c60b0f0"
+      "pixels": "a2d824bc04c638e2be2e06c9c6d246a59c58ae3afab03b441b41932e6162ea5d",
+      "semantics": "2fc5629eba2bcf34d00bfbf00dedcf114c0a99fd2cafb53af9d69ef1e274a87b"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/1440/dark": {
-      "pixels": "ebf38998f7007fcbf16a511653787c87c798dc02955383d3ae36a324ab03995c",
-      "semantics": "ec16995ac048b3ceb6b0896a83960a9e5c65d86ad230821531602404122a6cf3"
+      "pixels": "1280cde35825b83fa6c45f5eb7be2056a50d05a6b59d213455b10e0a55936a6a",
+      "semantics": "0da6044a6d0e3eb5ac8d46315273ff4e0f817a16435e5ad09f5aab499edfb121"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/768/light": {
-      "pixels": "996adf95cc0264fa6e4b600d8d22e4f24d882f7c0f66318d11d4acab357764e5",
-      "semantics": "5c73657cf55f162bd894b0a3ac5245df2cafaa0d658c838842f5277e694bc024"
+      "pixels": "5721a49c6ae82246e36b46ec71c3459f9fe0b7f2ebeaeadd861466087e4e61d9",
+      "semantics": "a90558379a6a7a82e1682c32d58e66a3b07037ac6468080408447924e9003f15"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/768/dark": {
-      "pixels": "bb4a2902db73a3b35952ce9bd670f216051920cc89a66f97f01ffd5cd850ba09",
-      "semantics": "9072c770ae5cb14d37f5101de008a4de53233b75555e3a8742ae80abdb9ce5b4"
+      "pixels": "86b62de68dcee0f4c3229d838b4563250f6871f2a1029976e8a326bfc9a47fb9",
+      "semantics": "17055578df5c386d66d17a39823604db5c4ad4bfb80848dac5e7074c09a0f2a9"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/360/light": {
-      "pixels": "3e675dbbe1f15efafdf28615ab17b29ab72ec9dc1538af0defa102c0f4f557ef",
-      "semantics": "d4b4d87af7c181c5544e2ea1e7874cb14f711213c28db8a5212918ce3c32b22d"
+      "pixels": "151836edf17e31cb49f65f1b402b14b2c651547c6edf6c9b6811f8c60074bdfc",
+      "semantics": "d7e7f7b3ad6f4d252d35ee2d2a9324e8be11ee5cabc24fedd0dae624f745cdfb"
     },
     "dashboard-operations-refund-pf-1048-dc0b23ba/360/dark": {
-      "pixels": "5b7518c64075ec22bf734e3600f30b5b1dc3a25670d37206e62785f53a39350e",
-      "semantics": "40a82191d0186ef6cd9f06a8a07412bf3ac439a2516b5fd3f071652a31ee560b"
+      "pixels": "1996ad796b658d9ab69e7847996e0cc26e46c43a6fd285a0d7cdf8e0be3c29b0",
+      "semantics": "925b45079fbbe0e680653cb68b75fd3d4092672ad4c547e194fc086423f04430"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/1440/light": {
-      "pixels": "81b318364e6b58382687a687b18d8d0a67b981a5d139a4b8298356754fab3f7d",
-      "semantics": "46e64e408784ea2ba8d1d8ebb1260b00a43458c192defc3af71b04bf66b91932"
+      "pixels": "88f1e478863faed84d75cf1f77cfeb5334ed8e083d41eba72e8bf87776f3ee09",
+      "semantics": "ddd4169030878691dc95af4401fb4fa20ed6c6d15ccee466df41ce5b36a649db"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/1440/dark": {
-      "pixels": "b66aa5f8fd107745d0b2ab9ada3bdc7d6a0b3bc31d98cdeb48481ce13b199bac",
-      "semantics": "fb1ad5c38f0e50043ff28fb93c34cf189d23e41503129b788ec5139b2cea796a"
+      "pixels": "d4b359a50c1cabbe0d3d161e1967136b036f41574b8e85a8cae13e3c555bc596",
+      "semantics": "b1db726bc0850ac7996bc359b84ad8ebdd6d11abc929aab46c3b8bd1ada32598"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/768/light": {
-      "pixels": "47f8829ad7008671fcbc9847e9cd096acdfe05d2d9595755243ae5f48eb1e962",
-      "semantics": "ef1099744dbe12faee12bd2a3466a1509181ba5935970464e03c34438167f4fa"
+      "pixels": "a60665b12ac960203f7526e7c042387e275db940fb1c91479356c5b0c818ede5",
+      "semantics": "271425deefaf702ec79967c077b6f6ecd25a31ef26e93dfd846b53568d2ec208"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/768/dark": {
-      "pixels": "457aacc10c1a5798130a8378e6be00db00a7783c02a7c21a0af282c0e75b9d98",
-      "semantics": "a7770e3dbafb8f2d00ac1ee1088b7f6cfbcf7c2e663c4bd0f67f8959f9228636"
+      "pixels": "47ce6a33676b51910eec3578e32c0f410af92f93684fa926ccf79c7e54309121",
+      "semantics": "68335c9ff8a0cc5ced5478bd6ec29e4a78ed7b39dfef85e7ed84af47dea1cb72"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/360/light": {
-      "pixels": "0bba094ce7b24d05e6daba7e4a1ca68e731421fa47fe79e862ee70676add04fc",
-      "semantics": "2701df3965d55ff298c160e580490b96a17a9654c37b36037341689fcfd91f49"
+      "pixels": "a4e351d78575c6d8795d3cb3189c1e43518d74f2e8db4bd6606901b2f3da8e90",
+      "semantics": "8a1a42fe7049ca6f6f5e5187dce3a9792b21d5716fab7777072e043321be4ce6"
     },
     "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf/360/dark": {
-      "pixels": "b55f7016fe3aa6bbaa5cf114276009081f9d526d89fb4b4de03fd472485ac6b3",
-      "semantics": "e02520e0324882bab66cb1c94585025ab86d0dbcecd4e6ec0beae99ee94d50ca"
+      "pixels": "52f0e7ccf9848419c8065bf620cdbe0f5205fbcdcfc4d6c417c6282594da731d",
+      "semantics": "4de567aeaa5d96cad2950930d7d83e3d65884dbdaa43b8688a98c7647ecb1889"
     },
     "dashboard-operations-remove-studio-sandbox-cf1dc0a6/1440/light": {
       "pixels": "7273004156fb494e4959ff5b58be1dc715ca40e0800680f020c787e65baae603",
@@ -26795,6 +26795,14 @@
         "fractal-credits-25",
         "harbor-resume-renewal"
       ]
+    },
+    {
+      "revision": "5b62efb79853383bf72a4c3d26352ec13cdbd8b2",
+      "screens": [
+        "dashboard-operations-refund-pf-1048-dc0b23ba",
+        "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf"
+      ],
+      "reason": "Display seller refund progress and payment evidence without private workspace launch or Railway controls."
     }
   ]
 }
