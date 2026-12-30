@@ -6824,7 +6824,7 @@ screens:
       - label: "Product Engineering"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
-        control: {"role":"link","name":"Product Engineering","menu":"Menu"}
+        control: {"role":"link","name":"Product Engineering","menu":"Select team"}
       - label: "Sign-in methods"
         destination: dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
         kind: open
