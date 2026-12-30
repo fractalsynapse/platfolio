@@ -24025,6 +24025,16 @@ screens:
         kind: open
         expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
+      - label: "Validate from installed releases"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-import-validated-6b371c5a
+        kind: open
+        control: {"role":"link","name":"Add from npm"}
+        validatePackage: "@northline/dns@1.3.0"
+      - label: "Check an incompatible SDK from installed releases"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-import-incompatible-b2689598
+        kind: open
+        control: {"role":"link","name":"Add from npm"}
+        validatePackage: "@northline/dns@0.8.0"
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/installed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/installed/compact-light.webp
@@ -26738,6 +26748,12 @@ screens:
         destination: dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5
         kind: open
         control: {"role":"link","name":"Add from npm"}
+        validatePackage: "@northline/dns@1.3.0"
+      - label: "Check an incompatible npm release"
+        destination: dashboard-teams-product-engineering-marketplace-integrations-npm-blocked-1b294afb
+        kind: open
+        control: {"role":"link","name":"Add from npm"}
+        validatePackage: "@northline/dns@0.8.0"
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-light.webp

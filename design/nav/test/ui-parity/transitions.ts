@@ -1,3 +1,4 @@
+import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment} from './workbench.ts';
 import {exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
@@ -958,6 +959,48 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET')
       throw Error('Unexpected local sign-in response');
     await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+  } else if (action.validatePackage) {
+    const {entry,status}=packageHistory(action.validatePackage,action.destination);
+    if (before.pathname!==prefix+'/dashboard/teams/product-engineering/marketplace' || before.search!=='?view='+entry)
+      throw Error('Wrong package entry');
+    const path='/dashboard/teams/product-engineering/marketplace?view=integrations&add=1';
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const main=page.locator('main');
+    const pkg=main.getByLabel('Package',{exact:true});
+    const version=main.getByLabel('Exact version',{exact:true});
+    if (page.url()!==before.origin+prefix+path || requests.join()!=='200' || !await pkg.isVisible() ||
+        await pkg.inputValue()!=='' || await version.inputValue()!=='' || await main.locator('input[name=validationId]').count())
+      throw Error('Expected a fresh private package form');
+    await pkg.fill('@northline/dns');
+    await version.fill(action.validatePackage.split('@')[2]!);
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      main.getByRole('button',{name:'Validate package',exact:true}).click({timeout:3000})]);
+    if (status===422) {
+      const error=main.getByRole('alert');
+      if (page.url()!==before.origin+prefix+path || methods.join()!=='GET,POST' || requests.join()!=='200,200' ||
+          !await error.isVisible() || !(await error.innerText()).includes('Unsupported integration SDK') ||
+          await main.locator('input[name=validationId],select[name=platformId]').count() ||
+          await main.getByText('Package verified',{exact:true}).count() ||
+          !await main.getByRole('button',{name:'Validate package',exact:true}).isVisible())
+        throw Error('Wrong package rejection '+JSON.stringify([methods,requests,await error.allTextContents()]));
+      return {status:'ambiguous destination',path,methods,requests,entry};
+    }
+    const platform=main.getByRole('combobox',{name:'Hosted platform',exact:true});
+    const digest='sha256:'+createHash('sha256').update(action.validatePackage).digest('hex');
+    if (page.url()!==before.origin+prefix+path || methods.join()!=='GET,POST' || requests.join()!=='200,200' ||
+        !await main.getByText('Package verified',{exact:true}).isVisible() ||
+        !await main.getByText(action.validatePackage,{exact:true}).isVisible() ||
+        !await main.getByText(digest,{exact:true}).isVisible() ||
+        !await main.getByText('Manage DNS records in an approved zone',{exact:true}).isVisible() ||
+        !await platform.isVisible() || await platform.inputValue()!=='' ||
+        await main.locator('input[name=validationId]').inputValue()!=='package-0')
+      throw Error('Unverified package '+JSON.stringify([methods,requests,await platform.count(),
+        await main.locator('input[name=validationId]').getAttribute('value',{timeout:1000}),
+        await main.locator('code').allTextContents(),await platform.allTextContents()]));
+    await platform.selectOption('product-engineering-workbench');
+    await platform.blur();
+    if (!await main.getByRole('button',{name:'Review activation',exact:true}).isEnabled()) throw Error('Missing activation review');
+    return {status:'ambiguous destination',path,methods,requests,entry};
   } else if (action.loginFailure) {
     const form=page.locator('form#kc-form-login[method=post]');
     const retry=before.pathname.endsWith('/invalid') || before.search==='?step=invalid';
@@ -3203,7 +3246,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.launchConsent) {
+    if (action.validatePackage) {
+      const history=packageHistory(action.validatePackage,id);
+      const validations=world?.store.validations;
+      if (source!==history.source || world?.installation.role!=='spoke' || world.store.teamId!=='product-engineering' ||
+          !isDeepStrictEqual(destinationAudit.matches,history.matches) || siblings.length!==4 ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !validations || (history.status===422 ? validations.size!==0 : validations.size!==1 ||
+            validations.get('package-0')?.package!=='@northline/dns' || validations.get('package-0')?.version!=='1.3.0'))
+        throw Error('Incorrect npm history '+JSON.stringify([source,history.entry,validations?.size,destinationAudit.matches,destinationAudit.explanation]));
+      visited.push(source,action.validatePackage);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.launchConsent) {
       const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
       const row=world?.access.byTeam.get('fractalsynapse')?.find(r=>r.id==='railway');
       if (!source || !world || !refreshed || beforeHashes?.length!==2 || beforeHashes.some(hash=>hashes.includes(hash)) ||

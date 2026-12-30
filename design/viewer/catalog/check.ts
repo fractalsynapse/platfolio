@@ -1,3 +1,4 @@
+import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
 import {dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
@@ -346,6 +347,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.label,opening?'Account menu':'Administration',id);
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
+    }
+    if (action.validatePackage!==undefined || action.label==='Add from npm') {
+      assert.ok(action.validatePackage);
+      assert.equal(packageHistory(action.validatePackage,action.destination).source,id);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Add from npm'});
     }
     if (action.loginFailure!==undefined) {
       const resume=id==='realms-platfolio-login-actions-authenticate-invalid-credentials-8b9c1bfe';

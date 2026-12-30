@@ -521,3 +521,20 @@ test('workspace removal permits concurrent reads only within the same document',
   assert.ok(!removalReads([job,spoke,job,plan,...trace.slice(4)]));
   assert.ok(!removalReads([job,plan,plan,...trace.slice(3)]));
 });
+
+test('identical package receipts require the exact entry path, version and single validation write',()=>{
+  const source='dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e';
+  const action=catalog.screens[source]!.actions!.find(a=>a.label==='Add from npm')!;
+  const twin='dashboard-teams-workspace-marketplace-integrations-storefront-import-validated-6b371c5a';
+  const visit={status:'reached',entry:'integrations' as const,path:catalog.screens[action.destination]!.url!,
+    requests:[200,200],methods:['GET','POST']};
+  const trace=['POST validateIntegrationPackage 201 package,version '];
+  const result={web:visit,design:visit,passed:true,differences:0,visited:[source,action.validatePackage!],
+    destinationAudit:{matches:[action.destination,twin],hashes:['abc','abc'],width:[1440,1440],theme:['light','light']}};
+  const edge={action,errors:[],result,contracts:{web:trace,design:trace}};
+  assert.ok(accepted(edge));
+  assert.ok(!accepted({...edge,action:{...action,destination:twin}}));
+  assert.ok(!accepted({...edge,result:{...result,visited:[source,'@northline/dns@0.8.0']}}));
+  assert.ok(!accepted({...edge,contracts:{web:trace,design:[...trace,...trace]}}));
+  assert.ok(!accepted({...edge,result:{...result,destinationAudit:{...result.destinationAudit,matches:[action.destination]}}}));
+});

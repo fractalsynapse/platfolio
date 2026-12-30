@@ -1,3 +1,4 @@
+import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {enrollmentHistory} from './workbench.ts';
 import {enrollmentStep,operator} from '../../../viewer/catalog/enrollment.ts';
 import { dockSteps } from '../../../viewer/catalog/dock.ts';
@@ -120,6 +121,20 @@ export function accepted(edge: Edge) {
           !trace.slice(0,trace.indexOf(approve)).includes('GET getPlan 200  ') ||
           !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOperation ')),
             [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
+    }
+  }
+  if (edge.action.validatePackage) {
+    const history=packageHistory(edge.action.validatePackage,edge.action.destination);
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[history.source,edge.action.validatePackage]) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,history.matches)) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('entry' in trip) || trip.entry!==history.entry || !isDeepStrictEqual(trip.methods,['GET','POST']) ||
+          !isDeepStrictEqual(trip.requests,[200,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ')),
+            ['POST validateIntegrationPackage '+history.status+' package,version '])) return false;
     }
   }
   if (edge.action.loginFailure) {
