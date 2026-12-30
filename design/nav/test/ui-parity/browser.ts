@@ -19,7 +19,7 @@ import { transition, type Action } from './transitions.ts';
 import { syntheticDisplay } from '../../../fixtures/runtime/display.ts';
 import { issuer } from '../issuer/server.ts';
 import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
-import { feedbackReady, settledInputs, launchGuideReady } from './ready.ts';
+import { settleLayout, feedbackReady, settledInputs, launchGuideReady } from './ready.ts';
 import { changed, type Result } from './evidence.ts';
 import { needsServerInputs } from './inputs.ts';
 import { initialControls } from '../../../fixtures/runtime/controls.ts';
@@ -115,12 +115,7 @@ async function settle(p: Page) {
     });
     return p.clock.runFor(32);
   }
-  await p.evaluate(async () => {
-    document.documentElement.getBoundingClientRect();
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    await document.fonts.ready;
-  });
+  await settleLayout(p);
 }
 
 async function sample(

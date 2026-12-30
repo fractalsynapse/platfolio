@@ -11,7 +11,7 @@ import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
-import { launchGuideReady } from './ready.ts';
+import { settleLayout, launchGuideReady } from './ready.ts';
 import { connections } from './connections.ts';
 import { installed, storefront } from './installed.ts';
 import { supportQueue, technicalQueue } from './queue.ts';
@@ -553,7 +553,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       await panel.getByRole('textbox',{name:'Type the Railway project name to confirm',exact:true}).fill(project.name);
     }
   }
-  const group = grantReview ? grant : action.control?.capturedAt
+  const group = grantReview ? grant : action.destination==='marketplace-workbench-releases-0-4-0-deploy-7398223c'
+    ? container.locator('article.release-entry').filter({has:page.getByRole('link',{name:'0.4.0',exact:true})})
+    : action.control?.capturedAt
     ? container.locator('ul.recovery-list > li')
       .filter({has:page.locator('time[datetime="'+action.control.capturedAt+'"]')})
       .filter({has:page.getByText('Verified',{exact:true})})
@@ -1306,11 +1308,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       world?.owner?.setup.marketplace!=='connected' || world.owner.setup.required ||
       world.owner.setup.registry!=='ready' || world.owner.setup.currentStep!=='ready'))
     throw Error('Enrollment changed on navigation');
+  if (action.publisherEvent==='checkout-paused') {
+    if (before.pathname!==prefix+'/marketplace/field-notes' || path!==catalog.screens[action.destination]?.url ||
+        methods.join()!=='GET' || requests.join()!=='200' || !world?.commerce.checkoutPaused ||
+        !await page.getByText('Checkout paused',{exact:true}).isVisible() ||
+        !await page.getByRole('heading',{name:'Purchases are temporarily unavailable'}).isVisible() ||
+        await page.getByRole('link',{name:'Deploy',exact:true}).count())
+      throw Error('Missing paused purchase protection');
+    return {status:'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.hubRelease==='starter-web/0.1.0' || action.label==='Choose a workspace' && action.via) {
-    const release='/marketplace/starter-web/releases/0.1.0';
+    const product=action.destination==='marketplace-workbench-releases-0-4-0-deploy-7398223c'?'workbench':'starter-web';
+    const releases='/marketplace/'+product+'/releases';
+    const release=releases+(product==='workbench'?'/0.4.0':'/0.1.0');
     const form=page.locator('main form:has(select[name=workspace])');
     const picker=form.getByLabel('Private workspace',{exact:true});
-    if (![release,'/marketplace/starter-web/releases'].includes(before.pathname.slice(prefix.length)) ||
+    if (![release,releases].includes(before.pathname.slice(prefix.length)) ||
         path!==release+'/deploy' || methods.join()!=='GET' || requests.join()!=='200' ||
         heading!=='Choose a private workspace' || await form.getAttribute('action',{timeout:3000})!==path ||
         !await picker.isVisible() || !await picker.isEnabled() ||
@@ -1318,7 +1331,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await picker.locator('option[value$="/studio-sandbox"]').count() ||
         !await form.getByRole('button',{name:'Continue to workspace',exact:true}).isEnabled() ||
         await form.getByRole('link',{name:'Back to release'}).getAttribute('href')!==release)
-      throw Error('Incorrect Starter Web destination or authorized workspace');
+      throw Error('Incorrect marketplace destination or authorized workspace');
   }
   if (action.ownerEntry) {
     const bootstrap=action.ownerEntry==='bootstrap';
@@ -2254,7 +2267,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       const base=i?prefix:'';
       const origin=new URL(page.url()).origin;
       if (picker && !visited.length) {
-        const release=action.label==='Releases'?'starter-web/releases/0.1.0':'workbench/releases/0.4.0';
+        const release=source==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171'?'starter-web/releases/0.1.0':'workbench/releases/0.4.0';
         const path='/marketplace/'+release+'/deploy';
         const form=page.locator('main form:has(select[name=workspace])');
         if (page.url()!==origin+base+path || await form.getAttribute('action',{timeout:3000})!==path ||
@@ -2580,6 +2593,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     await Promise.all(
       [web, nav].map(async (page) => {
         await page.mouse.move(0, 0);
+        if (action.publisherEvent==='checkout-paused') {
+          // Apply the entry preset before reading closed release details. A first
+          // geometry read forces Chromium to lay out the hidden pin.
+          await page.emulateMedia({colorScheme:'light'});
+          await page.evaluate(async()=>{
+            if (document.documentElement.dataset.theme) throw Error('Expected system theme');
+            document.documentElement.dataset.theme='light';
+          });
+          await settleLayout(page);
+        }
         await page.evaluate(async () => {
           // Keycloak obtains the review theme from its host. Use the
           // same explicit light preset as the entry capture on each form.

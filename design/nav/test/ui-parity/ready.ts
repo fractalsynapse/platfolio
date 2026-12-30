@@ -137,3 +137,12 @@ export async function launchGuideReady(page: Page) {
   const label = await page.locator('mobile-starlight-toc .display-current').innerText();
   if (label.trim() !== 'Overview') throw Error('Launch guide did not open on Overview');
 }
+
+export async function settleLayout(p:Page) {
+  await p.evaluate(async () => {
+    document.documentElement.getBoundingClientRect();
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await document.fonts.ready;
+  });
+}

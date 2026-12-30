@@ -132,6 +132,6 @@ export function commerce(scenario:string,origin:string) {
       add('fee',partial?4:10,mode.endsWith('pending')?'pending':'reversed',order);
     }
   }
-  return {teamId,paymentResult:undefined as Model['Event']|undefined,settlementsDue,budget,subscriptions,contributor,orders,invoices,offers,settlements,seller,publisher,mode,
+  return {teamId,checkoutPaused:mode==='checkout-paused',paymentResult:undefined as Model['Event']|undefined,settlementsDue,budget,subscriptions,contributor,orders,invoices,offers,settlements,seller,publisher,mode,
     pending:undefined as undefined | {id:string; complete:()=>void}};
 }

@@ -218,7 +218,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return domainOperation(w,operation,path,body);
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
-    case 'listOffers': return page(w.scenario==='checkout-paused' ? w.commerce.offers.filter(offer=>offer.listingId===path.listingId) : [], w.scenario==='checkout-paused'?{checkoutPaused:true}:{});
+    case 'listOffers': {
+      const paused=w.commerce.checkoutPaused && path.listingId==='field-notes';
+      return page(paused?w.commerce.offers.filter(offer=>offer.listingId===path.listingId):[],paused?{checkoutPaused:true}:{});
+    }
     case 'listDeployments':
     case 'listEnvironmentDeployments': {
       const appId = path.appId ?? query.get('appId');

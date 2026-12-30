@@ -140,6 +140,15 @@ export function accepted(edge: Edge) {
             step==='library'?[...read,list]:[list,...read])) return false;
     }
   }
+  if (edge.action.publisherEvent==='checkout-paused') {
+    if (!edge.contracts || !edge.result?.destinationAudit ||
+        !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!trace.every(t=>t.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(t=>/ (getPlatformRelease|listOffers) /.test(t)),
+            ['GET listOffers 200  ','GET getPlatformRelease 200  ','GET listOffers 200  '])) return false;
+    }
+  }
   if (edge.action.integrationReview) {
     const event=edge.action.integrationReview;
     const start=event==='reason'?'history':event==='history-synced'?'queue':'official';

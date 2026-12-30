@@ -27597,6 +27597,11 @@ screens:
     scenario: public
     url: /marketplace/field-notes
     actions:
+      - label: "Review release while checkout is paused"
+        destination: marketplace-field-notes-releases-0-2-1-checkout-paused-f083773c
+        kind: open
+        publisherEvent: checkout-paused
+        control: {role: link, name: "0.2.1"}
       - label: "Explore platforms"
         destination: marketplace-214020aa
         kind: open
@@ -28123,6 +28128,14 @@ screens:
     evidence:
       - "The workspace receives the selected starter version before repository setup."
     actions:
+      - label: "Choose a workspace"
+        destination: marketplace-workbench-releases-0-4-0-deploy-7398223c
+        kind: open
+        via:
+          - {link: Marketplace, region: page, screen: marketplace-214020aa}
+          - {link: Workbench, region: page, screen: marketplace-workbench-support-70cda459}
+          - {link: Releases, region: page, route: marketplace-releases, path: /marketplace/workbench/releases}
+        control: {role: link, name: Deploy}
       - label: "Releases"
         destination: marketplace-starter-web-releases-c33766dc
         kind: open

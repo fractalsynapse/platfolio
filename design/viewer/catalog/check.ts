@@ -668,6 +668,16 @@ for (const [id,s] of Object.entries(screens)) {
     } else if (action.via!==undefined && action.control?.record==='listing') {
       assert.equal(s.scenario,'edition-create');
       assert.deepEqual(action.via,[{link:'Cancel',region:'content',screen:'dashboard-teams-product-engineering-publishing-d39e0da2'}]);
+    } else if (action.via && action.destination==='marketplace-workbench-releases-0-4-0-deploy-7398223c') {
+      assert.equal(id,'marketplace-starter-web-releases-0-1-0-deploy-f6c59171');
+      assert.equal(action.label,'Choose a workspace');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Deploy'});
+      assert.deepEqual(action.via,[
+        {link:'Marketplace',region:'page',screen:'marketplace-214020aa'},
+        {link:'Workbench',region:'page',screen:'marketplace-workbench-support-70cda459'},
+        {link:'Releases',region:'page',route:'marketplace-releases',path:'/marketplace/workbench/releases'},
+      ]);
     } else if (s.scenario==='destination' && action.via!==undefined) {
       const starter=id==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171';
       assert.ok(starter || id==='marketplace-workbench-releases-0-4-0-deploy-7398223c');
@@ -1198,7 +1208,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,action.healthEvent,id);
       assert.equal(action.kind,'open',id);
     }
-    if (action.publisherEvent !== undefined) {
+    if (action.publisherEvent==='checkout-paused') {
+      assert.equal(id,'marketplace-field-notes-9cb3a33f');
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,'marketplace-field-notes-releases-0-2-1-checkout-paused-f083773c');
+      assert.deepEqual(action.control,{role:'link',name:'0.2.1'});
+    } else if (action.publisherEvent !== undefined) {
       assert.ok(['retired','unlisted'].includes(action.publisherEvent) && s.url==='/marketplace',id);
       assert.equal(screens[action.destination]?.scenario,action.publisherEvent,id);
       assert.equal(screens[action.destination]?.url,'/marketplace/field-notes',id);
