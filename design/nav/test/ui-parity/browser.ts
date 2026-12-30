@@ -4,6 +4,7 @@ import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-e
 import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
+import { advanceCheckpoint } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
@@ -563,6 +564,20 @@ async function runCase(
           }
           // Mirror the design middleware's worker on real status reads only.
           // Ordinary GETs, screenshots and other cases never advance a job.
+          if (id==='dashboard-operations-checkpoint-workbench-staging-a044b5a1' && action?.checkpointStep==='verify' &&
+              url.href===(ctx===live?origin:design+prefix)+'/dashboard/operations/checkpoint-workbench-staging' &&
+              route.request().method()==='GET' && route.request().headers().accept==='application/json') {
+            if (ctx===live) {
+              const job=run.state.backups.jobs.get('checkpoint-workbench-staging');
+              if (job?.state!=='verifying' || job.action!=='create_checkpoint' ||
+                  job.scope.appId!=='product-engineering-workbench' || job.scope.environment!=='staging')
+                observations.add('Unexpected checkpoint poll');
+              else advanceCheckpoint(run.state,job.id);
+            }
+            const response=await route.fetch({maxRedirects:0});
+            pollResponses.set(route.request().frame().page(),await response.text());
+            return route.fulfill({response});
+          }
           if (action?.observeThrough && url.origin === (ctx === live ? origin : design) &&
               route.request().method() === 'GET' && route.request().headers().accept === 'application/json' &&
               url.pathname === (ctx === live ? '' : prefix)+'/dashboard/operations/'+(run.state.change?.operation?.id ?? run.state.change?.plan.id)) {

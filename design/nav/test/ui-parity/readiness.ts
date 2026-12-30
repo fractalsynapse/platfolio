@@ -526,6 +526,23 @@ export function accepted(edge: Edge) {
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),workspaceWrites(step))) return false;
     }
   }
+  if (edge.action.checkpointStep) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const request=edge.action.checkpointStep==='request';
+    const job='GET getOperation 202  ',environment='GET getEnvironment 200  ';
+    // Verification reads the pending document, its scheduled status and the updated document.
+    const expected=request?[environment,environment,'POST requestCheckpoint 202 dataScopes ',job]:
+      [job,job,job,environment,'GET listRestorePoints 200  ','GET getBackupStatus 200  '];
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const reads=edge.contracts[side].filter(v=>!v.startsWith('GET ') ||
+        /^GET (getOperation|getEnvironment|listRestorePoints|getBackupStatus) /.test(v));
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,request?[303,200]:[200]) ||
+          !isDeepStrictEqual(reads,expected)) return false;
+    }
+  }
   if (edge.action.destination==='proposals-guided-custom-domains-4fb34af6' && edge.action.kind==='submit') {
     if (!edge.action.authenticatedPublic || !edge.contracts || !edge.result?.passed) return false;
     for(const side of ['web','design'] as const) {

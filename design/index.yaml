@@ -3517,6 +3517,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
@@ -3532,6 +3533,8 @@ workflows:
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
     operations:
       - getDeployment
+      - requestCheckpoint
+      - getOperation
       - listRestorePoints
       - planEnvironmentChange
       - approvePlan
@@ -11498,6 +11501,7 @@ screens:
       - label: "Back to Lifecycle"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
         kind: open
+        checkpointStep: verify
         control: {"role":"link","name":"Back to Lifecycle"}
     references:
       compact-dark: dashboard/operations/checkpoint-workbench-staging/compact-dark.webp
@@ -22801,6 +22805,11 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
         control: {"role":"link","name":"Overview","region":"content"}
+      - label: Create checkpoint
+        destination: dashboard-operations-checkpoint-workbench-staging-a044b5a1
+        kind: submit
+        checkpointStep: request
+        control: {role: button, name: Create checkpoint}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint/compact-light.webp

@@ -206,6 +206,15 @@ test('only the scoped owner can request a checkpoint and pending points cannot b
   });
   assert.equal(plan.response.status,404);
   assert.equal(state.backups.points[0]?.status,'pending');
+  assert.equal(id,'checkpoint-workbench-staging');
+  const second=await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points',
+    {params:{path,header:{'Idempotency-Key':crypto.randomUUID()}},body:{dataScopes:[]}});
+  assert.equal(second.data?.state,'verifying');
+  assert.notEqual(second.data?.id,id);
+  const {advanceCheckpoint}=await import('../../fixtures/operations/recovery.ts');
+  advanceCheckpoint(state,id);
+  assert.equal(state.backups.points.find(point=>point.id===id)?.status,'verified');
+  assert.equal(state.backups.points.find(point=>point.id===second.data?.id)?.status,'pending');
 });
 
 test('a runner cannot be approved with a different fingerprint',async()=>{

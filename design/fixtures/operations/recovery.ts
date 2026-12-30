@@ -56,7 +56,9 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
   if (!pin) return missing;
   if (operation==='requestCheckpoint') {
     if (!workbench || current.state==='stopped') return missing;
-    return ok(save('checkpoint-'+w.revision,pin,time,true),202);
+    const initial='checkpoint-workbench-staging';
+    const id=w.backups.jobs.has(initial)?'checkpoint-'+w.revision:initial;
+    return ok(save(id,pin,time,true),202);
   }
   if (body.expectedAppliedDigest!==pin.digest) return problem(409,'The applied release changed. Review the current environment.');
   const action=operation==='planAppHandover'?'handover_app':body.action;

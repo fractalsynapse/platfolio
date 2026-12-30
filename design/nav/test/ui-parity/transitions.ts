@@ -136,9 +136,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const retry=action.control?.name==='Retry cold redeploy';
     if (retry && (before.pathname!==prefix+'/dashboard/operations/managed-renew' || before.search!=='' || new URL(page.url()).search ||
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
+    const checkpoint=operation===prefix+'/dashboard/operations/checkpoint-workbench-staging' &&
+      action.destination==='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb';
     const phases=action.observeThrough==='failed'?['applying','verifying','failed'] as const :
       action.watchLifecycle==='waiting' ? ['verifying'] as const :
-      action.watchLifecycle==='verifying' || action.watchBucket ? ['succeeded'] as const :
+      action.watchLifecycle==='verifying' || action.watchBucket || checkpoint ? ['succeeded'] as const :
       action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
     for (const stage of phases) {
       await page.waitForLoadState('load');
@@ -164,7 +166,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
           data.working!==(stage!=='succeeded' && stage!=='failed') || data.ready!==(stage==='succeeded') ||
           (stage==='failed' ? rendered!==null : stage!=='succeeded' && rendered!==data.revision) ||
-          (!prefix && world?.change?.operation?.state!==stage) || new URL(page.url()).pathname!==operation)
+          (!prefix && (checkpoint?world?.backups.jobs.get('checkpoint-workbench-staging')?.state:world?.change?.operation?.state)!==stage) || new URL(page.url()).pathname!==operation)
         return {status:'incorrect operation progress',stage,actual:{
           status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
           rendered,
@@ -483,6 +485,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const stopped =
     action.expectedState === 'walkthrough' && (await play.isVisible()) && !(await pause.count());
   const name = action.control?.name ?? action.label;
+  if (action.destination==='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb' &&
+      before.pathname===prefix+'/dashboard/operations/checkpoint-workbench-staging') {
+    if (await page.getByRole('link',{name:'View restore point'}).count()) throw Error('Checkpoint ready before verification');
+    const failure=await watch(before.pathname,before);
+    if (failure) return failure;
+    const point=page.getByRole('link',{name:'View restore point',exact:true});
+    if (!await point.isVisible() || !(await point.getAttribute('href'))?.endsWith('/lifecycle?point=checkpoint-workbench-staging'))
+      throw Error('Verified checkpoint missing');
+  }
   const roles = action.control
     ? [action.control.role]
     : action.kind === 'submit'
@@ -1030,6 +1041,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.destination==='dashboard-operations-checkpoint-workbench-staging-a044b5a1') {
+    if (path!==catalog.screens[action.destination]?.url || before.search!=='?checkpoint=1' ||
+        methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        !await page.locator('[data-operation-progress]').isVisible() ||
+        await page.getByRole('link',{name:'View restore point'}).count())
+      throw Error('Incorrect checkpoint request '+JSON.stringify([methods,requests,path]));
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   if (proposalTeam) {
     const members=world?.members.get('harbor-studio');
     if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || path!=='/proposals/guided-custom-domains' ||

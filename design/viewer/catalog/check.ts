@@ -959,6 +959,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,action.workspacePlan==='apply'?'succeeded':undefined,id);
       assert.ok(!action.expectedHeading && !action.expectedState,id);
     }
+    const checkpointJob='dashboard-operations-checkpoint-workbench-staging-a044b5a1';
+    const checkpointBase='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-';
+    if (action.destination===checkpointJob || id===checkpointJob && action.label==='Back to Lifecycle' ||
+        action.checkpointStep!==undefined) {
+      const request=action.destination===checkpointJob;
+      assert.equal(id,request?checkpointBase+'d9fa7edc':checkpointJob);
+      assert.equal(action.destination,request?checkpointJob:checkpointBase+'saved-745432fb');
+      assert.equal(action.kind,request?'submit':'open');
+      assert.equal(action.checkpointStep,request?'request':'verify');
+      assert.deepEqual(action.control,{role:request?'button':'link',name:request?'Create checkpoint':'Back to Lifecycle'});
+    }
     if (action.authenticatedPublic!==undefined) {
       assert.equal(action.authenticatedPublic,true);
       const proposal=id==='dashboard-create-team-team-credits-draft-06a700bf';
