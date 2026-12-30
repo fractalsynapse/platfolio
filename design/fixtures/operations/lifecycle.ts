@@ -151,6 +151,15 @@ export function expectCredentialFailure(change:Change|undefined) {
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
   if (change.decision && change.operation.state==='waiting') return;
+  // These two approvals authorize a handoff. Only the external publisher or
+  // repository owner can complete it, regardless of how often the page polls.
+  if (change.operation.state==='queued' && change.decision && change.decision.phase==='review' &&
+      (id==='prepare-studio-web-review-ci' || id==='publish-field-notes-020')) {
+    if (change.approval?.planId!==id || change.approval.digest!==change.plan.digest ||
+        change.operation.planId!==id || change.plan.blockers.length) return;
+    transition(change,'waiting');
+    return;
+  }
   if (change.failCredentialCheck && change.decision && change.operation.state==='verifying' &&
       change.plan.id==='managed-renew' && change.operation.planId===change.plan.id &&
       change.approval?.digest===change.plan.digest && change.approval.planId===change.plan.id) {

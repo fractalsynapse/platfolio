@@ -551,6 +551,25 @@ export function accepted(edge: Edge) {
             'GET getEnvironment 200  ','GET listRestorePoints 200  ','GET getBackupStatus 200  '])) return false;
     }
   }
+  const handover=edge.action.destination==='dashboard-operations-export-workbench-staging-b641525e';
+  if (edge.action.observeThrough==='waiting' || handover) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    const matches=[edge.action.destination];
+    if (handover) matches.push('dashboard-operations-export-workbench-staging-package-ready-dc93080d');
+    if (!edge.result?.passed || !edge.contracts || !proof || !isDeepStrictEqual(proof.matches,matches)) return false;
+    if (handover && (!('visited' in edge.result) || edge.result.visited?.length!==2 ||
+        !/^verifying:[0-9a-f]{64}$/.test(edge.result.visited[0]!) || edge.result.visited[0]!==edge.result.visited[1])) return false;
+    const job='GET getOperation 202  ',record='GET getAppHandover 200  ';
+    const expected=[...(edge.action.label==='Create setup pull request'?[]:['GET getOperation 404  ']),
+      'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+      ...(handover?[job,record,job,job,record,job,job,record]:[job,job,job])];
+    for(const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      const trace=edge.contracts[side].filter(v=>!v.startsWith('GET ') || /^GET (getOperation|getAppHandover) /.test(v));
+      if (!('requests' in row) || !isDeepStrictEqual(row.requests,handover?[303,200,200,200]:[303,200,200]) ||
+          !isDeepStrictEqual(trace,expected)) return false;
+    }
+  }
   if (edge.action.removalScope) {
     const workspace=edge.action.removalScope==='workspace';
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;

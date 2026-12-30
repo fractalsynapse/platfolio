@@ -47,6 +47,10 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
   const {plan,time,origin} = change;
   const {id,action,scope} = plan;
   const {target,changes,proof} = "record" in seed ? seed.record : decisions[seed.id];
+  if (state==='waiting' && seed.phase==='review') {
+    if (id==='prepare-studio-web-review-ci') note=decisionScenarios['job-prepare-studio-web-repository-waiting-for-pr'].note;
+    if (id==='publish-field-notes-020') note=decisionScenarios['job-publish-field-notes-020'].note;
+  }
   const succeeded = state==='succeeded';
   if (succeeded && 'record' in seed && seed.applicationReceipt) note=seed.applicationReceipt;
   const failed = state==='failed' || state==='uncertain';

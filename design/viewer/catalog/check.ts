@@ -1145,7 +1145,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.page,'review-plan',id);
       assert.match(s.url!,/^\/dashboard\/changes\/[^/?]+$/,id);
       assert.equal(target.url,s.url!.replace('/changes/','/operations/'),id);
-      assert.ok(['applying','verifying','succeeded'].includes(action.observeThrough),id);
+      if (action.observeThrough==='waiting') {
+        assert.ok(s.scenario==='review-prepare-studio-web-review-ci' || s.scenario==='review-publish-field-notes-020',id);
+        assert.deepEqual(action.control,{role:'button',name:s.scenario==='review-prepare-studio-web-review-ci'?
+          'Approve and create project':'Approve and publish'});
+      } else assert.ok(['applying','verifying','succeeded'].includes(action.observeThrough),id);
       if (s.scenario==='cold-redeploy') {
         assert.equal(target.scenario,'cold-redeploy-verifying',id);
         assert.equal(action.observeThrough,'verifying',id);

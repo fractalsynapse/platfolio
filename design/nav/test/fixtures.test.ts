@@ -320,6 +320,33 @@ test('optional Vault inputs follow the acquired release and only apply after a v
   }
 });
 
+test('repository and publisher operations require approval and stay pending at the external handoff',async()=>{
+  for(const [scenario,pending] of [
+    ['review-prepare-studio-web-review-ci','job-prepare-studio-web-repository-waiting-for-pr'],
+    ['review-publish-field-notes-020','job-publish-field-notes-020'],
+  ] as const) {
+    const {state,client}=fixture(scenario);
+    const change=state.change!;
+    const {id:planId,digest}=change.plan;
+    const request={...params,path:{planId}};
+    const approval=await client.POST('/plans/{planId}/approvals',{params:request,body:{digest}});
+    const response=await client.POST('/plans/{planId}/applications',{params:request,
+      body:{digest,approvalId:approval.data!.id}});
+    assert.equal(response.data?.state,'queued');
+    const approved=change.approval!;
+    change.approval={...approved,digest:'sha256:'+'0'.repeat(64)};
+    tick(change,planId);
+    assert.equal(change.operation?.state,'queued');
+    change.approval=approved;
+    tick(change,planId);
+    const expected=fixture(pending).state.change!.operation!;
+    assert.equal(expected.state,'waiting');
+    assert.deepEqual(change.operation,expected);
+    tick(change,planId);
+    assert.deepEqual(change.operation,expected);
+  }
+});
+
 test('the publishing workspace returns source, registry and upstream plans that satisfy the product contract', async () => {
   for (const key of ['review-publish-starter-web-source','review-publish-field-notes-020',
     'review-publish-field-notes-023-upstream','review-publish-shared-identity-public-upstream'] as const) {

@@ -9637,6 +9637,8 @@ screens:
       - label: "Create setup pull request"
         destination: dashboard-operations-prepare-studio-web-repository-waiting-for-pr-deb0c2c9
         kind: submit
+        control: {role: button, name: Approve and create project}
+        observeThrough: waiting
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -9767,6 +9769,8 @@ screens:
       - label: "Approve and publish"
         destination: dashboard-operations-publish-field-notes-020-327e1696
         kind: submit
+        control: {role: button, name: Approve and publish}
+        observeThrough: waiting
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open

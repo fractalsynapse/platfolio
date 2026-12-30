@@ -139,7 +139,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
     const checkpoint=operation===prefix+'/dashboard/operations/checkpoint-workbench-staging' &&
       action.destination==='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb';
-    const phases=action.observeThrough==='failed'?['applying','verifying','failed'] as const :
+    const phases=action.observeThrough==='waiting'?['waiting'] as const :
+      action.observeThrough==='failed'?['applying','verifying','failed'] as const :
       action.watchLifecycle==='waiting' ? ['verifying'] as const :
       action.watchLifecycle==='verifying' || action.watchBucket || checkpoint ? ['succeeded'] as const :
       action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
@@ -1301,6 +1302,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.observeThrough==='waiting') {
+    const change=world?.change;
+    const starter=action.control?.name==='Approve and create project';
+    const id=starter?'prepare-studio-web-review-ci':'publish-field-notes-020';
+    if (path!=='/dashboard/operations/'+id || path!==catalog.screens[action.destination]?.url ||
+        change?.plan.id!==id || change.plan.action!==(starter?'prepare_starter':'publish_release') ||
+        change.operation?.state!=='waiting' || change.approval?.digest!==change.plan.digest ||
+        methods.join()!=='POST,GET,GET' || requests.join()!=='303,200,200')
+      throw Error('Unexpected handoff '+JSON.stringify([path,heading,methods,requests]));
+    return {status:'ambiguous destination',path,heading,methods,requests};
+  }
   if (action.removalScope) {
     const workspace=action.removalScope==='workspace';
     if (heading!==action.expectedHeading || path!==catalog.screens[action.destination]?.url ||
@@ -2960,6 +2972,31 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !domainResult(world,action.dnsProbe))
         throw Error('Incorrect DNS transition '+JSON.stringify([origins,destinationAudit.matches,world?.domains.mode]));
       visited.push(source,'dns:'+action.dnsProbe+':readback');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (id==='dashboard-operations-export-workbench-staging-b641525e') {
+      const {operationRevision}=await import('../../../../apps/web/src/server/decision.ts');
+      const job=world?.change?.operation;
+      const waiting='dashboard-operations-export-workbench-staging-package-ready-dc93080d';
+      if (source!=='dashboard-changes-export-workbench-staging-9711a42f' || action.observeThrough!=='verifying' ||
+          action.control?.name!=='Approve handover' || !job || job.id!=='export-workbench-staging' ||
+          job.planId!==job.id || job.action!=='handover_app' || job.state!=='verifying' ||
+          world?.change?.approval?.digest!==world?.change?.plan.digest ||
+          !isDeepStrictEqual(destinationAudit.matches,[id,waiting]) ||
+          catalog.screens[waiting]?.state!=='waiting' || catalog.screens[id]?.state!=='verifying' ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics))
+        throw Error('Missing distinct approved handover outcomes');
+      // The recipient checklist looks identical for waiting and verifying.
+      // Require the worker revision in both documents and the final poll.
+      const revision=operationRevision(job);
+      if (revision===operationRevision({...job,state:'waiting'})) throw Error('Ambiguous worker revision');
+      for(const page of [web,nav]) {
+        const data=JSON.parse(pollResponses.get(page)??'{}');
+        if (data.revision!==revision || data.ready!==false || data.working!==true ||
+            await page.locator('[data-handover-revision]').getAttribute('data-handover-revision')!==revision)
+          throw Error('Missing verifying handover revision');
+        visited.push('verifying:'+revision);
+      }
       left.status=right.status='reached';
       reached=true;
     } else if (action.control?.record==='listing') {
