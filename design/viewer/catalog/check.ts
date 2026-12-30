@@ -1140,6 +1140,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Redeploy the current pin'});
       assert.equal(action.destination,'dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6');
       assert.equal(s.url,screens[action.destination]?.url);
+    } else if (/^provider-(signin|railway|bucket|oidc|server|import|registry)-review$/.test(s.scenario!) && action.kind==='submit') {
+      const task=s.scenario!.split('-')[1];
+      assert.equal(s.url,'/dashboard/changes/provider-'+task);
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(screens[action.destination]?.scenario,'provider-'+task+'-verified');
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/provider-'+task);
     } else if (action.observeThrough !== undefined && ['launch-placement','launch-review'].includes(s.scenario!)) {
       assert.equal(s.url,'/dashboard/changes/launch-studio-sandbox',id);
       assert.equal(action.kind,'submit',id);

@@ -1134,6 +1134,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (operation.startsWith(prefix+'/dashboard/operations/provider-')) {
+      const task=operation.split('provider-').at(-1)! as keyof typeof providerTasks;
+      const spec=providerTasks[task];
+      const change=world?.change;
+      const job=change?.operation;
+      const connection=world?.access.byTeam.get('product-engineering')?.find(c=>c.id===spec.provider);
+      if (!change || !job || job.state!=='succeeded' || job.id!=='provider-'+task ||
+          job.action!=='verify_'+task || change.approval?.digest!==change.plan.digest ||
+          job.planId!==change.plan.id || change.approval?.planId!==job.planId ||
+          job.scope.teamId!=='product-engineering' || job.scope.environment!=='staging' ||
+          connection?.allowedResources?.join()!==spec.resource || connection.evidence?.reference!==spec.proof ||
+          !connection.usedBy?.some(c=>c.appId===job.scope.appId && c.environment===job.scope.environment) ||
+          !job.evidence.some(e=>e.source==='application' && e.result==='verified' && e.reference===spec.proof) ||
+          !(await page.locator('main').innerText()).includes(spec.proof))
+        throw Error('Failed provider readback '+JSON.stringify([task,job?.state,job?.scope,connection?.evidence,job?.evidence]));
+      return {status:'ambiguous destination',path:operation.slice(prefix.length),requests,methods};
+    }
     if (worker && !prefix) {
       const change=world?.change;
       const job=change?.operation;

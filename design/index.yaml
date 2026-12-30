@@ -24849,6 +24849,7 @@ screens:
       - label: "Run reviewed build"
         destination: dashboard-teams-workspace-apps-new-integration-github-import-verified-f6e45a18
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-review/compact-light.webp
@@ -24996,6 +24997,7 @@ screens:
       - label: "Verify browser sign-in"
         destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-verified-a1fd3f5f
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-review/compact-light.webp
@@ -25038,6 +25040,7 @@ screens:
       - label: "Verify image pull"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-ghcr-verified-1ae7e38c
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-review/compact-light.webp
@@ -25098,6 +25101,7 @@ screens:
       - label: "Deploy to Railway"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-verified-8e4669d9
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-review/compact-light.webp
@@ -25158,6 +25162,7 @@ screens:
       - label: "Attach bucket"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-verified-064b338d
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-review/compact-light.webp
@@ -25260,6 +25265,7 @@ screens:
       - label: "Dispatch reviewed build"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-actions-verified-1102e20d
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-review/compact-light.webp
@@ -25650,6 +25656,7 @@ screens:
       - label: "Deploy worker"
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6
         kind: submit
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-review/compact-light.webp

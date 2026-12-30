@@ -102,6 +102,26 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual([...trace].sort(),reads.sort())) return false;
     }
   }
+  if (edge.action.kind==='submit' && /^provider-.*-verified$/.test(catalog.screens[edge.action.destination]?.scenario??'')) {
+    const result=edge.result;
+    const target=catalog.screens[edge.action.destination]!.url;
+    const approve='POST approvePlan 200 digest ';
+    const apply='POST applyPlan 202 approvalId,digest ';
+    const operation='GET getOperation 202  ';
+    if (edge.action.observeThrough!=='succeeded' || !result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side],trace=edge.contracts[side];
+      // Four documents and three scheduled polls. The design adapter also
+      // resolves the operation for each document during projection.
+      if (!('methods' in trip) || trip.path!==target ||
+          !isDeepStrictEqual(trip.methods,['POST','GET','GET','GET','GET']) ||
+          !isDeepStrictEqual(trip.requests,[303,200,200,200,200]) ||
+          !trace.slice(0,trace.indexOf(approve)).includes('GET getPlan 200  ') ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOperation ')),
+            [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
+    }
+  }
   if (edge.action.loginFailure) {
     const result=edge.result;
     if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
