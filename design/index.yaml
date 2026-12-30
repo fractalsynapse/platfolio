@@ -158,6 +158,7 @@ workflows:
       - integrations
       - integration
       - home
+      - account
     entry: marketplace-214020aa
     screens:
       - marketplace-214020aa
@@ -195,6 +196,8 @@ workflows:
       - marketplace-integrations-storefront-public-27cbe4af
       - home-c14cecec
       - walkthrough-16ee1848
+      - dashboard-account-4d4a04b5
+      - dashboard-teams-workspace-marketplace-integrations-cloudflare-activation-review-5863cb20
     operations:
       - listIntegrations
       - getIntegration
@@ -25989,6 +25992,10 @@ screens:
     evidence:
       - "Confirm an exact package and scope before activation."
     actions:
+      - label: "Marketplace"
+        destination: dashboard-teams-product-engineering-marketplace-b75ee433
+        kind: open
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: "Installed"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
         kind: open
@@ -28166,6 +28173,10 @@ screens:
     evidence:
       - "The workspace receives the selected starter version before repository setup."
     actions:
+      - label: "Profile"
+        destination: dashboard-account-4d4a04b5
+        kind: open
+        control: {role: link, name: Profile, menu: Account menu}
       - label: "Choose a workspace"
         destination: marketplace-workbench-releases-0-4-0-deploy-7398223c
         kind: open
