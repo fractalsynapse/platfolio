@@ -1835,3 +1835,11 @@ images, source or workflow must go through a new review.
 The authorized job needs no marketplace credential or hosting access.
 The [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
 describes the GitHub workflow permissions and token request.
+
+## Maintain human design reviews
+
+Run `pnpm run design:reviews:check` to validate the YAML schemas and catalog references, then `pnpm run design:reviews:test` for isolated storage and assembled viewer checks. Both feed design verification. Run `pnpm run ui:verify` for fresh product comparisons, action evidence and graph coverage. A failed graph remains a failure even when all compared presentations match.
+
+Use `pnpm run design:reviews:impact --json` to inspect changed, unverifiable or ambiguous targets. Counts represent observations across display combinations. A repeated fallback label is a possible ambiguity. Locate checks the element's context before resolving it. Use `pnpm run design:acceptance --strict` separately when every human decision is required.
+
+The local service uses the Git display name for attribution, without cryptographic authentication. Inspect review-file changes in Git. A stale save requires refreshing the dock and reconciling the draft. If the writer crashes, confirm no writer is active before removing an abandoned empty `design/reviews/.writing` lock. Stage only relevant records. Never publish raw personal data or secrets in feedback. Keep archived records and preserve history when changing catalog identifiers.

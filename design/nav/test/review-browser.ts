@@ -21,9 +21,22 @@ try {
     await page.goto(server.origin + '/viewer');
     const snapshot = await (await initial).json();
     assert.equal(snapshot.isolated, true, 'Refuse to write to the actual review store');
-    assert.equal((await page.request.get(server.origin+'/viewer-reviews')).status(),403)
-    assert.equal((await page.request.post(server.origin+'/viewer-reviews',{headers:{'sec-fetch-site':'same-origin','x-viewer':'review',referer:server.origin+'/viewer',origin:'https://invalid.example'},data:{}})).status(),403)
-    await page.emulateMedia({reducedMotion:'reduce'})
+    assert.equal((await page.request.get(server.origin + '/viewer-reviews')).status(), 403);
+    assert.equal(
+      (
+        await page.request.post(server.origin + '/viewer-reviews', {
+          headers: {
+            'sec-fetch-site': 'same-origin',
+            'x-viewer': 'review',
+            referer: server.origin + '/viewer',
+            origin: 'https://invalid.example',
+          },
+          data: {},
+        })
+      ).status(),
+      403,
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const dock = page.locator('#design-dock');
     const preview = page.frameLocator('#product');
     await expect(preview.locator('main')).toBeVisible();
@@ -82,32 +95,42 @@ try {
       if (r.method() === 'POST' && r.url().includes('/preview/')) writes.push(r.url());
     });
     // Selection and display changes must never reset the product form.
-    await page.locator('#review-toggle').click()
-    for(const [viewport,width] of [['desktop',1440],['tablet',768],['compact',360]] as const){
-      await page.locator('#viewport').selectOption(viewport)
-      for(const name of ['light','dark']){
-        await page.locator('#theme').selectOption(name)
-        await expect(preview.locator('html')).toHaveAttribute('data-theme',name)
-        assert.equal(await preview.locator('body').evaluate(el=>el.ownerDocument.defaultView!.innerWidth),width)
-        await expect(teamName).toHaveValue('Private test input')
+    await page.locator('#review-toggle').click();
+    for (const [viewport, width] of [
+      ['desktop', 1440],
+      ['tablet', 768],
+      ['compact', 360],
+    ] as const) {
+      await page.locator('#viewport').selectOption(viewport);
+      for (const name of ['light', 'dark']) {
+        await page.locator('#theme').selectOption(name);
+        await expect(preview.locator('html')).toHaveAttribute('data-theme', name);
+        assert.equal(
+          await preview.locator('body').evaluate((el) => el.ownerDocument.defaultView!.innerWidth),
+          width,
+        );
+        await expect(teamName).toHaveValue('Private test input');
       }
     }
-    await page.locator('#review-toggle').click()
-    for (const width of [960,768,420,320,1280]){
-      await page.setViewportSize({width,height:800})
-      await expect(dock).toBeVisible()
-      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Viewer overflow '+width)
-      assert.equal(await teamName.evaluate(el=>el.ownerDocument.defaultView!.innerWidth),360)
+    await page.locator('#review-toggle').click();
+    for (const width of [960, 768, 420, 320, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(dock).toBeVisible();
+      assert(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        'Viewer overflow ' + width,
+      );
+      assert.equal(await teamName.evaluate((el) => el.ownerDocument.defaultView!.innerWidth), 360);
     }
-    await dock.getByRole('button',{name:'Select element'}).click()
-    await create.focus()
-    await page.keyboard.press('Enter')
-    await expect(page.locator('#review-dialog')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.locator('#review-dialog')).toBeHidden()
-    await page.locator('#review-toggle').click()
-    await page.locator('#viewport').selectOption('auto')
-    await page.locator('#review-toggle').click()
+    await dock.getByRole('button', { name: 'Select element' }).click();
+    await create.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#review-dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#review-dialog')).toBeHidden();
+    await page.locator('#review-toggle').click();
+    await page.locator('#viewport').selectOption('auto');
+    await page.locator('#review-toggle').click();
     await create.click({ modifiers: ['Control'] });
     await expect(page.locator('#review-dialog')).toBeVisible();
     await page.getByRole('textbox', { name: 'Feedback', exact: true }).fill('Keep team context');
@@ -134,11 +157,26 @@ try {
     await dock.getByRole('button', { name: 'Workflow', exact: true }).click();
     await dock.getByRole('button', { name: 'Next in queue' }).click();
     await expect(dock.getByLabel('Review status')).toHaveValue('unreviewed');
-    const capture=await browser.newPage()
-    await capture.goto(server.origin+'/viewer?capture=1#public-home')
-    await expect(capture.locator('#design-outline')).toHaveCount(0)
-    await expect(capture.locator('#design-dock')).toBeHidden()
-    await capture.close()
+    for (const id of [
+      'docs-756dcfcd',
+      'keycloak-sign-in',
+      'embed-support-platfolio-feedback-4ef6cd44',
+      'dashboard-administration-apps-block-removal-6382a258',
+    ]) {
+      await page.evaluate((id) => {
+        location.hash = 'reviewed/' + id;
+      }, id);
+      await expect(page.locator('#product')).toHaveAttribute('src', new RegExp('/' + id + '/'));
+      await expect(dock.locator('h2')).toHaveText(catalog.screens[id]!.title);
+      await dock.getByRole('button', { name: 'Add feedback' }).click();
+      await expect(page.getByRole('textbox', { name: 'Feedback', exact: true })).toBeFocused();
+      await page.keyboard.press('Escape');
+    }
+    const capture = await browser.newPage();
+    await capture.goto(server.origin + '/viewer?capture=1#public-home');
+    await expect(capture.locator('#design-outline')).toHaveCount(0);
+    await expect(capture.locator('#design-dock')).toBeHidden();
+    await capture.close();
     assert.deepEqual(errors, []);
     console.log('Isolated viewer review lifecycle passed');
   } finally {

@@ -2,7 +2,7 @@ import { execute, isolatedCapture, supportsIsolation } from './network.ts';
 import { stability } from './stability.ts';
 import { readiness } from './readiness.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { audit, roots } from './audit.ts';
@@ -259,6 +259,15 @@ async function main() {
         ]);
         for (const site of ['web', 'design']) execute(['--filter', '@platfolio/' + site, 'run', 'build']);
       }
+      // Shared metadata is allowed. The editor, writable routes and review records are design-only.
+      const production='apps/web/dist';
+      const bundles=readdirSync(production,{recursive:true,encoding:'utf8'}).filter(file=>/\.(?:m?js|html|css)$/.test(file));
+      if (!bundles.length) throw Error('Missing production bundles for review isolation');
+      for(const file of bundles){
+        if(/viewer-reviews|platfolio\.design\.(feedback|review)|design-outline|x-review-token|design-dock/.test(readFileSync(join(production,file),'utf8')))
+          throw Error('Review runtime in production bundle '+file);
+      }
+      console.log('Review isolation · '+bundles.length+' production bundle files checked');
       if (command === 'verify') execute(['exec', 'tsx', 'design/nav/test/ui-parity/action-session.ts']);
       // The previous report links into the directories being replaced. Never
       // present a stale pass or dangling evidence links during an interrupted run.

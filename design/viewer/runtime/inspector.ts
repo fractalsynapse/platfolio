@@ -63,6 +63,32 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
   overlay.hidden = true;
   document.body.append(overlay);
   const bound = new WeakSet<Document>();
+  // Inaccessible nested frames cannot provide an inner DOM target. While
+  // inspecting, intercept the hit at the frame boundary in its owner document.
+  const blocked = new Map<HTMLIFrameElement, string>();
+  function release() {
+    for (const [child, value] of blocked) child.style.pointerEvents = value;
+    blocked.clear();
+  }
+  function protect(doc: Document | null) {
+    if (!doc) return;
+    for (const child of doc.querySelectorAll('iframe')) {
+      if (child.contentDocument) protect(child.contentDocument);
+      else if (!blocked.has(child)) {
+        blocked.set(child, child.style.pointerEvents);
+        child.style.pointerEvents = 'none';
+      }
+    }
+  }
+  function boundary(e: MouseEvent) {
+    for (const child of blocked.keys()) {
+      if (child.ownerDocument !== e.view?.document) continue;
+      const b = child.getBoundingClientRect();
+      if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom)
+        return child;
+    }
+    return e.target as Element;
+  }
   function draw() {
     if (!anchor || !anchor.isConnected || !anchor.ownerDocument.defaultView) {
       overlay.hidden = true;
@@ -96,6 +122,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     draw();
   }
   function clear() {
+    release();
     mode = pressed = fixed = false;
     anchor = undefined;
     overlay.hidden = true;
@@ -105,6 +132,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     for (let n: Element | null = el; n && n.localName !== 'body' && chain.length < 12; n = n.parentElement)
       chain.push(n);
     if (!chain.length) return;
+    release();
     mode = pressed = false;
     fixed = true;
     const i = Math.max(
@@ -152,7 +180,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
           clear();
           return;
         }
-        const el = e.target as Element;
+        const el = boundary(e);
         if (el?.closest) mark(el.closest(interactive) ?? el);
       },
       true,
@@ -175,7 +203,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
           if (!selecting(mouse) && !pressed) return;
           stop(e);
           if (type === 'pointerdown' || type === 'mousedown') pressed = true;
-          if (type === 'click' || type === 'auxclick' || type === 'contextmenu') select(e.target as Element);
+          if (type === 'click' || type === 'auxclick' || type === 'contextmenu') select(boundary(mouse));
         },
         true,
       );
@@ -197,6 +225,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     win.addEventListener(
       'keydown',
       (e) => {
+        if (e.key === 'Control' || e.key === 'Meta') protect(frame.contentDocument);
         if (e.key === 'Escape' && (mode || fixed)) {
           stop(e);
           clear();
@@ -256,6 +285,12 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
       ? 'Located · label or region changed'
       : 'Located ' + (t.name || t.role);
   }
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Control' || e.key === 'Meta') protect(frame.contentDocument);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (!mode && !e.ctrlKey && !e.metaKey) release();
+  });
   window.addEventListener('resize', draw);
   new ResizeObserver(draw).observe(frame);
   window.addEventListener('keydown', (e) => {
@@ -268,6 +303,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     overlay,
     start() {
       clear();
+      protect(frame.contentDocument);
       mode = true;
       frame.focus();
       frame.contentWindow?.focus();

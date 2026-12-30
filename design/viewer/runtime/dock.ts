@@ -98,6 +98,7 @@ export function mountReview(
     seen.set(key(c), visited);
   }
   function toggle(value: boolean) {
+    if (!value) picker.clear();
     dock.hidden = !value;
     open.setAttribute('aria-expanded', String(value));
     localStorage.setItem('design.dock.open', String(value));
@@ -151,9 +152,15 @@ export function mountReview(
     submit.textContent = action;
     dialog.removeAttribute('style');
     dialog.onclose = null;
+    dialog.oncancel = (e) => {
+      if (submit.disabled && submit.getAttribute('aria-busy')) e.preventDefault();
+    };
     form.onsubmit = async (event) => {
       event.preventDefault();
+      if (submit.disabled) return;
       submit.disabled = true;
+      submit.setAttribute('aria-busy', 'true');
+      el<HTMLButtonElement>('review-cancel').disabled = true;
       try {
         await run();
         dialog.close();
@@ -161,6 +168,8 @@ export function mountReview(
         el('review-error').textContent = String(error);
       } finally {
         submit.disabled = false;
+        submit.removeAttribute('aria-busy');
+        el<HTMLButtonElement>('review-cancel').disabled = false;
       }
     };
     dialog.showModal();
@@ -295,7 +304,7 @@ export function mountReview(
     targets?: Target[],
     index = 0,
   ) {
-    const draft = 'design.comment.' + (item?.id ?? key(row));
+    const draft = 'design.comment.' + (item?.id ?? key(row) + '/' + (target?.id || target?.path || 'screen'));
     const text = node('textarea');
     text.rows = 4;
     text.required = true;
@@ -341,8 +350,6 @@ export function mountReview(
       submit.disabled = !!unknown;
     };
     modal(item ? 'Edit feedback' : 'Feedback', item ? 'Save changes' : 'Add feedback', async () => {
-      if (submit.disabled && recipients.textContent?.startsWith('Choose a tagged'))
-        throw Error('Target inventory required');
       await save(
         {
           op: 'save',
@@ -669,7 +676,7 @@ export function mountReview(
     if (focus) filter = activeNote(focus) ? 'Open' : focus.status === 'resolved' ? 'Resolved' : 'Archive';
     if (tab === 'Screen') screen(c, data);
     else progress(c);
-    if (focus) {
+    if (focus && tab === 'Screen') {
       requested = null;
       const card = el(focus.id);
       card.tabIndex = -1;
