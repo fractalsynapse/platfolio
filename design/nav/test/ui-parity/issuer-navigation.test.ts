@@ -68,3 +68,34 @@ test('issuer form simulations are bound to the rendered step and never accept a 
     renderer.close();
   }
 });
+
+test('consent uses local assets and accepts only the exact anonymous allow or cancel decision',async()=>{
+  const received:string[]=[];
+  const preview=createServer((req,res)=>{
+    received.push(req.method+' '+req.url);
+    res.end('local');
+  });
+  const origin=await listen(preview);
+  const broker=await issuerNavigation(origin,async()=>{throw Error('Unexpected platform request')},origin+'/preview/session');
+  const url=broker.origin+'/identity/provider';
+  const post=(body:string,from=broker.origin)=>fetch(url,{method:'POST',headers:{
+    origin:from,'content-type':'application/x-www-form-urlencoded',
+  },body,redirect:'manual'});
+  try {
+    assert.equal(await (await fetch(url)).text(),'local');
+    assert.equal(await (await fetch(broker.origin+'/_astro/consent.js')).text(),'local');
+    assert.equal((await post('allow=yes',origin)).status,403);
+    assert.equal((await post('allow=bad')).status,400);
+    assert.equal((await post('allow=yes&more=test')).status,403);
+    for(const [body,path] of [['allow=yes','/identity/action-result?step=linked'],['','/sign-in?step=retry']] as const){
+      const response=await post(body);
+      assert.equal(response.status,303);
+      assert.equal(response.headers.get('location'),path);
+    }
+    assert.deepEqual(received,['GET /preview/session/identity/provider','GET /_astro/consent.js']);
+  } finally {
+    broker.stop();
+    preview.closeAllConnections();
+    preview.close();
+  }
+});

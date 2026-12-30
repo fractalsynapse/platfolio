@@ -346,11 +346,13 @@ async function runCase(
       url.pathname as keyof typeof initialIdentity,
       url.searchParams.get('step') ?? '',
     );
+    const prefix = '/preview/' + crypto.randomUUID() + '/' + id;
     let site: Promise<string> | undefined;
     const broker = action
       ? await issuerNavigation(
           keycloak.origin,
           () => (site ??= service.prepare(id, 'public', '/').then((p) => p.origin)),
+          step==='github' || step==='retry' ? design+prefix : undefined,
         )
       : undefined;
     const challenge = new URL('/realms/platfolio/design/' + step, broker?.origin ?? keycloak.origin);
@@ -360,7 +362,6 @@ async function runCase(
         state: 'x'.repeat(43),
         redirect_uri: keycloak.origin + '/callback',
       }).toString();
-    const prefix = '/preview/' + crypto.randomUUID() + '/' + id;
     const pages = await Promise.all(
       [challenge.href, design + prefix + s.url].map(async (address) => {
         const p = await browser.newPage({
@@ -423,6 +424,8 @@ async function runCase(
       return record;
     } finally {
       broker?.stop();
+      // A cancelled stylesheet request may still be starting the public gateway.
+      await site;
       await Promise.all(pages.map((p) => p.close()));
       await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } });
     }

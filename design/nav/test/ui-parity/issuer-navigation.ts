@@ -40,9 +40,20 @@ function bindSubmission(path: string, html: string) {
     for (const form of document.forms) form.noValidate = true;
   </script></body>`);
 }
-export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>) {
+export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string) {
   const server = createServer(async (req, res) => {
     try {
+      // Reuse the standalone provider simulation for the external decision.
+      // No issuer request or submitted field is forwarded to the preview.
+      if (consentPreview && req.url==='/identity/provider' && req.method==='POST') {
+        if (req.headers.origin!==origin || req.headers['content-type']!=='application/x-www-form-urlencoded' ||
+            !['0','9'].includes(req.headers['content-length']??'')) return void res.writeHead(403).end();
+        let body='';
+        for await (const chunk of req) body+=chunk;
+        if (body!=='' && body!=='allow=yes') return void res.writeHead(400).end();
+        const location=body===''?'/sign-in?step=retry':'/identity/action-result?step=linked';
+        return void res.writeHead(303,{location}).end();
+      }
       if (req.method !== 'GET' || !req.url?.startsWith('/')) return void res.writeHead(405).end();
       const url = new URL(req.url, origin);
       if (url.origin !== origin) return void res.writeHead(403).end();
@@ -50,7 +61,12 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;
       let upstream = issuer;
-      if (Object.hasOwn(initialIdentity, url.pathname)) {
+      if (consentPreview && path==='/identity/provider') {
+        upstream=consentPreview;
+      } else if (consentPreview && (path.startsWith('/_astro/') || path.startsWith('/assets/'))) {
+        // Hashed consent assets belong to the same build as the local provider.
+        upstream=new URL(consentPreview).origin;
+      } else if (Object.hasOwn(initialIdentity, url.pathname)) {
         const step = url.searchParams.get('step') ?? '';
         if (step && !identityExample(step, url.pathname)) return void res.writeHead(404).end();
         path = '/realms/platfolio/design/' + formContext(url.pathname as keyof typeof initialIdentity, step);

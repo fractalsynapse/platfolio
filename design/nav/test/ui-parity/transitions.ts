@@ -578,7 +578,31 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
   if (action.label==='Continue to Stripe') await paymentDocument(page,control);
-  else await control.click({ timeout: 3000 });
+  else if (name==='Continue with GitHub') {
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}), control.click({timeout:3000})]);
+    const cancel=action.label==='Cancel GitHub consent';
+    const form=page.locator('main form[method="post"]');
+    const allow=form.getByRole('button',{name:'Continue',exact:true});
+    const decline=form.getByRole('button',{name:'Cancel',exact:true});
+    if (page.url()!==before.origin+prefix+'/identity/provider' || requests.join()!=='200' ||
+        !await page.getByRole('heading',{name,exact:true}).isVisible() ||
+        !await page.getByText('Share your verified email with Platfolio to continue signing in.',{exact:true}).isVisible() ||
+        !await allow.isVisible() || !await decline.isVisible() || await allow.getAttribute('name')!=='allow' ||
+        await allow.getAttribute('value')!=='yes' || await form.locator('input').count())
+      throw Error('Unexpected local GitHub permission prompt '+JSON.stringify([page.url(),requests,
+        await page.locator('h1').allTextContents(), await form.count(),await allow.count(),await decline.count(),
+        await form.locator('input').count()]));
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      (cancel?decline:allow).click({timeout:3000})]);
+    if (requests.join()!=='200,303,200' || methods.join()!=='GET,POST,GET' ||
+        page.url()!==before.origin+prefix+(cancel?'/sign-in?step=retry':'/identity/action-result?step=linked') ||
+        (cancel ? !await page.getByRole('link',{name,exact:true}).isVisible() ||
+          !await page.getByRole('button',{name:'Sign in',exact:true}).isVisible() ||
+          !await page.getByText('GitHub sign-in could not finish. Try GitHub again or use your local Platfolio account.',{exact:true}).isVisible()
+        : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
+          await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
+      throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else await control.click({timeout:3000});
   if (action.observeThrough) {
     const operation = before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||

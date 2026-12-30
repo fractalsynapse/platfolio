@@ -28503,6 +28503,7 @@ screens:
       - label: "GitHub callback · Account verified"
         destination: realms-platfolio-protocol-openid-connect-auth-hub-github-verified-f7ae1dc6
         kind: recovery
+        control: {role: link, name: "Continue with GitHub"}
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/compact-light.webp
@@ -28522,6 +28523,11 @@ screens:
       - label: "GitHub callback · Account verified"
         destination: realms-platfolio-protocol-openid-connect-auth-hub-github-verified-f7ae1dc6
         kind: open
+        control: {role: link, name: "Continue with GitHub"}
+      - label: Cancel GitHub consent
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-github-retry-538f2e56
+        kind: recovery
+        control: {role: link, name: "Continue with GitHub"}
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/compact-light.webp
