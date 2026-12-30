@@ -1661,8 +1661,10 @@ Build the local web and design applications from current sources. Run
 disclosures and additional graph edges in `plan.json`. Use the same command
 with `--write` to apply the suggestions to the unchanged catalog. The planner
 cannot certify a transition. Run `pnpm run ui:repair actions --from <original-run> --out <actions>`
-for paired clicks and `progress.json`. The comparison rejects missing original
-actions. Run the complete gate for acceptance.
+for paired clicks and `progress.json`. Historical outcomes come from the original
+`actions.csv` checked against that run’s JSON identities, outcomes and totals.
+The comparison rejects missing original actions. Current captures must satisfy
+the current validator even when their earlier evidence used another format. Run the complete gate for acceptance.
 
 On Linux, the repair command uses the same network split as the full gate
 when user namespaces are available. Run it from the host so the issuer can

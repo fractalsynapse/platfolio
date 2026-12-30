@@ -1,3 +1,4 @@
+import {recordedConfirmations,table} from './verify-report.ts';
 import {identityMoves} from '../../../viewer/catalog/identity-migrations.ts';
 import { localMoves, configurationScreens, configurationInventories } from '../../../viewer/catalog/local-migrations.ts';
 import { workspaceMoves } from '../../../viewer/catalog/workspace-migrations.ts';
@@ -37,6 +38,7 @@ if (!kind || !['accessibility', 'matrix', 'actions', 'inventory'].includes(kind)
   throw Error('Specify accessibility, matrix, actions or inventory');
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json')).viewer;
+const priorConfirmed=kind==='actions'?recordedConfirmations(before,table(values.from,'actions.csv')):new Set<object>();
 for (const id of values.screen ?? []) if (!Object.hasOwn(catalog.screens,id)) throw Error('Unknown screen '+id);
 const ids = Object.keys(catalog.screens).filter(
   (id) =>
@@ -164,7 +166,7 @@ for (const id of ids) {
         priorKey=JSON.stringify([move.previous.kind,move.previous.label,move.previous.destination]);
         const prior=previous.get(priorKey);
         const original=localMoves.get(id+'/'+edge.action.label)?.original;
-        if(!prior || accepted(prior) || !(isDeepStrictEqual(move.previous,prior.action) ||
+        if(!prior || priorConfirmed.has(prior) || accepted(prior) || !(isDeepStrictEqual(move.previous,prior.action) ||
             original && isDeepStrictEqual(original,prior.action)))
           throw Error('Unexpected prior action '+id+' '+priorKey);
         migrations.push({id,previous:prior,replacement:edge,confirmed:accepted(edge)});
@@ -173,13 +175,13 @@ for (const id of ids) {
       if (from && !previous.has(priorKey)) {
         priorKey=JSON.stringify([from.kind,from.label,from.destination]);
         const prior=previous.get(priorKey);
-        if (!prior || accepted(prior) || !approvedMigration(id,edge.action,prior.action))
+        if (!prior || priorConfirmed.has(prior) || accepted(prior) || !approvedMigration(id,edge.action,prior.action))
           throw Error('Unauthorized action migration '+id);
         migrations.push({id,previous:prior,replacement:edge,confirmed:accepted(edge)});
       }
       const old = previous.get(priorKey);
       const change = old
-        ? accepted(old)
+        ? priorConfirmed.has(old)
           ? accepted(edge)
             ? 'retained'
             : 'regressed'

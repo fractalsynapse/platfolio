@@ -38,6 +38,35 @@ export function table(dir: string, name: string): Row[] {
   return rows;
 }
 
+// Compare historical outcomes as recorded, without applying today's evidence
+// schema to yesterday's captures. This never authorizes a current action.
+export function recordedConfirmations(viewer: NonNullable<Report['viewer']>, rows: Row[]) {
+  const flags=new Set<object>();
+  const csv=(value:string)=>value.replace(/^[=+@-]/,"'$&");
+  let n=0;
+  for (const [id,screen] of Object.entries(viewer.screens)) {
+    let passed=0;
+    for (const edge of screen.actions) {
+      const row=rows[n++];
+      assert.ok(row,'Missing historical action for '+id);
+      assert.deepEqual([row.Screen,row.Kind,row.Label,row['Expected screen'],row.Web,row.Design,row.Errors],
+        [id,edge.action.kind,edge.action.label,edge.action.destination,edge.result?.web.status??'',
+          edge.result?.design.status??'',edge.errors.join(' | ')].map(csv),'Mismatched historical action for '+id);
+      assert.ok(row.Diagnosis);
+      if (row.Diagnosis==='confirmed') {
+        assert.ok(edge.result?.passed && !edge.errors.length,'Missing successful result for '+id);
+        passed++;
+        flags.add(edge);
+      }
+    }
+    assert.equal(passed,screen.passed,'Mismatched historical confirmations for '+id);
+  }
+  assert.equal(n,rows.length);
+  assert.equal(n,viewer.summary.actions);
+  assert.equal(flags.size,viewer.summary.passed);
+  return flags;
+}
+
 function equal(label: string, actual: unknown, expected: unknown) {
   if (actual !== expected) throw Error(label + ' · expected ' + expected + ', found ' + actual);
 }
@@ -258,6 +287,7 @@ export async function verifyDashboard(dir: string, { screens, summary, viewer }:
       const details = JSON.parse(readFileSync(join(dir, 'readiness.json'), 'utf8'));
       assert.deepEqual(details.summary, viewer.summary);
       const actions=table(dir,'actions.csv');
+      recordedConfirmations(viewer,actions);
       equal('Action CSV size',actions.length,viewer.summary.actions);
       equal('Action CSV confirmations',actions.filter(row=>row.Diagnosis==='confirmed').length, viewer.summary.passed);
       assert.deepEqual(details.screens, viewer.screens);
