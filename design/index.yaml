@@ -28051,6 +28051,18 @@ screens:
     evidence:
       - "Public marketplace · Private workspace integrations · Check the release and its available actions in this context."
     actions:
+      - label: "Cloudflare"
+        destination: marketplace-integrations-cloudflare-store-listing-518dd2ba
+        kind: open
+        control: {role: link, name: "Cloudflare"}
+      - label: "Codex"
+        destination: marketplace-integrations-codex-store-listing-9b72fd84
+        kind: open
+        control: {role: link, name: "Codex"}
+      - label: "Server"
+        destination: marketplace-integrations-server-store-listing-31d3a432
+        kind: open
+        control: {role: link, name: "Server"}
       - label: "GitHub"
         destination: marketplace-integrations-github-store-listing-add17993
         kind: open
@@ -28072,6 +28084,10 @@ screens:
     evidence:
       - "Public marketplace · Hub integrations · Check the release and its available actions in this context."
     actions:
+      - label: "Railway"
+        destination: marketplace-integrations-railway-store-listing-40000396
+        kind: open
+        control: {role: link, name: "Railway"}
       - label: "GitHub"
         destination: marketplace-integrations-github-store-listing-add17993
         kind: open
