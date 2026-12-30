@@ -458,7 +458,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
-    if (action.observeThrough !== undefined && s.scenario==='managed') {
+    if (action.watchDeployment!==undefined || action.destination==='managed-app-progress' || action.destination==='managed-app-ready') {
+      const watch=action.destination==='managed-app-ready';
+      assert.equal(action.watchDeployment,watch?true:undefined,id);
+      assert.equal(action.destination,watch?'managed-app-ready':'managed-app-progress',id);
+      assert.equal(id,watch?'managed-app-progress':'managed-app-review');
+      assert.equal(action.label,watch?'Check deployment status':'Approve and deploy');
+      assert.equal(action.observeThrough,watch?'succeeded':'applying');
+      assert.equal(action.kind,'open');
+      assert.ok(!action.expectedHeading && !action.expectedState && !action.control);
+      const job='/dashboard/operations/10000000-0000-4000-a000-000000000001';
+      assert.equal(s.url,watch?job:job.replace('/operations/','/changes/'));
+      assert.equal(screens[action.destination]?.url,job);
+    } else if (action.observeThrough !== undefined && s.scenario==='managed') {
       const retry=id==='managed-app-rotation-retry';
       const resize=id==='managed-app-resize-review';
       assert.ok(retry || resize || id==='managed-app-rotation-review',id);

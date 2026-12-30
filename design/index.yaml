@@ -30021,6 +30021,7 @@ screens:
       - label: Approve and deploy
         destination: managed-app-progress
         kind: open
+        observeThrough: applying
     state: review
     references:
       desktop-light: composed/managed-app-review-desktop-light.webp
@@ -30037,13 +30038,15 @@ screens:
       finding: "Installation · Keep the checklist and result summary visible. Separate deploying from verified completion."
     implementation: interactive
     scenario: managed
-    url: /dashboard/operations/10000000-0000-4000-a000-000000000001?progress=1
+    url: /dashboard/operations/10000000-0000-4000-a000-000000000001
     evidence:
       - "The deployment identifies Research Library and the step currently in progress."
     actions:
       - label: Check deployment status
         destination: managed-app-ready
         kind: open
+        observeThrough: succeeded
+        watchDeployment: true
       - label: "Open App access"
         destination: managed-app-access
         kind: open

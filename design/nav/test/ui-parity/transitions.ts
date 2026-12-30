@@ -66,6 +66,64 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   return null;
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+  async function watch(operation:string, before:URL): Promise<{
+    status:string; stage?:string; actual?:unknown;
+    heading?:never; path?:never; requests?:never; candidates?:never;
+  } | undefined> {
+    const notice = page.locator('[data-operation-progress]');
+    const retry=action.control?.name==='Retry cold redeploy';
+    if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
+        (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
+    const phases=action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
+    for (const stage of phases) {
+      await page.waitForLoadState('load');
+      if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
+        return {status:'missing operation watcher',stage};
+      const previous = await notice.getAttribute('data-revision');
+      // One scheduled poll per state. No retries and no synthetic navigation.
+      pollResponses.delete(page);
+      const address = page.url();
+      const status = page.waitForResponse(r=>r.url()===address && r.request().method()==='GET' &&
+        r.request().headers().accept==='application/json',{timeout:5000});
+      const loaded = page.waitForEvent('load',{timeout:5000});
+      const [response] = await Promise.all([status,loaded,page.clock.runFor(1000)]);
+      const data = JSON.parse(pollResponses.get(page) ?? '{}');
+      // Handover verification is a manual checklist. Its revision must match
+      // the final automatic observation after the watcher hands off.
+      const checklist = operation.endsWith('/export-workbench-staging') && stage==='verifying';
+      const rendered = checklist
+        ? await page.locator('[data-handover-revision]').getAttribute('data-handover-revision')
+        : await notice.count() ? await notice.getAttribute('data-revision') : null;
+      if (checklist && (await notice.count() || !(await page.getByText('Ready to verify',{exact:true}).isVisible())))
+        return {status:'missing manual handover'};
+      if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
+          data.working!==(stage!=='succeeded') || data.ready!==(stage==='succeeded') ||
+          (stage!=='succeeded' && rendered!==data.revision) ||
+          (!prefix && world?.change?.operation?.state!==stage) || new URL(page.url()).pathname!==operation)
+        return {status:'incorrect operation progress',stage,actual:{
+          status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
+          rendered,
+          worker:prefix ? undefined : world?.change?.operation?.state,operation,path:new URL(page.url()).pathname,
+        }};
+      if (stage===action.observeThrough) break;
+    }
+    return undefined;
+  }
+  if (action.watchDeployment) {
+    const before = new URL(page.url());
+    const change=world?.change;
+    if (change?.operation?.state!=='applying' || change.operation.planId!==change.plan.id ||
+        change.approval?.digest!==change.plan.digest || change.operation.firstAdministrator!=='pending' ||
+        before.pathname!==prefix+'/dashboard/operations/'+change.plan.id || before.search ||
+        await page.locator('main h1').innerText()!=='App deployment')
+      return {status:'wrong initial deployment'};
+    const failure=await watch(before.pathname,before);
+    if (failure) return failure;
+    if (page.url()!==before.href || await page.locator('main h1').innerText()!=='Deployment verified' ||
+        await page.locator('[data-preview-error],[data-operation-progress]').count() ||
+        world?.change?.operation?.firstAdministrator!=='sent') return {status:'wrong deployment outcome'};
+    return {status:'deployment verified',path:before.pathname.slice(prefix.length)};
+  }
   async function draftReview() {
     const {follow:prepare}=await import('./reach.ts');
     const target=catalog.screens[action.destination]!;
@@ -357,43 +415,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const operation = before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
-    const notice = page.locator('[data-operation-progress]');
-    const retry=action.control?.name==='Retry cold redeploy';
-    if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
-        (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
-    const phases=retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
-    for (const stage of phases) {
-      await page.waitForLoadState('load');
-      if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
-        return {status:'missing operation watcher',stage};
-      const previous = await notice.getAttribute('data-revision');
-      // One scheduled poll per state. No retries and no synthetic navigation.
-      pollResponses.delete(page);
-      const address = page.url();
-      const status = page.waitForResponse(r=>r.url()===address && r.request().method()==='GET' &&
-        r.request().headers().accept==='application/json',{timeout:5000});
-      const loaded = page.waitForEvent('load',{timeout:5000});
-      const [response] = await Promise.all([status,loaded,page.clock.runFor(1000)]);
-      const data = JSON.parse(pollResponses.get(page) ?? '{}');
-      // Handover verification is a manual checklist. Its revision must match
-      // the final automatic observation after the watcher hands off.
-      const checklist = operation.endsWith('/export-workbench-staging') && stage==='verifying';
-      const rendered = checklist
-        ? await page.locator('[data-handover-revision]').getAttribute('data-handover-revision')
-        : await notice.count() ? await notice.getAttribute('data-revision') : null;
-      if (checklist && (await notice.count() || !(await page.getByText('Ready to verify',{exact:true}).isVisible())))
-        return {status:'missing manual handover'};
-      if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
-          data.working!==(stage!=='succeeded') || data.ready!==(stage==='succeeded') ||
-          (stage!=='succeeded' && rendered!==data.revision) ||
-          (!prefix && world?.change?.operation?.state!==stage) || new URL(page.url()).pathname!==operation)
-        return {status:'incorrect operation progress',stage,actual:{
-          status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
-          rendered,
-          worker:prefix ? undefined : world?.change?.operation?.state,operation,path:new URL(page.url()).pathname,
-        }};
-      if (stage===action.observeThrough) break;
-    }
+    const failure=await watch(operation,before);
+    if (failure) return failure;
   }
   if (action.label === 'Continue to Stripe') {
     const handoff = new URL(page.url());
@@ -966,7 +989,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.watchDeployment || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -1000,6 +1023,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');

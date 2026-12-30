@@ -34,6 +34,20 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.observeThrough && edge.action.destination.startsWith('managed-app-')) {
+    const {destination,watchDeployment,control}=edge.action;
+    if (!edge.contracts || !edge.result) return false;
+    const writes=watchDeployment?[]:control?.name==='Retry cold redeploy'
+      ? ['POST retryOperation 202  ']
+      : ['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest '];
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
+    if (watchDeployment || destination==='managed-app-progress') {
+      const proof='destinationAudit' in edge.result && edge.result.destinationAudit;
+      if (!proof || !isDeepStrictEqual(proof.matches,[destination]) ||
+          (watchDeployment && proof.beforeHashes?.length!==2)) return false;
+    }
+  }
   if (edge.action.reviewObservation) {
     if (!edge.contracts || !edge.result || !('destinationAudit' in edge.result) ||
         !edge.result.destinationAudit?.beforeHashes || !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination])) return false;
