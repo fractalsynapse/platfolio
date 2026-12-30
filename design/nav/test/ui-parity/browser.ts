@@ -7,6 +7,7 @@ import { tick, progressObservation, expectCredentialFailure } from '../../../fix
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
+import {addressMail,observeAccount} from '../../../fixtures/operations/account-events.ts';
 import {invitationMail} from '../../../fixtures/runtime/invitation-mail.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
@@ -552,6 +553,12 @@ async function runCase(
         });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
+          if (action?.addressMail && ctx===live && url.origin===origin && !url.search &&
+              ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
+              route.request().method()==='GET' && route.request().isNavigationRequest()) {
+            const message=await addressMail(run.state,url.pathname,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
           if (action?.privateInvitation && spoke && ctx===live && url.href===origin+'/fixtures/invitation-mail' &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=invitationMail(run.state,spoke.run.state,spoke.origin);
@@ -974,6 +981,13 @@ async function runCase(
           throw Error('Expected an unsubmitted credential renewal');
         anonymousChecks.push('provider:credential-check-failed');
       }
+      if (action.accountEvent) {
+        const event=action.accountEvent;
+        const response=await fetch(design+prefix+'/events/account',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !await observeAccount(run.state,event))
+          throw Error('Unexpected account event '+event+' '+response.status);
+        anonymousChecks.push('account:'+event);
+      }
       if (action.teamEvent) {
         const event=action.teamEvent;
         if (event==='invite-recalled') {
@@ -1070,6 +1084,31 @@ async function runCase(
         if (!step) throw Error('Missing inspection action');
         const result = await transition(web,nav,prefix,step,receipt,reports,run.state);
         if (!result.passed) throw Error('Inspection failed: '+JSON.stringify(result));
+      }
+      if (action.accountStep==='unlink') {
+        const open=async (page:Page,base:string,side:string)=>{
+          await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+          const trigger=page.getByRole('link',{name:'Unlink',exact:true});
+          const target=catalog.screens[action.destination]!.url!;
+          const start=page.url();
+          const dialog=page.getByRole('dialog',{name:'Unlink hub account?',exact:true});
+          if (await trigger.getAttribute('href')!==target || await dialog.isVisible()) throw Error('Wrong initial unlink state');
+          await trigger.click({timeout:3000});
+          const cancel=dialog.getByRole('link',{name:'Cancel',exact:true});
+          if (!await cancel.evaluate(a=>a===document.activeElement)) throw Error('Missing safe initial focus');
+          await cancel.click({timeout:3000});
+          await page.waitForFunction(()=>document.activeElement?.classList.contains('unlink-trigger'),undefined,{timeout:3000});
+          if (await dialog.isVisible() || page.url()!==start) throw Error('Unlink cancellation lost the account');
+          const [popup]=await Promise.all([page.context().waitForEvent('page',{timeout:5000})
+            .catch(()=>{throw Error('Missing new tab '+JSON.stringify([side,page.url(),page.context().pages().map(p=>p.url())]));}),
+            trigger.click({modifiers:['Control'],timeout:3000})]);
+          await popup.waitForLoadState('load');
+          if (popup.url()!==new URL(start).origin+base+target || page.url()!==start) throw Error('Wrong unlink permalink');
+          anonymousChecks.push(side+':unlink:cancel:permalink');
+          return popup;
+        };
+        web=await open(web,'','web');
+        nav=await open(nav,prefix,'design');
       }
       if (action.privateInvitation && spoke) {
         if (run.state.installation.role!=='hub' || spoke.run.state.installation.role!=='spoke' ||

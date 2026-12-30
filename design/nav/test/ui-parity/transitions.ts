@@ -370,6 +370,51 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await panel.getByRole('button',{name:'Review disable',exact:true}).isVisible()))
       return {status:'unavailable pin controls'};
   }
+  if (action.accountStep==='unlink') {
+    const url=new URL(page.url());
+    const dialog=page.getByRole('dialog',{name:'Unlink hub account?',exact:true});
+    await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+    await dialog.getByRole('link',{name:'Cancel',exact:true}).and(page.locator(':focus')).waitFor({state:'visible',timeout:3000});
+    if (!world?.account.federation.hubAccountLinked || url.pathname+url.search!==prefix+catalog.screens[action.destination]!.url ||
+        !await dialog.getByRole('button',{name:'Unlink hub account'}).isVisible() ||
+        !await dialog.getByRole('link',{name:'Cancel',exact:true}).evaluate(a=>a===document.activeElement))
+      throw Error('Missing safe unlink review');
+    return {status:'ambiguous destination',path:url.pathname.slice(prefix.length)+url.search};
+  }
+  if (action.addressMail) {
+    const base=new URL(page.url()).origin+prefix;
+    const inbox=base+'/fixtures/address-mail';
+    const path='/dashboard/account/emails';
+    const row=page.locator('main .account-email-list li').filter({hasText:'alerts@studio.example'});
+    if (page.url()!==base+path || await row.locator('input[name=emailId]').inputValue()!=='alerts')
+      throw Error('Wrong email verification subject');
+    const methods:string[]=[],requests:number[]=[];
+    async function open(name:string,target:string,method:string) {
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+        (method==='POST'?row.getByRole('button',{name,exact:true}):page.getByRole('link',{name,exact:true})).click({timeout:3000})]);
+      const from=response?.request().redirectedFrom();
+      if (!from || from.method()!==method || from.redirectedFrom() || (await from.response())?.status()!==303 ||
+          from.url()!==(method==='POST'?base+path:inbox+'/confirm') || response?.status()!==200 ||
+          response.request().method()!=='GET' || page.url()!==base+target)
+        throw Error('Incorrect email verification redirect '+JSON.stringify([from?.url(),response?.status(),page.url()]));
+      methods.push(from.method(),response.request().method());
+      requests.push((await from.response())!.status(),response.status());
+    }
+    await open(action.control!.name,path+'?updated=verify','POST');
+    if (!await page.getByText('Check this address for a verification link.',{exact:true}).isVisible())
+      throw Error('Missing email verification request receipt');
+    const mail=await page.goto(inbox,{waitUntil:'load'});
+    if (mail?.status()!==200 || mail.request().redirectedFrom() ||
+        !await page.getByText('To alerts@studio.example',{exact:true}).isVisible())
+      throw Error('Missing address verification email');
+    methods.push(mail.request().method());
+    requests.push(mail.status());
+    await open('Verify address',path+'?verified=alerts','GET');
+    if (!await page.getByText('alerts@studio.example is verified.',{exact:true}).isVisible() ||
+        await row.getByRole('button',{name:action.control!.name}).count())
+      throw Error('Address was not verified');
+    return {status:'ambiguous destination',path:path+'?verified=alerts',methods,requests};
+  }
   if (action.privateInvitation) {
     const before=new URL(page.url());
     const link=page.getByRole('link',{name:action.control!.name,exact:true});
@@ -978,6 +1023,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await main.getByRole('link',{name:'Go to homepage',exact:true}).isVisible() ||
         (await main.innerText()).includes('Design Studio'))
       return {status:'wrong revoked team response',path,requests,methods};
+    return {status:'ambiguous destination',path,requests,methods};
+  }
+  if (action.accountStep) {
+    const step=action.accountStep;
+    const offline=step==='offline';
+    const reset=step==='reset';
+    const expected=catalog.screens[action.destination]!.url!;
+    const expectedPath=offline?expected.split('?')[0]:expected;
+    if (path!==expectedPath || after.hash || await page.locator('[data-preview-error]').count() ||
+        world?.installation.role!==(['password','reset'].includes(step)?'hub':'spoke') ||
+        requests.join()!==(offline?'503':reset?'303,200':'200') ||
+        methods.join()!==(offline?'POST':reset?'POST,GET':'GET'))
+      throw Error('Wrong account outcome '+JSON.stringify({path,methods,requests}));
+    if (offline && (world.account.resetSent || world.account.relay ||
+        !await page.getByRole('alert').filter({hasText:'Email delivery is unavailable'}).isVisible()))
+      throw Error('Outage did not prevent the reset');
+    if (reset && ((!prefix && !world.account.resetSent) ||
+        !await page.getByText('Check your email for a password reset link.',{exact:true}).isVisible()))
+      throw Error('Reset not sent');
+    if (step==='password' && (world.session.verifiedPrimaryEmail || await page.getByRole('button',{name:'Send reset link'}).count()))
+      throw Error('Unverified address can request reset');
     return {status:'ambiguous destination',path,requests,methods};
   }
   if (action.teamEvent==='invite-recalled') {
@@ -2212,6 +2278,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (differences.length) throw Error('Unequal '+label+' state '+JSON.stringify(differences[0]));
     visited.push(target);
   }
+  if (action.accountStep==='offline') await pairedLink('Reset password','/dashboard/account/password');
   if (action.privateTeam) {
     if (action.privateTeam==='accept') {
       if (world?.scenario!=='continue-to-app' || world.teams.some(t=>t.id==='fractalsynapse') ||

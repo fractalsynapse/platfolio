@@ -357,6 +357,28 @@ for (const [id,s] of Object.entries(screens)) {
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
+    if (action.addressMail) {
+      assert.equal(id,'dashboard-account-emails-f6da9b48');
+      assert.equal(action.destination,'dashboard-account-emails-verified-8aff5a42');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Send verification link',region:'content'});
+    }
+    if (action.accountStep) {
+      const [from,to,event]={
+        settings:['dashboard-teams-product-engineering-d91ac6c7','dashboard-teams-product-engineering-settings-e1139e68',''],
+        password:['dashboard-account-emails-f6da9b48','dashboard-account-password-no-verified-primary-db334fd6','primary-unverified'],
+        reset:['dashboard-account-password-250f4127','dashboard-account-password-reset-requested-5d15f05f',''],
+        offline:['dashboard-account-sign-in-methods-spoke-unlinked-228fb30d','dashboard-account-password-relay-unavailable-2f75a763','mail-offline'],
+        alerts:['dashboard-account-sign-in-methods-spoke-unlinked-228fb30d','dashboard-account-notifications-relay-unavailable-1676d261','mail-offline'],
+        linked:['dashboard-account-notifications-a46cbb3f','dashboard-account-sign-in-methods-spoke-linked-5b4b73cd','link-confirmed'],
+        disabled:['dashboard-account-notifications-a46cbb3f','dashboard-account-sign-in-methods-spoke-disabled-75d76daf','hub-disabled'],
+        unlink:['dashboard-account-sign-in-methods-spoke-linked-5b4b73cd','dashboard-account-sign-in-methods-spoke-confirm-unlink-95eed924',''],
+      }[action.accountStep];
+      assert.equal(id,from);
+      assert.equal(action.destination,to);
+      assert.equal(action.accountEvent,event||undefined);
+      assert.equal(action.kind,['reset','offline'].includes(action.accountStep)?'submit':'open');
+    } else assert.ok(!action.accountEvent);
     if (action.privateInvitation) {
       assert.equal(id,'dashboard-ee4d911e');
       assert.equal(action.destination,'dashboard-invitations-continue-to-app-55930638');

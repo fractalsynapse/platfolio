@@ -1,3 +1,4 @@
+import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
 import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
@@ -62,6 +63,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const mail=readVerification(run,path,base);
     if (mail) return mail;
   }
+  if ((path==='/fixtures/address-mail' || path==='/fixtures/address-mail/confirm') && ctx.request.method==='GET' && !query) {
+    if (run.operator!==run.state || !screen.actions?.some(a=>a.addressMail)) return new Response(null,{status:409});
+    return addressMail(run.state,path,base);
+  }
   if (path==='/fixtures/invitation-mail' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.privateInvitation) || run.operator!==run.state || run.destination)
       return new Response(null,{status:409});
@@ -100,6 +105,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text();
     if (!screen.actions?.some(a=>a.reviewObservation===event)) return new Response(null,{status:400});
     return new Response(null,{status:observeReview(w,event)?204:409});
+  }
+  if (path==='/events/account' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const name=await ctx.request.text();
+    const event=screen.actions?.find(a=>a.accountEvent===name)?.accountEvent;
+    if (!event || w!==run.operator) return new Response(null,{status:400});
+    return new Response(null,{status:await observeAccount(w,event)?204:409});
   }
   if (path==='/events/team' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

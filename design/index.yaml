@@ -2389,8 +2389,11 @@ workflows:
       - dashboard-ee4d911e
       - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-invitations-4727bc95
+      - dashboard-invited-cc4c4a25
       - dashboard-invitations-continue-to-app-55930638
       - workbench-production-invited-member
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-invitations-empty-7b89d768
       - dashboard-invitations-expired-7e30c52a
       - dashboard-invitations-review-9e479b46
@@ -6815,6 +6818,17 @@ screens:
     evidence:
       - "The verified primary address is distinguishable from addresses awaiting verification."
     actions:
+      - label: Verify the alerts address from its email
+        destination: dashboard-account-emails-verified-8aff5a42
+        kind: submit
+        addressMail: true
+        control: {role: button, name: Send verification link, region: content}
+      - label: Check password recovery after the primary address loses verification
+        destination: dashboard-account-password-no-verified-primary-db334fd6
+        kind: open
+        accountStep: password
+        accountEvent: primary-unverified
+        control: {role: link, name: Password, region: header, menu: Account menu}
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
@@ -6911,6 +6925,18 @@ screens:
     evidence:
       - "The selected notification channels and scope persist when returning to preferences."
     actions:
+      - label: Inspect sign-in methods after the administrator disables federation
+        destination: dashboard-account-sign-in-methods-spoke-disabled-75d76daf
+        kind: open
+        accountStep: disabled
+        accountEvent: hub-disabled
+        control: {role: link, name: Sign-in methods, region: header, menu: Account menu}
+      - label: Inspect a hub account linked in another session
+        destination: dashboard-account-sign-in-methods-spoke-linked-5b4b73cd
+        kind: open
+        accountStep: linked
+        accountEvent: link-confirmed
+        control: {role: link, name: Sign-in methods, region: header, menu: Account menu}
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
@@ -6999,6 +7025,11 @@ screens:
     evidence:
       - "The password page identifies the sign-in authority before offering a reset."
     actions:
+      - label: Request a password reset email
+        destination: dashboard-account-password-reset-requested-5d15f05f
+        kind: submit
+        accountStep: reset
+        control: {role: button, name: Send reset link, region: content}
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
@@ -7139,6 +7170,11 @@ screens:
     evidence:
       - "The linked hub identity and the option to review unlinking are visible."
     actions:
+      - label: Review unlinking the hub account
+        destination: dashboard-account-sign-in-methods-spoke-confirm-unlink-95eed924
+        kind: open
+        accountStep: unlink
+        control: {role: link, name: Unlink, region: content}
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
@@ -7159,6 +7195,18 @@ screens:
     evidence:
       - "Linking requires a separate confirmation before the private account gains hub sign-in."
     actions:
+      - label: Check notification preferences during a relay outage
+        destination: dashboard-account-notifications-relay-unavailable-1676d261
+        kind: open
+        accountStep: alerts
+        accountEvent: mail-offline
+        control: {role: link, name: Notification preferences, region: header, menu: Account menu}
+      - label: Request a password reset during a relay outage
+        destination: dashboard-account-password-relay-unavailable-2f75a763
+        kind: submit
+        accountStep: offline
+        accountEvent: mail-offline
+        control: {role: button, name: Send reset link, region: content}
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
         kind: open
@@ -22812,6 +22860,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: Open Product Engineering settings
+        destination: dashboard-teams-product-engineering-settings-e1139e68
+        kind: open
+        accountStep: settings
+        control: {role: link, name: Settings, region: sidebar}
       - label: Inspect the Studio Workbench staging deployment
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7
         kind: open

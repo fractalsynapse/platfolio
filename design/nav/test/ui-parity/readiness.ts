@@ -102,6 +102,40 @@ export function accepted(edge: Edge) {
       }
     }
   }
+  if (edge.action.addressMail) {
+    const id=edge.action.destination;
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id])) return false;
+    for (const side of ['web','design'] as const) {
+      const response=result[side];
+      const trace=edge.contracts[side];
+      if (!('path' in response) || response.path!==catalog.screens[id]?.url || !('methods' in response) ||
+          !isDeepStrictEqual(response.methods,['POST','GET','GET','GET','GET']) ||
+          !isDeepStrictEqual(response.requests,[303,200,200,303,200]) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),[
+            'POST sendEmailVerification 200  ','POST confirmEmailVerification 200 frameNonce,handoff,issuer,origin '])) return false;
+    }
+  }
+  if (edge.action.accountStep) {
+    const step=edge.action.accountStep;
+    const result=edge.result;
+    const event=edge.action.accountEvent;
+    const visits=event?['account:'+event]:[];
+    if (step==='unlink') visits.push('web:unlink:cancel:permalink','design:unlink:cancel:permalink');
+    if (step==='offline') visits.push('/dashboard/account/password');
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],visits)) return false;
+    const writes=step==='linked'?['POST createContinuation 200 routeId ','POST beginHubLink 200 continuation ',
+      'POST confirmHubLink 204 code,issuer,state ']:step==='offline'?['POST sendPasswordReset 503  ']:
+      step==='reset'?['POST sendPasswordReset 200  ']:[];
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      const reads={password:'GET listEmails 200  ',offline:'GET listEmails 200  ',reset:'GET listEmails 200  ',
+        settings:'GET getTeam 200  ',linked:'GET getFederation 200  ',disabled:'GET getFederation 200  ',
+        unlink:'GET getFederation 200  ',alerts:'GET getNotificationPreferences 503  '};
+      if (step==='unlink' && trace.filter(line=>line===reads.unlink).length!==2) return false;
+      if (!trace.includes(reads[step]) || !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
+    }
+  }
   if (edge.action.privateInvitation) {
     const id=edge.action.destination;
     const result=edge.result;
