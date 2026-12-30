@@ -559,6 +559,13 @@ for (const [id,s] of Object.entries(screens)) {
       const job='/dashboard/operations/10000000-0000-4000-a000-000000000001';
       assert.equal(s.url,watch?job:job.replace('/operations/','/changes/')+'?setup=platform');
       assert.equal(screens[action.destination]?.url,job);
+    } else if (action.observeThrough !== undefined && ['launch-update','launch-update-review'].includes(s.scenario!)) {
+      assert.equal(s.url,'/dashboard/changes/update-studio-sandbox',id);
+      assert.equal(action.kind,'submit',id);
+      assert.deepEqual(action.control,{role:'button',name:'Approve and update'},id);
+      assert.equal(action.observeThrough,'succeeded',id);
+      assert.equal(screens[action.destination]?.scenario,'launch-updated',id);
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/update-studio-sandbox',id);
     } else if (action.observeThrough !== undefined && s.scenario==='managed') {
       const retry=id==='managed-app-rotation-retry';
       const resize=id==='managed-app-resize-review';

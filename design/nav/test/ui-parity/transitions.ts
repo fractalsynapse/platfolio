@@ -692,6 +692,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     }
     return {status:'reached', heading, path, requests, state:action.expectedState};
   }
+  if (action.observeThrough==='succeeded' && world?.scenario.startsWith('launch-')) {
+    const op=world.change?.operation;
+    if (op?.state!=='succeeded' || op.scope.teamId!=='fractalsynapse' || op.scope.spokeId!=='studio-sandbox' ||
+        op.blockers.length || world.spokes.find(s=>s.id==='studio-sandbox')?.packageReleaseId!=='studio-next')
+      return {status:'wrong workspace update result',path,heading};
+  }
   if (action.observeThrough==='succeeded' && world?.scenario==='managed') {
     const change=world.change;
     const evidence=change?.plan.id==='managed-resize'?'1536 MiB':'TreeDX credential verified';
