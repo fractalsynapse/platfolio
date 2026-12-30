@@ -1,5 +1,5 @@
 import {identityMoves} from '../../../viewer/catalog/identity-migrations.ts';
-import { localMoves } from '../../../viewer/catalog/local-migrations.ts';
+import { localMoves, configurationScreens, configurationInventories } from '../../../viewer/catalog/local-migrations.ts';
 import { workspaceMoves } from '../../../viewer/catalog/workspace-migrations.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { marketMoves, newMarketScreens } from '../../../viewer/catalog/marketplace-migrations.ts';
@@ -118,6 +118,7 @@ for (const id of ids) {
         const audit = cells[0].audit;
         for (const side of ['design', 'web'])
           for (const problem of (audit[side] as Quality).problems) mark(problem, key + '/' + side);
+        if (!approved[key]) { mark('missing approval',key); continue; }
         for (const field of ['semantics', 'pixels'])
           if (audit[field] !== approved[key][field]) mark(field, key);
       }
@@ -140,7 +141,7 @@ for (const id of ids) {
     const key = (e: (typeof edges)[number]) =>
       JSON.stringify([e.action.kind, e.action.label, e.action.destination]);
     const original=before.screens[id]?.actions;
-    if(!original && !newMarketScreens.has(id)) throw Error('No original inventory for '+id);
+    if(!original && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);

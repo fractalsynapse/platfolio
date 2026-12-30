@@ -26040,6 +26040,222 @@
     "managed-app-team-treedx-release/360/dark": {
       "pixels": "9680fdaf5b455d07dcb50010c5c3cb38d083b9045f527f826481b8edeb75eda0",
       "semantics": "ad9f0aec8ff6837b78dfaff31282dd4b900505cdeeb7c8fa903f7cbd6d560522"
+    },
+    "config-apps-with-identity/1440/light": {
+      "pixels": "bd9971bb72638301918f9c626078b65a1911af715abce7d2fb506e53ec05cca0",
+      "semantics": "722e2d3048dd4e66edced517c978499d01b7d7442e13ee2e8f049067c04b9b04"
+    },
+    "config-apps-with-identity/1440/dark": {
+      "pixels": "996f0c2350781730f86cd2fd2145382263814fc7786463b46ea258bc94c5737b",
+      "semantics": "448ac83efa0a88843249fbb1e91b5ba05a0f972e6ec40a85630aa4960687090b"
+    },
+    "config-apps-with-identity/768/light": {
+      "pixels": "f3e81cb1c14a01f4d9b1fb6ed68a373d5db79da7e6e296f69189181f20fbae8e",
+      "semantics": "1525ca44025e4ad8b1b10c3faa2f8a4ea86b839fe4a419d1c17db93479b5cfe5"
+    },
+    "config-apps-with-identity/768/dark": {
+      "pixels": "25a82329bf4cc974d96d7eb234337fa6b8c5ea6743fafc21b9fda0cf1b5c677b",
+      "semantics": "ddad452e91121e132f575438aff076925545c13dcec7ef8b2c526dabe6cba551"
+    },
+    "config-apps-with-identity/360/light": {
+      "pixels": "b4bf61166e2b53726f0e9865192c0678ba2c029264fcecf7d9798780313f6278",
+      "semantics": "fca8c0bdd5db6b163efa9daa24d1ce472ce0c1cc9fc0cba954022e404386be5e"
+    },
+    "config-apps-with-identity/360/dark": {
+      "pixels": "6bf42523152dd3cb1f9581c4fcb8c03cc6444eef129020f20473602b9c528df0",
+      "semantics": "5fe1d62fe4d9187824a46615589ce8973cdcf736b51693c17feef61afd2a40f8"
+    },
+    "config-apps-with-worker/1440/light": {
+      "pixels": "ccfc597d463bbb4490f9b63d808ba3b09ccd74903ca83aef4b975a3d022ade8e",
+      "semantics": "347736f6794b67f3674571e938a4f8e5c4f15ae254d5cb359c5f583933bc0ebf"
+    },
+    "config-apps-with-worker/1440/dark": {
+      "pixels": "8debe260deaaf9abece0eafc86f01a43b50a832869faa8658a1a1880b1acb5d0",
+      "semantics": "0a7fb64d6baeae692447a3f25868d5b8c51ea2863f6328ba4a96faa31ef131fc"
+    },
+    "config-apps-with-worker/768/light": {
+      "pixels": "1c9a8909c1c6654566c5954f9fc1759e094647ffe724f2c9eae2121b2c32cf63",
+      "semantics": "e462613a135b2fc62a0099107aa383c5da786a1ad04e5e8ca29ed3cab0aa3d22"
+    },
+    "config-apps-with-worker/768/dark": {
+      "pixels": "b05160f44028f814496eb544eb772cc8a56b12a6a3e7094b6c2425eee0e9dbe7",
+      "semantics": "709f8cce7dcdedd627c172297e89a2cc2363aea25cb3f6d4073a0a3a1753b1b2"
+    },
+    "config-apps-with-worker/360/light": {
+      "pixels": "3c30205e1ac50b55639a55412dca4f29042e3b9f4d02d2a5fdff06091cfcdfdf",
+      "semantics": "4218816f5cd77ac017433f259dc7d93dbc28e0b238ad509f6748829c4a3c73ce"
+    },
+    "config-apps-with-worker/360/dark": {
+      "pixels": "284ddcf871efddf7d71b9c1973ad236e1b2865828dd48cf4186d1d3482a1501a",
+      "semantics": "e54c23f839b4fb2b1634415fe05a14849df71c2b4252224d4f5e01a5be4027eb"
+    },
+    "config-studio/1440/light": {
+      "pixels": "b46a486d4a8ce3ce717d992e1feaf826bcbc3aa6082845eb4ebd0cf547f04fac",
+      "semantics": "1acfa6681d6ea79ba338b0b00541ebd7a50c06a4e6805dfb63b337b48d806f93"
+    },
+    "config-studio/1440/dark": {
+      "pixels": "4f1a35c5abff32cea2caef3fdba7d322edebe17d4315a4cfd25f863bf61420ee",
+      "semantics": "ca7f0ce9bed052413dd2cc64765dd7657a9672bc265eab2314b189bf89650cd0"
+    },
+    "config-studio/768/light": {
+      "pixels": "aa96885428960d967711eca889faf11aaf35f181f86fa37f8bb52be128e1d8c3",
+      "semantics": "3f0f0d87159f9f6addab271170b59467f3f86bc0a18a182142351ecbae21bd5a"
+    },
+    "config-studio/768/dark": {
+      "pixels": "bd65cc5b4215af7afd9a8a6b9a91c3a60f96de5780218c1bcee1c9138a8149e6",
+      "semantics": "96a61d9589d7a660d44dbffbdfa9e92b922de910b0f10b9c3de4767a774471f4"
+    },
+    "config-studio/360/light": {
+      "pixels": "1a56e02c61b5537f882872998acb980b5d8ed47a9e7c872165b7e34e332517c2",
+      "semantics": "c964cde0eccf545d971b2a6a4b09575f53fb62345f437dcd2f3ad61ab25470a4"
+    },
+    "config-studio/360/dark": {
+      "pixels": "92162952496f3a1c6847b1165db77ed4eecf3dc40bd53a5f6c06eae9f9af8a1e",
+      "semantics": "987a5ca16b975cd0fb03bb0eacb8f6c9ed97de4a52593af53c5d00f82c1d11e3"
+    },
+    "config-studio-label/1440/light": {
+      "pixels": "74a926be6307a102574d72cabb1e342be30c71873d21040866b1091efd66c03f",
+      "semantics": "361e897317aef6f9d81671fba5696165e90017b4ba6366713ccb4df9f08666d0"
+    },
+    "config-studio-label/1440/dark": {
+      "pixels": "af138f713d4d4cc08c7918f29edbc413b1f3d0bf3e78abc4cece86666719540a",
+      "semantics": "1a82436f2d0da1fe62206c8ef104b6ede2b011a807df067ba6e9b243d2c55890"
+    },
+    "config-studio-label/768/light": {
+      "pixels": "782ed6abc39c8f8eef9db60ee58075a0c907f8e0943caea8829bd12ef09facac",
+      "semantics": "f6bc10bb4a066991f381415e6dc2ed83ba99846285be5e320bdd08aef5c8d4e7"
+    },
+    "config-studio-label/768/dark": {
+      "pixels": "51fbf2a36a848369125687f539292011d0fee7bb59119c869bd1a1a9ca611694",
+      "semantics": "a8d67e949c508d4a336a7d713d069ba1bd912f6aac2cef39b6588931b211e79b"
+    },
+    "config-studio-label/360/light": {
+      "pixels": "1a56e02c61b5537f882872998acb980b5d8ed47a9e7c872165b7e34e332517c2",
+      "semantics": "d7243268c1956f68c41eaba0b6133dff607b44016d5225f7010e167e144c0bf3"
+    },
+    "config-studio-label/360/dark": {
+      "pixels": "92162952496f3a1c6847b1165db77ed4eecf3dc40bd53a5f6c06eae9f9af8a1e",
+      "semantics": "f12e84fefe804e89c564f46422ae154d42d40914ecc1e96c8be4384650609fcb"
+    },
+    "config-missing-secret/1440/light": {
+      "pixels": "66e77c2132dd8d98c4134106ac5407184941419cfb38593e435fb9b67e98b7aa",
+      "semantics": "b79b78eb80b6192d4444c8689c79b4ce0cb7f4145f6f6727b4034c9d2913df94"
+    },
+    "config-missing-secret/1440/dark": {
+      "pixels": "5e396868f355b018edf27e1b7f0ccd87276f765a0d7a33a543628db308b395c5",
+      "semantics": "d1a6d46ecd1041fcb0df2040c5f421933992881635613d00ab40c1c5448a2eb3"
+    },
+    "config-missing-secret/768/light": {
+      "pixels": "acccf1566282814159bf2dc3b651cdb3f8d6ec506e0c4c14c5103be43f05917c",
+      "semantics": "be2750cffad4367a29293c67a8bdabeb831baa2fe27006922abeb7a4788f44b0"
+    },
+    "config-missing-secret/768/dark": {
+      "pixels": "9e9a3f979344e016b486bdf0f6f652256430ad7ed4ddf8fc451ebc3e9d3c1aa2",
+      "semantics": "a23bf02d163417b563d769859198a6bbe5383cb6d8dd5eecffc3457aaf91991f"
+    },
+    "config-missing-secret/360/light": {
+      "pixels": "4e80abbc9d8ab5d52a2fe061136e5585e51243a5d15ad66007c9d2fc8135befe",
+      "semantics": "671fad9271ba321e11b7f110bce04b82a58d009fc62514748d635d7815cc9301"
+    },
+    "config-missing-secret/360/dark": {
+      "pixels": "ad54de23333ba6450ab6494ec7a1e906e7d0794ed8eace91cf0ad126b82e3b1a",
+      "semantics": "1e70a41a5a4ce37afd51d05a4c6662eb1ff3f2932213ef47bf5f266500cb5a18"
+    },
+    "config-saved-brand/1440/light": {
+      "pixels": "7740b00cc8d200e5a8c90fa63e4b61d627fd338ed068adfe5e02492a743a5b80",
+      "semantics": "68383b4032fb665caa045319debe5c4bb6b8952ec469cc443922352be6c01cc7"
+    },
+    "config-saved-brand/1440/dark": {
+      "pixels": "ecdb1113a8fba3237f7e15b141a1d1b443f801ec697a312f53d3fe20374ff21c",
+      "semantics": "b99cb90f286a9464a4167d7087572f838bfa5932cb355e21c9db4dbf476e1d40"
+    },
+    "config-saved-brand/768/light": {
+      "pixels": "95fb6d0e65c22743a9aea813a05f5da8397ea95329accb6e9fcc9220c7bd5460",
+      "semantics": "9262a739394ad6c9de475096bd77953771b155c0a9435f09fdfa116daa99af54"
+    },
+    "config-saved-brand/768/dark": {
+      "pixels": "aca7b733bcc1a6a411c5bc332c4dcce0106abbf778c172a2fb85eee2eca7e1ca",
+      "semantics": "d84ecaca07c077879803a229b62ebbca43b71bc8d391f8eb7dda3115c6068573"
+    },
+    "config-saved-brand/360/light": {
+      "pixels": "9d9d4e0567ac7ecd887fa28bed82f0f2840a0ae608cddb0f055525176354f0b2",
+      "semantics": "ea074cd4eb5893a93f8d4f53ba1438c0c6d5bb77b21a0af4282077a3639b2d72"
+    },
+    "config-saved-brand/360/dark": {
+      "pixels": "b31a089b88ea5a6dd74bf1562aa4716ed7a259267c43997769c872ba851800d4",
+      "semantics": "f6930cde22f971eb0196860234bfb7eddae205d3344ec011f534b7c926e2b868"
+    },
+    "config-identity/1440/light": {
+      "pixels": "4f69ae9213a43f543ea11bba8b78c4bb5ad7e8e241deae68608a5eb9c7f8415c",
+      "semantics": "b2dae81324cd96d637005e979a2ae554472b944e7ecc8b05e466f80506219b61"
+    },
+    "config-identity/1440/dark": {
+      "pixels": "bf622a11cd2f39995e2bd77cb303d5f8826b69744e6d5c71d25cca344eb15d7e",
+      "semantics": "3f9b4b0aaa3840f6840e32b63f7993967fffd36b6c5d112d414ff42ae21e7ad5"
+    },
+    "config-identity/768/light": {
+      "pixels": "c82f609a8b7da7f9960892e27e81edaaf176fb838eb30fef1967322667de570a",
+      "semantics": "dfbbea9bfcf6a92920b1eacbe159a146eb5716ea476d30d863a0e3cad46d130f"
+    },
+    "config-identity/768/dark": {
+      "pixels": "da2ff9272a9187e2e5cc2bde9216df6568591c77d644de7d11957ebcc4f0d6ca",
+      "semantics": "88a1cd5cce08ec39d1bce05443e814ff51fe66323651f5a8641da43a696a036f"
+    },
+    "config-identity/360/light": {
+      "pixels": "7214c9a32fb9f670e76f721e1479d2769384d96def7e92cf4569212e8e613d70",
+      "semantics": "a3eb8def61a94255691af97dc92b8d0830dc33c9879588f96640ed6cff594068"
+    },
+    "config-identity/360/dark": {
+      "pixels": "454721fe8406949fc6b7081fb2be888a0bcde7ced1cebb856540bfa1be2edbb6",
+      "semantics": "836d45f6a04e31492b2e9184faf0116d98cb1ba0dd67f182f38986266558597e"
+    },
+    "config-signin/1440/light": {
+      "pixels": "2faf3744755b853e64412b8b2676bfd18d6546d413ff652dd331940561b216d8",
+      "semantics": "eda7071527153e58d8017ca275b710675614c17e920539fdc2dc715c701ff04f"
+    },
+    "config-signin/1440/dark": {
+      "pixels": "1d8bb7ac44a0da5bf93ba5bfe3689e70cff87357b3ec68b20686a0e49fad44e9",
+      "semantics": "fe5f00be434a6519bffcbab7f3af1b1c7613b84885123c1ba71a965e7b2c3d7f"
+    },
+    "config-signin/768/light": {
+      "pixels": "45d465bcc956a21186b43bb2c722f5e7e03ff92cf35e69ed3d849a8e8676de22",
+      "semantics": "508a882997d6e4d38c8fcc8ce6ccf8b66fb2a10aaee8817a3e58ceb29c82e05a"
+    },
+    "config-signin/768/dark": {
+      "pixels": "357ceef6f366cc5718b4997778606e984b67eace56ef5739008af53c56004dd4",
+      "semantics": "149e478b43765ebef5b944fcc5f60a54fa1e1d95591a00d976ac5a34c0759b08"
+    },
+    "config-signin/360/light": {
+      "pixels": "fb1c3d2da06ca2487b47ce681fde8e22f9835466aab2a09904027d85f2555b81",
+      "semantics": "ef5985f6a73548729fb568f6a4bc4e942a0c75441a05e76afa9d190488aac69f"
+    },
+    "config-signin/360/dark": {
+      "pixels": "e4c3d750f6430700a0bdb7e9a8d369eeea4f87047ed580c27d5dfb3c1ab7e85e",
+      "semantics": "7a04e99b0f2e4403d8f6521730e5857e7637d3e629ab75da77310d18a54bcf87"
+    },
+    "config-server/1440/light": {
+      "pixels": "cd23b935ad8fcbbaa32ad08b20a36ae3b58065754bfdeb2026b0045a5cbe7fe9",
+      "semantics": "5c58a7a2dd52776ba31d0dd466dbdd991e360587867d4cfbedbd7b78de480111"
+    },
+    "config-server/1440/dark": {
+      "pixels": "3112a025a0a39cf5f5934d32701e14fe12c6523108341236fae3852ba39548d9",
+      "semantics": "cde621de371a29a1a8780cee388137cd38021a9ee02d27378fc1e905c51175c8"
+    },
+    "config-server/768/light": {
+      "pixels": "ae7359fd3d17f6eea2a80c9b00346ecb62a775ffde2f0ed47035b676c42b7e3a",
+      "semantics": "d56f42fa0da93289292dfed85c929c594448d37c6fd4204c342aa229c111552d"
+    },
+    "config-server/768/dark": {
+      "pixels": "1dd00336243a6f213aaf1ca303972ea73b4a6d118636852a28447631075c3fb4",
+      "semantics": "d89692b63ae441f2fc054e6c53d1e1fb741b614ab08648560a1beadbb801a110"
+    },
+    "config-server/360/light": {
+      "pixels": "9bae0cdf0d19b14e202710439db01d89a8700833879e3594446e4f0041a75ebf",
+      "semantics": "f76adc8041f752f472c515296acb5bba0a2bc234abe93559c93924203cf87cd8"
+    },
+    "config-server/360/dark": {
+      "pixels": "c10215f43f2043ff8e1be61ddd80ff1ef898ee97c86cba12e5e9aaf192589801",
+      "semantics": "9fce0f0b0e252a1ad3faa53497d16240280cccad0afb2a3b4c2ef9b229073bc7"
     }
   },
   "semanticRevisions": [
@@ -26376,6 +26592,21 @@
       "reason": "Resolve release notes in the active team. Inverting only that URL restores prior semantics with identical pixels and components.",
       "screens": [
         "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4"
+      ]
+    },
+    {
+      "revision": "a46974db59bab65f3b4de46e242167fb4a3c0cff",
+      "reason": "Preserve application, environment, secret status and saved values across configuration navigation. Product and fixture sources unchanged from a46974db5.",
+      "screens": [
+        "config-apps-with-identity",
+        "config-apps-with-worker",
+        "config-studio",
+        "config-studio-label",
+        "config-missing-secret",
+        "config-saved-brand",
+        "config-identity",
+        "config-signin",
+        "config-server"
       ]
     }
   ]

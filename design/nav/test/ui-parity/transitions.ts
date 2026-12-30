@@ -895,6 +895,30 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await review.isVisible() || await review.getAttribute('href')!==href)
       return {status:'wrong integration owner destination',path,requests};
   }
+  if (action.configurationApp) {
+    const slug=action.configurationApp;
+    const env=slug==='shared-identity'?'production':'staging';
+    const app='product-engineering-'+slug;
+    const route='/dashboard/teams/product-engineering/apps/'+slug+'/environments/'+env+'/configuration';
+    const record=world?.appRecords.settings.get(app+'/'+env);
+    const brand=record?.config.nonsecretValues.find(v=>v.name==='UI_BRAND')?.value;
+    const key=record?.config.secrets.find(v=>v.name==='SESSION_KEY');
+    const mode=world?.appRecords.mode;
+    const presence=mode==='set-secret'?'missing':mode==='unknown-secret'?'unverifiable':'set';
+    const values=page.locator('main .config-values');
+    const variable=values.locator('li').filter({has:page.getByText('UI_BRAND',{exact:true})});
+    const secret=values.locator('li').filter({has:page.getByText('SESSION_KEY',{exact:true})});
+    if (path!==route || path!==catalog.screens[action.destination]?.url || before.href===after.href ||
+        methods.join()!=='GET' || requests.join()!=='200' || heading!=='Configuration' ||
+        world?.installation.role!=='spoke' || record?.scope.appId!==app || record.scope.teamId!=='product-engineering' ||
+        record.scope.environment!==env || !brand || key?.status!==presence ||
+        ((mode==='saved-variable'||mode==='label') && brand!=='Studio Field Log') ||
+        !await variable.getByText(brand,{exact:true}).isVisible() ||
+        !await secret.locator('.config-state[data-state="'+presence+'"]').isVisible())
+      throw Error('Configuration scope, saved variable or secret status changed '+JSON.stringify({slug,env,mode,path,methods,requests,presence,actual:key?.status}));
+    // Even an otherwise unique URL must match its complete approved state.
+    return {status:'ambiguous destination',path,heading,methods,requests};
+  }
   if (action.localJourney==='administration') {
     if (before.pathname!==prefix+'/dashboard/account' || path!=='/dashboard/administration' || after.hash ||
         methods.join()!=='GET' || requests.join()!=='200' || heading!=='Administration' ||

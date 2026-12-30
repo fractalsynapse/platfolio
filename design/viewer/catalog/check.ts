@@ -170,6 +170,15 @@ for (const [key,{previous,destination}] of identityMoves) {
 for (const [key,{replacement}] of localMoves) {
   const source=screens[key.split('/')[0]!]!;
   assert.deepEqual(source.actions?.find(a=>a.label===replacement.label),replacement,key);
+  if (replacement.configurationApp) {
+    const slug=replacement.configurationApp;
+    const env=slug==='shared-identity'?'production':'staging';
+    const route=contract.routes.configuration!.path.replace('{teamSlug}','product-engineering')
+      .replace('{appSlug}',slug).replace('{environment}',env);
+    assert.equal(screens[replacement.destination]?.url,route,key);
+    assert.ok(source.url!.startsWith(route.slice(0,-'/configuration'.length)) ||
+      source.url==='/dashboard/operations/provider-'+(slug==='starter-worker'?'server':'signin'));
+  }
   if (replacement.localJourney==='administration') {
     assert.equal(source.page,'installation-admin');
     assert.equal(source.url,source.scenario!.startsWith('admin-relay-')?'/dashboard/administration?view=mail':'/dashboard/administration');
@@ -306,7 +315,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
-    if (action.localJourney) assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement,id);
+    if (action.localJourney || action.configurationApp) assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement,id);
     if (action.inspectRelay!==undefined && action.localJourney!=='administration') {
       const target=screens[action.destination]!;
       assert.equal(action.inspectRelay,true,id);
@@ -466,7 +475,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.control?.role,'link',id);
       assert.equal(screens['managed-app-access']?.url,path('configuration')+'?view=app-access');
       assert.equal(screens['managed-app-dependencies']?.url,path('environment')+'/dependencies');
-    } else if (action.via!==undefined && action.label==='Configuration') {
+    } else if (action.via!==undefined && action.label==='Configuration' && !action.configurationApp) {
       const base='/dashboard/teams/product-engineering/apps/';
       const env=s.url!.split('/deployments/')[0]!;
       assert.ok(['workbench','field-notes'].some(slug=>env===base+slug+'/environments/staging'));
@@ -536,7 +545,7 @@ for (const [id,s] of Object.entries(screens)) {
         else {
           assert.ok(step.route==='app' || step.route==='deployments' || step.route==='environment',id);
           const route=contract.routes[step.route]!.path;
-          const slug=action.control?.verifiedSource?'studio-web':'field-notes';
+          const slug=action.configurationApp ?? (action.control?.verifiedSource?'studio-web':'field-notes');
           const app=team+'/apps/'+slug;
           const env=destinationPath.split('/environments/')[1]!.split('/')[0]!;
           assert.ok(destinationPath.startsWith(app+'/environments/'),id);

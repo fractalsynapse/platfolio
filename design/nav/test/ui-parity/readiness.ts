@@ -71,6 +71,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.configurationApp) {
+    const result=edge.result;
+    const id=edge.action.destination;
+    const via=edge.action.via?.map(step=>'screen' in step?step.screen:step.path)??[];
+    if (!edge.contracts || !result || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
+        !isDeepStrictEqual('visited' in result ? result.visited??[] : [],via)) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const proof=result[side];
+      if (trace.some(line=>!line.startsWith('GET ')) || !trace.includes('GET getConfiguration 200  ') ||
+          !trace.includes('GET getAppDeploymentDefinition 200  ') || !('path' in proof) ||
+          proof.path!==catalog.screens[id]?.url || !isDeepStrictEqual(proof.requests,[200])) return false;
+    }
+  }
   if (edge.action.localJourney) {
     const admin=edge.action.localJourney==='administration';
     const connected=edge.action.localJourney==='connected';

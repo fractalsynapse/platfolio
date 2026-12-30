@@ -27,3 +27,49 @@ for (const suffix of ['hub-ed3ec7f5','mail-saved-15268d68','mail-unavailable-24f
   migrate(source,mail?{...old,inspectRelay:true}:old,
     {...old,destination:source,inspectRelay:true,localJourney:'administration'},mail?old:undefined);
 }
+
+export const configurationScreens=new Set(["config-studio", "config-studio-label", "config-missing-secret", "config-saved-brand", "config-identity", "config-signin", "config-server"]);
+
+const workbench='dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505';
+const studio='dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e';
+const appBase='/dashboard/teams/product-engineering/apps/';
+const apps={link:'Apps',region:'sidebar',screen:'dashboard-teams-product-engineering-apps-510aa6c7'} as const;
+const providerPath:Action['via']=[apps,
+  {link:'Workbench',screen:'dashboard-teams-product-engineering-apps-workbench-9c521e1f',region:'content'},
+  {link:'Staging',screen:'dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5',region:'content'}];
+const configuration={role:'link',name:'Configuration'} as const;
+const content={...configuration,region:'content'} as const;
+const moves: Array<[string,string,string]>=[
+  ['dashboard-teams-fractalsynapse-apps-starter-web-environments-staging-configuration-hosting-defaults-e680a7f5','config-studio','studio-web'],
+  ['dashboard-teams-fractalsynapse-apps-treedx-environments-staging-configuration-compose-to-release-3508f7de','config-studio','studio-web'],
+  ['dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e','config-studio','studio-web'],
+  ['dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86','config-studio-label','studio-web'],
+  ['dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a','config-identity','shared-identity'],
+  ['dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-sign-in-verified-27d419d6','config-signin','workbench'],
+  ['dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-verified-a1fd3f5f','config-signin','workbench'],
+  ['dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6','config-server','starter-worker'],
+  ['dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478','config-server','starter-worker'],
+  ['dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632','config-missing-secret','workbench'],
+  ['dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8','config-saved-brand','workbench'],
+  ['dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f','dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f','field-notes'],
+  ['dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218','dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f','field-notes'],
+  ['dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f','dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f','workbench'],
+];
+for (const [source,destination,configurationApp] of moves) {
+  const provider=destination==='config-server'||destination==='config-signin';
+  const label=provider?'Back to configuration':'Configuration';
+  const original:Action={label,kind:'open',destination:source.endsWith('-a6053b86')?studio:workbench,
+    ...(source.startsWith(workbench.slice(0,-8)) && {control:configuration})};
+  const previous=provider?{...original,control:content,via:providerPath}:original;
+  const app=appBase+configurationApp;
+  const production=configurationApp==='shared-identity';
+  const env=app+'/environments/'+(production?'production':'staging');
+  const via:Action['via']=destination==='config-server'?[apps,
+      {link:'Starter Worker',region:'content',route:'app',path:app},
+      {link:'Staging',region:'content',route:'environment',path:env}]:
+    provider?providerPath:production||source===destination?
+      [{link:production?'Production':'Overview',region:'content',route:'environment',path:env}]:undefined;
+  migrate(source,previous,{label,kind:'open',destination,configurationApp,control:content,...(via&&{via})},original);
+}
+
+export const configurationInventories=new Set(['config-apps-with-identity','config-apps-with-worker']);

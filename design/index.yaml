@@ -743,6 +743,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
       - integrations
       - integration
       - connections
@@ -798,6 +799,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -815,7 +818,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-consumers-moved-73c7db3d
       - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-draft-contract-0767bab1
       - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-provided-bf7242d5
@@ -1324,6 +1329,8 @@ workflows:
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -1341,7 +1348,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-changes-prepare-studio-web-3a7d9c2c
       - dashboard-changes-prepare-studio-web-review-ci-770631ea
       - dashboard-operations-prepare-studio-web-repository-ci-blocked-58900db4
@@ -1407,6 +1416,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - apps
       - marketplace-listing
       - marketplace-release
       - team-marketplace
@@ -1472,8 +1482,12 @@ workflows:
       - dashboard-operations-acquire-field-notes-023-upstream-61e8264b
       - dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-railway-verified-fa0a2910
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478
+      - config-server
+      - config-apps-with-worker
       - dashboard-teams-fractalsynapse-apps-starter-web-environments-staging-configuration-hosting-defaults-e680a7f5
       - dashboard-teams-fractalsynapse-apps-treedx-environments-staging-configuration-compose-to-release-3508f7de
+      - config-studio
+      - config-apps-with-identity
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-authorize-1d845bbb
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-review-19c40b3f
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-verified-8e4669d9
@@ -1525,6 +1539,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
       - app-new
       - app
       - environment
@@ -1561,6 +1576,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -1578,7 +1595,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-changes-deploy-field-notes-23a8e93c
@@ -2037,6 +2056,7 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - apps
       - configuration
       - deployment
       - app-domains
@@ -2050,6 +2070,8 @@ workflows:
     entry: dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
     screens:
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -2067,7 +2089,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30
@@ -2188,6 +2212,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
       - app
       - environment
       - configuration
@@ -2201,7 +2226,10 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86
+      - config-studio-label
+      - config-apps-with-identity
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -2219,7 +2247,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-changes-apply-studio-web-header-label-ac499f0a
       - dashboard-operations-apply-studio-web-header-label-96662a0c
@@ -2575,6 +2605,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
       - app-dependencies
       - dependencies
       - configuration
@@ -2604,6 +2635,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -2621,7 +2654,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-changes-bind-northline-workbench-staging-4099a34e
       - dashboard-changes-connect-workbench-staging-96249213
       - dashboard-operations-bind-northline-workbench-staging-b7380a56
@@ -2669,6 +2704,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - apps
       - app-dependencies
       - dependencies
       - configuration
@@ -2699,6 +2735,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -2716,7 +2754,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
@@ -2856,6 +2896,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
       - app
       - environment
       - dependencies
@@ -2887,6 +2928,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -2904,7 +2947,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-changes-enable-workbench-app-registration-be8707a3
       - dashboard-changes-enable-workbench-app-registration-unsupported-7ec480c1
       - dashboard-changes-revoke-workbench-app-user-cbba2239
@@ -2923,6 +2968,7 @@ workflows:
       - realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
       - dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-oauth-a7ed6ba5
       - dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-sign-in-verified-27d419d6
+      - config-signin
       - dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-review-dd3190f9
       - dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-verified-a1fd3f5f
     operations:
@@ -2965,6 +3011,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - apps
       - app
       - app-new
       - connections
@@ -3000,6 +3047,8 @@ workflows:
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -3017,7 +3066,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b
@@ -3731,6 +3782,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - apps
       - configuration
       - lifecycle
       - receipt
@@ -3741,6 +3793,8 @@ workflows:
     entry: dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
     screens:
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+      - config-identity
+      - config-apps-with-identity
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
@@ -3758,7 +3812,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+      - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+      - config-saved-brand
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
@@ -14355,8 +14411,11 @@ screens:
       - "Prefilled settings, workspace override, and Vault input. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-studio
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: studio-web
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-light.png
@@ -14374,8 +14433,11 @@ screens:
       - "Choose an image source and check runtime inputs. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-studio
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: studio-web
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-light.png
@@ -20535,6 +20597,150 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/light.webp
+  config-apps-with-identity:
+    page: apps
+    title: Product Engineering apps including Shared Identity
+    review: draft
+    implementation: interactive
+    scenario: app-identity
+    url: /dashboard/teams/product-engineering/apps
+    state: with-identity
+    evidence:
+      - "The team inventory retains Shared Identity after leaving Configuration."
+    actions:
+      - label: Overview
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {role: link, name: Overview}
+    references: {}
+  config-apps-with-worker:
+    page: apps
+    title: Product Engineering apps including Starter Worker
+    review: draft
+    implementation: interactive
+    scenario: provider-server-observed
+    url: /dashboard/teams/product-engineering/apps
+    state: with-worker
+    evidence:
+      - "The team inventory retains Starter Worker after leaving Configuration."
+    actions:
+      - label: Overview
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {role: link, name: Overview}
+    references: {}
+  config-studio:
+    page: configuration
+    title: Studio Web deployment definition
+    review: draft
+    implementation: interactive
+    scenario: app-image-source
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration
+    state: studio
+    evidence:
+      - "Studio Web deployment definition. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-studio-label:
+    page: configuration
+    title: Studio Web with the saved header label
+    review: draft
+    implementation: interactive
+    scenario: app-label
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration
+    state: studio-label
+    evidence:
+      - "Studio Web with the saved header label. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-missing-secret:
+    page: configuration
+    title: Workbench with a missing session key
+    review: draft
+    implementation: interactive
+    scenario: app-set-secret
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration
+    state: missing-secret
+    evidence:
+      - "Workbench with a missing session key. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-saved-brand:
+    page: configuration
+    title: Workbench with the saved brand
+    review: draft
+    implementation: interactive
+    scenario: app-saved-variable
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration
+    state: saved-brand
+    evidence:
+      - "Workbench with the saved brand. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-identity:
+    page: configuration
+    title: Shared Identity production deployment definition
+    review: draft
+    implementation: interactive
+    scenario: app-identity
+    url: /dashboard/teams/product-engineering/apps/shared-identity/environments/production/configuration
+    state: identity
+    evidence:
+      - "Shared Identity production deployment definition. Navigation preserves the Product Engineering production environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-identity
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-signin:
+    page: configuration
+    title: Workbench after sign-in verification
+    review: draft
+    implementation: interactive
+    scenario: provider-signin-observed
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration
+    state: signin
+    evidence:
+      - "Workbench after sign-in verification. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: dashboard-teams-product-engineering-apps-510aa6c7
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
+  config-server:
+    page: configuration
+    title: Starter Worker after server verification
+    review: draft
+    implementation: interactive
+    scenario: provider-server-observed
+    url: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration
+    state: server
+    evidence:
+      - "Starter Worker after server verification. Navigation preserves the Product Engineering staging environment, saved values and secret status."
+    actions:
+      - label: Apps
+        destination: config-apps-with-worker
+        kind: open
+        control: {role: link, name: Apps, region: content}
+    references: {}
   dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f:
     page: configuration
     title: Find the deployment definition after launch
@@ -20547,8 +20753,12 @@ screens:
       - "Find the deployment definition after launch. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: field-notes
+        control: {role: link, name: Configuration, region: content}
+        via: [{"link":"Overview","route":"environment","path":"/dashboard/teams/product-engineering/apps/field-notes/environments/staging","region":"content"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-light.webp
@@ -20566,8 +20776,11 @@ screens:
       - "Edit the environment’s hosting settings. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: field-notes
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-light.webp
@@ -21003,8 +21216,11 @@ screens:
       - "The new label in Starter Web. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        destination: config-studio-label
+        previousDestination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
         kind: open
+        configurationApp: studio-web
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/app-header-verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/app-header-verified/compact-light.webp
@@ -21022,8 +21238,11 @@ screens:
       - "View the app’s public header label. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-studio
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: studio-web
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/compact-light.webp
@@ -21956,9 +22175,12 @@ screens:
       - "Secret presence unverified. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration"}
+        configurationApp: workbench
+        control: {role: link, name: Configuration, region: content}
+        via: [{"link":"Overview","route":"environment","path":"/dashboard/teams/product-engineering/apps/workbench/environments/staging","region":"content"}]
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-unverified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-unverified/compact-light.webp
@@ -21976,9 +22198,11 @@ screens:
       - "Set a declared secret. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-missing-secret
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration"}
+        configurationApp: workbench
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/set-secret/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/set-secret/compact-light.webp
@@ -21996,9 +22220,11 @@ screens:
       - "Variable saved for the next deploy. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-saved-brand
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration"}
+        configurationApp: workbench
+        control: {role: link, name: Configuration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/variable-saved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/variable-saved/compact-light.webp
@@ -24227,8 +24453,12 @@ screens:
       - "Acquired Shared Identity recipe and planned PostgreSQL · Draft. Confirm the application, deployment source and target environment."
     actions:
       - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-identity
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
+        configurationApp: shared-identity
+        control: {role: link, name: Configuration, region: content}
+        via: [{"link":"Production","route":"environment","path":"/dashboard/teams/product-engineering/apps/shared-identity/environments/production","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-light.webp
@@ -24266,9 +24496,11 @@ screens:
       - "The signed-in user returned to Workbench staging with a verified address."
     actions:
       - label: "Back to configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-signin
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration","region":"content"}
+        configurationApp: workbench
+        control: {role: link, name: Configuration, region: content}
         via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-dark.webp
@@ -24306,9 +24538,11 @@ screens:
       - "The signed-in user returned to Workbench staging with a verified address."
     actions:
       - label: "Back to configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-signin
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration","region":"content"}
+        configurationApp: workbench
+        control: {role: link, name: Configuration, region: content}
         via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-verified/compact-dark.webp
@@ -24958,10 +25192,12 @@ screens:
       - "The server reports the expected digest and a healthy worker heartbeat."
     actions:
       - label: "Back to configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-server
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration","region":"content"}
-        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
+        configurationApp: starter-worker
+        control: {role: link, name: Configuration, region: content}
+        via: [{"link":"Apps","region":"sidebar","screen":"dashboard-teams-product-engineering-apps-510aa6c7"},{"link":"Starter Worker","region":"content","route":"app","path":"/dashboard/teams/product-engineering/apps/starter-worker"},{"link":"Staging","region":"content","route":"environment","path":"/dashboard/teams/product-engineering/apps/starter-worker/environments/staging"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-light.webp
@@ -24979,10 +25215,12 @@ screens:
       - "The server reports the expected digest and a healthy worker heartbeat."
     actions:
       - label: "Back to configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        destination: config-server
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
-        control: {"role":"link","name":"Configuration","region":"content"}
-        via: [{"link":"Apps","screen":"dashboard-teams-product-engineering-apps-510aa6c7","region":"sidebar"},{"link":"Workbench","screen":"dashboard-teams-product-engineering-apps-workbench-9c521e1f","region":"content"},{"link":"Staging","screen":"dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5","region":"content"}]
+        configurationApp: starter-worker
+        control: {role: link, name: Configuration, region: content}
+        via: [{"link":"Apps","region":"sidebar","screen":"dashboard-teams-product-engineering-apps-510aa6c7"},{"link":"Starter Worker","region":"content","route":"app","path":"/dashboard/teams/product-engineering/apps/starter-worker"},{"link":"Staging","region":"content","route":"environment","path":"/dashboard/teams/product-engineering/apps/starter-worker/environments/staging"}]
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-light.webp
