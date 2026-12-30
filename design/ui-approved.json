@@ -26400,6 +26400,30 @@
     "harbor-resume-renewal/360/dark": {
       "pixels": "719b43c2c0d16c4885a94e66947529f8922eadfc9f68698997ce8ec2aae7f34b",
       "semantics": "8603d80d28b507f7454d871f8e99f28a914a760227f32a457f16dd1dc9ba1804"
+    },
+    "fractal-first-integration-submit/1440/light": {
+      "pixels": "7cffaaa078884eeb4331a59850c875ec61faa89b33050de3caccf5596242eef8",
+      "semantics": "b37fb796cfc3054db1e98312d6392c70c9696fc7e84ad188639cfc70aa695b29"
+    },
+    "fractal-first-integration-submit/1440/dark": {
+      "pixels": "2e3dfcd8ec9bf5ab60c831720ae2aa3e2013e9b39f106ebd4dd56b6edacd2f98",
+      "semantics": "2800128f5ebb71dad35bb5c35917dbccf7cac36cd19e06edf59259807a08d5d8"
+    },
+    "fractal-first-integration-submit/768/light": {
+      "pixels": "c2271b87e86e18042f2da78c4cdd7857d640dc8d9291ed669c3b635c40dedb53",
+      "semantics": "e04479b4ad5c6eae7565929473364f63cdb1d4e3a3de3b073cb76ee9dc6416ff"
+    },
+    "fractal-first-integration-submit/768/dark": {
+      "pixels": "0f71a3a1491542c92b4d906d1d9c5098350e58693e61b8866f61e8cc047e1359",
+      "semantics": "73d287fb4df8814b18549caa6063c074ec64724f60ad4dec11fb0a8aa7199757"
+    },
+    "fractal-first-integration-submit/360/light": {
+      "pixels": "d542f8fce729d0db2e37ac55cd839006968c1dd7e9e2bed0e9d427ef4d7c8010",
+      "semantics": "c082f5a92f82d4c7d322d14f1e2150d1b284bd698ce821bfaf11a304675e724b"
+    },
+    "fractal-first-integration-submit/360/dark": {
+      "pixels": "67fa246b76f635ee5918efa9e477b527965bbd677e05d4976366056c89ee9eff",
+      "semantics": "59f293fc61ad09c2db488ae46d93c0c8523c38eebf514222bed04646d40a68ee"
     }
   },
   "semanticRevisions": [
@@ -26803,6 +26827,13 @@
         "dashboard-operations-refund-pf-1048-fee-pending-999d3fcf"
       ],
       "reason": "Display seller refund progress and payment evidence without private workspace launch or Railway controls."
+    },
+    {
+      "revision": "096db704af40c44ee2e99f344a356df27cf272f8",
+      "reason": "Opening the first submission retains the empty publisher history in both applications.",
+      "screens": [
+        "fractal-first-integration-submit"
+      ]
     }
   ]
 }
