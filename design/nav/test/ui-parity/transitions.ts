@@ -65,6 +65,19 @@ async function hubDashboard(page: Page, w: World, invitee: boolean) {
   }
   return null;
 }
+// A navigation response can arrive before the streamed order body. Arm the
+// document listener before the single click and inspect only after load.
+export async function paymentDocument(page:Page,control:import('@playwright/test').Locator) {
+  const [response]=await Promise.all([
+    page.waitForNavigation({waitUntil:'load',timeout:5000}),
+    control.click({timeout:3000}),
+  ]);
+  const request=response?.request();
+  const submission=request?.redirectedFrom();
+  if (response?.status()!==200 || request?.method()!=='GET' || submission?.method()!=='POST' ||
+      submission.redirectedFrom() || (await submission.response())?.status()!==303)
+    throw Error('Expected one checkout POST, 303 and successful GET');
+}
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
   async function watch(operation:string, before:URL): Promise<{
     status:string; stage?:string; actual?:unknown;
@@ -417,7 +430,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
-  await control.click({ timeout: 3000 });
+  if (action.label==='Continue to Stripe') await paymentDocument(page,control);
+  else await control.click({ timeout: 3000 });
   if (action.observeThrough) {
     const operation = before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
@@ -432,12 +446,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !(await page.getByRole('heading',{name:'Confirm payment',exact:true}).isVisible()) ||
         !(await page.getByText('Order development-inv-1042 · USD 25.00',{exact:true}).isVisible()))
       return {status:'wrong checkout handoff'};
-    await page.getByRole('button',{name:'Confirm payment',exact:true}).click({timeout:3000});
+    await paymentDocument(page,page.getByRole('button',{name:'Confirm payment',exact:true}));
+    const verifying=await page.getByText('Verifying payment',{exact:true}).isVisible();
+    const order=await page.getByText('development-inv-1042',{exact:true}).isVisible();
+    const receipts=await page.getByText('Receipt',{exact:true}).count();
     if (methods.join() !== 'POST,GET,POST,GET' || requests.join() !== '303,200,303,200' ||
-        !(await page.getByText('Verifying payment',{exact:true}).isVisible()) ||
-        !(await page.getByText('development-inv-1042',{exact:true}).isVisible()) ||
-        await page.getByText('Receipt',{exact:true}).count())
-      return {status:'incorrect payment return',methods,requests};
+        !verifying || !order || receipts)
+      return {status:'incorrect payment return',methods:[...methods],requests:[...requests],verifying,order,receipts};
   }
   if (summary) {
     await page.waitForURL(url => url.pathname===before.pathname &&

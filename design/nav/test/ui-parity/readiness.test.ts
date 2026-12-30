@@ -60,7 +60,7 @@ test('a local page style cannot be classified as a shared dimension', () => {
 
 import { chromium } from '@playwright/test';
 import { quality } from './quality.ts';
-import { transition } from './transitions.ts';
+import { paymentDocument, transition } from './transitions.ts';
 
 test('the browser flags identical layout and naming defects on either side independently', async () => {
   const browser = await chromium.launch();
@@ -247,4 +247,43 @@ test('shared Railway receipts require the correct consumed review intent and bot
   assert.ok(!railwayReceipt(first,'connect',screens,[first]));
   assert.ok(!railwayReceipt(first,'connect',screens,[first,first]));
   assert.ok(!railwayReceipt(first,'connect',[...screens,'other'],screens));
+});
+
+test('checkout waits for the streamed order document and submits exactly once', async () => {
+  const {createServer}=await import('node:http');
+  let posts=0;
+  let complete: (()=>void)|undefined;
+  const server=createServer((req,res)=>{
+    if (req.url==='/confirm' && req.method==='POST') {
+      posts++;
+      res.writeHead(303,{location:'/order'}).end();
+    } else if (req.url==='/order') {
+      res.writeHead(200,{'content-type':'text/html'});
+      res.write('<main>Order pending<!--'+' '.repeat(4096)+'-->');
+      complete=()=>res.end('<p>Verifying payment</p></main>');
+    } else if (req.url==='/') {
+      res.writeHead(200,{'content-type':'text/html'}).end('<form method="post" action="/confirm"><button>Confirm payment</button></form>');
+    } else res.writeHead(404).end();
+  });
+  const browser=await chromium.launch();
+  try {
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const address=server.address();
+    assert.ok(address && typeof address==='object');
+    const page=await browser.newPage();
+    await page.goto('http://127.0.0.1:'+address.port+'/');
+    let finished=false;
+    const submit=paymentDocument(page,page.getByRole('button')).then(()=>{finished=true});
+    await page.getByText('Order pending').waitFor({timeout:3000});
+    assert.equal(finished,false);
+    assert.ok(complete);
+    complete();
+    await submit;
+    assert.equal(posts,1);
+    assert.ok(await page.getByText('Verifying payment',{exact:true}).isVisible());
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    await browser.close();
+  }
 });
