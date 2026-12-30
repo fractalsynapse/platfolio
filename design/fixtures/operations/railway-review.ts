@@ -1,5 +1,5 @@
 import { createDecipheriv, generateKeyPairSync, privateDecrypt } from 'node:crypto';
-import { railwayWorkspaceReviewPurpose } from '../../../packages/workspaces/src/recovery-crypto.ts';
+import { appSecretPurpose, railwayWorkspaceReviewPurpose } from '../../../packages/workspaces/src/recovery-crypto.ts';
 import type { World } from '../entities/world.ts';
 
 // Synthetic worker. Never log or persist keys or decrypted values.
@@ -24,6 +24,10 @@ export function exampleReview(
   return matchesHandoff(state, railwayWorkspaceReviewPurpose({
     teamId, action, requestKey, installationId:state.session.installationId,
   }), envelope, 'example-only-workspace');
+}
+
+export function validAppSecret(state:World,address:Parameters<typeof appSecretPurpose>[0],envelope:string) {
+  return !!address.requestKey && matchesHandoff(state,appSecretPurpose(address),envelope,'example-app-secret');
 }
 
 function matchesHandoff(state:World,purpose:string,envelope:string,expected:string) {

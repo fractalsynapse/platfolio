@@ -1,5 +1,5 @@
 import {researchDeployment,treeDxDeployment} from '../managed/states.ts';
-import {workerPublicKey} from './railway-review.ts';
+import {validAppSecret,workerPublicKey} from './railway-review.ts';
 import {providerTask} from './providers.ts';
 import {createHash} from 'node:crypto';
 import type {Model} from '../../nav/src/server/contracts.ts';
@@ -190,7 +190,8 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     case 'placeSecret': {
       const secret=config.secrets.find(r=>r.name===path.name);
       if (!secret) return missing;
-      if (body.value!=='example-app-secret') return denied;
+      if (!validAppSecret(w,{teamId:team.id,appId:app.id,environment:name,name:secret.name,
+        requestKey:request.headers.get('Idempotency-Key')??''},body.value??'')) return denied;
       secret.status='set';
       secret.restartRequired=true;
       return empty;

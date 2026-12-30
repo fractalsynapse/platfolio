@@ -765,7 +765,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       before.search!=='?setup=services' || world.services.bindings.some(b=>b.serviceId==='archives') ||
       !world.teams.some(team=>team.id==='product-engineering' && team.role==='owner')))
     throw Error('Expected a new Archives request from Research Library');
-  if (action.vaultStep) {
+  const optionalSecret=world?.scenario==='app-applied' && before.search==='?secret=EXCHANGE_SECRET';
+  if (optionalSecret) {
+    const form=page.getByRole('form',{name:'Set EXCHANGE_SECRET',exact:true});
+    const input=form.locator('textarea.secret-entry');
+    if (before.pathname!==prefix+'/dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration' ||
+        !await form.isVisible() || await input.inputValue() ||
+        !await form.getByRole(name==='Cancel'?'link':'button',{name,exact:true}).and(control).isVisible())
+      throw Error('Incorrect Field Notes secret editor');
+    await input.fill('example-app-secret');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+  } else if (action.vaultStep) {
     const {submitVault}=await import('./vault.ts');
     await submitVault(page,control,action.vaultStep);
   } else if (action.privateLogin) {
@@ -1001,6 +1011,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (optionalSecret) {
+    const saved=name==='Save secret';
+    const anchor=page.locator('#environment-secrets');
+    if ((!saved && name!=='Cancel') || path!==catalog.screens[action.destination]?.url ||
+        after.hash!=='#environment-secrets' || methods.join()!==(saved?'POST,GET':'GET') ||
+        requests.join()!==(saved?'303,200':'200') || !await anchor.isVisible() ||
+        !await page.getByRole('link',{name:(saved?'Replace':'Set')+' EXCHANGE_SECRET',exact:true}).isVisible() ||
+        await page.getByText('Secret presence verified.',{exact:true}).isVisible()!==saved ||
+        await page.locator('textarea.secret-entry').count() || (await page.content()).includes('example-app-secret'))
+      throw Error('Incorrect optional secret result '+JSON.stringify([path,after.hash,methods,requests]));
+    // Prove the anchored arrival, then inspect the entire page from its indexed origin.
+    await settleLayout(page);
+    if (!await anchor.evaluate(el=>el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight))
+      throw Error('Secrets heading outside viewport');
+    return {status:'ambiguous destination',path,requests,methods,secretAnchor:true};
+  }
   if (catalog.screens[action.destination]?.scenario==='app-invite') {
     const form=page.locator('form[method=post]').filter({has:page.getByRole('heading',{name:'Invite app user',exact:true})});
     const email=form.getByRole('textbox',{name:'Email address (required)',exact:true});
@@ -2795,7 +2821,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // Preserve the live comparison above, including every ThemeControl
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
-    const samples = await lightSamples(web,nav,prefix,trees);
+    let entryTrees=trees;
+    if ('secretAnchor' in left || 'secretAnchor' in right) {
+      if (!('secretAnchor' in left && left.secretAnchor && 'secretAnchor' in right && right.secretAnchor))
+        throw Error('Missing paired Secrets anchor');
+      // Keep the exact anchored comparison above. The approved address has no fragment.
+      await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
+        for(let parent=main.parentElement;parent;parent=parent.parentElement) parent.scrollTo({top:0,behavior:'instant'});
+      })));
+      entryTrees=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+      diffs.push(...compare(...entryTrees));
+    }
+    const samples = await lightSamples(web,nav,prefix,entryTrees);
     if (samples !== trees) diffs.push(...compare(...samples));
     const hashes = samples.map(semanticHash);
     const entry = entryFile && readFileSync(entryFile, 'utf8');

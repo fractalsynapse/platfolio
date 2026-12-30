@@ -279,6 +279,21 @@ test('optional Vault inputs follow the acquired release and only apply after a v
     assert.equal(slot?.destination,'Railway · web',JSON.stringify(state.traces));
     assert.equal(slot.status,scenario==='app-applied'?'missing':'set');
     assert.equal(slot.restartRequired,scenario==='app-optional-vault-saved'||scenario==='app-optional-vault-review');
+    if (scenario==='app-applied') {
+      const {encryptAppSecret}=await import('../../../packages/workspaces/src/recovery-crypto.ts');
+      const key=(await client.GET('/setup/vault')).data!.workerPublicKey!;
+      const address={...path,name:'EXCHANGE_SECRET'};
+      const input={...address,requestKey:params.header['Idempotency-Key']};
+      const write=async(value:string)=>(await client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}',
+        {params:{...params,path:address},body:{value}})).response.status;
+      const example='example-app-secret';
+      assert.equal(await write(example),403);
+      for (const change of [{teamId:'other'},{environment:'production'},{appId:'other'},{name:'other'},{requestKey:'other'}])
+        assert.equal(await write(await encryptAppSecret(key,{...input,...change},example)),403);
+      assert.equal((await read())?.status,'missing');
+      assert.equal(await write(await encryptAppSecret(key,input,example)),204);
+      assert.deepEqual(await read(),{...slot,status:'set',restartRequired:true});
+    }
     if (scenario!=='app-optional-vault-review') continue;
     const {id:planId,digest,expected}=state.change!.plan;
     const before=structuredClone(expected);

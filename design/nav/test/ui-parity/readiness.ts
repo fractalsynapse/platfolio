@@ -589,6 +589,21 @@ export function accepted(edge: Edge) {
   const stop=edge.action.control?.name==='Stop workloads and keep data';
   const rotate=edge.action.control?.name==='Create replacement key';
   const order=edge.action.control?.record==='purchase';
+  if (edge.action.destination==='field-notes-optional-vault-saved' ||
+      edge.action.destination.endsWith('-applied-plan-4eb21110') && edge.action.label==='Cancel') {
+    const save=edge.action.label==='Save secret';
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!proof || !edge.result?.passed || !edge.contracts ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const config='GET getConfiguration 200  ';
+      const calls=edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.includes('getConfiguration') || v.includes('getVault'));
+      if (!('secretAnchor' in result && result.secretAnchor) ||
+          !isDeepStrictEqual(result.requests,save?[303,200]:[200]) ||
+          !isDeepStrictEqual(calls,[config,'GET getVault 200  ',...(save?[config,'PUT placeSecret 204 value ']:[]),config])) return false;
+    }
+  }
   if (catalog.screens[edge.action.destination]?.scenario==='app-invite') {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof ||
