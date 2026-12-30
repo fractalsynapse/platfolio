@@ -1,5 +1,5 @@
 import type {Catalog} from '../catalog/index.ts'
-import {cells,contexts,key,status,activeNote,type Context,type Note,type Targets} from '../review.ts'
+import {affected,categories,priorities,scopes,cells,contexts,key,status,activeNote,type Context,type Note,type Targets} from '../review.ts'
 import type {Review,Feedback,Mutation} from '../server/contracts.ts'
 
 type Snapshot={version:string;nonce:string;reviewer:string;reviews:Review[];items:Feedback[];inventory?:Targets;impact?:Record<string,string[]>;technical?:string;signature?:string}
@@ -119,6 +119,84 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  if(changes.length)content.append(node('p',changes.join('\n')))
  if(blocked)content.append(node('p','Resolve blocking feedback before accepting.'))
  if(snapshot.technical)content.append(node('small',snapshot.technical))
+ list(row,snapshot,comments)
+ }
+ let filter='Open'
+ function editor(row:Context,snapshot:Snapshot,item?:Note,target=item?.target){
+ const draft='design.comment.'+(item?.id??key(row))
+ const text=node('textarea');text.rows=4;text.required=true;text.autofocus=true
+ text.value=sessionStorage.getItem(draft)??item?.text??''
+ text.oninput=()=>sessionStorage.setItem(draft,text.value)
+ const cat=select(categories,item?.category??'general'),priority=select(priorities,item?.priority??'normal')
+ const scope=select(scopes,item?.scope??'workflow')
+ const expected=node('textarea');expected.value=item?.expected??''
+ const blocking=node('input');blocking.type='checkbox';blocking.checked=item?.blocking??true
+ const recipients=node('p')
+ const extra=node('details')
+ extra.open=!!item
+ const display=item??{theme:theme.value,viewport:viewport.value,width:frame.contentWindow!.innerWidth}
+ const selected=()=>scope.value as Note['scope']
+ const inventory=snapshot.inventory??{}
+ const warn=()=>{
+ const broad=['component','region'].includes(selected())
+ const tag=selected()==='component'?target?.component:target?.region
+ const unknown=broad&&(!tag||!inventory[row.screen]?.includes(selected()+':'+tag)||Object.keys(inventory).length!==Object.keys(catalog.screens).length)
+ const affectedRows=affected(catalog,all,row,selected(),target,inventory)
+ recipients.textContent=unknown?'Choose a tagged element and run full UI verification for current component and region coverage.':selected()==='workflow'?'':'Applies to '+affectedRows.length+' workflow screens · '+affectedRows.slice(0,5).join(', ')+(affectedRows.length>5?' …':'')
+ submit.disabled=!!unknown
+ }
+ modal(item?'Edit feedback':'Feedback',item?'Save changes':'Add feedback',async()=>{
+ if(submit.disabled && recipients.textContent?.startsWith('Choose a tagged'))throw Error('Target inventory required')
+ await save({op:'save',...row,...(item&&{id:item.id}),details:{text:text.value,expected:expected.value,category:cat.value as Note['category'],priority:priority.value as Note['priority'],scope:selected(),blocking:blocking.checked,target,theme:display.theme as 'light'|'dark',viewport:display.viewport as 'auto'|'desktop'|'tablet'|'compact',width:display.width}},snapshot)
+ sessionStorage.removeItem(draft)
+ })
+ extra.append(node('summary','More options'),field('Category',cat),field('Priority',priority),field('Scope',scope),field('Block acceptance ',blocking),field('Expected result',expected))
+ fields.append(node('small',catalog.screens[row.screen]!.title+' · '+(target?[target.role,target.name||target.id||target.region].join(' · '):'Whole screen')),field('Feedback',text),extra,recipients)
+ scope.onchange=warn;warn()
+ text.focus()
+ }
+ function change(f:Note,next:'resolved'|'reopened'|'withdrawn'|'accepted',snapshot:Snapshot){
+ const summary=node('textarea'),files=node('input'),verification=node('input')
+ modal(title(next),'Confirm',async()=>{
+ const resolution=next==='resolved'?{summary:summary.value,files:files.value.split(',').map(v=>v.trim()),verification:[verification.value]}:undefined
+ await save({op:'change',id:f.id,status:next,resolution,reason:next==='accepted'?snapshot.reviewer:undefined},snapshot)
+ })
+ fields.append(node('p',f.text))
+ if(next==='resolved')fields.append(field('Implementation summary',summary),field('Changed files, comma separated',files),field('Verification and result',verification))
+ if(next==='accepted')fields.append(node('p','Accept resolution as '+snapshot.reviewer+'?'))
+ }
+ function list(row:Context,snapshot:Snapshot,comments:Note[]){
+ const actions=node('div','','dock-row')
+ actions.append(button('Add feedback',()=>editor(row,snapshot),'primary'))
+ content.append(actions)
+ const group=(f:Note)=>activeNote(f)?'Open':f.status==='resolved'?'Resolved':'Archive'
+ const filters=node('div','','dock-row')
+ for(const option of ['Open','Resolved','Archive']){
+ const b=button(option+' ('+comments.filter(f=>group(f)===option).length+')',()=>{filter=option;render()})
+ b.setAttribute('aria-pressed',String(option===filter));filters.append(b)
+ }
+ content.append(filters)
+ for(const f of comments.filter(f=>group(f)===filter)){
+ const card=node('article');card.id=f.id
+ const meta=[title(f.status),title(f.priority),title(f.category),f.blocking?'Blocking':'Note',f.scope].join(' · ')
+ card.append(node('strong',f.target?.name||f.target?.id||'Screen feedback'),node('small',meta),node('p',f.text))
+ if(f.expected)card.append(node('p','Expected · '+f.expected))
+ const controls=node('div','','dock-row')
+ const original={workflow:f.workflow,screen:f.screen}
+ if(key(original)!==key(row))controls.append(button('Original screen',()=>go(f.screen,f.workflow)))
+ else controls.append(button('Edit',()=>editor(original,snapshot,f)))
+ if(activeNote(f))controls.append(button('Resolve',()=>change(f,'resolved',snapshot)),button('Withdraw',()=>change(f,'withdrawn',snapshot)))
+ else controls.append(button('Reopen',()=>change(f,'reopened',snapshot)))
+ if(f.status==='resolved')controls.append(button('Accept resolution',()=>change(f,'accepted',snapshot)))
+ const history=node('details')
+ history.append(node('summary','History'))
+ for(const event of snapshot.items.find(i=>i.id===f.id)!.history){
+ history.append(node('small',[event.at,event.by,title(event.status),event.text,event.reason,event.resolution?.summary,...event.resolution?.verification??[]].filter(Boolean).join('\n')))
+ }
+ const link=node('a','Permalink')
+ link.href='?feedback='+f.id+_hash(f.screen,f.workflow)
+ card.append(controls,history,link);content.append(card)
+ }
  }
  function render(){
  content.replaceChildren()

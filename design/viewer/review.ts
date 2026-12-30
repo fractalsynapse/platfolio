@@ -37,8 +37,8 @@ export type Note = {
   affected: string[];
   status: string;
   text: string;
-  priority: string;
-  category: string;
+  priority: (typeof priorities)[number];
+  category: (typeof categories)[number];
   expected: string;
   theme: string;
   viewport: string;

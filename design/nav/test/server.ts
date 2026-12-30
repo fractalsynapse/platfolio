@@ -17,11 +17,11 @@ export async function listen(server: Server) {
   return 'http://' + host + ':' + address.port;
 }
 
-export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false, clock = observationTime) {
+export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false, clock = observationTime, reviewTest = false) {
   const probe = createServer();
   const origin = await listen(probe);
   await new Promise<void>(resolve=>probe.close(()=>resolve()));
-  const args = [entry];
+  const args = [entry,...(reviewTest?['--isolated-review-test']:[])];
   // Align server-rendered defaults with the fixture browser. Only Date is
   // fixed in the disposable child. Network timeouts and timers remain real.
   {

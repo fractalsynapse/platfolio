@@ -19,6 +19,7 @@ import { feedback, review, mutation, type Feedback, type Review, type Evidence }
 export const root = resolve(existsSync('design/index.yaml') ? '.' : '../..');
 const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 export function reviewer() {
+  if (process.argv.includes('--isolated-review-test')) return 'Fixture reviewer';
   try {
     return git('config', 'user.name');
   } catch {

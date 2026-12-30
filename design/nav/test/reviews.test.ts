@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ReviewStore, current, all, reviewer } from '../../viewer/server/store.ts';
 import { status } from '../../viewer/review.ts';
+process.argv.push('--isolated-review-test')
 const source = all[0]!;
 const note = {
   op: 'save',

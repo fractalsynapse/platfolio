@@ -1,3 +1,6 @@
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import { inputs } from '../../../viewer/server/signature.ts';
 import { prepare, readCapture, evidenceState } from '../../../viewer/server/evidence.ts';
 import { root } from '../../../viewer/server/store.ts';
@@ -6,12 +9,18 @@ import { randomUUID } from 'node:crypto';
 import { ReviewStore, reviewer } from '../../../viewer/server/store.ts';
 import { mutation } from '../../../viewer/server/contracts.ts';
 const nonce = randomUUID();
-const store = new ReviewStore();
+const isolated=process.argv.includes('--isolated-review-test')
+const temp=isolated?mkdtempSync(join(tmpdir(),'platfolio-reviews-')):undefined
+if(temp){
+ process.once('exit',()=>rmSync(temp,{recursive:true,force:true}))
+ process.once('SIGTERM',()=>process.exit(0))
+}
+const store=new ReviewStore(temp);
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const snapshot = () => {
   const data = store.read();
-  return json({ ...data, ...evidenceState(data.reviews), reviewer: reviewer(), nonce });
+  return json({ ...data, ...evidenceState(data.reviews), reviewer: reviewer(), isolated, nonce });
 };
 export const ALL: APIRoute = async ({ request, url }) => {
   const h = request.headers;
