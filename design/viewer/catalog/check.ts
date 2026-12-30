@@ -314,7 +314,22 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.memoryChange,{service:'keycloak',memoryMiB:1536});
       assert.deepEqual(action.control,{role:'button',name:'Review memory change'});
     }
-    if (action.via!==undefined && s.scenario==='managed' && !action.previousDestination) {
+    if (action.via!==undefined && ['managed-app-review','managed-app-provider-review'].includes(id) && !action.previousDestination) {
+      const provider=id==='managed-app-provider-review';
+      const services=action.label==='Edit workspace services';
+      const configuration=contract.routes.configuration!.path.replace('{teamSlug}','product-engineering')
+        .replace('{appSlug}',provider?'treedx':'research-library').replace('{environment}','production');
+      assert.equal(s.scenario,'managed');
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,provider?'managed-app-provider-configure':services?'managed-app-configure-services':'managed-app-install');
+      assert.equal(screens[action.destination]?.url,configuration+'?setup='+(services?'services':'target'));
+      assert.deepEqual(action.control,{role:'link',region:'content',name:services?'Workspace services':'Configure deployment'});
+      assert.deepEqual(action.via,[
+        {link:'Back to configuration',region:'content',route:'configuration',path:configuration+'?hosting=edit'},
+        {link:'Configuration',region:'content',route:'configuration',path:configuration},
+        ...(services?[{link:'Configure deployment',region:'content',screen:'managed-app-install'}]:[]),
+      ]);
+    } else if (action.via!==undefined && s.scenario==='managed' && !action.previousDestination) {
       const path=(route:'deployment'|'configuration'|'environment')=>contract.routes[route]!.path
         .replace('{teamSlug}','product-engineering').replace('{appSlug}','research-library')
         .replace('{environment}','production').replace('{deploymentId}','managed-renew');

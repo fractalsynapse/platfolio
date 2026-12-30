@@ -595,6 +595,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
+  const archives=action.destination==='managed-app-storage-wait';
+  if (archives && (world?.scenario!=='managed' ||
+      before.pathname!==prefix+'/dashboard/teams/product-engineering/apps/research-library/environments/production/configuration' ||
+      before.search!=='?setup=services' || world.services.bindings.some(b=>b.serviceId==='archives') ||
+      !world.teams.some(team=>team.id==='product-engineering' && team.role==='owner')))
+    throw Error('Expected a new Archives request from Research Library');
   if (action.vaultStep) {
     const {submitVault}=await import('./vault.ts');
     await submitVault(page,control,action.vaultStep);
@@ -674,6 +680,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     .locator('astro-island[client="load"][ssr]')
     .first()
     .waitFor({ state: 'detached', timeout: 5000 });
+  if (archives) {
+    const binding=world!.services.bindings.filter(b=>b.serviceId==='archives');
+    const check=page.getByRole('link',{name:'Check Archives approval',exact:true});
+    const target='/dashboard/teams/product-engineering/apps/research-library/environments/production/dependencies?binding=archives';
+    if (page.url()!==before.href || methods.join()!=='POST' || requests.join()!=='200' ||
+        binding.length!==1 || binding[0]!.state!=='requested' || binding[0]!.id!=='archives' ||
+        binding[0]!.consumer.teamId!=='product-engineering' || binding[0]!.consumer.appId!=='product-engineering-research-library' ||
+        binding[0]!.consumer.environment!=='production' || binding[0]!.contractVersion!=='1.0.0' ||
+        !(await page.locator('main').innerText()).includes('Wait for the service owner to approve access') ||
+        !await check.isVisible() || await check.getAttribute('href')!==target)
+      throw Error('Incorrect pending Archives binding '+JSON.stringify([methods,requests,binding]));
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),check.click({timeout:3000})]);
+    if (response?.status()!==200 || methods.join()!=='POST,GET' || requests.join()!=='200,200' ||
+        page.url()!==before.origin+prefix+target || !(await page.locator('main').innerText()).includes('Archives') ||
+        binding[0]!.state!=='requested') throw Error('Missing Archives approval status');
+  }
   const after = new URL(page.url());
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
@@ -1417,7 +1439,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
         (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
       throw Error('Missing owner scope for '+key);
-    if (world.scenario==='managed' && !action.previousDestination) {
+    if (world.scenario==='managed' && !action.previousDestination &&
+        (source==='managed-app-review' || source==='managed-app-provider-review')) {
+      const provider=source==='managed-app-provider-review';
+      const slug=provider?'treedx':'research-library';
+      const change=world.change;
+      if (team!=='product-engineering' || target.split('?')[0]!=='/dashboard/teams/'+team+'/apps/'+slug+'/environments/production/configuration' ||
+          !world.apps.some(app=>app.slug===slug && app.teamId===team && app.id===change?.plan.scope.appId) ||
+          change?.plan.id!==(provider?'managed-provide':'10000000-0000-4000-a000-000000000001') ||
+          change.plan.scope.environment!=='production' || change.plan.action!=='deploy' ||
+          change.plan.blockers.length || change.operation || change.approval)
+        throw Error('Wrong configuration review for '+key);
+    } else if (world.scenario==='managed' && !action.previousDestination) {
       const env='/dashboard/teams/'+team+'/apps/research-library/environments/production';
       const job=world.change?.operation;
       if (!world.apps.some(app=>app.teamId===team && app.slug==='research-library') || !target.startsWith(env) ||
@@ -1437,7 +1470,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         : region;
       const link=root.getByRole('link',{name:step.link,exact:true}).filter({visible:true});
       if (await link.count()!==1 || await link.getAttribute('href')!==target)
-        throw Error('Missing or ambiguous intermediate link '+step.link+' to '+key);
+        throw Error('Missing or ambiguous intermediate link '+step.link+' to '+key+' found '+
+          JSON.stringify(await link.evaluateAll(links=>links.map(a=>a.getAttribute('href')))));
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
       if (response?.status()!==200 || page.url()!==origin+base+target || await page.locator('[data-preview-error]').count())
         throw Error('Unexpected intermediate destination '+key);

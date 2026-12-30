@@ -103,6 +103,18 @@ export function accepted(edge: Edge) {
             .filter(line=>line==='GET getOperation 202  ').length!==7) return false;
     }
   }
+  if (edge.action.destination==='managed-app-storage-wait') {
+    if (!edge.contracts || !edge.result || !edge.result.passed) return false;
+    const request='POST requestBinding 201 contractVersion,serviceId ';
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const result=edge.result[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[200,200]) ||
+          result.heading!=='Dependencies' ||
+          !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[request]) ||
+          !trace.slice(trace.indexOf(request)+1).includes('GET listBindings 200  limit')) return false;
+    }
+  }
   if (edge.action.diskHold) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || proof.beforeHashes?.length!==2 || !edge.contracts ||

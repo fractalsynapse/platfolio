@@ -20,7 +20,9 @@ export function services(scenario:string) {
   const bindings:Model['Binding'][]=[];
   function request(service:Model['ServiceContract'],state:Model['Binding']['state'],scope=consumer) {
     const library=scope.appId==='product-engineering-research-library';
-    const row:Model['Binding']={id:'access',consumer:scope,serviceId:service.id,state,contractVersion:service.version,
+    const archives=scenario==='managed' && library && scope.teamId===teamId &&
+      scope.environment==='production' && service.id==='archives';
+    const row:Model['Binding']={id:archives?service.id:'access',consumer:scope,serviceId:service.id,state,contractVersion:service.version,
       ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'},environmentUrl:'https://workbench.studio.example',
         evidence:[{source:'application',observedAt:time,result:'verified',freshness:'current',reference:'Sign-in and callback verified.'}]}:{})};
     bindings.push(row);

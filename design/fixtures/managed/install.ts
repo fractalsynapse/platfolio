@@ -183,6 +183,7 @@ export function startManaged(w: World, screen: string) {
     [
       'install',
       'configure-services',
+      'review',
       'hosting-blocked',
       'storage-missing',
       'storage-choice',

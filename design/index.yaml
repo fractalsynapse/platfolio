@@ -29770,6 +29770,7 @@ screens:
       - label: Request Archives access
         destination: managed-app-storage-wait
         kind: open
+        control: {role: button, name: Review deployment}
       - label: Back to workspace services
         destination: managed-app-configure-services
         kind: open
@@ -29956,6 +29957,10 @@ screens:
       - label: Edit TreeDX configuration
         destination: managed-app-provider-configure
         kind: open
+        control: {role: link, name: Configure deployment, region: content}
+        via:
+          - {link: Back to configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration?hosting=edit}
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration}
     state: review
     references:
       desktop-light: composed/managed-app-provider-review-desktop-light.webp
@@ -30210,12 +30215,25 @@ screens:
       - label: Configure deployment
         destination: managed-app-install
         kind: open
+        control: {role: link, name: Configure deployment, region: content}
+        via:
+          - {link: Back to configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?hosting=edit}
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration}
       - label: Edit app and target
         destination: managed-app-install
         kind: open
+        control: {role: link, name: Configure deployment, region: content}
+        via:
+          - {link: Back to configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?hosting=edit}
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration}
       - label: Edit workspace services
         destination: managed-app-configure-services
         kind: open
+        control: {role: link, name: Workspace services, region: content}
+        via:
+          - {link: Back to configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?hosting=edit}
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration}
+          - {link: Configure deployment, region: content, screen: managed-app-install}
       - label: Approve and deploy
         destination: managed-app-progress
         kind: open
