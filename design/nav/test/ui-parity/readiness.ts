@@ -526,6 +526,18 @@ export function accepted(edge: Edge) {
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),workspaceWrites(step))) return false;
     }
   }
+  if (edge.action.destination==='dashboard-teams-fractalsynapse-connections-registry-rotate-key-98ed15fc') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const read=['GET getRegistry 200  ','GET listRegistryKeys 200  '];
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      if (!('arrivalAnchor' in result && result.arrivalAnchor==='#create-key') || !isDeepStrictEqual(result.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.includes('Registry')),[...read,...read]))
+        return false;
+    }
+  }
   if (edge.action.checkpointStep) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof ||
@@ -637,7 +649,7 @@ export function accepted(edge: Edge) {
       const result=edge.result[side];
       const config='GET getConfiguration 200  ';
       const calls=edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.includes('getConfiguration') || v.includes('getVault'));
-      if (!('secretAnchor' in result && result.secretAnchor) ||
+      if (!('arrivalAnchor' in result && result.arrivalAnchor==='#environment-secrets') ||
           !isDeepStrictEqual(result.requests,save?[303,200]:[200]) ||
           !isDeepStrictEqual(calls,[config,'GET getVault 200  ',...(save?[config,'PUT placeSecret 204 value ']:[]),config])) return false;
     }

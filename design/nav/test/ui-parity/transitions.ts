@@ -1064,6 +1064,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Missing credit confirmation');
     return {status:'reservation confirmed',path,requests,methods};
   }
+  if (action.destination==='dashboard-teams-fractalsynapse-connections-registry-rotate-key-98ed15fc') {
+    const review=page.locator('#create-key[data-open]');
+    const heading=review.getByRole('heading',{name:'Review access key rotation',exact:true});
+    if (world?.scenario!=='access-included' || path!=='/dashboard/teams/product-engineering/connections/registry?rotate=build-key' ||
+        path!==catalog.screens[action.destination]?.url || after.hash!=='#create-key' ||
+        methods.join()!=='GET' || requests.join()!=='200' || !await heading.isVisible() ||
+        !await review.getByRole('button',{name:'Create replacement key',exact:true}).isEnabled() ||
+        !(await review.innerText()).includes('workbench/web · Pull only'))
+      throw Error('Unexpected key scope '+JSON.stringify([path,after.hash,requests]));
+    await settleLayout(page);
+    if (!await heading.evaluate(el=>el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight))
+      throw Error('Rotation review outside viewport');
+    return {status:'ambiguous destination',path,requests,methods,arrivalAnchor:after.hash};
+  }
   if (optionalSecret) {
     const saved=name==='Save secret';
     const anchor=page.locator('#environment-secrets');
@@ -1078,7 +1092,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await settleLayout(page);
     if (!await anchor.evaluate(el=>el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight))
       throw Error('Secrets heading outside viewport');
-    return {status:'ambiguous destination',path,requests,methods,secretAnchor:true};
+    return {status:'ambiguous destination',path,requests,methods,arrivalAnchor:after.hash};
   }
   if (catalog.screens[action.destination]?.scenario==='app-invite') {
     const form=page.locator('form[method=post]').filter({has:page.getByRole('heading',{name:'Invite app user',exact:true})});
@@ -2887,9 +2901,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
     let entryTrees=trees;
-    if ('secretAnchor' in left || 'secretAnchor' in right) {
-      if (!('secretAnchor' in left && left.secretAnchor && 'secretAnchor' in right && right.secretAnchor))
-        throw Error('Missing paired Secrets anchor');
+    if ('arrivalAnchor' in left || 'arrivalAnchor' in right) {
+      if (!('arrivalAnchor' in left && left.arrivalAnchor && 'arrivalAnchor' in right && right.arrivalAnchor===left.arrivalAnchor))
+        throw Error('Mismatched arrival anchors');
       // Keep the exact anchored comparison above. The approved address has no fragment.
       await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
         for(let parent=main.parentElement;parent;parent=parent.parentElement) parent.scrollTo({top:0,behavior:'instant'});
