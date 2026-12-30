@@ -91,7 +91,9 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
         !isDeepStrictEqual(result.visited,['provider:'+edge.action.serviceEvent,...via])) return false;
     for (const trace of [edge.contracts.web,edge.contracts.design]) {
-      if (trace.some(line=>!line.startsWith('GET ')) || !trace.includes('GET discoverServices 200  limit,teamId') ||
+      if (trace.some(line=>!line.startsWith('GET ')) || (edge.action.serviceEvent==='identity-renamed'
+            ? !trace.includes('GET getConfiguration 200  ') || trace.filter(line=>line==='GET getAppDeploymentDefinition 200  ').length<2
+            : !trace.includes('GET discoverServices 200  limit,teamId')) ||
           !trace.includes('GET getAppDeploymentDefinition 200  ')) return false;
     }
   }

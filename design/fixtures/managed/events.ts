@@ -1,6 +1,7 @@
 import type {World} from '../entities/world.ts';
 
 export const serviceEvents={
+  'identity-renamed':['dependencies','resize-service','Edit hosting settings'],
   'storage-withdrawn':['install','storage-missing','Workspace services'],
   'archives-published':['install','storage-choice','Workspace services'],
   'identity-withdrawn':['install','identity-blocked','Workspace services'],
@@ -14,6 +15,23 @@ export type ServiceEvent=keyof typeof serviceEvents;
 // A provider observation changes the existing acquisition in place. Never
 // replace the review world, approve an outstanding request or mutate its plan.
 export function observeService(w:World,event:ServiceEvent) {
+  if (event==='identity-renamed') {
+    const team='product-engineering';
+    const id=team+'-team-keycloak';
+    const app=w.apps.find(a=>a.id===id && a.teamId===team && a.kind==='shared_service');
+    const env=w.deployments.environments.get(id)?.find(e=>e.name==='production');
+    const settings=w.appRecords.settings.get(id+'/production');
+    const brand=settings?.config.nonsecretValues.find(v=>v.name==='UI_BRAND');
+    if (w.scenario!=='managed' || w.installation.role!=='spoke' ||
+        !w.teams.some(t=>t.id===team && t.role==='owner') ||
+        app?.displayName!=='Team Keycloak' || brand?.value!==app.displayName ||
+        env?.state!=='healthy' || env.applied?.kind!=='release' ||
+        env.applied.releaseId!=='shared-identity-0.1.0' ||
+        settings?.definition.services[0]?.name!=='keycloak') return false;
+    // The service owner saved the new name and its matching public label.
+    app.displayName=brand.value='Shared Identity Smoke';
+    return true;
+  }
   const appId='product-engineering-research-library';
   const item=w.appRecords.sources.get(appId);
   const env=w.deployments.environments.get(appId)?.find(row=>row.name==='production');

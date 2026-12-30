@@ -476,6 +476,15 @@ for (const [id,s] of Object.entries(screens)) {
         {link:'Acquisitions',region:'context',route:'receipts',path},
         {link:'Starter Web 0.1.0',region:'content',route:'receipt',path:path+'/starter-web'},
       ]);
+    } else if (action.serviceEvent==='identity-renamed') {
+      const path=(route:'app'|'environment'|'configuration')=>contract.routes[route]!.path
+        .replace('{teamSlug}','product-engineering').replace('{appSlug}','team-keycloak').replace('{environment}','production');
+      assert.deepEqual(action.via,[
+        {link:'Apps',screen:'dashboard-teams-product-engineering-apps-510aa6c7',region:'sidebar'},
+        {link:'Shared Identity Smoke',region:'content',route:'app',path:path('app')},
+        {link:'Production',region:'content',route:'environment',path:path('environment')},
+        {link:'Configuration',region:'content',route:'configuration',path:path('configuration')},
+      ]);
     } else if (action.serviceEvent==='alternative-connected') {
       assert.deepEqual(action.via,[
         {link:'Configuration',region:'content',route:'configuration',path:screens['managed-app-install']!.url!.split('?')[0]},

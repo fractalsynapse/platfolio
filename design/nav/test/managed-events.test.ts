@@ -50,3 +50,21 @@ test('a failed replacement credential is reported only on the approved verificat
   tick(change,change.plan.id);
   assert.equal(state(),'failed');
 });
+
+test('renaming the live identity service preserves its deployment and consumer bindings',()=>{
+  const w=setup('dependencies');
+  const id='product-engineering-team-keycloak';
+  const deployment=structuredClone(w.deployments.environments.get(id));
+  const bindings=structuredClone(w.services.bindings);
+  const label=w.appRecords.settings.get(id+'/production')!.config.nonsecretValues.find(v=>v.name==='UI_BRAND')!;
+  label.value='Custom label';
+  assert.equal(observeService(w,'identity-renamed'),false);
+  assert.equal(label.value,'Custom label');
+  label.value='Team Keycloak';
+  assert.ok(observeService(w,'identity-renamed'));
+  assert.equal(label.value,'Shared Identity Smoke');
+  assert.equal(w.apps.find(app=>app.id===id)?.displayName,label.value);
+  assert.deepEqual(w.deployments.environments.get(id),deployment);
+  assert.deepEqual(w.services.bindings,bindings);
+  assert.equal(observeService(w,'identity-renamed'),false);
+});

@@ -917,7 +917,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.serviceEvent) {
     if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
-        world?.scenario!=='managed' || heading!==(path.endsWith('target')?'App and target':'Workspace services') ||
+        world?.scenario!=='managed' || heading!==(action.serviceEvent==='identity-renamed'?'Configuration':path.endsWith('target')?'App and target':'Workspace services') ||
         (action.serviceEvent==='alternative-connected' &&
            !world.services.bindings.some(b=>b.serviceId==='archives' && b.state==='requested')))
       throw Error('Wrong managed service return '+JSON.stringify({heading,path,methods,requests}));
@@ -1815,6 +1815,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           team!=='product-engineering' || !world.editions.receipts.some(receipt=>receipt.teamId===team &&
             receipt.id==='starter-web' && receipt.version==='0.1.0' && receipt.pin.kind==='source'))
         throw Error('Missing team starter receipt');
+    } else if (action.serviceEvent==='identity-renamed') {
+      if (source!=='managed-app-dependencies' || team!=='product-engineering' ||
+          !world.apps.some(a=>a.teamId===team && a.slug==='team-keycloak' && a.displayName==='Shared Identity Smoke'))
+        throw Error('Missing renamed service');
     } else if (action.serviceEvent==='alternative-connected') {
       if (world.scenario!=='managed' || !world.services.bindings.some(b=>b.serviceId==='archives' && b.state==='requested') ||
           !world.services.bindings.some(b=>b.serviceId==='treedx' && b.state==='ready'))

@@ -31207,6 +31207,16 @@ screens:
     evidence:
       - "Dependencies identify the service supplying each binding without exposing credentials."
     actions:
+      - label: Open hosting settings after the service owner renames Team Keycloak
+        destination: managed-app-resize-service
+        kind: open
+        serviceEvent: identity-renamed
+        control: {role: link, name: Edit hosting settings}
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Shared Identity Smoke, region: content, route: app, path: /dashboard/teams/product-engineering/apps/team-keycloak}
+          - {link: Production, region: content, route: environment, path: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production}
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production/configuration}
       - label: Review credential rotation
         destination: managed-app-rotation-review
         kind: open
