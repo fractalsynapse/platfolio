@@ -58,6 +58,8 @@ export const commerceScenarios = {
   'commerce-seller-manage-platform-offers': publisher,
   'commerce-seller-new-offer': publisher,
   'commerce-seller-new-service-offer': publisher,
+  'commerce-seller-saved-release': publisher,
+  'commerce-seller-saved-service': publisher,
   'commerce-seller-not-connected': publisher,
   'commerce-seller-offer-paused': publisher,
   'commerce-seller-partial-confirmed': publisher,

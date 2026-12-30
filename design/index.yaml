@@ -4506,7 +4506,9 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-manage-paused-offers-a584bef0
       - dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420
       - dashboard-teams-fractalsynapse-seller-new-offer-3340f7bb
+      - fractal-saved-release-draft
       - dashboard-teams-fractalsynapse-seller-new-service-offer-47e3aca2
+      - fractal-saved-service-draft
       - dashboard-teams-fractalsynapse-seller-not-connected-f722934f
       - dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9
       - dashboard-teams-fractalsynapse-seller-partial-confirmed-9037afa3
@@ -4650,7 +4652,9 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-manage-paused-offers-a584bef0
       - dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420
       - dashboard-teams-fractalsynapse-seller-new-offer-3340f7bb
+      - fractal-saved-release-draft
       - dashboard-teams-fractalsynapse-seller-new-service-offer-47e3aca2
+      - fractal-saved-service-draft
       - dashboard-teams-fractalsynapse-seller-not-connected-f722934f
       - dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9
       - dashboard-teams-fractalsynapse-seller-partial-confirmed-9037afa3
@@ -4852,7 +4856,9 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-manage-paused-offers-a584bef0
       - dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420
       - dashboard-teams-fractalsynapse-seller-new-offer-3340f7bb
+      - fractal-saved-release-draft
       - dashboard-teams-fractalsynapse-seller-new-service-offer-47e3aca2
+      - fractal-saved-service-draft
       - dashboard-teams-fractalsynapse-seller-not-connected-f722934f
       - dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9
       - dashboard-teams-fractalsynapse-seller-partial-confirmed-9037afa3
@@ -5215,7 +5221,9 @@ workflows:
       - dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5
       - dashboard-teams-fractalsynapse-development-invoice-recovered-6c7a3026
       - dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa
+      - fractal-development-november-refund
       - dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+      - fractal-development-january-unpaid
       - dashboard-teams-fractalsynapse-development-new-8a0c3b47
       - dashboard-teams-fractalsynapse-development-payment-due-316d034e
       - dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd
@@ -5426,7 +5434,9 @@ workflows:
       - dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5
       - dashboard-teams-fractalsynapse-development-invoice-recovered-6c7a3026
       - dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa
+      - fractal-development-november-refund
       - dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+      - fractal-development-january-unpaid
       - dashboard-teams-fractalsynapse-development-new-8a0c3b47
       - dashboard-teams-fractalsynapse-development-payment-due-316d034e
       - dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd
@@ -15729,6 +15739,24 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/development/invoice-recovered/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/invoice-recovered/light.webp
+  fractal-development-november-refund:
+    page: subscriptions
+    title: November subscription after the credit reversal
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-invoice-refunded
+    url: /dashboard/teams/fractalsynapse/development
+    proposed: true
+    state: fractal-development-november-refund
+    evidence:
+      - The November reversal leaves only the 100 free credits.
+    actions:
+      - label: Team overview
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
+        expectedState: teamOverview
+        control: {role: link, name: Fractal Synapse workspace home}
+    references: {}
   dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa:
     page: subscriptions
     title: Refunded invoice and credit history
@@ -15746,7 +15774,8 @@ screens:
         kind: open
         control: {"role":"link","name":"All invoices"}
       - label: "Development subscriptions"
-        destination: dashboard-teams-fractalsynapse-development-3146f801
+        destination: fractal-development-november-refund
+        previousDestination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
         control: {"role":"link","name":"Development subscriptions","region":"content"}
     references:
@@ -15754,6 +15783,24 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/development/invoice-refunded/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/invoice-refunded/light.webp
+  fractal-development-january-unpaid:
+    page: subscriptions
+    title: January subscription with a payment due
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-invoices
+    url: /dashboard/teams/fractalsynapse/development
+    proposed: true
+    state: fractal-development-january-unpaid
+    evidence:
+      - The January payment remains due and the team has only the 100 free credits.
+    actions:
+      - label: Team overview
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
+        expectedState: teamOverview
+        control: {role: link, name: Fractal Synapse workspace home}
+    references: {}
   dashboard-teams-fractalsynapse-development-invoices-3a4cccdb:
     page: subscriptions
     title: Invoice history
@@ -15779,7 +15826,8 @@ screens:
         kind: open
         control: {"role":"link","name":"Invoice INV-1301"}
       - label: "Development subscriptions"
-        destination: dashboard-teams-fractalsynapse-development-3146f801
+        destination: fractal-development-january-unpaid
+        previousDestination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
         control: {"role":"link","name":"Development subscriptions","region":"content"}
     references:
@@ -17346,6 +17394,23 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/seller/manage-platform-offers/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/seller/manage-platform-offers/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/manage-platform-offers/light.webp
+  fractal-saved-release-draft:
+    page: seller
+    title: Field Notes release draft alongside active offers
+    review: draft
+    implementation: interactive
+    scenario: commerce-seller-saved-release
+    url: /dashboard/teams/fractalsynapse/seller
+    state: fractal-saved-release-draft
+    evidence:
+      - Field Notes 0.2.1 is saved as an inactive draft. Both active offers remain available.
+    actions:
+      - label: Team overview
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
+        expectedState: teamOverview
+        control: {role: link, name: Fractal Synapse workspace home}
+    references: {}
   dashboard-teams-fractalsynapse-seller-new-offer-3340f7bb:
     page: seller
     title: Set one-time and auto-renewing platform pricing
@@ -17358,7 +17423,8 @@ screens:
       - "The draft form is scoped to Field Notes."
     actions:
       - label: "Save draft"
-        destination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
+        destination: fractal-saved-release-draft
+        previousDestination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
         kind: submit
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
@@ -17370,6 +17436,23 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/seller/new-offer/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/seller/new-offer/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/new-offer/light.webp
+  fractal-saved-service-draft:
+    page: seller
+    title: Workbench service draft alongside active offers
+    review: draft
+    implementation: interactive
+    scenario: commerce-seller-saved-service
+    url: /dashboard/teams/fractalsynapse/seller
+    state: fractal-saved-service-draft
+    evidence:
+      - Workbench service delivery is saved as a draft. The private delivery link is absent from the list and both active offers remain available.
+    actions:
+      - label: Team overview
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
+        expectedState: teamOverview
+        control: {role: link, name: Fractal Synapse workspace home}
+    references: {}
   dashboard-teams-fractalsynapse-seller-new-service-offer-47e3aca2:
     page: seller
     title: Draft a project service offer
@@ -17382,7 +17465,8 @@ screens:
       - "The draft form targets the Workbench service."
     actions:
       - label: "Save draft"
-        destination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
+        destination: fractal-saved-service-draft
+        previousDestination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
         kind: submit
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61

@@ -1,3 +1,4 @@
+import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment} from './workbench.ts';
@@ -1154,6 +1155,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else if (action.destination==='fractal-saved-release-draft' || action.destination==='fractal-saved-service-draft') {
+    return {...await saveSellerDraft(page,control,prefix,action.destination==='fractal-saved-service-draft',methods,requests,world)};
+  } else if (action.destination==='fractal-development-november-refund' || action.destination==='fractal-development-january-unpaid') {
+    return {...await returnToBilling(page,control,prefix,action.destination==='fractal-development-january-unpaid',methods,requests,world)};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';

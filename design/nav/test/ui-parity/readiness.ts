@@ -962,6 +962,29 @@ export function accepted(edge: Edge) {
           ])) return false;
     }
   }
+  const offer=edge.action.destination==='fractal-saved-release-draft' || edge.action.destination==='fractal-saved-service-draft';
+  const invoice=edge.action.destination==='fractal-development-november-refund' || edge.action.destination==='fractal-development-january-unpaid';
+  if (offer || invoice) {
+    const id=edge.action.destination;
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[id])) return false;
+    for(const key of ['web','design'] as const) {
+      const side=result[key];
+      if (!('methods' in side) || side.path!==catalog.screens[id]?.url ||
+          !isDeepStrictEqual(side.methods,offer?['POST','GET']:['GET']) ||
+          !isDeepStrictEqual(side.requests,offer?[303,200]:[200])) return false;
+      const writes=edge.contracts[key].filter(row=>!row.startsWith('GET '));
+      if (offer) {
+        const service=id==='fractal-saved-service-draft';
+        if (!('draftListing' in side) || side.draftListing!==(service?'workbench':'field-notes') ||
+            side.arrivalAnchor!=='#offer-draft-2' ||
+            !isDeepStrictEqual(writes,['POST draftOffer 201 benefit,interval,kind,listingId,price,'+
+              (service?'serviceDelivery':'releaseId')+',terms '])) return false;
+      } else if (writes.length || !('billingCycle' in side) ||
+          side.billingCycle!==(id==='fractal-development-january-unpaid'?'january-2027':'november-2026')) return false;
+    }
+  }
   if (edge.action.resumeSubscription) {
     const result=edge.result;
     const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';

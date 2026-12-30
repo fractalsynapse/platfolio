@@ -14,8 +14,12 @@ assert.equal(new Set([journey,prior,out].map(d=>realpathSync(d))).size,3);
 const read=(...file:string[])=>JSON.parse(readFileSync(join(...file),'utf8'));
 const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const ids:string[]=read(out,'selection.json').ids;
-assert.equal(ids.length,1);
-const study=new Map([
+const commerce=['fractal-development-november-refund','fractal-development-january-unpaid',
+  'fractal-saved-release-draft','fractal-saved-service-draft'];
+if (ids.length!==1) assert.deepEqual(ids,commerce);
+const study=ids.length===commerce.length?{
+  base:'69ae3489f',reason:'Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.',
+}:new Map([
   ['fractal-first-integration-submit',{base:'bb5906158',reason:'Opening the first submission retains the empty publisher history in both applications.'}],
   ['starter-web-production-add-domain',{base:'8611e253c',reason:'The add-domain link retains Starter Web production and its verified DNS records.'}],
 ]).get(ids[0]!);
@@ -29,9 +33,10 @@ for (const id of ids) {
   const moves=[...historyMoves].filter(([,m])=>m.destination===id);
   assert.equal(moves.length,1);
   const [key,move]=moves[0]!;
-  const actions=read(journey,'actions',key.split('/')[0]+'.json');
-  assert.equal(actions.length,1);
-  const edge=actions[0];
+  const rows=read(journey,'actions',key.split('/')[0]+'.json');
+  const matching=Object.keys(rows).filter(index=>rows[index].action.label===move.previous.label);
+  assert.equal(matching.length,1);
+  const edge=rows[matching[0]!];
   assert.equal(edge.action.label,move.previous.label);
   assert.deepEqual(edge.errors,[]);
   assert.equal(edge.action.destination,id);

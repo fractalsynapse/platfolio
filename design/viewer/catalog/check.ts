@@ -162,13 +162,19 @@ for (const [key,{previous,destination}] of historyMoves) {
   const arrival=screens[destination]!;
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
     {...previous,destination,previousDestination:previous.destination},id);
-  assert.equal(arrival.scenario,source.scenario,id);
+  const saved=destination==='fractal-saved-release-draft' || destination==='fractal-saved-service-draft';
+  const billing=destination==='fractal-development-november-refund' || destination==='fractal-development-january-unpaid';
+  if (saved) {
+    assert.equal(source.page,'seller');
+    assert.equal(arrival.scenario,destination==='fractal-saved-release-draft'?'commerce-seller-saved-release':'commerce-seller-saved-service');
+  } else assert.equal(arrival.scenario,source.scenario,id);
   if (destination==='starter-web-production-add-domain') {
     assert.equal(source.url,'/dashboard/teams/product-engineering/apps/starter-web/environments/production/domains');
     assert.equal(arrival.url,source.url+'?add=1',id);
   } else assert.equal(arrival.url,screens[previous.destination]?.url,id);
   assert.equal(arrival.page,source.page,id);
-  assert.ok(arrival.actions?.some(a=>a.destination===id),id);
+  const back=saved || billing?'dashboard-teams-fractalsynapse-c58a1a61':id;
+  assert.ok(arrival.actions?.some(a=>a.destination===back),id);
 }
 for (const [key,{previous,destination}] of subscriptionMoves) {
   const id=key.split('/')[0]!;
