@@ -899,6 +899,7 @@ for (const [id,s] of Object.entries(screens)) {
         purchase:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358'],
         identity:['Review access request','dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770'],
         provider:['View access requests','dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38'],
+        publishedRelease:['Manage listing','dashboard-teams-fractalsynapse-publishing-published-4b840460'],
         listing:['Manage listing','dashboard-teams-product-engineering-publishing-field-notes-04e05502'],
         applied:['View deployment','dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788'],
       }[action.control.record];

@@ -16906,6 +16906,7 @@ screens:
       - label: "View listing"
         destination: dashboard-teams-fractalsynapse-publishing-published-4b840460
         kind: open
+        control: {role: link, name: Manage listing, region: content, record: publishedRelease}
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/compact-light.webp

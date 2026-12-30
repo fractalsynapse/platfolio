@@ -767,7 +767,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})})
     : action.control?.record==='purchase'
     ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
-    : action.control?.record==='listing'
+    : action.control?.record==='listing' || action.control?.record==='publishedRelease'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Field Notes',{exact:true})})
     : action.control?.record==='identity'
     ? container.locator('ul.service-results > li').filter({has:page.getByText('Northline Identity',{exact:true})})
@@ -1183,6 +1183,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !isDeepStrictEqual(world?.apps.find(a=>a.id===app)?.environments,['staging','production']))
       throw Error('Incorrect starter preparation '+JSON.stringify([page.url(),methods,requests,world?.apps.find(a=>a.id===app)?.environments]));
     return {status:'ambiguous destination',path,methods,requests,starter:app};
+  } else if (action.destination==='dashboard-teams-fractalsynapse-publishing-published-4b840460') {
+    const base='/dashboard/teams/fractalsynapse/publishing';
+    const editor=base+'/field-notes';
+    const release=world?.editions.releases.find(row=>row.listingId==='field-notes' && row.version==='0.2.1');
+    if (before.href!==before.origin+prefix+base || world?.editions.teamId!=='fractalsynapse' ||
+        release?.status!=='published' || release.id!=='0.2.1' || await control.getAttribute('href')!==editor)
+      throw Error('Missing published Field Notes 0.2.1 for Fractal Synapse');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const row=page.locator('main ul.workspace-list > li').filter({has:page.getByText(release.version,{exact:true})});
+    const record=row.getByRole('link',{name:'View delivery record',exact:true});
+    const path=editor+'?release='+release.id;
+    if (page.url()!==before.origin+prefix+editor || !await row.getByText('published',{exact:true}).isVisible() ||
+        await record.getAttribute('href')!==path) throw Error('Missing release in listing editor '+page.url());
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),record.click({timeout:3000})]);
+    if (page.url()!==before.origin+prefix+path || methods.join()!=='GET,GET' || requests.join()!=='200,200' ||
+        !await page.getByRole('navigation',{name:'Breadcrumb'}).getByText('Release 0.2.1',{exact:true}).isVisible())
+      throw Error('Missing published release record '+page.url());
+    return {status:'ambiguous destination',path,methods,requests,editor};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';
@@ -3496,6 +3514,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           throw Error('Missing verifying handover revision');
         visited.push('verifying:'+revision);
       }
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.control?.record==='publishedRelease' && id==='dashboard-teams-fractalsynapse-publishing-published-4b840460') {
+      if (source!=='dashboard-teams-fractalsynapse-publishing-2044df54' || world?.scenario!=='edition-hub' ||
+          ![left,right].every(side=>'editor' in side && side.editor==='/dashboard/teams/fractalsynapse/publishing/field-notes') ||
+          !isDeepStrictEqual(destinationAudit.matches,[id])) throw Error('Incorrect delivery record '+JSON.stringify(destinationAudit));
+      visited.push('/dashboard/teams/fractalsynapse/publishing/field-notes');
       left.status=right.status='reached';
       reached=true;
     } else if (action.control?.record==='listing') {

@@ -649,7 +649,19 @@ export function accepted(edge: Edge) {
       }
     }
   }
-  if (edge.action.control?.record==='listing') {
+  if (edge.action.destination==='dashboard-teams-fractalsynapse-publishing-published-4b840460') {
+    const editor='/dashboard/teams/fractalsynapse/publishing/field-notes';
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts || edge.action.control?.record!=='publishedRelease' ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,[editor])) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      if (!('editor' in side) || side.editor!==editor || side.path!==editor+'?release=0.2.1' ||
+          !isDeepStrictEqual(side.requests,[200,200]) || !isDeepStrictEqual(side.methods,['GET','GET']) ||
+          edge.contracts[key].some(line=>!line.startsWith('GET '))) return false;
+    }
+  } else if (edge.action.control?.record==='listing') {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || !edge.contracts || !publicationMatches(edge.action.destination,proof.matches) ||
         !edge.result || !('visited' in edge.result) || edge.result.visited?.at(-1)!=='field-notes:published-delivery') return false;
