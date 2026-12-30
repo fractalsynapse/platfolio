@@ -377,3 +377,22 @@ test('setup submissions require independent writes and readback on both sides',(
     assert.ok(!accepted({...edge,contracts:{web,design:[...web,web[0]!]}}));
   }
 });
+
+test('inspection requires hydrated theme choices and preserves ordinary disabled states',async()=>{
+  const browser=await chromium.launch();
+  try {
+    const page=await browser.newPage();
+    await page.addInitScript('window.__name = fn => fn');
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`
+      <details class="theme-control"><summary>Theme</summary><button>System</button></details>
+      <details class="theme-control"><summary>Theme</summary><button disabled>Light</button></details>
+      <button disabled>Submit</button>`}));
+    await page.goto('http://127.0.0.1/');
+    await assert.rejects(inspect(page,''),/Timeout.*exceeded/);
+    await page.locator('.theme-control button:disabled').evaluate(node=>node.removeAttribute('disabled'));
+    const result=await inspect(page,'');
+    assert.equal(Object.values(result.nodes).filter(n=>n.controls.includes('disabled=')).length,1);
+  } finally {
+    await browser.close();
+  }
+});

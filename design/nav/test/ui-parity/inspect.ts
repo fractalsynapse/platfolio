@@ -3,6 +3,11 @@ import type { Frame, Page } from '@playwright/test';
 // Capture semantic and visual information separately. Never collect submitted values,
 // hidden inputs, script bodies, session keys, generated classes or Astro's serialized props.
 export async function inspect(page: Page | Frame, prefix: string) {
+  // ThemeControl enables its choices in a React effect, after Astro removes
+  // the SSR marker. Wait for every instance, including the closed header menu.
+  // A permanently disabled choice must fail even when both apps are stuck.
+  await page.locator('details.theme-control button:disabled').first()
+    .waitFor({state:'detached',timeout:5000});
   const regions = await page.evaluate(
     async ({ prefix }) => {
       const normalize = (value: string) =>
