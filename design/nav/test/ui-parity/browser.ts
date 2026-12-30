@@ -1,7 +1,7 @@
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation } from '../../../fixtures/operations/lifecycle.ts';
-import { revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
+import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
@@ -888,6 +888,12 @@ async function runCase(
         });
         if (response.status!==204 || !observeFieldNotes(run.state,event))
           throw Error('Unexpected Field Notes state');
+      }
+      if (action.inboxEvent) {
+        const response=await fetch(design+prefix+'/events/inbox',{
+          method:'POST',headers:{origin:design},body:action.inboxEvent,
+        });
+        if (response.status!==204 || !notifyRelease(run.state)) throw Error('Unexpected marketplace release delivery');
       }
       if (action.healthEvent) {
         const event=action.healthEvent;

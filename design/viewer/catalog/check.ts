@@ -720,6 +720,20 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.expectedHeading,action.progressEvent==='succeeded'?'Production promotion verified':undefined,id);
       assert.equal(action.expectedState,undefined,id);
     }
+    if (action.findWorkbench!==undefined) {
+      assert.equal(id,'dashboard-private-workspace-d07e59d2');
+      assert.equal(action.findWorkbench,'fractalsynapse');
+      assert.equal(screens[action.destination]?.url,'/dashboard/teams/fractalsynapse/apps/workbench/environments/production');
+      assert.equal(screens[action.destination]?.scenario,'spoke');
+      assert.deepEqual(action.control,{role:'link',name:'Production',region:'content'});
+    }
+    if (action.inboxEvent!==undefined) {
+      assert.equal(id,'dashboard-notifications-hub-a37fefb7');
+      assert.equal(action.inboxEvent,'release_published');
+      assert.equal(screens[action.destination]?.scenario,'unread-marketplace');
+      assert.equal(screens[action.destination]?.url,'/dashboard/notifications?view=unread&event=release_published');
+      assert.deepEqual(action.control,{role:'link',name:'Unread',navigation:'Read status'});
+    }
     if (action.healthEvent !== undefined) {
       const path='/dashboard/teams/product-engineering/apps/workbench';
       assert.ok(['endpoint-down','health-overdue'].includes(action.healthEvent),id);

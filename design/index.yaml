@@ -11009,6 +11009,11 @@ screens:
     scenario: hub
     url: /dashboard/notifications
     actions:
+      - label: Filter unread notifications after a new release arrives
+        destination: dashboard-notifications-unread-marketplace-08168521
+        kind: open
+        inboxEvent: release_published
+        control: {role: link, name: Unread, navigation: Read status}
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
@@ -13836,6 +13841,11 @@ screens:
     scenario: spoke
     url: /dashboard
     actions:
+      - label: Find Fractal Synapse Workbench in production
+        destination: dashboard-teams-fractalsynapse-apps-workbench-environments-production-invitation-accepted-9c66c04b
+        kind: open
+        findWorkbench: fractalsynapse
+        control: {role: link, name: Production, region: content}
       - label: "Home"
         destination: home-c14cecec
         kind: open

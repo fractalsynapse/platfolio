@@ -4,7 +4,7 @@ import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { world, observeFieldNotes, revokeMembership } from '../../fixtures/entities/world.ts';
+import { notifyRelease, world, observeFieldNotes, revokeMembership } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
@@ -590,4 +590,21 @@ test('requesting a shared service records the submission without authorizing the
   assert.equal(result?.summary,'Access requested for Northline Identity. The provider must approve this environment.');
   assert.equal((await submit()).response.status,201);
   assert.equal(state.services.requests.length,1);
+});
+
+test('a published release adds one unread hub update without changing critical alerts',async()=>{
+  const {state,client}=fixture('hub');
+  const critical=structuredClone(state.notifications);
+  assert.equal(notifyRelease(state),true);
+  assert.equal(notifyRelease(state),false);
+  const inbox=await client.GET('/account/notifications',{params:{query:{view:'unread',event:'release_published'}}});
+  assert.equal(inbox.response.status,200);
+  assert.equal(inbox.data?.totalUnread,critical.length+1);
+  assert.deepEqual(inbox.data?.items.map(n=>n.id),['marketplace-release']);
+  assert.deepEqual(state.notifications.slice(0,-1),critical);
+  assert.deepEqual(state.notifications,fixture('unread-marketplace').state.notifications);
+  assert.equal(notifyRelease(fixture('spoke').state),false);
+  const missing=fixture('hub').state;
+  missing.releases.splice(0);
+  assert.equal(notifyRelease(missing),false);
 });

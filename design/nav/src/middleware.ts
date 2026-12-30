@@ -16,6 +16,7 @@ import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { notifyRelease } from '../../fixtures/entities/world.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
@@ -73,6 +74,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if ((event!=='app-available' && event!=='candidate-verified' && event!=='concurrent-promotion') || !screen.actions?.some(a=>a.fieldObservation===event))
       return new Response(null,{status:400});
     return new Response(null,{status:observeFieldNotes(w,event)?204:409});
+  }
+  if (path === '/events/inbox' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const event=await ctx.request.text();
+    if (event!=='release_published' || !screen.actions?.some(a=>a.inboxEvent===event))
+      return new Response(null,{status:400});
+    return new Response(null,{status:notifyRelease(w)?204:409});
   }
   if (path === '/events/health' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

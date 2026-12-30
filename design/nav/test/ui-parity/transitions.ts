@@ -603,6 +603,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
   } else await control.click({timeout:3000});
+  if (action.inboxEvent) {
+    const select=page.getByRole('combobox',{name:'Activity',exact:true});
+    if (page.url()!==before.origin+prefix+'/dashboard/notifications?view=unread' ||
+        await select.inputValue()!=='' || !world?.notifications.some(n=>!n.read && n.event.type===action.inboxEvent) ||
+        !await page.getByText('Field Notes 0.2.3 is available',{exact:true}).isVisible())
+      throw Error('Expected the unfiltered unread inbox with a new marketplace release '+page.url());
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),select.selectOption(action.inboxEvent)]);
+    if (page.url()!==before.origin+prefix+'/dashboard/notifications?view=unread&event=release_published' ||
+        requests.join()!=='200,200' || methods.join()!=='GET,GET' || await select.inputValue()!==action.inboxEvent ||
+        !await page.getByText('Field Notes 0.2.3 is available',{exact:true}).isVisible() ||
+        await page.getByText('Studio Sandbox launch stopped partway',{exact:true}).count())
+      throw Error('Incorrect unread marketplace filter');
+  }
   if (action.observeThrough) {
     const operation = before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
@@ -1144,6 +1157,37 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  if (action.findWorkbench) {
+    const team=action.findWorkbench;
+    const app='/dashboard/teams/'+team+'/apps/workbench';
+    if (!world || world.installation.role!=='spoke' || !world.teams.some(t=>t.slug===team) ||
+        !world.apps.some(a=>a.teamId===team && a.slug==='workbench' && a.environments.includes('production')))
+      throw Error('Missing authorized Workbench deployment');
+    const views=await Promise.all([web,nav].map(async(page,i)=>{
+      const base=i?prefix:'';
+      const start=new URL(page.url());
+      if (start.pathname!==base+'/dashboard') throw Error('Wrong search entry');
+      const issue=await searchResults(page,base,world,'installation');
+      if (issue) throw Error('Workbench search: '+issue);
+      const result=page.locator('a[data-search-result]:is([href="'+app+'"],[href="'+start.origin+app+'"])');
+      if (await result.count()!==1 || !await result.isVisible()) throw Error('Missing authorized app search result');
+      // Closing the search dialog replaces its history entry before the link
+      // navigates. Require the subsequent main document, not that history event.
+      const [response]=await Promise.all([
+        page.waitForResponse(r=>r.url()===start.origin+base+app && r.request().isNavigationRequest() &&
+          r.request().method()==='GET' && r.request().frame()===page.mainFrame(),{timeout:5000}),
+        result.click({timeout:3000}),
+      ]);
+      const title=page.locator('main [data-region=context] h1');
+      await title.waitFor({state:'visible',timeout:3000});
+      if (response?.status()!==200 || page.url()!==start.origin+base+app || await title.innerText()!=='Workbench')
+        throw Error('Wrong Workbench app '+JSON.stringify([response?.status(),page.url(),await title.innerText()]));
+      await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+      return inspect(page,base);
+    }));
+    if (compare(views[0]!,views[1]!).length) throw Error('Workbench application mismatch');
+    visited.push(app);
+  }
   if (action.reviewRailway==='replace') {
     const team='product-engineering';
     const initial=world?.access.byTeam.get(team)?.find(c=>c.id==='railway');

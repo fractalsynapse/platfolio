@@ -86,11 +86,7 @@ export function world(scenario: Scenario, origin: string) {
       link:{rel:'deployment',href:origin+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build'},
     }});
   }
-  if (scenario==='unread-marketplace') {
-    notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
-      target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
-      link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
-  }
+  if (scenario==='unread-marketplace') deliverRelease(notifications,installation);
   const spokes: Model['Spoke'][] = [
     { id: 'fractal-studio', site:'https://studio.example', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
     { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
@@ -221,5 +217,19 @@ export function revokeMembership(w: World, slug: string) {
   if (!members || member?.role!=='member') return false;
   members.splice(members.indexOf(member),1);
   w.teams.splice(w.teams.indexOf(team),1);
+  return true;
+}
+
+function deliverRelease(notifications:Model['Notification'][],installation:Model['Installation']) {
+  const {origin}=installation;
+  notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
+    target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
+    link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
+}
+
+export function notifyRelease(w:World) {
+  if (w.installation.role!=='hub' || w.notifications.some(n=>n.id==='marketplace-release') ||
+      !w.releases.some(r=>r.listingId==='field-notes' && r.version==='0.2.3' && r.status==='published')) return false;
+  deliverRelease(w.notifications,w.installation);
   return true;
 }
