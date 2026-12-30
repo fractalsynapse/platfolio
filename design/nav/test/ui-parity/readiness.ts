@@ -570,6 +570,17 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace,expected)) return false;
     }
   }
+  if (edge.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6' && edge.action.kind==='submit') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      if (!('requests' in row) || !isDeepStrictEqual(row.requests,[303,200]) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(v=>!v.startsWith('GET ')),
+            ['POST planSpokeChange 201 action,checkpointIds,spokeId '])) return false;
+    }
+  }
   if (edge.action.removalStep) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||

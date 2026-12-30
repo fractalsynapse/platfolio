@@ -17969,6 +17969,10 @@ screens:
         kind: open
         expectedState: activeOverview
         control: {"role":"link","name":"Overview"}
+      - label: "Review workspace removal"
+        destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
+        kind: submit
+        control: {"role":"button","name":"Review workspace removal"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/active/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/active/compact-light.webp

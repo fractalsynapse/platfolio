@@ -99,6 +99,7 @@ export function launchOperation(w:World,op:string,path:Record<string,string>,bod
         if (!w.spokes.includes(result)) w.spokes.push(result);
       }
     }});
+  if (remove) w.change.plan.targetConnection='railway';
   if (target) w.change.plan.proposed={...target.pin, releaseId:target.id};
   return ok(w.change.plan,201);
 }

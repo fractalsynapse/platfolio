@@ -28,7 +28,7 @@ export function recordedDecision(w: World) {
     !change ||
     !seed ||
     w.scenario === 'managed' ||
-    gatewayDecision(w.scenario) ||
+    gatewayDecision(w.scenario,w.change?.plan.action) ||
     change.plan.publication?.taggedCompose ||
     (change.plan.action === 'redeploy' && change.plan.expected)
   )

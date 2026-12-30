@@ -720,3 +720,21 @@ test('server enrollment is owner scoped, idempotent and advances only the curren
   assert.equal((await read()).status,'verified');
   assert.equal((await read()).enrollment?.step,'key-verified');
 });
+
+test('reviewing installed Studio Sandbox uses the gateway removal plan without authorizing deletion', async () => {
+  const {state,client}=fixture('active');
+  const before=structuredClone(state.spokes);
+  const {data}=await client.POST('/teams/{teamId}/spoke-plans',{
+    params:{...params,path:{teamId:'fractalsynapse'}},
+    body:{action:'remove',spokeId:'studio-sandbox',checkpointIds:[]},
+  });
+  assert.equal(data?.id,'remove-studio-sandbox');
+  const review=await client.GET('/plans/{planId}',{params:{path:{planId:data!.id}}});
+  assert.equal(review.data?.action,'remove_private_workspace');
+  assert.equal(review.data?.targetConnection,'railway');
+  assert.equal(review.data?.scope.spokeId,'studio-sandbox');
+  assert.equal(review.data?.decision,undefined);
+  assert.equal(state.change?.approval,undefined);
+  assert.equal(state.change?.operation,undefined);
+  assert.deepEqual(state.spokes,before);
+});
