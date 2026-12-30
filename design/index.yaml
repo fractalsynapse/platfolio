@@ -31032,11 +31032,15 @@ comparisons:
     states:
       - - proposals-e9ed4fb3
         - proposals-team-credits-draft-8eec0ae3
-  - reason: "Editing a ballot preloads an unsaved allocation. The initial vote and feedback credit entry retain the current amount."
+  - reason: "Only the edit bookmark focuses Team priorities. Public proposal views retain the current allocation and cannot submit votes."
     states:
       - - proposals-guided-custom-domains-converted-761a54b9
         - proposals-guided-custom-domains-vote-2994880d
       - - proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+  - reason: "The team editor preloads the unsaved seven and two credit distribution. The saved amounts remain five and four until submission."
+    states:
+      - - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+      - - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f
   - reason: "The original and surviving proposal links converge on the canonical proposal with the combined allocation."
     states:
       - - proposals-guided-custom-domains-merge-result-3a0866ac

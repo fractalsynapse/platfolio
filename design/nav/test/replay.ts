@@ -90,6 +90,12 @@ try {
     await product.getByRole('link',{name:'Explore platforms'}).first().click();
     await expect(product.locator('h1')).toContainText('Find your next platform');
     await expect(page.locator('#screen')).toHaveValue('marketplace-214020aa');
+    // Public catalog URLs are also used by the managed hub. Prove a second,
+    // uniquely addressed route from home rather than inferring a catalog state.
+    await go('home-c14cecec');
+    await product.locator('.home-hero').getByRole('link',{name:'Run private Platfolio',exact:true}).click();
+    await expect(page.locator('#screen')).toHaveValue('run-private-9f23d5d1');
+    await expect(product.locator('main h1')).toBeVisible();
     await page.getByRole('button',{name:'Expand'}).click();
     await page.getByRole('link',{name:'Workspace home'}).click();
     await expect(product.locator('h1')).toHaveText('Your workspaces');

@@ -49,7 +49,7 @@ for (const {reason,states} of catalog.comparisons) {
   }
   comparisons.push('');
 }
-assert.equal(compared.size,190,'Keep every previously matching screen in the regression review');
+assert.equal(compared.size,192,'Keep the original 190 comparison screens and both team allocation states');
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 const byPage: Record<string,string[]> = {};

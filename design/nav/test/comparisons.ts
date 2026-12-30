@@ -22,6 +22,24 @@ export function comparisons() {
     if (!compared.has(id)) return;
     const scenario=catalog.screens[id]!.scenario!;
     const visible=[await fingerprint(product)];
+    if (['priorities-edit','priorities-vote','priorities-converted'].includes(scenario)) {
+      const link=product.getByRole('link',{name:'Team priorities',exact:true});
+      await expect(link).toHaveAttribute('href','/dashboard/teams/harbor-studio/projects/platfolio/priorities');
+      await expect(product.locator('main form[method=post]')).toHaveCount(0);
+      if(scenario==='priorities-edit') {
+        await expect(link).toBeFocused();
+        await expect(link).toBeInViewport();
+      } else await expect(link).not.toBeFocused();
+      visible.push([await link.evaluate(el=>el===document.activeElement?'focused team editor link':'unfocused team editor link')]);
+    }
+    if (scenario==='priorities-redistribute'||scenario==='priorities-compare') {
+      const panel=product.locator('[data-priority-workspace] details');
+      const draft=scenario==='priorities-redistribute';
+      await expect(panel.locator('[data-credits=guided-custom-domains]')).toHaveValue(draft?'7':'5');
+      await expect(panel.locator('[data-credits=dns-alert]')).toHaveValue(draft?'2':'4');
+      await expect(panel.getByRole('button',{name:'Save team ballot',exact:true})).toBeEnabled({enabled:draft});
+      visible[0]=await fingerprint(product);
+    }
     if (scenario.startsWith('report-')) {
       const widget=product.frameLocator('[data-dock-app=feedback]');
       await expect(widget.locator('main')).toBeVisible();
