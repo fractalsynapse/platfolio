@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { bridges } from './gaps.ts';
+import { bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
@@ -11,6 +11,7 @@ import { accepted, diagnosis, type readiness } from './readiness.ts';
 const { values } = parseArgs({
   options: {
     bridges: { type: 'boolean' },
+    branches: { type: 'boolean' },
     inventory: { type: 'string' },
     actions: { type: 'string' },
     label: { type: 'string' },
@@ -23,16 +24,41 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
-if (values.bridges) {
+if (values.branches || values.bridges) {
+  const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
   for (const [id,s] of Object.entries(catalog.screens)) {
     if (!values.actions) throw Error('Supply --actions <browser action report>');
     const rows:Edge[]=JSON.parse(readFileSync(join(values.actions,'actions',id+'.json'),'utf8'));
+    if (values.branches) {
+      if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
+      const item=JSON.parse(readFileSync(join(values.inventory,'inventory',id+'.json'),'utf8'));
+      if (item.id!==id || !item.discovery || item.errors.length) throw Error('Missing paired inventory for '+id);
+      pairs.set(id,item.discovery);
+    }
     edges.set(id,rows.filter(row=>accepted(row) && s.actions!.some(a=>
       JSON.stringify(a)===JSON.stringify(row.action))).map(row=>row.action.destination));
   }
   for (const [id,w] of Object.entries(catalog.workflows)) {
     if (values.workflow && values.workflow!==id) continue;
+    if (values.branches) {
+      const graph=gaps(w.entry,w.screens,key=>edges.get(key)!);
+      const reachable=w.screens.filter(s=>!graph.missing.includes(s));
+      for (const group of graph.roots) for (const target of group) {
+        if (values.destination && values.destination!==target) continue;
+        const to=catalog.screens[target]!;
+        const links=reachable.flatMap(source=>{
+          const from=catalog.screens[source]!;
+          const pair=pairs.get(source)!;
+          return pairedLinks(pair.web.controls,pair.design.controls,target).map(control=>({
+            source,scenario:from.scenario,name:control.name,region:control.region,menu:control.menu,
+            sameAddress:from.url===to.url,alternatives:control.targets.filter(k=>k!==target),
+          }));
+        });
+        console.log(id,target,to.scenario,to.url,links.length,'paired links',JSON.stringify(links));
+      }
+      continue;
+    }
     for (const path of bridges(w.entry,w.screens,key=>edges.get(key)!))
       console.log(id,path.join(' → '));
   }

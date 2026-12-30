@@ -43,3 +43,17 @@ export function bridges(entry:string, members:string[], edges:(id:string)=>strin
   }
   return suggestions;
 }
+
+// A shared address is a lead for a fixture event, never proof of the state.
+// Discard ambiguous controls even when one of the two links has the right URL.
+type Control=import('./inventory.ts').Inventory['controls'][number];
+export function pairedLinks(web:Control[],design:Control[],target:string) {
+  return web.filter(c=>{
+    if (c.role!=='link'||c.disabled||!c.targets.includes(target)) return false;
+    return [web,design].every(side=>{
+      const matches=side.filter(x=>x.role==='link' && x.region===c.region && x.menu===c.menu && x.name===c.name);
+      return matches.length===1 && !matches[0]!.disabled &&
+        JSON.stringify(matches[0]!.targets)===JSON.stringify(c.targets);
+    });
+  });
+}

@@ -24,3 +24,14 @@ test('propose shortest external bridges without accepting them as workflow paths
   assert.deepEqual(bridges('start',members,edges),[['next','short','a']]);
   assert.deepEqual(gaps('start',members,edges).missing,['a','b','broken']);
 });
+
+test('branch suggestions require one enabled link in the same region of both gateways',async()=>{
+  const {pairedLinks}=await import('./gaps.ts');
+  const link={name:'Invitations',region:'header',role:'link',menu:'Account',disabled:false,targets:['pending','empty']};
+  assert.deepEqual(pairedLinks([link],[link],'empty'),[link]);
+  for(const other of [[link,link],[{...link,disabled:true}],[{...link,menu:'Team'}],
+      [{...link,targets:['pending']}],[{...link,region:'sidebar'}],[]]) {
+    assert.deepEqual(pairedLinks([link],other,'pending'),[]);
+    assert.deepEqual(pairedLinks(other,[link],'pending'),[]);
+  }
+});
