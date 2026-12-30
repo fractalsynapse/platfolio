@@ -11019,8 +11019,11 @@ screens:
       - "A new owner returns to the proposal after choosing a team address."
     actions:
       - label: "Create team"
-        destination: proposals-guided-custom-domains-team-credits-draft-3cc8784e
+        previousDestination: proposals-guided-custom-domains-team-credits-draft-3cc8784e
+        destination: proposals-guided-custom-domains-4fb34af6
         kind: submit
+        authenticatedPublic: true
+        control: {role: button, name: Create team}
     references:
       compact-dark: dashboard/create-team/team-credits-draft/compact-dark.webp
       compact-light: dashboard/create-team/team-credits-draft/compact-light.webp

@@ -765,6 +765,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       before.search!=='?setup=services' || world.services.bindings.some(b=>b.serviceId==='archives') ||
       !world.teams.some(team=>team.id==='product-engineering' && team.role==='owner')))
     throw Error('Expected a new Archives request from Research Library');
+  const proposalTeam=before.pathname===prefix+'/dashboard/create-team' && before.search==='?next=/proposals/guided-custom-domains' && name==='Create team';
+  if (proposalTeam) {
+    const display=page.getByRole('textbox',{name:'Team name',exact:true});
+    const address=page.getByRole('textbox',{name:'Team address',exact:true});
+    if (await display.inputValue() || await address.inputValue() || !prefix && (world?.scenario!=='newcomer' || world.teams.length))
+      throw Error('Expected a new owner without teams');
+    await display.fill('Harbor Studio');
+    if (await address.inputValue()!=='harbor-studio') throw Error('Missing suggested address');
+  }
   const reservation=action.destination==='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5';
   if (reservation) {
     const form=page.locator('main form[method=post]');
@@ -1021,6 +1030,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (proposalTeam) {
+    const members=world?.members.get('harbor-studio');
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || path!=='/proposals/guided-custom-domains' ||
+        path!==catalog.screens[action.destination]?.url || !prefix && (world?.teams.length!==1 ||
+        world.teams[0]?.slug!=='harbor-studio' || world.priorities.allocations.size || members?.length!==1 || members[0]?.role!=='owner' ||
+        members[0].id!==world.session.subjectId)) throw Error('Incorrect new team or proposal continuation');
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   if (reservation) {
     if (before.href!==after.href || requests.join()!=='200' || methods.join()!=='POST' ||
         await page.locator('main form').count() ||
@@ -2815,12 +2832,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   if (action.authenticatedPublic) {
     const id=action.destination;
     const pin=publicBodies[id];
+    const proposal=source==='dashboard-create-team-team-credits-draft-06a700bf' &&
+      id==='proposals-guided-custom-domains-4fb34af6';
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!pin || !trees || !ambiguous || !diffs || diffs.length || world?.installation.role!=='hub' ||
         reference[id+'/1440/light']?.semantics!==pin.entry ||
         ![left,right].every(r=>r.status==='ambiguous destination' &&
-          r.requests?.join()===(action.revokeMembership?'404':'200') &&
-          r.path===(action.revokeMembership?'/dashboard/teams/design-studio':'/marketplace')))
+          r.requests?.join()===(proposal?'303,200':action.revokeMembership?'404':'200') &&
+          r.path===(proposal?'/proposals/guided-custom-domains':action.revokeMembership?'/dashboard/teams/design-studio':'/marketplace')))
       throw Error('Unexpected authenticated public result '+JSON.stringify([left,right,diffs?.[0]]));
     for (const page of [web,nav]) {
       const menu=page.locator('header details.account-menu');

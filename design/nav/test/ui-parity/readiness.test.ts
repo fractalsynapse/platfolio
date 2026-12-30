@@ -495,3 +495,18 @@ test('both dock documents must prove the exact upload and submission on the inde
     assert.ok(!check(invalid,invalid));
   }
 });
+
+test('a new proposal owner needs one creation, the correct proposal read and its approved public content',async()=>{
+  const {publicBodies}=await import('./public-body.ts');
+  const action=catalog.screens['dashboard-create-team-team-credits-draft-06a700bf']!.actions![0]!;
+  const pin=publicBodies[action.destination]!;
+  const web=['POST createTeam 201 displayName,slug ','GET getProposal 200  ','GET listProposalRevisions 200  '];
+  const outcome={status:'reached',methods:['POST','GET'],requests:[303,200],path:'/proposals/guided-custom-domains'};
+  const publicEvidence={entry:pin.entry,bodies:[pin.body,pin.body],hashes:['a'.repeat(64),'a'.repeat(64)]};
+  const result={web:outcome,design:outcome,passed:true,differences:0,publicEvidence};
+  const edge={action,errors:[],contracts:{web,design:web},result};
+  assert.ok(accepted(edge));
+  for(const design of [web.slice(1),web.slice(0,-1),[web[0]!,...web],[...web,'POST saveTeamPriorities 200  ']])
+    assert.ok(!accepted({...edge,contracts:{web,design}}));
+  assert.ok(!accepted({...edge,result:{...result,publicEvidence:{...publicEvidence,bodies:['other','other']}}}));
+});

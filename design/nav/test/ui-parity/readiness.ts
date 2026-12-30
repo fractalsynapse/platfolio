@@ -526,6 +526,15 @@ export function accepted(edge: Edge) {
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),workspaceWrites(step))) return false;
     }
   }
+  if (edge.action.destination==='proposals-guided-custom-domains-4fb34af6' && edge.action.kind==='submit') {
+    if (!edge.action.authenticatedPublic || !edge.contracts || !edge.result?.passed) return false;
+    for(const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[303,200]) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.includes('Proposal')),
+            ['POST createTeam 201 displayName,slug ','GET getProposal 200  ','GET listProposalRevisions 200  '])) return false;
+    }
+  }
   if (edge.action.authenticatedPublic) {
     const proof=edge.result && 'publicEvidence' in edge.result && edge.result.publicEvidence;
     const pin=publicBodies[edge.action.destination];

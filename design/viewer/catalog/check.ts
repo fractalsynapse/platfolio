@@ -961,9 +961,15 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.authenticatedPublic!==undefined) {
       assert.equal(action.authenticatedPublic,true);
-      assert.equal(action.kind,'open');
+      const proposal=id==='dashboard-create-team-team-credits-draft-06a700bf';
+      assert.equal(action.kind,proposal?'submit':'open');
       assert.ok(!action.expectedHeading && !action.expectedState);
-      if (!action.revokeMembership) {
+      if (proposal) {
+        assert.equal(action.destination,'proposals-guided-custom-domains-4fb34af6');
+        assert.deepEqual(action.control,{role:'button',name:'Create team'});
+        assert.equal(action.label,'Create team');
+        assert.ok(!action.revokeMembership);
+      } else if (!action.revokeMembership) {
         assert.equal(id,'dashboard-search-marketplace-dd0893f0');
         assert.equal(action.searchTask,'close');
         assert.equal(action.destination,'marketplace-214020aa');

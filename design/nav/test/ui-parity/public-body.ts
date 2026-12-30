@@ -21,3 +21,7 @@ publicBodies['marketplace-214020aa']={
   entry:'1007e8865a0a50c8a4120e990c4893ec76b73312a945fe8b0b5df8c33e1ee085',
   body:'2bfd9ea0bbfcc5e259ed3020aae547ee84449e57c7c7eaf65fc8176e6e63b164',
 };
+publicBodies['proposals-guided-custom-domains-4fb34af6']={
+  entry:'f8d4e5d9d7a0cfcd3345b0ef70c11feeacb65cffdde93502101b2d9d4d2a6dd6',
+  body:'ef400612f75717d7cb9bec45604e3ddc1a19524dc9c38cba1cb592142616d7d7',
+};

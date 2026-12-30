@@ -124,3 +124,10 @@ for (const [source,destination,configurationApp] of moves) {
 }
 
 export const configurationInventories=new Set(['config-apps-with-identity','config-apps-with-worker']);
+
+// A new owner has no saved allocation. The old proposal scenario includes
+// five existing team votes. Keep it for returning owners.
+migrate('dashboard-create-team-team-credits-draft-06a700bf',
+  {label:'Create team',kind:'submit',destination:'proposals-guided-custom-domains-team-credits-draft-3cc8784e'},
+  {label:'Create team',kind:'submit',destination:'proposals-guided-custom-domains-4fb34af6',
+    authenticatedPublic:true,control:{role:'button',name:'Create team'}});
