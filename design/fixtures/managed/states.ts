@@ -15,3 +15,9 @@ export const researchDeployment = {
   change: 'TreeSeed 0.1.0 · Research Library · TreeDX and Team Keycloak',
   hosting: 'Railway · Internal Platfolio · Research Library · Production',
 };
+
+export const treeDxDeployment = {
+  id: 'managed-provide',
+  change: 'TreeDX 0.3.0 · Offer the workspace service',
+  hosting: 'Railway · Internal Platfolio · TreeDX · Production',
+};

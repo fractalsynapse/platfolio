@@ -29907,6 +29907,7 @@ screens:
       - label: Review TreeDX deployment
         destination: managed-app-provider-review
         kind: open
+        control: {role: button, name: Review deployment}
     state: editing
     references:
       desktop-light: composed/managed-app-provider-configure-desktop-light.webp
@@ -29923,7 +29924,7 @@ screens:
       finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
-    url: /dashboard/changes/managed-provide
+    url: /dashboard/changes/managed-provide?setup=platform
     evidence:
       - "The review names the TreeDX version, service and production target."
     actions:
@@ -29949,6 +29950,9 @@ screens:
       - label: Approve and deploy TreeDX
         destination: managed-app-provider-ready
         kind: open
+        control: {role: button, name: Approve and deploy}
+        observeThrough: succeeded
+        expectedHeading: Deployment verified
       - label: Edit TreeDX configuration
         destination: managed-app-provider-configure
         kind: open

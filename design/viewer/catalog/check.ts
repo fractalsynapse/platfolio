@@ -674,6 +674,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,'succeeded',id);
       assert.equal(screens[action.destination]?.scenario,'launch-updated',id);
       assert.equal(screens[action.destination]?.url,'/dashboard/operations/update-studio-sandbox',id);
+    } else if (action.observeThrough !== undefined && id==='managed-app-provider-review') {
+      assert.equal(s.scenario,'managed');
+      assert.equal(s.url,'/dashboard/changes/managed-provide?setup=platform');
+      assert.equal(action.destination,'managed-app-provider-ready');
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/managed-provide');
+      assert.deepEqual(action.control,{role:'button',name:'Approve and deploy'});
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.expectedHeading,'Deployment verified');
     } else if (action.observeThrough !== undefined && s.scenario==='managed') {
       const retry=id==='managed-app-rotation-retry';
       const resize=id==='managed-app-resize-review';

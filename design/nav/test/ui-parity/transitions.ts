@@ -872,11 +872,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.observeThrough==='succeeded' && world?.scenario==='managed') {
     const change=world.change;
-    const evidence=change?.plan.id==='managed-resize'?'1536 MiB':'TreeDX credential verified';
+    const provider=action.destination==='managed-app-provider-ready';
+    if (provider && (change?.plan.id!=='managed-provide' || change.plan.scope.teamId!=='product-engineering' || change.plan.action!=='deploy' || change.plan.scope.appId!=='product-engineering-treedx' ||
+        change.plan.scope.environment!=='production' || heading!=='Deployment verified' ||
+        path!=='/dashboard/operations/managed-provide')) throw Error('Wrong TreeDX deployment');
+    const evidence=provider?'TreeDX':change?.plan.id==='managed-resize'?'1536 MiB':'TreeDX credential verified';
     if (change?.operation?.state!=='succeeded' || change.operation.planId!==change.plan.id ||
         !change.approval || change.approval.digest!==change.plan.digest ||
         !(await page.locator('main').innerText()).includes(evidence))
       return {status:'missing cold redeployment evidence',heading,path};
+  }
+  if (action.destination==='managed-app-provider-review') {
+    const change=world?.change;
+    if (change?.plan.id!=='managed-provide' || change.plan.scope.teamId!=='product-engineering' ||
+        change.plan.scope.appId!=='product-engineering-treedx' || change.plan.scope.environment!=='production' ||
+        change.plan.action!=='deploy' || change.plan.blockers.length || change.approval || change.operation ||
+        !change.plan.changes.includes('TreeDX 0.3.0 · Offer the workspace service') ||
+        !await page.getByRole('button',{name:'Approve and deploy',exact:true}).isVisible())
+      throw Error('Unexpected TreeDX review');
   }
   if (action.memoryChange && (methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
       heading!=='Review memory change' || !(await page.locator('main').innerText()).includes('1024 MiB → 1536 MiB') ||
@@ -1222,6 +1235,26 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         world.installation.role!=='spoke' || world.notifications.length!==1 || !notice ||
         notice.alertState!=='open' || notice.read || notice.event.target.appId!=='product-engineering-workbench' ||
         notice.event.target.environment!=='staging') throw Error('Wrong starting inbox');
+  }
+  if (action.destination==='managed-app-provider-review' && source==='managed-app-provider-configure') {
+    const app='/dashboard/teams/product-engineering/apps/treedx/environments/production/configuration';
+    if (world?.scenario!=='managed' || world.change ||
+        !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner') ||
+        !world.apps.some(a=>a.teamId==='product-engineering' && a.slug==='treedx' && a.kind==='shared_service'))
+      throw Error('Expected a clean TreeDX setup');
+    const choices=await Promise.all([web,nav].map(async(page,i)=>{
+      const base=i?prefix:'';
+      const origin=new URL(page.url()).origin;
+      if (page.url()!==origin+base+app+'?setup=target') throw Error('Wrong TreeDX target');
+      const link=page.getByRole('button',{name:'Continue to workspace services',exact:true});
+      const [reply]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+      if (reply?.status()!==200 || reply.request().redirectedFrom()?.method()!=='POST' ||
+          page.url()!==origin+base+app+'?setup=services' || await page.locator('[data-preview-error]').count())
+        throw Error('Wrong provider services step '+page.url());
+      return inspect(page,base);
+    }));
+    if (compare(choices[0]!,choices[1]!).length) throw Error('Provider services mismatch');
+    visited.push(app+'?setup=services');
   }
   if (action.findWorkbench) {
     const team=action.findWorkbench;

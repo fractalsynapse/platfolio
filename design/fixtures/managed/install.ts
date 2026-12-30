@@ -3,7 +3,7 @@ import type { World } from '../entities/world.ts';
 import { appConfiguration } from '../operations/apps.ts';
 import { recordDecision, submittedDecision } from '../operations/decisions.ts';
 import { date, platformDetails, publisher, releaseRecord } from './platform-data.ts';
-import { platforms, researchDeployment, teamSlug as teamId } from './states.ts';
+import { platforms, researchDeployment, treeDxDeployment, teamSlug as teamId } from './states.ts';
 
 const target = 'production';
 const deployment = researchDeployment.id;
@@ -234,7 +234,7 @@ export function startManaged(w: World, screen: string) {
           : starter
             ? 'Starter Web 0.1.0 · platfolio-fixtures/research-web · Staging and Production'
             : provider
-              ? 'TreeDX 0.3.0 · Offer the workspace service'
+              ? treeDxDeployment.change
               : researchDeployment.change;
   const subject = selected.app.displayName + ' · Production';
   const proof = renewal
@@ -247,7 +247,7 @@ export function startManaged(w: World, screen: string) {
           ? 'App grant revoked'
           : subject + ' verified';
   const change = submittedDecision(w.installation, date, {
-    id: key === 'install' ? deployment : 'managed-' + key,
+    id: key === 'install' ? deployment : provider ? treeDxDeployment.id : 'managed-' + key,
     scope,
     action,
     back:

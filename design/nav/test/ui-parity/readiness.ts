@@ -82,6 +82,27 @@ export function accepted(edge: Edge) {
           [read,'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',read])) return false;
     }
   }
+  if (['managed-app-provider-review','managed-app-provider-ready'].includes(edge.action.destination)) {
+    const review=edge.action.destination==='managed-app-provider-review';
+    if (!edge.contracts || !edge.result || !edge.result.passed) return false;
+    if (review && (!('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,
+      ['/dashboard/teams/product-engineering/apps/treedx/environments/production/configuration?setup=services']))) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const result=edge.result[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,review?[303,200]:[303,200,200,200,200]) ||
+          result.heading!==(review?'Review production deployment':'Deployment verified')) return false;
+      if (review) {
+        if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[
+          'PUT setHostingMappings 200 connectionId,definitionDigest,services ',
+          'PUT setHostingMappings 200 connectionId,definitionDigest,dependencies,services ',
+          'POST planEnvironmentChange 201 action ',
+        ]) || !trace.slice(trace.indexOf('POST planEnvironmentChange 201 action ')+1).includes('GET getPlan 200  ')) return false;
+      } else if (edge.action.observeThrough!=='succeeded' ||
+          trace.slice(trace.indexOf('POST applyPlan 202 approvalId,digest ')+1)
+            .filter(line=>line==='GET getOperation 202  ').length!==7) return false;
+    }
+  }
   if (edge.action.diskHold) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || proof.beforeHashes?.length!==2 || !edge.contracts ||

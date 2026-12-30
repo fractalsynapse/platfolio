@@ -1,4 +1,4 @@
-import {researchDeployment} from '../managed/states.ts';
+import {researchDeployment,treeDxDeployment} from '../managed/states.ts';
 import {workerPublicKey} from './railway-review.ts';
 import {providerTask} from './providers.ts';
 import {createHash} from 'node:crypto';
@@ -237,6 +237,9 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     definition.releaseId==='treeseed-0.1.0' && mapping?.connectionId==='railway' &&
     storage?.mode==='shared' && storage.serviceRequestId==='treedx' &&
     w.services.bindings.some(row=>row.id==='treedx' && row.state==='ready' && row.consumer.appId===app.id);
+  const provider=w.scenario==='managed' && !w.change && op==='planEnvironmentChange' &&
+    action==='deploy' && app.id==='product-engineering-treedx' && name==='production' &&
+    definition.releaseId==='treedx-0.3.0' && mapping?.connectionId==='railway' && !administrator;
   const maintenanceReview=w.scenario==='managed' && name==='production' && op==='planEnvironmentChange' &&
     action==='redeploy' && environment?.applied && body.expectedAppliedDigest===environment.applied.digest
     ? app.slug==='team-keycloak' && body.service==='keycloak' && Number(body.memoryMiB)===1536 &&
@@ -248,9 +251,11 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
     (action==='recover_app_account' || action==='revoke_app_grant')
       ? action==='recover_app_account'?'managed-recover':'managed-remove' : maintenanceReview;
-  const id=install ? researchDeployment.id : firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
+  const id=provider?treeDxDeployment.id:install ? researchDeployment.id : firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
-    record:install ? {target:'Research Library · Production',submit:researchDeployment.change,
+    record:provider?{target:'TreeDX · Production',submit:treeDxDeployment.change,
+      proof:'TreeDX · Production verified',changes:[treeDxDeployment.change,treeDxDeployment.hosting]}
+    :install ? {target:'Research Library · Production',submit:researchDeployment.change,
       proof:'Research Library · Production verified',changes:[researchDeployment.change,researchDeployment.hosting]}
     : {target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
       changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
@@ -281,7 +286,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     records.reviewRecipient = action==='recover_app_account' ? grant?.address : administrator;
     if (administrator) change.plan.firstAdministratorRequested=true;
   }
-  if (!install && w.scenario==='managed' && action==='deploy')
+  if (!install && !provider && w.scenario==='managed' && action==='deploy')
     change.plan.changes[0]=[definition.releaseId,app.displayName,hosting.mappings?.connectionId,
       ...(hosting.mappings?.dependencies??[]).map(dep=>dep.serviceRequestId??dep.id)].filter(Boolean).join(' · ');
   if (action==='redeploy' && environment?.applied) change.plan.expected=environment.applied;
