@@ -895,6 +895,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await review.isVisible() || await review.getAttribute('href')!==href)
       return {status:'wrong integration owner destination',path,requests};
   }
+  if (action.serviceEvent) {
+    if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
+        world?.scenario!=='managed' || heading!==(path.endsWith('target')?'App and target':'Workspace services') ||
+        (action.serviceEvent==='alternative-connected' &&
+           !world.services.bindings.some(b=>b.serviceId==='archives' && b.state==='requested')))
+      throw Error('Wrong managed service return '+JSON.stringify({heading,path,methods,requests}));
+    return {status:before.href===after.href?'service refreshed':'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.configurationApp) {
     const slug=action.configurationApp;
     const env=slug==='shared-identity'?'production':'staging';
@@ -1782,6 +1790,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             provider.scope.appId!==team+'-treedx' || provider.scope.environment!=='production')) ||
           (source?.startsWith('managed-app-identity-') && world.services.catalog.some(c=>c.capability==='identity')))
         throw Error('Unexpected saved TreeSeed installation');
+    } else if (action.serviceEvent==='alternative-connected') {
+      if (world.scenario!=='managed' || !world.services.bindings.some(b=>b.serviceId==='archives' && b.state==='requested') ||
+          !world.services.bindings.some(b=>b.serviceId==='treedx' && b.state==='ready'))
+        throw Error('The alternative must retain the pending Archives request');
     } else if (world.scenario==='managed' && !action.previousDestination) {
       const env='/dashboard/teams/'+team+'/apps/research-library/environments/production';
       const job=world.change?.operation;
@@ -1895,7 +1907,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2086,6 +2098,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const refreshed = !!(beforeHashes && (
     action.control?.name==='Create replacement key' && left.status==='replacement issued' && right.status==='replacement issued' ||
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
+    action.serviceEvent==='storage-connected' && left.status==='service refreshed' && right.status==='service refreshed' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||

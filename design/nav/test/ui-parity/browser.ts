@@ -1,3 +1,4 @@
+import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
@@ -950,6 +951,25 @@ async function runCase(
         // Deliver the same external observation to the web API fixture.
         if (!observeAppDomain(run.state,action.dnsProbe))
           throw Error('Unexpected application DNS observation');
+      }
+      if (action.serviceEvent) {
+        const event=action.serviceEvent;
+        if (event==='grant-restored') {
+          for (const page of [web,nav]) {
+            const before=page.url();
+            const link=page.getByRole('link',{name:'Workspace services',exact:true});
+            const [result]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+            const denied=await result?.request().redirectedFrom()?.response();
+            if (result?.status()!==200 || denied?.status()!==303 || page.url()!==before)
+              throw Error('Expired grant did not block the services step');
+          }
+        }
+        const response=await fetch(design+prefix+'/events/workspace-service',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || !observeService(run.state,event))
+          throw Error('Unexpected managed service observation '+event+' '+response.status);
+        anonymousChecks.push('provider:'+event);
       }
       if (action.fieldObservation) {
         const event=action.fieldObservation;

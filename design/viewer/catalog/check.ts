@@ -1,3 +1,4 @@
+import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
 import { localMoves } from './local-migrations.ts';
 import { workspaceMoves } from './workspace-migrations.ts';
@@ -167,6 +168,12 @@ for (const [key,{previous,destination}] of identityMoves) {
       {...previous,destination,previousDestination:previous.destination,
       ...(state?{control:{role:'link',name:state==='timeout'?'Resume sign-in':'Back to sign in'}}:{})},key);
 }
+for (const [event,[source,target,link]] of Object.entries(serviceEvents)) {
+  const matches=screens['managed-app-'+source]!.actions!.filter(a=>a.serviceEvent===event);
+  assert.equal(matches.length,1,event);
+  assert.equal(matches[0]!.destination,'managed-app-'+target);
+  assert.deepEqual(matches[0]!.control,{role:'link',name:link});
+}
 for (const [key,{replacement}] of localMoves) {
   const source=screens[key.split('/')[0]!]!;
   assert.deepEqual(source.actions?.find(a=>a.label===replacement.label),replacement,key);
@@ -315,6 +322,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.serviceEvent) {
+      assert.equal(id,'managed-app-'+serviceEvents[action.serviceEvent][0]);
+      assert.equal(action.kind,'open');
+      assert.equal(s.scenario,'managed');
+    }
     if (action.localJourney || action.configurationApp) assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement,id);
     if (action.inspectRelay!==undefined && action.localJourney!=='administration') {
       const target=screens[action.destination]!;
@@ -455,6 +467,11 @@ for (const [id,s] of Object.entries(screens)) {
         ...(services?[{link:'Configure deployment',screen:'managed-app-install',region:'content'}]:[])
       ]);
       assert.deepEqual(action.control,{role:'link',region:'content',name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
+    } else if (action.serviceEvent==='alternative-connected') {
+      assert.deepEqual(action.via,[
+        {link:'Configuration',region:'content',route:'configuration',path:screens['managed-app-install']!.url!.split('?')[0]},
+        {link:'Configure deployment',region:'content',screen:'managed-app-install'},
+      ]);
     } else if (action.via!==undefined && s.scenario==='managed' && !action.previousDestination) {
       const path=(route:'deployment'|'configuration'|'environment')=>contract.routes[route]!.path
         .replace('{teamSlug}','product-engineering').replace('{appSlug}','research-library')

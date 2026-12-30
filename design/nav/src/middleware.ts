@@ -1,3 +1,4 @@
+import {observeService} from '../../fixtures/managed/events.ts';
 import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
 import { progressObservation } from '../../fixtures/operations/lifecycle.ts';
@@ -109,6 +110,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (event!=='release_published' || !screen.actions?.some(a=>a.inboxEvent===event))
       return new Response(null,{status:400});
     return new Response(null,{status:notifyRelease(w)?204:409});
+  }
+  if (path==='/events/workspace-service' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const name=await ctx.request.text();
+    const event=screen.actions?.find(a=>a.serviceEvent===name)?.serviceEvent;
+    if (!event) return new Response(null,{status:400});
+    return new Response(null,{status:observeService(w,event)?204:409});
   }
   if (path === '/events/health' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

@@ -1655,9 +1655,9 @@ workflows:
     title: Install a platform with saved workspace access
     anchor: 35-install-a-platform-with-saved-workspace-access
     guide: workflows.md#install-a-platform-with-saved-workspace-access
-    installation: spoke
+    installation: both
     objective: Install a selected marketplace release using saved workspace services.
-    start: The owner has a working marketplace link and provider access in the selected workspace.
+    start: Browse the public hub, select a release and choose an authorized private workspace. Continue team browsing and deployment inside that workspace.
     recovery:
       - Return to the named setup tab, correct the service or access setting and inspect the same release again.
     actors:
@@ -1678,10 +1678,10 @@ workflows:
       - configuration
       - dependencies
       - app-user-identity
-    entry: managed-app-catalog
+    entry: managed-app-hub-marketplace
     screens:
-      - managed-app-catalog
       - managed-app-hub-marketplace
+      - managed-app-catalog
       - managed-app-team-treeseed-listing
       - managed-app-team-treeseed-release
       - managed-app-team-treedx-listing
@@ -30166,6 +30166,21 @@ screens:
     evidence:
       - "App name and target survive switching configuration tabs."
     actions:
+      - label: Review unavailable identity service
+        destination: managed-app-identity-blocked
+        kind: open
+        serviceEvent: identity-withdrawn
+        control: {role: link, name: Workspace services}
+      - label: Review Archives access
+        destination: managed-app-storage-choice
+        kind: open
+        serviceEvent: archives-published
+        control: {role: link, name: Workspace services}
+      - label: Review unavailable storage
+        destination: managed-app-storage-missing
+        kind: open
+        serviceEvent: storage-withdrawn
+        control: {role: link, name: Workspace services}
       - label: Platforms
         destination: managed-app-catalog
         kind: open
@@ -30214,6 +30229,11 @@ screens:
     evidence:
       - "Workspace service selections remain associated with the acquired TreeSeed release."
     actions:
+      - label: Recheck expired hosting grant
+        destination: managed-app-hosting-blocked
+        kind: open
+        serviceEvent: grant-expired
+        control: {role: link, name: App and target}
       - label: Platforms
         destination: managed-app-catalog
         kind: open
@@ -30296,6 +30316,7 @@ screens:
       - label: Back to workspace services
         destination: managed-app-configure-services
         kind: open
+        serviceEvent: storage-connected
         control: {"role":"link","name":"Workspace services"}
       - label: App and target
         destination: managed-app-install
@@ -30324,6 +30345,11 @@ screens:
       - label: Choose another service
         destination: managed-app-configure-services
         kind: open
+        serviceEvent: alternative-connected
+        control: {role: link, name: Workspace services}
+        via:
+          - {link: Configuration, region: content, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration}
+          - {link: Configure deployment, region: content, screen: managed-app-install}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
@@ -30569,6 +30595,7 @@ screens:
       - label: Workspace services
         destination: managed-app-configure-services
         kind: open
+        serviceEvent: grant-restored
         control: {"role":"link","name":"Workspace services"}
     state: editing
     references:

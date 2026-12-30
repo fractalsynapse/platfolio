@@ -1,0 +1,50 @@
+import type {World} from '../entities/world.ts';
+
+export const serviceEvents={
+  'storage-withdrawn':['install','storage-missing','Workspace services'],
+  'archives-published':['install','storage-choice','Workspace services'],
+  'identity-withdrawn':['install','identity-blocked','Workspace services'],
+  'grant-expired':['configure-services','hosting-blocked','App and target'],
+  'grant-restored':['hosting-blocked','configure-services','Workspace services'],
+  'storage-connected':['storage-choice','configure-services','Workspace services'],
+  'alternative-connected':['storage-wait','configure-services','Workspace services'],
+} as const;
+export type ServiceEvent=keyof typeof serviceEvents;
+
+// A provider observation changes the existing acquisition in place. Never
+// replace the review world, approve an outstanding request or mutate its plan.
+export function observeService(w:World,event:ServiceEvent) {
+  const appId='product-engineering-research-library';
+  const item=w.appRecords.sources.get(appId);
+  const env=w.deployments.environments.get(appId)?.find(row=>row.name==='production');
+  const settings=w.appRecords.settings.get(appId+'/production');
+  if (w.scenario!=='managed' || w.installation.role!=='spoke' || !settings ||
+      settings.scope.teamId!=='product-engineering' || item?.kind!=='acquisition' ||
+      item.releaseId!=='treeseed-0.1.0' || env?.state!=='unconfigured' || env.applied ||
+      !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner')) return false;
+  const {catalog,bindings}=w.services;
+  const railway=w.access.byTeam.get('product-engineering')?.find(c=>c.id==='railway');
+  if (!railway || railway.status!==(event==='grant-restored'?'expired':'verified')) return false;
+  if (event==='grant-expired'||event==='grant-restored') {
+    railway.status=event==='grant-expired'?'expired':'verified';
+    return true;
+  }
+  const id=event==='identity-withdrawn'?'team-keycloak':
+    event==='storage-connected'||event==='alternative-connected'?'archives':'treedx';
+  const service=catalog.find(c=>c.id===id && c.publicationState==='published');
+  if (!service) return false;
+  const binding=bindings.find(b=>b.serviceId===id && b.consumer.appId===appId && b.consumer.environment==='production');
+  if (id==='treedx') {
+    if (binding?.state!=='ready') return false;
+    binding.state='revoked';
+  }
+  if (id==='archives') {
+    if (event==='alternative-connected'?binding?.state!=='requested':!!binding) return false;
+    if (bindings.some(b=>b.serviceId==='treedx')) return false;
+    bindings.push({id:'treedx',consumer:settings.scope,serviceId:'treedx',contractVersion:service.version,state:'ready'});
+    catalog.push({...service,id:'treedx',name:'TreeDX'});
+  }
+  if (event==='archives-published') catalog.push({...service,id:'archives',name:'Archives'});
+  service.publicationState='retired';
+  return true;
+}
