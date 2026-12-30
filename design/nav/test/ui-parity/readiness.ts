@@ -1128,6 +1128,19 @@ export function accepted(edge: Edge) {
           writes.length!==1 || writes[0]!=='POST prepareRailwayWorkspaceTokenReview 409 action,encryptedHandoff ') return false;
     }
   }
+  if (edge.action.destination==='dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a') {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['railway-token-review:pending'])) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      if (!('tokenReview' in side) || side.tokenReview!=='connect' ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['POST']) || !isDeepStrictEqual(side.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[key].filter(line=>!line.startsWith('GET ')),
+            ['POST prepareRailwayWorkspaceTokenReview 201 action,encryptedHandoff '])) return false;
+    }
+  }
   if (edge.action.reviewRailway) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.contracts || !proof || proof.matches.length!==2 || !edge.result || !('visited' in edge.result) ||

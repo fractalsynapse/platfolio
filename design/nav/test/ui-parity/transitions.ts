@@ -1216,6 +1216,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await page.getByRole('button',{name:'Approve and publish',exact:true}).count())
       throw Error('Missing registry blocker '+JSON.stringify([page.url(),methods,requests,await alert.allTextContents()]));
     return {status:'ambiguous destination',registryBlocker:message,path:before.pathname.slice(prefix.length)+before.search,methods,requests};
+  } else if (action.destination==='dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a') {
+    const form=page.getByRole('form',{name:'Railway workspace token',exact:true});
+    const path='/dashboard/teams/product-engineering/connections/railway';
+    if (before.href!==before.origin+prefix+path || !await form.isVisible() ||
+        await form.locator('input[type=password]').inputValue()!=='example-only-workspace')
+      throw Error('Expected the offline Railway workspace example');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const review=page.getByRole('form',{name:'Confirm Railway workspace',exact:true});
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==before.href ||
+        requests.join()!=='200' || methods.join()!=='POST' || !await review.isVisible() ||
+        !await review.getByRole('button',{name:'Connect Internal Platfolio',exact:true}).isVisible() ||
+        !await review.getByText('Internal Platfolio',{exact:true}).isVisible() ||
+        await page.locator('.workspace-error,[data-preview-error]').count())
+      throw Error('Unexpected Railway review '+JSON.stringify([requests,methods,await review.allTextContents()]));
+    await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+    await page.mouse.move(0,0);
+    await page.evaluate(async()=>{await document.fonts.ready});
+    return {status:'ambiguous destination',path,requests,methods,tokenReview:'connect'};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';
@@ -3139,6 +3157,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected initial vault step');
     await prepareVault(web,nav,action.vaultStep,world);
   }
+  const tokenCheck=action.destination==='dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a';
+  if (tokenCheck && (source!=='dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74' ||
+      world?.scenario!=='access-token' || world.access.reviews.size ||
+      world.access.byTeam.get('product-engineering')?.find(row=>row.id==='railway')?.status!=='pending'))
+    throw Error('Check token must start before workspace review');
   const blockedRelease=action.destination==='publishing-tagged-compose-blocked';
   const priorRelease=blockedRelease && world ? structuredClone([world.editions.releases,world.editions.listings]):undefined;
   // Both browser journeys start together. Only the web lane drives the World
@@ -3149,6 +3172,20 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     webResult,
     follow(nav, prefix, action, receipt, reports, world, action.observeThrough ? webResult : undefined),
   ]);
+  if (tokenCheck) {
+    const [pending]=world!.access.reviews.values();
+    if (!pending || world!.access.reviews.size!==1 || pending.teamId!=='product-engineering' ||
+        pending.review.workspaceName!=='Internal Platfolio' || pending.review.action!=='connect' ||
+        world!.access.byTeam.get('product-engineering')?.find(row=>row.id==='railway')?.status!=='pending')
+      throw Error('Token check saved or lost the pending workspace review');
+    for (const page of [web,nav]) {
+      const confirm=page.getByRole('form',{name:'Confirm Railway workspace',exact:true});
+      if (await confirm.locator('[name=reviewId]').inputValue()!==pending.review.id ||
+          await confirm.locator('[name=digest]').inputValue()!==pending.review.digest)
+        throw Error('Token check changed the review identity');
+    }
+    visited.push('railway-token-review:pending');
+  }
   if (blockedRelease) {
     if (source!==action.destination || world?.scenario!=='edition-hub-tagged-blocked' || world.change ||
         !isDeepStrictEqual(priorRelease,[world.editions.releases,world.editions.listings]) ||
