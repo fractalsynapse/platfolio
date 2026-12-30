@@ -60,7 +60,8 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
     const other=directory.find(row=>row.id==='open-tools')!;
     invitations.push({...invitations[0]!,id:'open-tools-invitation',teamId:other.id,teamDisplayName:other.displayName});
   }
-  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
+  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' :
+    scenario==='team-after-removal' ? 'job-remove-studio-sandbox-verified' : scenario, installation, timestamp);
   if (change?.decision?.phase==='member') {
     const member = teams.find(t=>t.id===change.plan.scope.teamId);
     if (member) member.role = 'member';

@@ -4008,6 +4008,7 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df
       - dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
+      - studio-sandbox-removed-team-overview
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
@@ -13128,6 +13129,10 @@ screens:
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
         expectedHeading: "Recorded plan"
+      - label: "Back to team overview"
+        destination: studio-sandbox-removed-team-overview
+        kind: open
+        control: {role: link, name: Back to team overview, region: content}
     references:
       compact-dark: dashboard/operations/remove-studio-sandbox/verified/compact-dark.webp
       compact-light: dashboard/operations/remove-studio-sandbox/verified/compact-light.webp
@@ -19246,6 +19251,25 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/priority-unavailable/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/priority-unavailable/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/priority-unavailable/light.webp
+  studio-sandbox-removed-team-overview:
+    page: team
+    title: Team owner overview after removing Studio Sandbox
+    implementation: interactive
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Team owner · Retain Fractal Studio and omit Studio Sandbox after confirmed removal. Keep the administrator overview separate."
+    scenario: team-after-removal
+    url: /dashboard/teams/fractalsynapse
+    state: removed
+    evidence:
+      - The team owner returns to the active directory without gaining installation permissions.
+    actions:
+      - label: Launch private workspace
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
+        control: {role: link, name: Launch private workspace, region: content}
+    references: {}
   dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb:
     page: team
     title: Team overview after verified workspace removal

@@ -37,7 +37,7 @@ export const scenarios = {
   contributors: {world:'public'}, 'credit-tiers': {world:'public'},
   public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},
   hub: {world:'hub'}, invited: {world:'invitee'}, newcomer: {world:'newcomer'},
-  'spoke-inbox': {world:'spoke'}, switcher: {world:'hub'}, active: {world:'hub'}, spoke: {world:'spoke'},
+  'spoke-inbox': {world:'spoke'}, switcher: {world:'hub'}, active: {world:'hub'}, 'team-after-removal': {world:'hub'}, spoke: {world:'spoke'},
   'review-role': {world:'hub'}, member: {world:'member'}, review: {world:'invitee'},
   expired: {world:'invitee'}, unavailable: {world:'invitee'}, empty: {world:'hub'},
   'continue-to-app': {world:'spoke-invitee'}, 'joined-workbench': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
