@@ -260,6 +260,18 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,screens[action.destination]?.url,id);
       }
     }
+    if (action.dnsProbe!==undefined || action.label==='Check DNS now') {
+      const workspace=s.url?.includes('/spokes/');
+      const base=workspace?'domains-workspace-':'domains-';
+      const target=screens[action.destination]!;
+      const issuing=action.dnsProbe==='issuing';
+      assert.ok(issuing || action.dnsProbe==='ready',id);
+      assert.ok((issuing?['manual','records']:['issuing']).some(mode=>s.scenario===base+mode),id);
+      assert.equal(target.scenario,base+(issuing?'issuing':workspace?'verified':'reachable'),id);
+      assert.equal(s.url,target.url,id);
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Check DNS now'});
+    }
     const enrollment:Record<string,string>={expired:'installer',generate:'install',import:'install',
       install:'key-verified',retire:'key-verified','key-verified':'rotate',rotate:'generate',placement:'generate'};
     if (action.enrollmentStep!==undefined || (s.scenario?.startsWith('access-') &&

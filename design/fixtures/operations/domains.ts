@@ -41,6 +41,20 @@ export function advance(row:Domain) {
     Object.assign(row,record(row.service,row.hostname,row.dns==='verified'?'ready':'issuing'));
   }
 }
+// App checks read provider observations. Workspace checks issue their own
+// probe and must never consume this app-only event.
+export function observeAppDomain(w:World,phase:string) {
+  const d=w.domains;
+  const row=d.items[0];
+  if (d.workspace || d.items.length!==1 || !row || row.hostname!=='preview.studio.example' ||
+      row.service!=='web' || !['domains-manual','domains-records','domains-issuing'].includes(w.scenario) || row.endpoint!=='pending' ||
+      !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner')) return false;
+  if (phase==='issuing' ? !['manual','records'].includes(d.mode) || row.dns!=='pending' :
+      phase!=='ready' || d.mode!=='issuing' || row.dns!=='verified' || row.https!=='pending') return false;
+  advance(row);
+  d.mode=phase==='issuing'?'issuing':'reachable';
+  return true;
+}
 export function domainOperation(w:World,operation:string,path:Record<string,string>,body:Record<string,string>) {
   const d=w.domains;
   const workspace=!!path.spokeId;

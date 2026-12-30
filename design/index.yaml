@@ -17355,6 +17355,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
         kind: submit
+        dnsProbe: issuing
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-light.webp
@@ -17584,6 +17586,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
         kind: submit
+        dnsProbe: issuing
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/compact-light.webp
@@ -17603,6 +17607,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6
         kind: submit
+        dnsProbe: ready
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/https-issuing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/https-issuing/compact-light.webp
@@ -21261,6 +21267,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
         kind: submit
+        dnsProbe: issuing
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/dns-pending/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/dns-pending/compact-light.webp
@@ -21280,6 +21288,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-verified-ff0e257a
         kind: submit
+        dnsProbe: ready
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/https-issuing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/https-issuing/compact-light.webp
@@ -24611,6 +24621,8 @@ screens:
       - label: "Check DNS now"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
         kind: submit
+        dnsProbe: issuing
+        control: {role: button, name: Check DNS now}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-light.webp

@@ -1,3 +1,4 @@
+import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
@@ -114,6 +115,17 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[request]) ||
           !trace.slice(trace.indexOf(request)+1).includes('GET listBindings 200  limit')) return false;
     }
+  }
+  if (edge.action.dnsProbe) {
+    const result=edge.result;
+    const proof=result && 'destinationAudit' in result && result.destinationAudit;
+    if (!edge.contracts || !result || !proof || proof.beforeHashes?.length!==2 ||
+        !('visited' in result) || result.visited?.length!==2 ||
+        result.visited[1]!=='dns:'+edge.action.dnsProbe+':readback' ||
+        !domainMatches(edge.action.destination,proof.matches)) return false;
+    const workspace=catalog.screens[edge.action.destination]?.page==='spoke-domains';
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (!domainTrace(workspace,trace)) return false;
   }
   if (edge.action.enrollmentStep) {
     if (!edge.contracts || !edge.result || !edge.result.passed) return false;

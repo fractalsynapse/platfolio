@@ -1,3 +1,4 @@
+import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation } from '../../../fixtures/operations/lifecycle.ts';
@@ -908,6 +909,12 @@ async function runCase(
         });
         if (response.status!==204 || !progressObservation(run.state.change,event))
           throw Error('Unexpected operation progress');
+      }
+      if (action.dnsProbe && !run.state.domains.workspace) {
+        // The design middleware observes the provider on its fetch.
+        // Deliver the same external observation to the web API fixture.
+        if (!observeAppDomain(run.state,action.dnsProbe))
+          throw Error('Unexpected application DNS observation');
       }
       if (action.fieldObservation) {
         const event=action.fieldObservation;

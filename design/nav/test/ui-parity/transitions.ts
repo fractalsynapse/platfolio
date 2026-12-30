@@ -1,3 +1,4 @@
+import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
@@ -518,6 +519,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await form.locator('select[name=service]').selectOption(action.memoryChange.service,{timeout:3000});
     await form.locator('input[name=memoryMiB]').fill(String(action.memoryChange.memoryMiB),{timeout:3000});
   }
+  const dns=page.locator('[data-domain-results]');
+  const priorDns=action.dnsProbe ? await dns.ariaSnapshot() : undefined;
   const beforeHeading = await page.locator('main h1, #kc-page-title').first().innerText({ timeout: 3000 });
   const requests: number[] = [];
   const methods: string[] = [];
@@ -629,7 +632,32 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else if (action.dnsProbe) {
+    const [read]=await Promise.all([
+      page.waitForResponse(r=>r.url()===before.href && r.request().method()==='GET' &&
+        r.request().resourceType()==='fetch',{timeout:5000}),
+      control.click({timeout:3000}),
+    ]);
+    if (!read.ok()) throw Error('Domain refresh failed '+read.status());
+    await page.locator('[data-domain-check] button[aria-disabled=false]').waitFor({state:'visible',timeout:5000});
   } else await control.click({timeout:3000});
+  if (action.dnsProbe) {
+    const ready=action.dnsProbe==='ready';
+    const message=ready?'Domain checks updated.':'Checking automatically every 10 seconds.';
+    const observed=await page.locator('[data-domain-status]').innerText();
+    if (observed!==message) throw Error('Domain status was '+observed+' on '+before.pathname);
+    const live=await dns.ariaSnapshot();
+    if (!priorDns || !live || live===priorDns || requests.length || before.href!==page.url() ||
+        await dns.locator('[data-domain-pending=true]').count()!==Number(!ready) ||
+        await control.getAttribute('aria-disabled')!=='false' || !(await clicked.jsonValue()).activated)
+      throw Error('DNS check did not produce the expected live result');
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (response?.status()!==200 || methods.join()!=='GET' || before.href!==page.url() ||
+        await dns.ariaSnapshot()!==live) throw Error('DNS evidence did not survive refresh');
+    await page.mouse.move(0,0);
+    await page.evaluate(async()=>{await document.fonts.ready});
+    return {status:'domain observed',requests,methods,path:before.pathname.slice(prefix.length)};
+  }
   if (action.inboxEvent) {
     const select=page.getByRole('combobox',{name:'Activity',exact:true});
     if (page.url()!==before.origin+prefix+'/dashboard/notifications?view=unread' ||
@@ -1571,6 +1599,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  if (action.dnsProbe && world?.domains.workspace && action.dnsProbe==='issuing') {
+    if (!source) throw Error('Missing DNS source');
+    await Promise.all([checkPending(web,world,source),checkPending(nav,world,source)]);
+  }
   const planId='redeploy-studio-web-staging';
   const filteredReturn='?'+new URLSearchParams({from:url??''});
   async function pairedLink(label:string,target:string) {
@@ -1746,6 +1778,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
@@ -1881,7 +1914,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.control?.record==='listing') {
+    if (action.dnsProbe) {
+      const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
+      if (!source || !world || !refreshed || beforeHashes?.length!==2 || beforeHashes.some(hash=>hashes.includes(hash)) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !domainMatches(source,origins) || !domainMatches(id,destinationAudit.matches) ||
+          !domainResult(world,action.dnsProbe))
+        throw Error('Incorrect DNS transition '+JSON.stringify([origins,destinationAudit.matches,world?.domains.mode]));
+      visited.push(source,'dns:'+action.dnsProbe+':readback');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.control?.record==='listing') {
       if (!world || !publicationMatches(id,destinationAudit.matches) ||
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
           ![left,right].every(r=>r.requests?.join()==='200' && r.heading==='Field Notes'))

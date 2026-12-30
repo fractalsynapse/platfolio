@@ -7,7 +7,7 @@ import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { entryOutcome } from '../../fixtures/entities/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
-import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
+import { advance, observeAppDomain, settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
@@ -178,7 +178,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       settleConnection(w);
     }
     if (path.endsWith('/domains') && !w.domains.workspace && ctx.request.method==='GET' && ctx.request.headers.get('sec-fetch-dest')==='empty') {
-      w.domains.items.forEach(advance);
+      if (path==='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains' &&
+          ['domains-manual','domains-records','domains-issuing'].includes(w.scenario)) {
+        observeAppDomain(w,w.domains.mode==='issuing'?'ready':'issuing');
+      } else w.domains.items.forEach(advance);
     }
     const start = w.traces.length;
     if (w.owner && ctx.locals.gateway.has('workspace-setup') &&
