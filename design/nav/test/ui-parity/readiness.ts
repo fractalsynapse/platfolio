@@ -592,6 +592,17 @@ export function accepted(edge: Edge) {
             ['POST planSpokeChange 201 action,checkpointIds,spokeId '])) return false;
     }
   }
+  if (edge.action.destination==='studio-sandbox-removed-team-overview') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      if (trace.some(v=>!v.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(v=>/^GET (getOperation|getSpoke|listSpokes|getMail) /.test(v)),
+            ['GET getOperation 202  ','GET getSpoke 200  ','GET getMail 403  ','GET listSpokes 200  ','GET getMail 403  '])) return false;
+    }
+  }
   if (edge.action.watchRemoval) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||

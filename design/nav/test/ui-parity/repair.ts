@@ -155,7 +155,15 @@ for (const id of ids) {
       before.summary.screens<=1096 && before.summary.screens===Object.keys(before.screens).length &&
       before.screens['dashboard-operations-restore-workbench-staging-verified-38a27421']?.actions.some(e=>e.action.destination===
         'dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb');
-    if(!original && !restored && !receiptArrival && !memberArrival && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
+    // The post-removal owner arrival first appears at 1,098. Both the
+    // original receipt and the administrator's overview must still exist.
+    const removedOwner=id==='studio-sandbox-removed-team-overview' && !Object.hasOwn(before.screens,id) &&
+      before.summary.screens<=1097 && before.summary.screens===Object.keys(before.screens).length &&
+      before.screens['dashboard-operations-remove-studio-sandbox-verified-f5dd5e3b']?.actions.some(e=>
+        e.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6') &&
+      before.screens['dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb']?.actions.some(e=>
+        e.action.destination==='dashboard-administration-hub-ed3ec7f5');
+    if(!original && !removedOwner && !restored && !receiptArrival && !memberArrival && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);

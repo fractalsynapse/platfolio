@@ -26328,6 +26328,30 @@
     "workbench-staging-restored-lifecycle/360/dark": {
       "pixels": "0dd0bf489be48736c221fb50ba4ac69447149f57dbbaa58aa5e6644f7c66173c",
       "semantics": "268233af2ebdafbbca4331729840b433e940fae6a681a1b18ccbac88f01b2e1b"
+    },
+    "studio-sandbox-removed-team-overview/1440/light": {
+      "pixels": "ced8c6f08740bc41d680d7a2c476454d28a56ecd5b4151c8d43116368abda5b7",
+      "semantics": "eee2ff09e900e9b6b844b226f7dbdcbe82ae761b5199ddfa9c43fef9cf3b34b2"
+    },
+    "studio-sandbox-removed-team-overview/1440/dark": {
+      "pixels": "3e74bc3bca86ccdb28c68e33ffba228961f1bc5aa81de030ea70955795eb70d0",
+      "semantics": "d43759d92f8403c64c139c070318af28a080b172a51ab0737c2e8852fd84506a"
+    },
+    "studio-sandbox-removed-team-overview/768/light": {
+      "pixels": "af26a39e5d1bdf3f41f389b392fb8ba2104e2d61c1d0a0ff525fa1e3590e8904",
+      "semantics": "a67b0a3ba305b9ba6e936cf0400534906dda13acb3c28d8a4915b3f0d244f487"
+    },
+    "studio-sandbox-removed-team-overview/768/dark": {
+      "pixels": "a0524da1efed98871d9b986ff0eec85d186a98c2f9ad81eaa59dd2b8102cc6a2",
+      "semantics": "c871cc1f47c9ea812887640ea530b0cff465defd5b527ecd446fb83fd9b07288"
+    },
+    "studio-sandbox-removed-team-overview/360/light": {
+      "pixels": "e1f4753f3dc0fa1d52bf01f480e5e04e9ccb480237a2039dd5b1da9035432fc2",
+      "semantics": "9b2f483273534432d16e1e158b3d802060428b65eb1d406e9c7ce10b9fdc72c3"
+    },
+    "studio-sandbox-removed-team-overview/360/dark": {
+      "pixels": "47d43bb28b557eecae4efca1a68135b9d64e7862282349ab46cbf0ef252b5050",
+      "semantics": "5fab5d7c90f77c8e7a1b394599f33c44178c394577cd4f000b8913b79c4254c6"
     }
   },
   "semanticRevisions": [
@@ -26707,6 +26731,13 @@
       "reason": "Restore Workbench Staging to 0.3.8 with both original restore points and no extra checkpoint.",
       "screens": [
         "workbench-staging-restored-lifecycle"
+      ]
+    },
+    {
+      "revision": "0801f21991af9af6dc0060bb65870138ae82e07b",
+      "reason": "Team owner returns from verified Studio Sandbox removal with no administration grant.",
+      "screens": [
+        "studio-sandbox-removed-team-overview"
       ]
     }
   ]
