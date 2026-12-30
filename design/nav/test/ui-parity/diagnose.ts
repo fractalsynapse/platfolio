@@ -27,6 +27,15 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
+const focused=new Map<string,string>();
+for(const dir of values.focused??[]) {
+  const selection=JSON.parse(readFileSync(join(dir,'selection.json'),'utf8'));
+  if(selection.kind!=='actions' || !selection.ids?.length) throw Error('Expected focused actions in '+dir);
+  for(const id of selection.ids) {
+    if(!catalog.screens[id] || focused.has(id)) throw Error('Unknown or overlapping focused screen '+id);
+    focused.set(id,join(dir,'actions',id+'.json'));
+  }
+}
 if (values.graphs || values.paths || values.branches || values.bridges) {
   if (values.workflow && !catalog.workflows[values.workflow]) throw Error('Unknown workflow');
   const report: {viewer: ReturnType<typeof readiness>; screens:{id:string; probe:boolean; workflows:string[]}[]}|undefined=
@@ -36,15 +45,6 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
   const totals={workflows:0,improved:0,regained:0,addedUnreachable:0,lost:0,removed:0,disconnected:0,unreachable:0};
   if (previous) for (const id of Object.keys(previous.workflows))
     if (!catalog.workflows[id]) throw Error('Lost workflow '+id);
-  const focused=new Map<string,string>();
-  for(const dir of values.focused??[]) {
-    const selection=JSON.parse(readFileSync(join(dir,'selection.json'),'utf8'));
-    if(selection.kind!=='actions' || !selection.ids?.length) throw Error('Expected focused actions in '+dir);
-    for(const id of selection.ids) {
-      if(!catalog.screens[id] || focused.has(id)) throw Error('Unknown or overlapping focused screen '+id);
-      focused.set(id,join(dir,'actions',id+'.json'));
-    }
-  }
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
   for (const [id,s] of Object.entries(catalog.screens)) {
@@ -149,7 +149,7 @@ for (const [id, s] of Object.entries(catalog.screens)) {
   if (values.screen && id !== values.screen) continue;
   const row = read(join(values.inventory, 'inventory', id + '.json'));
   const { web, design }: { web: Inventory; design: Inventory } = row.discovery;
-  const path = values.actions && join(values.actions, 'actions', id + '.json');
+  const path = focused.get(id) ?? (values.actions && join(values.actions, 'actions', id + '.json'));
   if (path && !existsSync(path) && values.partial) continue;
   const actions: Edge[] = path ? read(path) : s.actions!.map((action) => ({ action, errors: [] }));
   for (const edge of actions) {
