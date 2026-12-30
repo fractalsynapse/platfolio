@@ -7105,6 +7105,10 @@ screens:
     evidence:
       - "Private workspace administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Account menu
+        destination: dashboard-administration-menu-03ddea05
+        kind: open
+        adminMenu: open
       - label: "View recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
@@ -7531,6 +7535,7 @@ screens:
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
+        adminMenu: return
         control: {"role":"link","name":"Administration"}
     references:
       compact-dark: dashboard/administration/menu/compact-dark.webp

@@ -167,6 +167,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong deployment filters'};
     return {status:'filtered deployments'};
   }
+  if (action.adminMenu==='open') {
+    const address=page.url();
+    const menu=page.locator('header details.account-menu');
+    if (await menu.count()!==1 || await menu.getAttribute('open')!==null) throw Error('Expected closed account menu');
+    await menu.locator(':scope > summary').click({timeout:3000});
+    if (page.url()!==address || !await menu.getByRole('link',{name:'Administration',exact:true}).isVisible())
+      throw Error('Administration link did not appear');
+    return {status:'account opened'};
+  }
   if (action.openSwitcher) {
     const address=page.url();
     const toggle=page.locator('header details.link-disclosure > summary[aria-label="Select team"]');
@@ -1238,6 +1247,30 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  if (action.adminMenu) {
+    if (!source || world?.installation.role!=='spoke' || url!=='/dashboard/administration')
+      throw Error('Expected private administration');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const samples=await lightSamples(web,nav,prefix,initial);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===url);
+    if (!uniqueState(source,siblings,reference,semanticHash(samples[1]))) throw Error('Unexpected account menu source');
+    const {isolate}=await import('./reach.ts');
+    await isolate(nav,'synthetic-password');
+    if (compare(await inspect(web,''),await inspect(nav,prefix)).length) throw Error('Administration differs at entry');
+    if (action.adminMenu==='open') {
+      const left=await follow(web,'',action,receipt,reports,world);
+      const right=await follow(nav,prefix,action,receipt,reports,world);
+      if ([left,right].some(r=>r.status!=='account opened') || compare(await inspect(web,''),await inspect(nav,prefix)).length)
+        throw Error('Account menu mismatch');
+      // Restore the one fixture-only attribute removed for the paired comparison.
+      await nav.locator('[data-smtp-settings] input[name=password]').evaluate((el:HTMLInputElement)=>{el.readOnly=true});
+      const final=await lightSamples(web,nav,prefix,await Promise.all([inspect(web,''),inspect(nav,prefix)]));
+      if (!uniqueState(action.destination,siblings,reference,semanticHash(final[1]))) throw Error('Wrong open menu');
+      left.status=right.status='reached';
+      return {web:left,design:right,differences:0,passed:true};
+    }
+  }
   const [left, right] = await Promise.all([
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
@@ -1302,13 +1335,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         });
       }),
     );
-  if (action.inspectRelay) {
+  if (action.inspectRelay || action.adminMenu==='return') {
+    if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
+        await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
+      throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
     const id=action.destination;
     const target=catalog.screens[id]!;
     const hub=world?.installation.role==='hub';
     if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
         target.scenario!==(hub?'admin-hub':'admin-private') || target.url!=='/dashboard/administration' ||
-        ![left,right].every(result=>result.status==='ambiguous destination' &&
+        ![left,right].every(result=>result.status===(action.adminMenu?'no proven change':'ambiguous destination') &&
           result.heading==='Administration' && result.path===target.url && result.requests?.join()==='200'))
       throw Error('Unexpected Administration destination or installation');
     // Retain the untouched observation. Exercise the same protected-password

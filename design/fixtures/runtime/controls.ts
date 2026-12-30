@@ -106,9 +106,15 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
         const pins = document.querySelector<HTMLDetailsElement>('main details:has(summary):not(:has(a))');
         if (pins) pins.open = true;
       }
-      if (state === 'admin-menu') {
+      // Administration links back to the current address. Following that
+      // link must dismiss the account menu just as it does on the gateway.
+      if (state === 'admin-menu' && location.pathname + location.search === base + start) {
         const menu = document.querySelector<HTMLDetailsElement>('details.account-menu');
-        if (menu) menu.open = true;
+        const opened = 'platfolio.admin-menu.' + base;
+        if (menu && !sessionStorage.getItem(opened)) {
+          menu.open = true;
+          sessionStorage.setItem(opened,'1');
+        }
       }
       if (['admin-relay', 'admin-hub-mail', 'admin-relay-status'].includes(state)) {
         document.getElementById('mail')?.scrollIntoView();

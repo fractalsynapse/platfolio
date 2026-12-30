@@ -241,6 +241,16 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,screens[action.destination]?.url,id);
       }
     }
+    if (action.adminMenu!==undefined) {
+      const opening=action.adminMenu==='open';
+      assert.ok(opening || action.adminMenu==='return',id);
+      assert.equal(s.scenario,opening?'admin-private':'admin-menu',id);
+      assert.equal(screens[action.destination]?.scenario,opening?'admin-menu':'admin-private',id);
+      assert.equal(action.kind,'open',id);
+      assert.equal(action.label,opening?'Account menu':'Administration',id);
+      assert.equal(s.url,'/dashboard/administration',id);
+      assert.equal(s.url,screens[action.destination]?.url,id);
+    }
     if (action.inspectRelay!==undefined) {
       const target=screens[action.destination]!;
       assert.equal(action.inspectRelay,true,id);
