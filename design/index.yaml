@@ -27590,6 +27590,9 @@ screens:
       - label: "Releases"
         destination: marketplace-starter-web-releases-c33766dc
         kind: open
+        via:
+          - {link: Back to release, region: page, screen: marketplace-starter-web-releases-0-1-0-0e07c9e2}
+        control: {role: link, name: Releases, navigation: Breadcrumb}
     references:
       compact-dark: marketplace/starter-web/releases/0.1.0/deploy/compact-dark.webp
       compact-light: marketplace/starter-web/releases/0.1.0/deploy/compact-light.webp
@@ -27634,6 +27637,11 @@ screens:
       - label: "Choose a workspace"
         destination: marketplace-starter-web-releases-0-1-0-deploy-f6c59171
         kind: open
+        via:
+          - {link: Marketplace, region: page, screen: marketplace-214020aa}
+          - {link: Starter Web, region: page, screen: marketplace-starter-web-5d1fc054}
+          - {link: Releases, region: page, screen: marketplace-starter-web-releases-c33766dc}
+        control: {role: link, name: Deploy}
     references:
       compact-dark: marketplace/workbench/releases/0.4.0/deploy/compact-dark.webp
       compact-light: marketplace/workbench/releases/0.4.0/deploy/compact-light.webp

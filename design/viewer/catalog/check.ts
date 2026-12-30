@@ -487,6 +487,20 @@ for (const [id,s] of Object.entries(screens)) {
     } else if (action.via!==undefined && action.control?.record==='listing') {
       assert.equal(s.scenario,'edition-create');
       assert.deepEqual(action.via,[{link:'Cancel',region:'content',screen:'dashboard-teams-product-engineering-publishing-d39e0da2'}]);
+    } else if (s.scenario==='destination' && action.via!==undefined) {
+      const starter=id==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171';
+      assert.ok(starter || id==='marketplace-workbench-releases-0-4-0-deploy-7398223c');
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,starter?'Releases':'Choose a workspace');
+      assert.equal(action.destination,starter?'marketplace-starter-web-releases-c33766dc':'marketplace-starter-web-releases-0-1-0-deploy-f6c59171');
+      assert.deepEqual(action.control,starter?{role:'link',name:'Releases',navigation:'Breadcrumb'}:{role:'link',name:'Deploy'});
+      assert.deepEqual(action.via,starter?[
+        {link:'Back to release',region:'page',screen:'marketplace-starter-web-releases-0-1-0-0e07c9e2'},
+      ]:[
+        {link:'Marketplace',region:'page',screen:'marketplace-214020aa'},
+        {link:'Starter Web',region:'page',screen:'marketplace-starter-web-5d1fc054'},
+        {link:'Releases',region:'page',screen:'marketplace-starter-web-releases-c33766dc'},
+      ]);
     } else if (action.via!==undefined) {
       if (!action.promotionReview) {
         assert.ok(action.via.length && action.control?.role==='link',id);

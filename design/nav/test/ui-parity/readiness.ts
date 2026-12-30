@@ -39,6 +39,22 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.via?.some(step=>step.region==='page')) {
+    const expected=edge.action.via.map(step=>'screen' in step?step.screen:step.path);
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,expected)) return false;
+    const change=edge.action.label==='Choose a workspace';
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      const first=trace.indexOf('GET listSpokes 200  limit');
+      const list=trace.lastIndexOf('GET listPlatformReleases 200  ');
+      if (trace.some(line=>!line.startsWith('GET ')) || first<0 || list<=first ||
+          trace.filter(line=>line==='GET getPlatformRelease 200  ').length!==2 ||
+          (change && !(first<trace.indexOf('GET listPlatforms 200  ') &&
+             trace.indexOf('GET listPlatforms 200  ')<list && list<trace.lastIndexOf('GET getPlatformRelease 200  ') &&
+             trace.lastIndexOf('GET getPlatformRelease 200  ')<trace.lastIndexOf('GET listSpokes 200  limit'))))
+        return false;
+    }
+  }
   if (edge.action.integrationOwner) {
     if (!edge.contracts || !edge.result) return false;
     const reads=['GET getIntegration 200  ','GET listIntegrationPackageReleases 200  limit',

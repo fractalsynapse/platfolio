@@ -881,7 +881,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await review.isVisible() || await review.getAttribute('href')!==href)
       return {status:'wrong integration owner destination',path,requests};
   }
-  if (action.hubRelease==='starter-web/0.1.0') {
+  if (action.hubRelease==='starter-web/0.1.0' || action.label==='Choose a workspace' && action.via) {
     const release='/marketplace/starter-web/releases/0.1.0';
     const form=page.locator('main form:has(select[name=workspace])');
     const picker=form.getByLabel('Private workspace',{exact:true});
@@ -1625,11 +1625,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const key='screen' in step ? step.screen : step.path;
     const target='screen' in step ? catalog.screens[step.screen]!.url! : step.path;
     const resize=source==='managed-app-resize-verified';
-    const team=target.split('/')[3];
+    const picker=step.region==='page';
+    const team=picker?'fractalsynapse':target.split('/')[3];
     if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
         (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
       throw Error('Missing owner scope for '+key);
-    if (action.label==='Backups') {
+    if (picker) {
+      if (world.scenario!=='destination' || world.installation.role!=='hub' ||
+          !world.spokes.some(s=>s.id==='fractal-studio' && s.state==='succeeded') ||
+          !target.startsWith('/marketplace')) throw Error('Invalid signed-in marketplace context');
+    } else if (action.label==='Backups') {
       const job=world.change?.operation;
       const mode=world.scenario.slice('service-'.length);
       const expected=['rolled-back','verified'].includes(mode)?'rollback_images':
@@ -1685,6 +1690,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const views=await Promise.all([web,nav].map(async (page,i)=>{
       const base=i?prefix:'';
       const origin=new URL(page.url()).origin;
+      if (picker && !visited.length) {
+        const release=action.label==='Releases'?'starter-web/releases/0.1.0':'workbench/releases/0.4.0';
+        const path='/marketplace/'+release+'/deploy';
+        const form=page.locator('main form:has(select[name=workspace])');
+        if (page.url()!==origin+base+path || await form.getAttribute('action',{timeout:3000})!==path ||
+            await form.locator('option[value="fractalsynapse/fractal-studio"]').count()!==1)
+          throw Error('Wrong initial release or workspace');
+      }
       const region=page.locator('[data-region="'+step.region+'"]');
       const root=action.promotionReview && step.link==='View deployment'
         ? region.locator('ul.deployment-history > li')

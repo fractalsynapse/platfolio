@@ -154,6 +154,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
+  // A signed-in picker remains signed in while browsing other releases.
+  if (w.scenario==='destination' && path.endsWith('/deploy') && path===screen.url) run.operator=w;
   const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && path+query===screen.url && url.searchParams.has('choose')) ||
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || (path.endsWith('/deploy') && path===screen.url) || path.startsWith('/embed/');
   if (path==='/' && authenticated) return ctx.redirect(base+'/dashboard',303);
