@@ -27253,7 +27253,7 @@ screens:
       - label: "Create team"
         destination: dashboard-create-team-74a6dac9
         kind: open
-        control: {"role":"link","name":"Create team","menu":"Menu"}
+        control: {"role":"link","name":"Create team","menu":"Switch team, current team Product Engineering"}
     references:
       compact-dark: embed/support/platfolio/submit/compact-dark.webp
       compact-light: embed/support/platfolio/submit/compact-light.webp
