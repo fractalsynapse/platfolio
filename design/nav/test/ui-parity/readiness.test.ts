@@ -298,9 +298,25 @@ test('a filtered deployment return requires both list reads and the intervening 
     errors:[],contracts:{web,design:web.slice()},
     result:{passed:true,differences:0,web:{status:'reached'},design:{status:'reached'},
       visited:['/dashboard/changes/redeploy-studio-web-staging?'+new URLSearchParams({from:list}),list],
-      destinationAudit:{beforeHashes:['before','before'],matches:[target]}},
+      destinationAudit:{beforeHashes:['before','before'],matches:[target],theme:['light','light'],width:[1440,1440],hashes:['after','after']}},
   } as Parameters<typeof accepted>[0];
   assert.equal(accepted(edge),true);
   for(const design of [web.slice(1),web.slice(0,-1),[read,web[2]!,read],[...web,read]])
     assert.equal(accepted({...edge,contracts:{web,design}}),false);
+});
+
+test('authenticated public visits require approved content on both pages and a real denial for revocation',async()=>{
+  const {publicBodies}=await import('./public-body.ts');
+  const action=catalog.screens['dashboard-ee4d911e']!.actions!.find(a=>a.revokeMembership)!;
+  const pin=publicBodies[action.destination]!;
+  const trace=['GET resolveTeam 404  '];
+  const contracts={web:trace,design:trace};
+  const outcome={status:'reached',methods:['GET'],requests:[404],path:'/dashboard/teams/design-studio'};
+  const publicEvidence={entry:pin.entry,bodies:[pin.body,pin.body],hashes:['a'.repeat(64),'a'.repeat(64)]};
+  const result={web:outcome,design:outcome,passed:true,differences:0,publicEvidence};
+  const edge={action,errors:[],contracts,result};
+  assert.ok(accepted(edge));
+  assert.ok(!accepted({...edge,contracts:{web:trace,design:['GET resolveTeam 200  ']}}));
+  for (const change of [{entry:'other'},{bodies:[pin.body,'other']},{hashes:['a','b']}])
+    assert.ok(!accepted({...edge,result:{...result,publicEvidence:{...publicEvidence,...change}}}));
 });

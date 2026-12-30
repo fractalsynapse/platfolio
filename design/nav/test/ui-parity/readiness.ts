@@ -1,3 +1,4 @@
+import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,6 +35,19 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.authenticatedPublic) {
+    const proof=edge.result && 'publicEvidence' in edge.result && edge.result.publicEvidence;
+    const pin=publicBodies[edge.action.destination];
+    if (!pin || !proof || proof.entry!==pin.entry || !isDeepStrictEqual(proof.bodies,[pin.body,pin.body]) ||
+        proof.hashes.length!==2 || !proof.hashes.every(hash=>/^[a-f0-9]{64}$/.test(hash)) || proof.hashes[0]!==proof.hashes[1]) return false;
+  }
+  if (edge.action.revokeMembership) {
+    if (!edge.action.authenticatedPublic || !edge.contracts) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>line.includes('resolveTeam') || !line.startsWith('GET ')),
+          ['GET resolveTeam 404  '])) return false;
+    }
+  }
   if (edge.action.returnAfterRedeploy) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     const list=catalog.screens[edge.action.destination]?.url;

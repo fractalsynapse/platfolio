@@ -239,7 +239,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
         && (!state || (state==='needs_attention' ? ['waiting','failed','uncertain'].includes(row.state) : row.state===state))));
     }
     case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id),
-      w.scenario==='deployment-work' && t?.id==='product-engineering' ? {deploymentActivity:true} : {});
+      (w.scenario==='deployment-work' || w.scenario==='endpoint-down') && t?.id==='product-engineering' &&
+        w.deployments.entries.some(row=>row.scope.teamId===t.id) ? {deploymentActivity:true} : {});
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
     case 'listEnvironments': return page(app!.environments.map(environment));

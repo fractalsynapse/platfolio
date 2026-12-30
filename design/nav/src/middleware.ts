@@ -1,3 +1,4 @@
+import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
 import { progressObservation } from '../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../fixtures/entities/deployments.ts';
@@ -28,6 +29,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (pathname.startsWith('/identity-assets/')) return identityAsset(pathname.slice(17));
   if (pathname === '/viewer' || pathname.startsWith('/history/') || pathname === '/reference') return next();
   const match = /^\/preview\/([0-9a-f-]{36})\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
+  // A product handler's Astro.rewrite('/404') re-enters middleware.
+  // The outer request already owns session, presentation and link rewriting.
+  if (pathname==='/404' && context.getStore()) return next();
   if (!match) return ctx.redirect('/viewer');
   const [, id, key, path = '/'] = match;
   const screen = catalog.screens[key!];
@@ -50,6 +54,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text();
     if (!screen.actions?.some(a=>a.reviewObservation===event)) return new Response(null,{status:400});
     return new Response(null,{status:observeReview(w,event)?204:409});
+  }
+  if (path==='/events/revoke-membership' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const slug=await ctx.request.text();
+    if (!slug || !screen.actions?.some(a=>a.revokeMembership===slug)) return new Response(null,{status:400});
+    return new Response(null,{status:revokeMembership(w,slug)?204:409});
   }
   if (path === '/events/progress' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

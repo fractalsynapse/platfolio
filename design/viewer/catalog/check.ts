@@ -358,6 +358,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.control?.name,available?'Staging':'View deployment',id);
       assert.equal(action.via?.length,available?2:1,id);
     }
+    if (action.control?.pinnedRedeploy!==undefined) {
+      assert.equal(action.control.pinnedRedeploy,true,id);
+      assert.equal(action.control.name,'View evidence',id);
+      assert.equal(action.kind,'open',id);
+      assert.equal(s.page,'team-deployments',id);
+      assert.equal(s.scenario,'redeploy-verified',id);
+      assert.equal(screens[action.destination]?.url,
+        '/dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging?'+new URLSearchParams({from:s.url!}),id);
+    }
     if (action.control?.verifiedRelease!==undefined) {
       assert.equal(action.control.verifiedRelease,'Release ccccccc',id);
       assert.equal(action.control.name,'View deployment',id);
@@ -508,6 +517,26 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.openSwitcher,true);
       assert.equal(action.label,'Select team');
       assert.equal(action.kind,'open');
+    }
+    if (action.authenticatedPublic!==undefined) {
+      assert.equal(action.authenticatedPublic,true);
+      assert.equal(action.kind,'open');
+      assert.ok(!action.expectedHeading && !action.expectedState);
+      if (!action.revokeMembership) {
+        assert.equal(id,'dashboard-search-marketplace-dd0893f0');
+        assert.equal(action.searchTask,'close');
+        assert.equal(action.destination,'marketplace-214020aa');
+        assert.deepEqual(action.control,{role:'link',name:'Marketplace',menu:'Menu'});
+      }
+    }
+    if (action.revokeMembership!==undefined) {
+      assert.equal(action.authenticatedPublic,true);
+      assert.equal(id,'dashboard-ee4d911e');
+      assert.equal(action.kind,'open');
+      assert.equal(action.revokeMembership,'design-studio');
+      assert.deepEqual(action.control,{role:'link',name:'Design Studio',region:'content'});
+      assert.equal(action.destination,'404-0ae11177');
+      assert.equal(screens[action.destination]?.url,'/404');
     }
     if (action.deploymentFilters) {
       const target=screens[action.destination]!;

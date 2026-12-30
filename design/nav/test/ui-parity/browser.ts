@@ -1,7 +1,7 @@
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation } from '../../../fixtures/operations/lifecycle.ts';
-import { observeFieldNotes } from '../../../fixtures/entities/world.ts';
+import { revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
@@ -852,6 +852,15 @@ async function runCase(
         if (response.status!==204 || run.state.searchUnavailable!==(event==='recover'))
           throw Error('Unexpected search service state');
         run.state.searchUnavailable=event==='unavailable';
+      }
+      if (action.revokeMembership) {
+        const slug=action.revokeMembership;
+        for(const page of [web,nav]) {
+          const link=page.getByRole('link',{name:'Design Studio',exact:true});
+          if (!await link.isVisible()) throw Error('Team not visible before losing membership');
+        }
+        const response=await fetch(design+prefix+'/events/revoke-membership',{method:'POST',headers:{origin:design},body:slug});
+        if (response.status!==204 || !revokeMembership(run.state,slug)) throw Error('Expected active team member');
       }
       if (action.reviewObservation) {
         const event=action.reviewObservation;

@@ -1,3 +1,4 @@
+import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
 import { launchGuideReady } from './ready.ts';
@@ -416,6 +417,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.locator('ul.recovery-list > li')
       .filter({has:page.locator('time[datetime="'+action.control.capturedAt+'"]')})
       .filter({has:page.getByText('Verified',{exact:true})})
+    : action.control?.pinnedRedeploy
+    ? container.getByRole('row')
+      .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
+      .filter({has:page.locator('.status-chip[data-tone=success]')})
     : action.control?.verifiedRelease
     ? container.locator('ul.deployment-history > li')
       .filter({has:page.getByText(action.control.verifiedRelease,{exact:true})})
@@ -582,6 +587,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.revokeMembership) {
+    const main=page.locator('main');
+    if (!world || world.teams.some(t=>t.slug===action.revokeMembership) || path!=='/dashboard/teams/'+action.revokeMembership ||
+        methods.join()!=='GET' || requests.join()!=='404' || await page.locator('[data-preview-error]').count() ||
+        !await main.getByRole('heading',{name:'Page unavailable',exact:true}).isVisible() ||
+        !await main.getByText('404',{exact:true}).isVisible() ||
+        !await main.getByRole('link',{name:'Go to homepage',exact:true}).isVisible() ||
+        (await main.innerText()).includes('Design Studio'))
+      return {status:'wrong revoked team response',path,requests,methods};
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   if (requests.some((n) => n >= 400) || (await page.locator('[data-preview-error]').count()))
     return { status: 'error destination', requests };
   if (path === '/docs/launch-private') await launchGuideReady(page);
@@ -1433,6 +1449,33 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
   const diffs = trees ? compare(...trees) : null;
   let destinationAudit;
+  if (action.authenticatedPublic) {
+    const id=action.destination;
+    const pin=publicBodies[id];
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (!pin || !trees || !ambiguous || !diffs || diffs.length || world?.installation.role!=='hub' ||
+        reference[id+'/1440/light']?.semantics!==pin.entry ||
+        ![left,right].every(r=>r.status==='ambiguous destination' &&
+          r.requests?.join()===(action.revokeMembership?'404':'200') &&
+          r.path===(action.revokeMembership?'/dashboard/teams/design-studio':'/marketplace')))
+      throw Error('Unexpected authenticated public result '+JSON.stringify([left,right,diffs?.[0]]));
+    for (const page of [web,nav]) {
+      const menu=page.locator('header details.account-menu');
+      if (!await menu.getByLabel('Account menu',{exact:true}).isVisible() ||
+          await menu.getAttribute('open')!==null || await menu.locator('form[method=post][action="/sign-out"]').count()!==1 ||
+          !await page.getByRole('button',{name:'Feedback',exact:true}).isVisible() ||
+          await page.locator('dialog[open],header a[href^="/sign-in"]').count())
+        throw Error('Wrong authenticated public controls');
+    }
+    const samples=await lightSamples(web,nav,prefix,trees);
+    const bodies=samples.map(publicBody);
+    const differences=compare(...samples);
+    if (bodies.some(hash=>hash!==pin.body) || differences.length)
+      throw Error('Unexpected signed-in public body '+JSON.stringify([bodies,differences[0]]));
+    left.status=right.status='reached';
+    return {web:left,design:right,differences:0,passed:true,
+      publicEvidence:{entry:pin.entry,bodies,hashes:samples.map(semanticHash)}};
+  }
   if (ambiguous && trees && diffs?.length === 0) {
     const id = action.destination;
     const siblings = Object.keys(catalog.screens).filter(

@@ -4,7 +4,7 @@ import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { world, observeFieldNotes } from '../../fixtures/entities/world.ts';
+import { world, observeFieldNotes, revokeMembership } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
@@ -557,4 +557,18 @@ test('a returned proposal requires a different verified staging deployment in th
     'Candidate 1 · DNS status verified on staging.','Status resets when reopening Domains.',
   ]);
   assert.equal(state.triage.approved,false);
+});
+
+test('revoked team membership hides the team address while retaining the owner and independent sessions', async()=>{
+  const {client,state}=fixture('hub');
+  const other=fixture('hub');
+  const address=(c:typeof client)=>c.GET('/team-addresses/{teamSlug}',{params:{path:{teamSlug:'design-studio'}}});
+  assert.equal((await address(client)).response.status,200);
+  assert.equal(revokeMembership(state,'fractalsynapse'),false);
+  assert.ok(revokeMembership(state,'design-studio'));
+  assert.equal(revokeMembership(state,'design-studio'),false);
+  assert.equal((await address(client)).response.status,404);
+  assert.equal((await address(other.client)).response.status,200);
+  assert.deepEqual(state.members.get('design-studio')?.map(m=>m.role),['owner']);
+  assert.ok(state.directory.some(t=>t.id==='design-studio'));
 });

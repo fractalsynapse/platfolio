@@ -210,3 +210,16 @@ export function observeFieldNotes(w: World, event: FieldObservation) {
   w.deployments.entries.sort((a,b)=>b.summary!.updatedAt.localeCompare(a.summary!.updatedAt));
   return true;
 }
+
+// Simulate another owner removing the signed-in member while the
+// dashboard is open. Keep the team and its other members in the directory.
+export function revokeMembership(w: World, slug: string) {
+  const team=w.teams.find(t=>t.slug===slug);
+  if (w.scenario!=='hub' || !team || team.role!=='member') return false;
+  const members=w.members.get(team.id);
+  const member=members?.find(m=>m.id===w.session.subjectId);
+  if (!members || member?.role!=='member') return false;
+  members.splice(members.indexOf(member),1);
+  w.teams.splice(w.teams.indexOf(team),1);
+  return true;
+}

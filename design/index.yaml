@@ -5555,7 +5555,13 @@ workflows:
       - dashboard-teams-product-engineering-activity-006c7f5f
       - dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2
       - 404-0ae11177
+      - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-mcp-redeploy-9c1f4c2-851a2dd7
     operations:
+      - listDeployments
+      - getDeployment
+      - getPlan
+      - approvePlan
+      - applyPlan
       - getSession
       - search
       - resolveTeam
@@ -10673,6 +10679,12 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Follow a team link after membership is revoked
+        destination: 404-0ae11177
+        kind: open
+        authenticatedPublic: true
+        revokeMembership: design-studio
+        control: {role: link, name: Design Studio, region: content}
       - label: Select team
         destination: dashboard-workspace-switcher-0ff5f0a5
         kind: open
@@ -13925,6 +13937,7 @@ screens:
       - label: "Marketplace"
         destination: marketplace-214020aa
         kind: open
+        authenticatedPublic: true
         searchTask: close
         control: {"role":"link","name":"Marketplace","menu":"Menu"}
     references:
@@ -21299,6 +21312,10 @@ screens:
     evidence:
       - "An outage preserves the applied release identity while reporting the failed check."
     actions:
+      - label: Inspect recent deployment work
+        destination: dashboard-teams-product-engineering-apps-deployment-work-313dedf9
+        kind: open
+        control: {role: link, name: Apps, region: sidebar}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
@@ -22558,6 +22575,10 @@ screens:
     evidence:
       - "Returning from verification restores the Studio Web deployment filters."
     actions:
+      - label: Inspect verified redeploy
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-mcp-redeploy-9c1f4c2-851a2dd7
+        kind: open
+        control: {role: link, name: View evidence, region: content, pinnedRedeploy: true}
       - label: Clear filters
         destination: dashboard-teams-product-engineering-deployments-across-environments-3f71166e
         kind: open
