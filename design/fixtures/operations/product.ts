@@ -216,7 +216,15 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listDomains': case 'listSpokeDomains': case 'getHostingMappings':
     case 'planDomain': case 'planSpokeDomain': case 'probeDomain': case 'probeSpokeDomain':
       return domainOperation(w,operation,path,body);
-    case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
+    case 'listSpokes': {
+      if (t?.id!=='fractalsynapse') return page([]);
+      // As in readTeamSpokeJournals, a verified removal leaves a direct
+      // record but no longer appears in the active workspace directory.
+      const op=w.change?.operation;
+      const retired=op?.action==='remove_private_workspace' && op.state==='succeeded' &&
+        op.scope.teamId===t.id && op.planId===w.change?.plan.id ? op.scope.spokeId : undefined;
+      return page(w.spokes.filter(item=>item.id!==retired));
+    }
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
     case 'listOffers': {
       const paused=w.commerce.checkoutPaused && path.listingId==='field-notes';

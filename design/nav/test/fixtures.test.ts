@@ -759,3 +759,16 @@ test('inventory loss is scoped to the approved project and never proves removal'
   tick(change,id);
   assert.deepEqual(change.operation,blocked);
 });
+
+test('only confirmed workspace retirement removes the listing and keeps its record',async()=>{
+  for (const scenario of ['job-remove-studio-sandbox','job-remove-studio-sandbox-inventory-unavailable','job-remove-studio-sandbox-verified'] as const) {
+    const {client}=fixture(scenario);
+    const path={teamId:'fractalsynapse',spokeId:'studio-sandbox'};
+    const list=await client.GET('/teams/{teamId}/spokes',{params:{path}});
+    assert.ok(list.data);
+    assert.ok(list.data.items.some(item=>item.id==='fractal-studio'));
+    assert.equal(list.data.items.some(item=>item.id===path.spokeId),!scenario.endsWith('-verified'));
+    const record=await client.GET('/teams/{teamId}/spokes/{spokeId}',{params:{path}});
+    assert.equal(record.data?.id,path.spokeId);
+  }
+});
