@@ -564,6 +564,11 @@ async function runCase(
             pollResponses.set(route.request().frame().page(),await response.text());
             return route.fulfill({response});
           }
+          if (ctx===live && action?.label==='Pay invoice on Stripe' && route.request().isNavigationRequest() &&
+              url.href===origin+'/payments/development') {
+            const response=await route.fetch({url:service.apiOrigin+url.pathname,maxRedirects:0});
+            return route.fulfill({response});
+          }
           if (ctx === live && action?.label === 'Continue to Stripe' && route.request().isNavigationRequest()) {
             const payment = '/pay/development-inv-1042';
             if (url.href === service.apiOrigin + payment) return route.continue();

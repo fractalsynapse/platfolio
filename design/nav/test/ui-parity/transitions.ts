@@ -648,6 +648,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.search || await form.locator('[name=productionDigest]').inputValue()!==pin ||
         await control.getAttribute('value')!=='promote_release') return {status:'unexpected staging promotion form'};
   }
+  if (action.label==='Pay invoice on Stripe' &&
+      (before.pathname!==prefix+'/dashboard/teams/fractalsynapse/development' ||
+       before.search!=='?invoice=INV-1301&due=1' || !await page.getByRole('heading',{name:'Payment due',exact:true}).isVisible() ||
+       !(await page.locator('main').innerText()).includes('0 paid credits · 100 total')))
+    throw Error('Missing pending January invoice');
   const archives=action.destination==='managed-app-storage-wait';
   if (archives && (world?.scenario!=='managed' ||
       before.pathname!==prefix+'/dashboard/teams/product-engineering/apps/research-library/environments/production/configuration' ||
@@ -782,6 +787,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),back.click({timeout:3000})]);
       if (response?.status()!==200 || page.url()!==before.origin+prefix+target) throw Error('Did not return to lifecycle');
     }
+  }
+  if (action.label==='Pay invoice on Stripe') {
+    if (page.url()!==before.origin+prefix+'/payments/development' ||
+        !await page.getByRole('heading',{name:'Confirm payment',exact:true}).isVisible() ||
+        !await page.getByText('Order development · USD 25.00',{exact:true}).isVisible())
+      throw Error('Wrong local invoice handoff '+page.url());
+    await paymentDocument(page,page.getByRole('button',{name:'Confirm payment',exact:true}));
+    if (methods.join()!=='GET,POST,GET' || requests.join()!=='200,303,200' ||
+        page.url()!==before.origin+prefix+catalog.screens[action.destination]?.url ||
+        !await page.getByText('Invoice paid',{exact:true}).isVisible() ||
+        !(await page.locator('main').innerText()).includes('50 paid credits · 150 total'))
+      throw Error('Wrong January settlement '+JSON.stringify([page.url(),methods,requests]));
+    const reload=await page.reload({waitUntil:'load',timeout:5000});
+    if (reload?.status()!==200 || reload.request().redirectedFrom() || reload.request().method()!=='GET' ||
+        page.url()!==before.origin+prefix+catalog.screens[action.destination]?.url ||
+        !await page.getByText('Invoice paid',{exact:true}).isVisible())
+      throw Error('Invoice did not persist');
+    if (methods.join()!=='GET,POST,GET,GET' || requests.join()!=='200,303,200,200')
+      throw Error('Unexpected payment submission or redirect');
+    return {status:'ambiguous destination',path:catalog.screens[action.destination]!.url!,methods,requests};
   }
   if (action.label === 'Continue to Stripe') {
     const handoff = new URL(page.url());

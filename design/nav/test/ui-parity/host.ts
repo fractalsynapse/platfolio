@@ -29,6 +29,42 @@ export async function lane() {
     if (!row) return json(null, 503);
     const { origin } = row.state.installation;
     try {
+      // The synthetic recovery URL is a provider entry, outside the web
+      // gateway. Only the active January renewal can be settled here.
+      if (interaction && request.url==='/payments/development') {
+        const {commerce,installation,teams}=row.state;
+        const subscription=commerce.subscriptions[0];
+        const invoice=commerce.invoices.get('development')?.[0];
+        const order=commerce.orders.get('development');
+        const credits=commerce.budget;
+        if (installation.role!=='hub' || !teams.some(t=>t.id===commerce.teamId && t.role==='owner') ||
+            order?.teamId!==commerce.teamId || order.state!=='fulfilled' || invoice?.id!=='INV-1301' ||
+            invoice.state!=='open' || invoice.paymentRecovery?.href!==origin+request.url ||
+            invoice.amount.currency!=='usd' || invoice.amount.amountMinor!==2500 ||
+            subscription?.outstandingInvoice!==invoice || subscription.status!=='past_due' ||
+            subscription.nextCapacity!==50 || subscription.capacity!==0 || credits.periodId!=='january-2027' ||
+            credits.paidCredits!==0 || credits.usable!==100) return json(null,403);
+        if (request.method==='GET') {
+          response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(
+            '<h1>Confirm payment</h1><p>Order '+order.id+' · USD '+(order.price.amountMinor/100).toFixed(2)+
+            '</p><form method="post"><button name="confirm" value="yes">Confirm payment</button></form>');
+          return;
+        }
+        if (request.method!=='POST' || request.headers.origin!==origin) return json(null,403);
+        let answer='';
+        for await (const chunk of request) answer+=chunk;
+        if (answer!=='confirm=yes') return json(null,400);
+        invoice.state='paid';
+        delete invoice.paymentRecovery;
+        delete subscription.outstandingInvoice;
+        subscription.status='active';
+        subscription.capacity=subscription.nextCapacity;
+        credits.paidCredits=subscription.capacity;
+        credits.usable=credits.freeCredits+credits.paidCredits;
+        response.writeHead(303,{location:origin+'/dashboard/teams/'+encodeURIComponent(order.teamId)+
+          '/development?invoice='+encodeURIComponent(invoice.id)}).end();
+        return;
+      }
       // Local provider for a web checkout. The return is derived from the actual
       // order created by the gateway. Confirmation is not a settlement event.
       if (interaction && request.url === '/pay/development-inv-1042') {

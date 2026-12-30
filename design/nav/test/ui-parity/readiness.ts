@@ -71,6 +71,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.label==='Pay invoice on Stripe') {
+    const id=edge.action.destination;
+    if (!edge.contracts || !edge.result?.destinationAudit ||
+        !isDeepStrictEqual(edge.result.destinationAudit.matches,[id])) return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const trace=edge.contracts[side];
+      if (!('path' in result) || result.path!==catalog.screens[id]?.url ||
+          !('methods' in result) || !isDeepStrictEqual(result.methods,['GET','POST','GET','GET']) ||
+          !isDeepStrictEqual(result.requests,[200,303,200,200]) || trace.some(t=>!t.startsWith('GET ')) ||
+          trace.filter(t=>t==='GET listSubscriptions 200  ').length!==3 ||
+          ['getTeamCredits','listOrderInvoices'].some(op=>
+            trace.filter(t=>t==='GET '+op+' 200  ').length!==(side==='web'?3:6))) return false;
+    }
+  }
   if (edge.action.destination==='managed-app-hosting-repair') {
     const result=edge.result;
     if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||

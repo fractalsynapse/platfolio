@@ -15423,6 +15423,7 @@ screens:
       - label: Pay invoice on Stripe
         destination: dashboard-teams-fractalsynapse-development-invoice-recovered-6c7a3026
         kind: recovery
+        control: {role: link, name: Pay invoice on Stripe}
       - label: All invoices
         destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
         kind: open
