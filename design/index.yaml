@@ -251,6 +251,7 @@ workflows:
       - keycloak-auth-error
       - auth-callback
       - workspace
+      - invitations
       - owner-setup
       - account-emails
       - account-password
@@ -267,6 +268,7 @@ workflows:
       - keycloak-session-expired
       - keycloak-auth-error
       - dashboard-ee4d911e
+      - dashboard-invitations-empty-7b89d768
       - dashboard-first-sign-in-6b2cc83d
       - dashboard-invited-cc4c4a25
       - dashboard-private-workspace-d07e59d2
@@ -312,6 +314,7 @@ workflows:
       - dashboard-account-4d4a04b5
     operations:
       - createContinuation
+      - listInvitations
       - getSession
       - sendPasswordReset
       - confirmEmailVerification
