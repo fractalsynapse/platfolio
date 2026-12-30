@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
-import type { Store } from '@platfolio/contracts';
+import { samplePlan, type Store } from '@platfolio/contracts';
 import { incomingServiceRequestId } from '../../contracts/src/service-binding-peer.ts';
-import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { queuedAppDeployment, type AppDeploymentIntent, type AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { MemoryStore } from '../../contracts/src/memory-store.ts';
 import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
 import { applyLocalDependencyReview, approvedDependencyRequest, previewLocalDependencyReview } from '../src/dependency-request.ts';
+import { deploymentExecution } from '../src/deployment-execution.ts';
+import type { DeploymentReview, ReadConnection } from '../src/deployment-reviews.ts';
 
 test('a shared dependency uses only the exact approved request for the app environment', async () => {
   const scope = { installationId: 'spoke', teamId: 'team', appId: 'app', environment: 'production' };
@@ -37,8 +42,8 @@ test('a shared dependency uses only the exact approved request for the app envir
 });
 
 
-test('a same-spoke grant pins the team, publication and current provider deployment', async () => {
-  const consumer = { installationId: 'spoke', teamId: 'team', appId: 'consumer', environment: 'staging' };
+test('a same-spoke grant pins the team, publication and current provider deployment', async (t) => {
+  const consumer = { installationId: 'spoke', teamId: 'team', appId: randomUUID(), environment: 'staging' };
   const provider = { ...consumer, appId: 'tree', environment: 'production' };
   const startedAt = '2026-12-23T00:00:00.000Z';
   let service: ServiceDraft = { ...provider, id: 'tree-provider', input: { capability: 'storage', version: '1.0.0',
@@ -138,4 +143,52 @@ test('a same-spoke grant pins the team, publication and current provider deploym
     assert.equal(id, deployment.id);
     return true;
   }), true);
+
+  service = original;
+  delete outgoing.decision;
+  incoming = { ...outgoing, direction: 'incoming', scope: provider, id: incoming.id };
+  const managed = await previewLocalDependencyReview(reviewStore, consumer, 'owner', outgoing.id, 'storage@1', 'credential-review', true);
+  assert.ok(managed?.approval.local?.credentialProvider);
+  const expiresAt = new Date(Date.now() + 60_000).toISOString();
+  const id = randomUUID();
+  const digest = 'sha256:' + 'ac'.repeat(32);
+  const plan = samplePlan({ instanceId: consumer.appId, teamId: consumer.teamId, provider: 'railway' });
+  plan.environments = [{ ...plan.environments[0]!, name: consumer.environment }];
+  const review: DeploymentReview = { kind: 'deployment', mappingRevision: 'current', providerTarget: 'fixture-workspace', providerPlan: plan,
+    plan: { id, digest, expiresAt, action: 'deploy', approval: 'human', blockers: [], changes: [], evidence: [],
+      targetConnection: 'railway', scope: consumer, review: { rel: 'review', href: 'https://workspace.example/review' } },
+    localDependencyReviews: [managed], dependencyPlacements: [{ id: 'data', capability: 'storage@1', adapterDigest: digest,
+      placement: { mode: 'shared', ...managed.approval }, credentialOutputs: { token: 'secret' },
+      inputs: [{ service: plan.environments[0]!.services[0]!.name, input: 'STORAGE_TOKEN', output: 'token' }] }] };
+  const saved = { id, teamId: consumer.teamId, actorId: 'owner', requestKey: id, intentDigest: digest, digest, expiresAt, document: review };
+  let queued: AppDeploymentRecord | undefined;
+  const executionStore = Object.assign(new MemoryStore(), reviewStore, {
+    async findAppDraft() { return { id: consumer.appId, slug: 'consumer', kind: 'hosted_application' as const }; },
+    async listAppEnvironments() { return [{ name: consumer.environment, revision: 'current', mappings: {} }]; },
+    async latestAppDeployment({ appId }: { appId: string }) { return appId === provider.appId ? deployment : undefined; },
+    async withAppDeploymentExecution<T>(_appId: string, run: () => Promise<T>) { return run(); },
+    async readWorkspaceReview() { return saved; },
+    async readAppDeployment() { return queued; },
+    async reserveAppDeployment(intent: AppDeploymentIntent) { return queued = queuedAppDeployment(intent); },
+    async pendingAppDeployments() { return queued?.state === 'queued' ? [queued] : []; },
+    async writeAppDeployment(next: AppDeploymentRecord) { return queued = next; },
+  });
+  const readConnection: ReadConnection = async () => ({ id: 'railway', integrationId: 'railway', status: 'verified',
+    allowedResources: ['fixture-workspace'] } as Awaited<ReturnType<ReadConnection>>);
+  let dispatched = false;
+  const unused = async () => assert.fail('Expected only the reviewed installation worker apply');
+  const execution = deploymentExecution(executionStore, 'https://workspace.example', consumer.teamId, readConnection, {
+    checkVolumes: unused, restore: unused, stage: unused, stageBuild: unused, promote: unused,
+    redeploy: unused, rollback: unused, observe: unused,
+    async apply(_target, _plan, placements) {
+      assert.deepEqual(placements, review.dependencyPlacements);
+      assert.deepEqual(await credentialApproval(), managed.approval);
+      dispatched = true;
+      return undefined;
+    },
+  });
+  t.after(execution.close);
+  assert.equal((await execution.apply(review, saved, 'approved-deployment')).status, 202);
+  for (let attempt = 0; attempt < 20 && !dispatched && queued?.state !== 'failed'; attempt++) await delay(10);
+  assert.equal(dispatched, true, queued?.reason);
 });
