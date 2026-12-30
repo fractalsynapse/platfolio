@@ -26544,6 +26544,54 @@
     "fractal-saved-service-draft/360/dark": {
       "pixels": "e51e8c0c85347085a2c396b8a40fd7430a3b1dce2a7d8616084a223f59260bc1",
       "semantics": "00d383c92637142306eca8500b83100f8a6aa0a074ef8614f8563ecc775fe502"
+    },
+    "workbench-hosting-from-file/1440/light": {
+      "pixels": "d6da75c56b2ba15eb8d72369e7df0638b4fece9a9f133931b66754b55d3caadd",
+      "semantics": "7f67630cbebd599272723fdaa1cf3384b364caf37a0f68dc48a1365354fd96ff"
+    },
+    "workbench-hosting-from-file/1440/dark": {
+      "pixels": "ecc9ab61f855087c686d098855428ef5baff8734d90cd2839b08226e780933ad",
+      "semantics": "338ce9af0d58ea90ed2fc4c6858edb1d19179a5e131fb32367d038df7288ed45"
+    },
+    "workbench-hosting-from-file/768/light": {
+      "pixels": "92ef40bee7c56a36007cd260c9f15e348a4400ef5ee12444308bf3e35d21efad",
+      "semantics": "a51210f29e8c58e526dd933d0712b6c6449fda96a7ec1ad8f6eb14d8a660d2b6"
+    },
+    "workbench-hosting-from-file/768/dark": {
+      "pixels": "9104523a8cd419d7191571511de199846152035abe2aeb63341354af9891618d",
+      "semantics": "44c291bf2a84527b125dc703bae24615680e621f5db18c36a25ccdd9b89ed644"
+    },
+    "workbench-hosting-from-file/360/light": {
+      "pixels": "59de604913f0c630f1d30eb5a5e72a5a83d6340ebf7e71767ad43c126abd60b9",
+      "semantics": "1d4639e9cc17b62ea1861f7e6959a1d36f8fca2841f2d45ace9df21cd250f32a"
+    },
+    "workbench-hosting-from-file/360/dark": {
+      "pixels": "32728540e2bb82f8d34a0b06f2edd97616a137d45f5ad2d63a357a1190c98898",
+      "semantics": "f24d62e0cb94929be46c0a8d09622dbd9d379b1a87bfa27ff382fb8b7a5b9f05"
+    },
+    "workbench-hosting-from-repository/1440/light": {
+      "pixels": "659afb86a6e101dfd5d4006223094808c4861063c87b3f2c13b64295e7ce6586",
+      "semantics": "e76ec69c9631c8ba0812e813cacadb6e3072a690dc6c7a50275ee0755b2918b9"
+    },
+    "workbench-hosting-from-repository/1440/dark": {
+      "pixels": "474ad925f5f422ca706619b080fcaa207e93f4d1e204f0870424d0786a8e5534",
+      "semantics": "4b94dd461f6b0766c0c10a8b887f8c81edadbd74e1ba17648560d55a41b069a3"
+    },
+    "workbench-hosting-from-repository/768/light": {
+      "pixels": "c181ef89ba44455f67077d41e7776649f2155295da24b0603feb226b9359c24b",
+      "semantics": "9a78a51d5bc5745ae9f1670a523f0c7818cdcf2081260ed9d276171fd449ea13"
+    },
+    "workbench-hosting-from-repository/768/dark": {
+      "pixels": "82ed9f0075a2eff075e2c5027886967d3f1531a3ff4709046251ffefb76bbf9f",
+      "semantics": "9e0c116bc197d711fcfdc8b013caa677e2deaa60b2a051e972539e72ba8b32d7"
+    },
+    "workbench-hosting-from-repository/360/light": {
+      "pixels": "756fe982e411089d439dd27827a02404e754c82a9c9fda9d038541f71aafbfdd",
+      "semantics": "23d75cd0d9ce1dcb578be052048bc80f388108c9f8195b0e83742e406b75a10d"
+    },
+    "workbench-hosting-from-repository/360/dark": {
+      "pixels": "ba0370df3463b1c181216edbf2e546644229965412983a1c4d9b819cc70851d9",
+      "semantics": "ca249a2e4e19231b818c1dbf15395b8f3263b1f52a423dc45de655d3426b11a5"
     }
   },
   "semanticRevisions": [
@@ -26970,6 +27018,14 @@
         "fractal-development-january-unpaid",
         "fractal-saved-release-draft",
         "fractal-saved-service-draft"
+      ]
+    },
+    {
+      "revision": "9a5282ddf831be1a058c8df152ddbb85a3d93043",
+      "reason": "Keep the inspected Workbench source when configuring staging from an upload or repository.",
+      "screens": [
+        "workbench-hosting-from-file",
+        "workbench-hosting-from-repository"
       ]
     }
   ]
