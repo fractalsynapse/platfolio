@@ -2185,6 +2185,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14
       - dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connection-needed-a603d3c6
       - dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645
+      - starter-web-production-add-domain
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c
@@ -21622,6 +21623,22 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/light.webp
+  starter-web-production-add-domain:
+    page: app-domains
+    title: Add a custom domain to Starter Web production
+    review: draft
+    implementation: interactive
+    scenario: domains-starter
+    url: /dashboard/teams/product-engineering/apps/starter-web/environments/production/domains?add=1
+    state: starter-add
+    evidence:
+      - Cancel returns to the verified Starter Web production domain without changing its records.
+    actions:
+      - label: Cancel
+        destination: dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645
+        kind: open
+        control: {role: link, name: Cancel}
+    references: {}
   dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645:
     page: app-domains
     title: Verified DNS and HTTPS on Starter Web production
@@ -21634,7 +21651,8 @@ screens:
       - "The application address has verified DNS, HTTPS and endpoint checks."
     actions:
       - label: "Add custom domain"
-        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        destination: starter-web-production-add-domain
+        previousDestination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
         kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-dark.webp

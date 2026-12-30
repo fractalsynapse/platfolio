@@ -57,6 +57,13 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.destination==='starter-web-production-add-domain' ||
+      edge.action.destination==='fractal-first-integration-submit') {
+    if (!edge.contracts || !isDeepStrictEqual(edge.result?.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const)
+      if (edge.contracts[side].some(line=>!line.startsWith('GET ')) ||
+          !isDeepStrictEqual(edge.result?.[side].requests,[200])) return false;
+  }
   if (edge.action.via?.some(step=>step.region==='page')) {
     const expected=edge.action.via.map(step=>'screen' in step?step.screen:step.path);
     if (!edge.contracts || !edge.result || !('visited' in edge.result) ||

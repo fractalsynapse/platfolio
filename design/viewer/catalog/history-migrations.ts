@@ -8,3 +8,7 @@ historyMoves.set('dashboard-teams-fractalsynapse-publishing-integrations-store-e
     control:{role:'link',name:'Submit integration'}},
   destination:'fractal-first-integration-submit',
 });
+historyMoves.set('dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645/Add custom domain',{
+  previous:{label:'Add custom domain',kind:'open',destination:'dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63'},
+  destination:'starter-web-production-add-domain',
+});

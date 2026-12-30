@@ -163,7 +163,10 @@ for (const [key,{previous,destination}] of historyMoves) {
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
     {...previous,destination,previousDestination:previous.destination},id);
   assert.equal(arrival.scenario,source.scenario,id);
-  assert.equal(arrival.url,screens[previous.destination]?.url,id);
+  if (destination==='starter-web-production-add-domain') {
+    assert.equal(source.url,'/dashboard/teams/product-engineering/apps/starter-web/environments/production/domains');
+    assert.equal(arrival.url,source.url+'?add=1',id);
+  } else assert.equal(arrival.url,screens[previous.destination]?.url,id);
   assert.equal(arrival.page,source.page,id);
   assert.ok(arrival.actions?.some(a=>a.destination===id),id);
 }

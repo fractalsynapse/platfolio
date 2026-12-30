@@ -13,8 +13,14 @@ assert.ok(journey && prior && out);
 assert.equal(new Set([journey,prior,out].map(d=>realpathSync(d))).size,3);
 const read=(...file:string[])=>JSON.parse(readFileSync(join(...file),'utf8'));
 const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();
-const ids=['fractal-first-integration-submit'];
-assert.equal(git('diff','--name-only','bb5906158','--','apps','packages','integrations',
+const ids:string[]=read(out,'selection.json').ids;
+assert.equal(ids.length,1);
+const study=new Map([
+  ['fractal-first-integration-submit',{base:'bb5906158',reason:'Opening the first submission retains the empty publisher history in both applications.'}],
+  ['starter-web-production-add-domain',{base:'8611e253c',reason:'The add-domain link retains Starter Web production and its verified DNS records.'}],
+]).get(ids[0]!);
+assert.ok(study);
+assert.equal(git('diff','--name-only',study.base,'--','apps','packages','integrations',
   'pnpm-lock.yaml','design/nav/src','design/ui-approved.json','design/ui-components.json'),'');
 const signature=inputs();
 assert.equal(read(journey,'selection.json').signature,signature);
@@ -37,4 +43,4 @@ for (const id of ids) {
     assert.deepEqual(edge.result.destinationAudit.hashes,[cell.audit.semantics,cell.audit.semantics]);
   }
 }
-appendNewReferences(prior,out,ids,'Opening the first submission retains the empty publisher history in both applications.');
+appendNewReferences(prior,out,ids,study.reason);

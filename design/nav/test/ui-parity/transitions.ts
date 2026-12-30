@@ -1874,6 +1874,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await form.getByRole('link',{name:'Back to release'}).getAttribute('href')!==release)
       throw Error('Incorrect marketplace destination or authorized workspace');
   }
+  if (action.destination==='starter-web-production-add-domain') {
+    const base='/dashboard/teams/product-engineering/apps/starter-web/environments/production/domains';
+    const form=page.locator('form:has(#app-hostname)');
+    if (before.pathname!==prefix+base || before.search || after.href!==before.href+'?add=1' ||
+        heading!=='Domains' || methods.join()!=='GET' || requests.join()!=='200' ||
+        !await form.isVisible() || await form.locator('#app-hostname').inputValue() ||
+        !await form.getByRole('button',{name:'Review domain',exact:true}).isEnabled())
+      throw Error('Starter Web production add-domain form did not open in context');
+    return {status:'ambiguous destination',heading,path:path+after.search,requests,methods};
+  }
   if (action.ownerEntry) {
     const bootstrap=action.ownerEntry==='bootstrap';
     if (heading!==action.expectedHeading || path!=='/dashboard/setup' ||
