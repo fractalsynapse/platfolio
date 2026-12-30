@@ -263,5 +263,5 @@ window.addEventListener('storage', event=>{
 });
 window.addEventListener('hashchange',()=>navigate());
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
-const review=params.has('capture') ? undefined : mountReview(catalog,frame,theme,viewport,go,hash);
+const review=params.has('capture') ? undefined : mountReview(catalog,frame,theme,viewport,go,hash,()=>{selectedHash=location.hash});
 navigate(true);

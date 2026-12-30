@@ -1,16 +1,28 @@
 import { chromium, expect } from '@playwright/test';
 import { start } from './server.ts';
 import { strict as assert } from 'node:assert';
-const server = await start(
-  'design/nav/dist/server/entry.mjs',
-  undefined,
-  '/viewer',
-  'spoke',
-  false,
-  false,
-  undefined,
-  true,
-);
+async function development() {
+  process.argv.push('--isolated-review-test');
+  const { dev } = await import('astro');
+  const instance = await dev({
+    root: process.cwd(),
+    server: { host: '127.0.0.1', port: 0 },
+    logLevel: 'error',
+  });
+  return { origin: 'http://127.0.0.1:' + instance.address.port, stop: () => instance.stop() };
+}
+const server = process.argv.includes('--dev')
+  ? await development()
+  : await start(
+      'design/nav/dist/server/entry.mjs',
+      undefined,
+      '/viewer',
+      'spoke',
+      false,
+      false,
+      undefined,
+      true,
+    );
 try {
   const browser = await chromium.launch();
   try {
@@ -83,6 +95,43 @@ try {
       await page.locator('#product').evaluate((e) => (e as HTMLIFrameElement).contentWindow!.location.href),
       before,
     );
+    // A cancelled retarget must never repurpose the following comment.
+    await dock.getByRole('button', { name: 'Reassociate' }).click();
+    await page.keyboard.press('Escape');
+    await link.click({ modifiers: ['Control'] });
+    await expect(page.locator('#review-title')).toHaveText('Feedback');
+    await page.getByRole('textbox', { name: 'Feedback', exact: true }).fill('Second target');
+    await page.locator('#review-submit').click();
+    await expect(dock.locator('article')).toHaveCount(2);
+    const ids = await dock.locator('article').evaluateAll((rows) => rows.map((el) => el.id));
+    const secondId = await dock.locator('article').filter({ hasText: 'Second target' }).getAttribute('id');
+    const visited = new Set<string>();
+    for (let step = 0; step < 2; step++) {
+      await dock.getByRole('button', { name: 'Workflow', exact: true }).click();
+      await dock.getByLabel('Review queue').selectOption('unresolved');
+      await dock.getByRole('button', { name: 'Next in queue' }).click();
+      await expect(dock.locator('article:focus')).toHaveCount(1);
+      visited.add((await dock.locator('article:focus').getAttribute('id'))!);
+    }
+    assert.deepEqual(visited, new Set(ids));
+    // Archive one item, follow its bookmark and edit it back into the active queue.
+    const second = dock.locator('#' + secondId);
+    await second.getByRole('button', { name: 'Withdraw' }).click();
+    await page.locator('#review-submit').click();
+    await expect(dock.locator('article')).toHaveCount(1);
+    await dock.getByRole('button', { name: /Archive/ }).click();
+    const permalink = await second.getByRole('link', { name: 'Permalink' }).getAttribute('href');
+    await second.getByRole('link', { name: 'Permalink' }).click();
+    await expect(second).toBeFocused();
+    await page.goto('about:blank');
+    await page.goto(new URL(permalink!, server.origin + '/viewer').href);
+    await expect(second).toBeFocused();
+    await second.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.locator('#design-outline')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Feedback', exact: true }).fill('Reopened via edit');
+    await page.locator('#review-submit').click();
+    await expect(second).toContainText('Reopened via edit');
+    await expect(dock.locator('article')).toHaveCount(2);
     await page.evaluate(() => {
       location.hash = 'reviewed/dashboard-create-team-74a6dac9';
     });
@@ -183,5 +232,5 @@ try {
     await browser.close();
   }
 } finally {
-  server.stop();
+  await server.stop();
 }

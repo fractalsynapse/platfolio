@@ -53,7 +53,11 @@ function describe(el: Element): Target {
     ancestors,
   };
 }
-export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], index: number) => void) {
+export function inspector(
+  frame: HTMLIFrameElement,
+  choose: (targets: Target[], index: number) => void,
+  cancel: () => void,
+) {
   let mode = false,
     pressed = false,
     fixed = false;
@@ -122,6 +126,7 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     draw();
   }
   function clear() {
+    if (mode) cancel();
     release();
     mode = pressed = fixed = false;
     anchor = undefined;
@@ -166,6 +171,10 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     );
     attach();
     win.addEventListener('scroll', draw, true);
+    win.addEventListener('pointercancel', clear, true);
+    win.addEventListener('blur', () => {
+      if (!mode && !fixed) clear();
+    });
     win.addEventListener('resize', draw);
     const selecting = (e: MouseEvent | KeyboardEvent) => mode || e.ctrlKey || e.metaKey;
     const stop = (e: Event) => {
@@ -175,9 +184,9 @@ export function inspector(frame: HTMLIFrameElement, choose: (targets: Target[], 
     win.addEventListener(
       'pointermove',
       (e) => {
-        if (fixed) return;
+        if (fixed && !selecting(e)) return;
         if (!selecting(e)) {
-          clear();
+          if (!pressed) clear();
           return;
         }
         const el = boundary(e);

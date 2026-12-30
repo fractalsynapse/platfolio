@@ -60,6 +60,7 @@ export function mountReview(
   viewport: HTMLSelectElement,
   go: (id: string, key: string) => void,
   _hash: (id: string, key: string) => string,
+  addressChanged: () => void,
 ) {
   const all = contexts(catalog);
   const dock = el('design-dock'),
@@ -92,10 +93,14 @@ export function mountReview(
   const seen = new Map<string, Set<string>>();
   const cell = () => frame.contentWindow?.innerWidth + '/' + theme.value;
   function inspect() {
-    if (!c || choices.length !== 1 || viewport.value === 'auto' || !cells.includes(cell())) return;
-    const visited = seen.get(key(c)) ?? new Set<string>();
-    visited.add(cell());
+    if (!c || choices.length !== 1) return;
+    const storage = 'design.inspected.' + key(c);
+    const visited =
+      seen.get(key(c)) ??
+      new Set<string>(cells.filter((cell) => sessionStorage.getItem(storage)?.split(',').includes(cell)));
+    if (viewport.value !== 'auto' && cells.includes(cell())) visited.add(cell());
     seen.set(key(c), visited);
+    sessionStorage.setItem(storage, [...visited].join(','));
   }
   function toggle(value: boolean) {
     if (!value) picker.clear();
@@ -124,6 +129,15 @@ export function mountReview(
     return result;
   }
   function update(next: Snapshot) {
+    if (
+      data?.version === next.version &&
+      data.signature === next.signature &&
+      data.nonce === next.nonce &&
+      data.reviewer === next.reviewer &&
+      JSON.stringify(data.impact) === JSON.stringify(next.impact) &&
+      Object.keys(data.inventory ?? {}).length === Object.keys(next.inventory ?? {}).length
+    )
+      return;
     data = next;
     notes = next.items.map((f) => ({ ...f, ...f.history.at(-1)! }));
     notice.textContent = '';
@@ -256,6 +270,23 @@ export function mountReview(
       );
     };
     content.append(field('Review status', dropdown));
+    const coverage = node('details');
+    const history = snapshot.reviews.find((r) => key(r) === key(row))?.history ?? [];
+    coverage.append(node('summary', 'Display coverage and decisions'));
+    for (const name of cells) {
+      const accepted = history.findLast((h) => h.coverage[name]);
+      const details = accepted
+        ? (accepted.inspected.includes(name) ? 'inspected' : 'accepted together') + ' · ' + accepted.by
+        : 'unreviewed';
+      coverage.append(
+        node('small', name + ' · ' + details + (seen.get(key(row))?.has(name) ? ' · opened now' : '')),
+      );
+    }
+    for (const h of history.slice().reverse())
+      coverage.append(
+        node('small', h.at + ' · ' + h.by + ' · ' + title(h.status) + ' · ' + h.revision.slice(0, 9)),
+      );
+    content.append(coverage);
     const approved = new Set<string>();
     for (const event of snapshot.reviews.find((r) => key(r) === key(row))?.history ?? [])
       for (const k of Object.keys(event.coverage)) approved.add(k);
@@ -281,16 +312,24 @@ export function mountReview(
     list(row, snapshot, comments);
   }
   let retarget: Note | undefined;
-  const picker = inspector(frame, (targets, index) => {
-    if (!data || !c || choices.length !== 1 || dialog.open) {
-      picker.clear();
-      toggle(true);
-      return;
-    }
-    editor(c, data, retarget, targets[index], targets, index);
-    retarget = undefined;
-  });
+  const picker = inspector(
+    frame,
+    (targets, index) => {
+      if (!data || !c || choices.length !== 1 || dialog.open) {
+        picker.clear();
+        toggle(true);
+        return;
+      }
+      editor(c, data, retarget, targets[index], targets, index);
+      retarget = undefined;
+    },
+    () => {
+      retarget = undefined;
+      notice.textContent = '';
+    },
+  );
   function startSelection(item?: Note) {
+    picker.clear();
     retarget = item;
     notice.textContent = 'Select an element in the preview. Press Escape to cancel.';
     picker.start();
@@ -304,7 +343,9 @@ export function mountReview(
     targets?: Target[],
     index = 0,
   ) {
-    const draft = 'design.comment.' + (item?.id ?? key(row) + '/' + (target?.id || target?.path || 'screen'));
+    const draft =
+      'design.comment.' +
+      (item?.id ?? JSON.stringify([key(row), target?.frames, target?.record, target?.id || target?.path]));
     const text = node('textarea');
     text.rows = 4;
     text.required = true;
@@ -322,7 +363,7 @@ export function mountReview(
     const recipients = node('p');
     const extra = node('details');
     extra.open = !!item;
-    const display = item ?? {
+    const display = (targets ? undefined : item) ?? {
       theme: theme.value,
       viewport: viewport.value,
       width: frame.contentWindow!.innerWidth,
@@ -371,6 +412,8 @@ export function mountReview(
         snapshot,
       );
       sessionStorage.removeItem(draft);
+      filter = 'Open';
+      if (!dock.hidden) render();
     });
     extra.append(
       node('summary', 'More options'),
@@ -540,11 +583,24 @@ export function mountReview(
       }
       const link = node('a', 'Permalink');
       link.href = '?feedback=' + f.id + _hash(f.screen, f.workflow);
+      link.onclick = (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        jump(f, f.id);
+      };
       card.append(controls, history, link);
       content.append(card);
     }
   }
   let requested = new URLSearchParams(location.search).get('feedback');
+  let lastFeedback: string | undefined;
+  function focusFeedback(f: Note) {
+    lastFeedback = f.id;
+    const card = el(f.id);
+    card.tabIndex = -1;
+    card.focus();
+    if (f.target) notice.textContent = picker.locate(f.target);
+  }
   const queueNames = [
     'unreviewed',
     'changes-requested',
@@ -561,8 +617,15 @@ export function mountReview(
     const u = new URL(location.href);
     u.searchParams.delete('feedback');
     if (id) u.searchParams.set('feedback', id);
-    history.replaceState(history.state, '', u);
-    go(row.screen, row.workflow);
+    u.hash = _hash(row.screen, row.workflow);
+    if (c && key(c) === key(row) && choices.length === 1) {
+      history.pushState(history.state, '', u);
+      addressChanged();
+      render();
+    } else {
+      history.pushState({}, '', u);
+      go(row.screen, row.workflow);
+    }
   }
   function progress(row: Context) {
     const rows = tab === 'All' ? all : all.filter((r) => r.workflow === row.workflow);
@@ -589,20 +652,30 @@ export function mountReview(
     pick.setAttribute('aria-label', 'Review queue');
     pick.onchange = () => (queue = pick.value);
     const next = button('Next in queue', () => {
+      if (queue === 'unresolved' || queue === 'high-priority') {
+        const members = new Set(rows.map(key));
+        const candidates = notes
+          .filter(
+            (f) =>
+              activeNote(f) &&
+              (queue === 'unresolved' || f.priority === 'high') &&
+              f.affected.some((k) => members.has(k)),
+          )
+          .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+        if (!candidates.length) {
+          notice.textContent = 'No matching reviews';
+          return;
+        }
+        const i = candidates.findIndex((f) => f.id === lastFeedback);
+        const f = candidates[(i + 1) % candidates.length]!;
+        jump(f, f.id);
+        return;
+      }
       const index = rows.findIndex((r) => key(row) === key(r));
       for (const r of [...rows.slice(index + 1), ...rows.slice(0, index + 1)]) {
         if (state(r) === queue) {
           jump(r);
           return;
-        }
-        if (queue === 'high-priority' || queue === 'unresolved') {
-          const f = applicable(r).find(
-            (f) => activeNote(f) && (queue === 'unresolved' || f.priority === 'high'),
-          );
-          if (f) {
-            jump(f, f.id);
-            return;
-          }
         }
       }
       notice.textContent = 'No matching reviews';
@@ -678,10 +751,7 @@ export function mountReview(
     else progress(c);
     if (focus && tab === 'Screen') {
       requested = null;
-      const card = el(focus.id);
-      card.tabIndex = -1;
-      card.focus();
-      if (focus.target) notice.textContent = picker.locate(focus.target);
+      focusFeedback(focus);
     }
   }
   const tabs = el('review-tabs').querySelectorAll('button');
@@ -691,6 +761,13 @@ export function mountReview(
       for (const t of tabs) t.setAttribute('aria-pressed', String(t === b));
       render();
     };
+  window.addEventListener('popstate', () => {
+    requested = new URLSearchParams(location.search).get('feedback');
+    if (requested) {
+      tabs[0]?.click();
+      toggle(true);
+    }
+  });
   if (requested || localStorage.getItem('design.dock.open') === 'true') toggle(true);
   else void refresh();
   window.addEventListener('focus', () => {
