@@ -69,6 +69,13 @@ try{
  await dock.getByRole('button',{name:'Locate',exact:true}).click()
  await expect(page.locator('#review-message')).toContainText('unavailable')
  assert.deepEqual(writes,[])
+ await dock.getByRole('button',{name:'All',exact:true}).click()
+ const {catalog}=await import('../../viewer/catalog/index.ts')
+ const {contexts}=await import('../../viewer/review.ts')
+ assert.equal(await dock.locator('.review-entry').count(),contexts(catalog).length)
+ await dock.getByRole('button',{name:'Workflow',exact:true}).click()
+ await dock.getByRole('button',{name:'Next in queue'}).click()
+ await expect(dock.getByLabel('Review status')).toHaveValue('unreviewed')
  assert.deepEqual(errors,[])
  console.log('Isolated viewer review lifecycle passed')
  }finally{await browser.close()}

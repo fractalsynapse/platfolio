@@ -5,7 +5,7 @@ import { readFileSync, mkdirSync, existsSync, writeFileSync, renameSync } from '
 import { componentCell } from '../../nav/test/ui-parity/components.ts';
 import { cells, key, type Targets } from '../review.ts';
 import { catalog } from '../catalog/index.ts';
-import { root } from './store.ts';
+import { all, root } from './store.ts';
 import { inputs, digest } from './signature.ts';
 import { fingerprint, type Evidence, type Review } from './contracts.ts';
 
@@ -16,6 +16,17 @@ export function recordEvidence(output: string, ids: string[]) {
   if (signature !== inputs(root)) throw Error('Review capture inputs changed');
   const dir = join(cache, signature);
   mkdirSync(dir, { recursive: true });
+  const report=JSON.parse(readFileSync(join(output,'report.json'),'utf8'))
+  if(report.viewer){
+    const progress:Record<string,string>={}
+    const ok=new Set(ids)
+    for(const c of all){
+      const screen=report.viewer.screens[c.screen], graph=report.viewer.workflows[c.workflow]
+      progress[key(c)]=['Visual '+(ok.has(c.screen)?'matched':'unresolved'),'Actions '+screen.passed+'/'+screen.actions.length,
+        graph?'Graph '+(graph.disconnected.length?graph.disconnected.length+' gaps':'connected'):'Independent'].join(' · ')
+    }
+    writeFileSync(join(dir,'progress.json'),JSON.stringify(progress))
+  }
   for (const id of ids) {
     const screen = catalog.screens[id];
     if (!screen || !measured.includes(id)) continue;
@@ -97,5 +108,8 @@ export function evidenceState(reviews: Review[]) {
     if (row) inventory[id] = row.tags;
   }
   for (const row of reviews) impact[key(row)] = compare(row, readCapture(row.screen, signature)?.evidence);
-  return { signature, impact, inventory };
+  const technical:Record<string,string>={}
+  const summary=join(cache,signature,'progress.json')
+  if(existsSync(summary))Object.assign(technical,JSON.parse(readFileSync(summary,'utf8')))
+  return { signature, impact, inventory,technical };
 }

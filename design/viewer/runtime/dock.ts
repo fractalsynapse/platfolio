@@ -4,7 +4,7 @@ import type {Catalog} from '../catalog/index.ts'
 import {affected,categories,priorities,scopes,cells,contexts,key,status,activeNote,type Context,type Note,type Targets} from '../review.ts'
 import type {Review,Feedback,Mutation} from '../server/contracts.ts'
 
-type Snapshot={version:string;nonce:string;reviewer:string;reviews:Review[];items:Feedback[];inventory?:Targets;impact?:Record<string,string[]>;technical?:string;signature?:string}
+type Snapshot={version:string;nonce:string;reviewer:string;reviews:Review[];items:Feedback[];inventory?:Targets;impact?:Record<string,string[]>;technical?:Record<string,string>;signature?:string}
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T
 function node<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const element=document.createElement(tag);element.textContent=text;element.className=cls;return element
@@ -83,7 +83,10 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  dialog.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();form.requestSubmit()}}
  const applicable=(row:Context)=>notes.filter(f=>f.affected.includes(key(row)))
  function decision(row:Context){return data?.reviews.find(r=>key(r)===key(row))?.history.at(-1)}
- function state(row:Context){return status(decision(row),applicable(row),!!data?.impact?.[key(row)]?.length)}
+ function state(row:Context){const s=status(decision(row),applicable(row),!!data?.impact?.[key(row)]?.length)
+ if(s!=='accepted')return s
+ const coverage=new Set(data?.reviews.find(r=>key(r)===key(row))?.history.flatMap(h=>Object.keys(h.coverage)))
+ return coverage.size===6?s:'in-review'}
  function screen(row:Context,snapshot:Snapshot){
  const item=catalog.screens[row.screen]!
  content.append(node('small',row.workflow+' · '+(catalog.workflows[row.workflow]?.title??'Independent previews')),node('h2',item.title))
@@ -120,7 +123,7 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  content.append(node('small',approved.size+' of 6 previously approved · '+(seen.get(key(row))?.size??0)+' opened this session'))
  if(changes.length)content.append(node('p',changes.join('\n')))
  if(blocked)content.append(node('p','Resolve blocking feedback before accepting.'))
- if(snapshot.technical)content.append(node('small',snapshot.technical))
+ content.append(node('small',snapshot.technical?.[key(row)]??'Visual comparison, actions and graph · current evidence unavailable'))
  list(row,snapshot,comments)
  }
  let retarget:Note|undefined
@@ -237,6 +240,67 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  card.append(controls,history,link);content.append(card)
  }
  }
+ let requested=new URLSearchParams(location.search).get('feedback')
+ const queueNames=['unreviewed','changes-requested','ready-for-review','re-review-required','high-priority','unresolved']
+ let queue=queueNames[0]!
+ function jump(row:Context,id?:string){
+ requested=id??null
+ tab='Screen'
+ for(const t of tabs)t.setAttribute('aria-pressed',String(t.textContent===tab))
+ const u=new URL(location.href);u.searchParams.delete('feedback')
+ if(id)u.searchParams.set('feedback',id)
+ history.replaceState(history.state,'',u)
+ go(row.screen,row.workflow)
+ }
+ function progress(row:Context){
+ const rows=tab==='All'?all:all.filter(r=>r.workflow===row.workflow)
+ const completed=rows.filter(r=>state(r)==='accepted').length
+ content.append(node('h2',tab==='All'?'All workflows':row.workflow+' · '+(catalog.workflows[row.workflow]?.title??'Independent previews')),
+ node('p',new Set(rows.map(key=>key.screen)).size+' unique screens · '+completed+' of '+rows.length+' workflow screens accepted'))
+ const controls=node('div','','dock-row')
+ const pick=select(queueNames,queue)
+ pick.setAttribute('aria-label','Review queue')
+ pick.onchange=()=>queue=pick.value
+ const next=button('Next in queue',()=>{
+ const index=rows.findIndex(r=>key(row)===key(r))
+ for(const r of [...rows.slice(index+1),...rows.slice(0,index+1)]){
+ if(state(r)===queue){jump(r);return}
+ if(queue==='high-priority'||queue==='unresolved'){
+ const f=applicable(r).find(f=>activeNote(f)&&(queue==='unresolved'||f.priority==='high'))
+ if(f){jump(f,f.id);return}
+ }
+ }
+ notice.textContent='No matching reviews'
+ })
+ controls.append(pick,next);content.append(controls)
+ const search=node('input');search.type='search';search.placeholder='Filter screens or statuses';search.setAttribute('aria-label','Filter review progress')
+ content.append(search)
+ const list=node('div')
+ content.append(list)
+ const groups=new Map<string,HTMLDetailsElement>()
+ for(const r of rows){
+ let group=groups.get(r.workflow)
+ if(!group){
+ group=node('details')
+ group.open=r.workflow===row.workflow
+ group.append(node('summary',r.workflow+' · '+(catalog.workflows[r.workflow]?.title??'Independent previews')))
+ list.append(group)
+ groups.set(r.workflow,group)
+ }
+ const count=applicable(r).filter(activeNote).length
+ const entry=button(catalog.screens[r.screen]!.title+' · '+title(state(r))+(count?' · '+count+' open':''),()=>jump(r),'review-entry')
+ entry.dataset.screen=r.screen
+ group.append(entry)
+ }
+ search.oninput=()=>{
+ for(const [workflow,group] of groups){
+ const term=search.value.toLowerCase().trim()
+ for(const entry of group.querySelectorAll('button'))entry.hidden=!(entry.textContent+' '+entry.dataset.screen+' '+workflow).toLowerCase().includes(term)
+ group.hidden=!group.querySelector('button:not([hidden])')
+ group.open=!!term||workflow===row.workflow
+ }
+ }
+ }
  function render(){
  content.replaceChildren()
  const count=c?applicable(c).filter(activeNote).length:0
@@ -247,12 +311,20 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  for(const id of choices)content.append(button(catalog.screens[id]!.title+' · '+id,()=>go(id,c?.workflow??''),'review-entry'))
  return
  }
+ const focus=requested&&notes.find(f=>f.id===requested&&key(f)===key(c!))
+ if(focus)filter=activeNote(focus)?'Open':focus.status==='resolved'?'Resolved':'Archive'
  if(tab==='Screen')screen(c,data)
- else for(const row of all.filter(r=>tab==='All'||r.workflow===c!.workflow))content.append(button(row.workflow+' · '+catalog.screens[row.screen]!.title+' · '+title(state(row)),()=>go(row.screen,row.workflow),'review-entry'))
+ else progress(c)
+ if(focus){
+ requested=null
+ const card=el(focus.id)
+ card.tabIndex=-1;card.focus()
+ if(focus.target)notice.textContent=picker.locate(focus.target)
+ }
  }
  const tabs=el('review-tabs').querySelectorAll('button')
  for(const b of tabs)b.onclick=()=>{tab=b.textContent!;for(const t of tabs)t.setAttribute('aria-pressed',String(t===b));render()}
- if(localStorage.getItem('design.dock.open')==='true')toggle(true)
+ if(requested||localStorage.getItem('design.dock.open')==='true')toggle(true)
  else void refresh()
  window.addEventListener('focus',()=>{if(!dock.hidden&&!dialog.open)void refresh()})
  return {loading(){picker.clear();retarget=undefined;c=undefined;choices=[];render()},show(context:Context,options:string[]){picker.clear();picker.bind(frame.contentDocument);c=context;choices=options;inspect();render()},inspect(){inspect();render()}}
