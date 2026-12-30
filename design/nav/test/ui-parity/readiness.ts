@@ -149,6 +149,17 @@ export function accepted(edge: Edge) {
             ['GET listOffers 200  ','GET getPlatformRelease 200  ','GET listOffers 200  '])) return false;
     }
   }
+  if (edge.action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941') {
+    if (!edge.result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,[
+          '/dashboard/teams/fractalsynapse/marketplace?view=integrations'])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listIntegrations|getIntegration|listIntegrationPackageReleases) /.test(t)),
+        ['GET listIntegrationPackageReleases 200  limit','GET getIntegration 200  ','GET listIntegrations 200  limit',
+        'GET listIntegrationPackageReleases 200  limit','GET getIntegration 200  '])) return false;
+    }
+  }
   if (edge.action.integrationBrowse) {
     const step=edge.action.integrationBrowse;
     const scope=step==='private'||step==='hub'?step:'catalog';

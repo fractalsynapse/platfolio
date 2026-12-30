@@ -678,6 +678,12 @@ for (const [id,s] of Object.entries(screens)) {
     } else if (action.via!==undefined && action.control?.record==='listing') {
       assert.equal(s.scenario,'edition-create');
       assert.deepEqual(action.via,[{link:'Cancel',region:'content',screen:'dashboard-teams-product-engineering-publishing-d39e0da2'}]);
+    } else if (action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941' && action.via) {
+      assert.equal(id,'marketplace-integrations-github-enable-d698d859');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.via,[{link:'All integrations',region:'content',route:'team-marketplace',
+        path:'/dashboard/teams/fractalsynapse/marketplace?view=integrations'}]);
+      assert.deepEqual(action.control,{role:'link',name:'Northline DNS',region:'content'});
     } else if (action.via && action.destination==='marketplace-workbench-releases-0-4-0-deploy-7398223c') {
       assert.equal(id,'marketplace-starter-web-releases-0-1-0-deploy-f6c59171');
       assert.equal(action.label,'Choose a workspace');

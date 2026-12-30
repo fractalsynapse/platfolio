@@ -35,7 +35,7 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
       // A missing catalog release and a visible release restricted to spokes
       // have different recovery paths. Reuse the reviewed Northline version.
       const versions=item.id==='northline' && scenario==='store-hub-northline-unavailable' ? []
-        : item.id==='northline' && scenario==='store-hub-northline-blocked' ? ['0.9.2']
+        : item.id==='northline' && ['store-hub-northline-blocked','store-hub-github-enable'].includes(scenario) ? ['0.9.2']
         : (publicCatalog||mode==='official'||mode==='public') ? ['1.3.0'] : ['1.4.0','1.3.0','1.2.0'];
       const available=versions.map((version):Release=>({id:item.id+'-'+version,version,package:name,
         publisher,sdk,publishedAt:time,placement:hub.has(item.id)?'hub_and_spokes':'spokes_only',

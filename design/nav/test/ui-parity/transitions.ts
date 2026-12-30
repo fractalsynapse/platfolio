@@ -1000,6 +1000,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941') {
+    if (world?.installation.role!=='hub' || path!==catalog.screens[action.destination]?.url ||
+        requests.join()!=='200' || methods.join()!=='GET' ||
+        !await page.getByText('@northline/dns@0.9.2',{exact:true}).isVisible() ||
+        !await page.getByText('Unavailable on the hub',{exact:true}).isVisible() ||
+        await page.locator('main form[method=post]').count()) throw Error('Incorrect Northline restriction');
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.integrationBrowse) {
     if (path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200')
       throw Error('Incorrect integration navigation');

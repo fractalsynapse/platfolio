@@ -27890,6 +27890,12 @@ screens:
     evidence:
       - "Confirm an exact package and scope before activation."
     actions:
+      - label: "Review Northline DNS availability"
+        destination: marketplace-integrations-northline-dns-hub-blocked-d5402941
+        kind: open
+        via:
+          - {link: All integrations, region: content, route: team-marketplace, path: /dashboard/teams/fractalsynapse/marketplace?view=integrations}
+        control: {role: link, name: Northline DNS, region: content}
       - label: "Installed"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
         kind: open
