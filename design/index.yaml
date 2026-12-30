@@ -254,6 +254,8 @@ workflows:
       - owner-setup
       - account-emails
       - account-password
+      - marketplace-release
+      - account
     entry: keycloak-sign-in
     screens:
       - keycloak-sign-in
@@ -305,6 +307,9 @@ workflows:
       - realms-platfolio-protocol-openid-connect-auth-spoke-07343792
       - realms-platfolio-protocol-openid-connect-auth-spoke-github-sign-in-2846b076
       - realms-platfolio-protocol-openid-connect-auth-spoke-linked-hub-option-3306ee21
+      - marketplace-starter-web-releases-0-1-0-0e07c9e2
+      - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
+      - dashboard-account-4d4a04b5
     operations:
       - createContinuation
       - getSession
@@ -685,6 +690,7 @@ workflows:
       - receipt
       - operation
       - marketplace-pairing-review
+      - workspace
     entry: dashboard-teams-fractalsynapse-c58a1a61
     screens:
       - dashboard-teams-fractalsynapse-c58a1a61
@@ -723,6 +729,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
       - dashboard-operations-enroll-studio-marketplace-verified-d239b7d2
       - dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed
+      - dashboard-ee4d911e
     operations:
       - getSetup
       - setSetupChoice
@@ -1091,6 +1098,8 @@ workflows:
       - sign-in
       - owner-setup
       - installation-admin
+      - workspace
+      - new-spoke
     entry: dashboard-teams-fractalsynapse-c58a1a61
     screens:
       - dashboard-teams-fractalsynapse-c58a1a61
@@ -1150,6 +1159,8 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622
     operations:
       - getSpoke
       - getSpokePackage
@@ -1224,6 +1235,9 @@ workflows:
       - deployment
       - environment
       - marketplace
+      - account
+      - workspace
+      - team
     entry: marketplace-field-notes-9cb3a33f
     screens:
       - marketplace-field-notes-9cb3a33f
@@ -1274,6 +1288,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
     operations:
       - getPlatformRelease
       - beginConnection
@@ -1318,6 +1335,8 @@ workflows:
       - operation
       - deployment
       - environment
+      - team
+      - app
     entry: dashboard-teams-product-engineering-apps-510aa6c7
     screens:
       - dashboard-teams-product-engineering-apps-510aa6c7
@@ -1380,6 +1399,9 @@ workflows:
       - dashboard-teams-workspace-apps-new-integration-github-import-scope-mismatch-893a3c12
       - dashboard-teams-workspace-apps-new-integration-github-import-verified-f6e45a18
       - dashboard-teams-workspace-apps-new-integration-github-repository-38b1b11b
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
     operations:
       - prepareApp
       - getConfiguration
@@ -1442,6 +1464,9 @@ workflows:
       - deployment
       - configuration
       - marketplace
+      - account
+      - workspace
+      - team
     entry: marketplace-field-notes-9cb3a33f
     screens:
       - marketplace-field-notes-9cb3a33f
@@ -1515,6 +1540,9 @@ workflows:
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
     operations:
       - getPlatformRelease
       - getCoverage
@@ -2815,7 +2843,11 @@ workflows:
       - dashboard-operations-verify-workbench-identity-next-0d1056df
       - dashboard-operations-verify-workbench-identity-next-role-mismatch-58fd0ba3
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
     operations:
+      - listRestorePoints
+      - getOperation
+      - requestCheckpoint
       - listBindings
       - listProvidedServices
       - planBindingChange
@@ -3293,6 +3325,10 @@ workflows:
       - deployment
       - review-plan
       - operation
+      - team
+      - app
+      - environment
+      - deployments
     entry: dashboard-teams-product-engineering-marketplace-b75ee433
     screens:
       - dashboard-teams-product-engineering-marketplace-b75ee433
@@ -3333,6 +3369,10 @@ workflows:
       - dashboard-operations-retain-field-notes-023-private-upstream-verified-deae791e
       - dashboard-operations-retain-shared-identity-130-public-upstream-de32b6bf
       - dashboard-operations-retain-shared-identity-130-public-upstream-verified-9b4f01cc
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
     operations:
       - getReceipt
       - retainRelease
@@ -3410,6 +3450,7 @@ workflows:
       - dashboard-changes-stage-field-notes-023-retained-db4a45f2
       - dashboard-operations-acquire-field-notes-022-52c500af
       - dashboard-operations-stage-field-notes-022-b4afaf2f
+      - dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
     operations:
       - getCoverage
       - acquireRelease
@@ -3799,7 +3840,11 @@ workflows:
       - dashboard-operations-resume-workbench-staging-96af84af
       - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-operations-resume-workbench-staging-verify-sign-in-5aa4fd3a
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
     operations:
+      - listRestorePoints
+      - getOperation
+      - requestCheckpoint
       - getEnvironment
       - listBindings
       - planEnvironmentChange
@@ -4785,6 +4830,10 @@ workflows:
       - marketplace-listing
       - review-plan
       - operation
+      - team
+      - workspace
+      - home
+      - marketplace
     entry: dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
     screens:
       - dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
@@ -4844,6 +4893,10 @@ workflows:
       - dashboard-changes-refund-pf-1048-39a8db45
       - dashboard-operations-refund-pf-1048-dc0b23ba
       - dashboard-operations-refund-pf-1048-fee-pending-999d3fcf
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
+      - home-c14cecec
+      - marketplace-214020aa
     operations:
       - getSeller
       - beginSellerOnboarding
@@ -5141,6 +5194,8 @@ workflows:
       - review-plan
       - operation
       - notifications
+      - team
+      - workspace
     entry: dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
     screens:
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
@@ -5202,6 +5257,8 @@ workflows:
       - dashboard-notifications-9cb0fcfc
       - dashboard-notifications-hub-a37fefb7
       - dashboard-notifications-unread-marketplace-08168521
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
     operations:
       - listSubscriptions
       - quoteOffer
@@ -5455,6 +5512,9 @@ workflows:
       - feedback-thread
       - home
       - marketplace
+      - account
+      - workspace
+      - team
     entry: proposals-e9ed4fb3
     screens:
       - proposals-e9ed4fb3
@@ -5585,6 +5645,9 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-funding-reversed-ac80ba59
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
     operations:
       - listReviewQueue
       - setTechnicalReview
