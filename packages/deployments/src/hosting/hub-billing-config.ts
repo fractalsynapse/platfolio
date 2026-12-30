@@ -31,6 +31,9 @@ const separateCheckoutTeams = ({ buyerTeamId, sellerTeamId }: z.infer<z.ZodObjec
   buyerTeamId !== sellerTeamId;
 
 export const ReleaseCheckoutPilotSchema = z.strictObject({ ...checkoutTeams, ...checkoutOffer }).refine(separateCheckoutTeams);
+export const FirstPartyReleaseCheckoutSchema = z.strictObject({
+  kind: z.literal('first_party_release'), ...checkoutTeams, ...checkoutOffer,
+}).refine(separateCheckoutTeams);
 const coverageOffer = z.strictObject({ ...checkoutOffer, buyerTeamId: checkoutTeamId });
 export const CoverageCheckoutPilotSchema = z.strictObject({
   kind: z.literal('sandbox_coverage'), sellerTeamId: checkoutTeamId,
@@ -45,6 +48,7 @@ export const ConnectCheckoutPilotSchema = z.strictObject({
 export interface MarketplaceCheckoutPolicy {
   paused: boolean;
   pilot?: z.infer<typeof ReleaseCheckoutPilotSchema>;
+  firstPartyRelease?: z.infer<typeof FirstPartyReleaseCheckoutSchema>;
   coveragePilot?: z.infer<typeof CoverageCheckoutPilotSchema>;
   connectPilot?: z.infer<typeof ConnectCheckoutPilotSchema>;
 }
