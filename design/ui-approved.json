@@ -15411,27 +15411,27 @@
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/1440/light": {
       "pixels": "c0edcd0bcea2357d50e56ef1c3197f02ce565ca3d7b573ee5e3cd392576fb0f1",
-      "semantics": "370decbc2053503a58b1623fa10e7bd9c339197f93247d12949e1b42d1e51e85"
+      "semantics": "4c83253422e96542f18bf72c100708b5e5c76fc0c1212811b3dadbda1962c447"
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/1440/dark": {
       "pixels": "d13f9ce47cd4ea149624784f719eb2cecd7b3b6b6bc6b207e7b9f7d1f8219607",
-      "semantics": "6c0b7fac5f2738e5521ecec8f120989a58a3051756c20bfc60112877f84a2d6b"
+      "semantics": "7d555643b5e380ae8406d23d8c3d4c8d2feddf2c068bad4aa3f387555ae3d861"
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/768/light": {
       "pixels": "97c5851bdb6dee220bef09cb3747c9b89ba8d9c1bb4f7576ce9dc15029292006",
-      "semantics": "da20006dc4b361965f564f87a627a4342249ef79fd06d3fe8f43abcc2b4deadf"
+      "semantics": "5409eedcfc07881aa03828c63d00da14c3cc97ad2cf6208a5775f62ab96ce592"
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/768/dark": {
       "pixels": "3efe95a1d9567aec5af802ee92a41953806adadd90e5a1dc0557283a217acc5c",
-      "semantics": "743907ddb6de3c1e781a2ecb6a3ebfe838a5bca684e3b25fcfb83d15fff3e6c6"
+      "semantics": "639537c5c4c26130c67b6d9c5a230f1e9aea842d0d72990e2be9aae1663cef93"
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/360/light": {
       "pixels": "323118e71b446d4f98c80d2863635897e4de5f5fd48ad56b9bd4074d98edbf7e",
-      "semantics": "7f24e2de89099413fb174519d750314e75cea5bbc490f7c0124bd74f9128fc8b"
+      "semantics": "af2193dcc284c7570a74d89dc5efe0f402f85aa56aea36221fec6084e8f1d9bf"
     },
     "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4/360/dark": {
       "pixels": "d799e83a9cfebb4d706e20892363d3063fea77664ef870de887c16373e146233",
-      "semantics": "dbd6ba5da4a5c5c65ee959a00708147126787a96084317baf4a63d759177d021"
+      "semantics": "c66ccc93dab10d41711a465e2bcb73fe0950bebaff1487a6f2942fe0c3edc924"
     },
     "dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301/1440/light": {
       "pixels": "ec698b34cef0d261cea8c2b6880369919d54d10dc9bc10b5bf141c6ee53814c2",
@@ -26369,6 +26369,13 @@
         "managed-app-team-treeseed-release",
         "managed-app-team-treedx-listing",
         "managed-app-team-treedx-release"
+      ]
+    },
+    {
+      "revision": "5f0ed5b1ab4340fcdb7c4c833ff576d727d59ec0",
+      "reason": "Resolve release notes in the active team. Inverting only that URL restores prior semantics with identical pixels and components.",
+      "screens": [
+        "dashboard-teams-product-engineering-apps-new-configure-market-532e33b4"
       ]
     }
   ]
