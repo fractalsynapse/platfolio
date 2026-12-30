@@ -13071,6 +13071,10 @@ screens:
       - "Field Notes · Order PF-1048 · review seller refund"
       - "Waiting for Stripe to confirm the original refund."
     actions:
+      - label: "Refresh after Stripe confirms the customer refund"
+        kind: open
+        destination: dashboard-operations-refund-pf-1048-fee-pending-999d3fcf
+        refundObservation: customer-refunded
       - label: "View plan"
         destination: dashboard-changes-refund-pf-1048-39a8db45
         kind: open

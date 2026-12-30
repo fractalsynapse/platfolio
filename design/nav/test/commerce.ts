@@ -56,6 +56,8 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await click('Approve change');
   const waiting='Waiting for Stripe to confirm the original refund.';
   await expect(main).toContainText(waiting,{timeout:15000});
+  await expect(main.getByRole('heading',{name:'Seller refund',exact:true})).toBeVisible();
+  await expect(main.locator('.title-status .status-chip')).toHaveText('Awaiting confirmation');
   const receipt=main.locator('li').filter({hasText:'The payment and fee are reconciled.'});
   await expect(receipt).toHaveCount(1);
   await expect(receipt.locator('span')).toHaveText('Unconfirmed');
@@ -77,7 +79,10 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await processor('fee-reversed');
   await expect(receipt.locator('span')).toHaveText('Verified');
   await expect(main).not.toContainText('still pending');
-  expect((await frame.goto(seller))?.status()).toBe(200);
+  await expect(main.locator('.title-status .status-chip')).toHaveText('Verified');
+  await link('Seller and offers');
+  await expect(main.getByRole('heading',{name:'Seller and offers',exact:true})).toBeVisible();
+  expect(frame.url()).toBe(seller);
   await expect(main.locator('li').filter({hasText:'Refund · Paid · $1.00'})).toHaveCount(1);
   await expect(main.locator('li').filter({hasText:'Fee · Reversed · $0.10'})).toHaveCount(1);
 }

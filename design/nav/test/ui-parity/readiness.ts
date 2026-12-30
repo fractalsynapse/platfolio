@@ -123,6 +123,18 @@ export function accepted(edge: Edge) {
             [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
     }
   }
+  if (edge.action.refundObservation) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['GET']) ||
+          !isDeepStrictEqual(trip.requests,[200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOperation ')),
+            ['GET getOperation 202  ','GET getOperation 202  '])) return false;
+    }
+  }
   if (edge.action.label==='Review refund' || edge.action.label==='Refund payment') {
     const review=edge.action.label==='Review refund';
     const result=edge.result;

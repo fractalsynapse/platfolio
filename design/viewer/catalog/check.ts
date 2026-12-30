@@ -373,6 +373,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.refundObservation!==undefined) {
+      assert.equal(action.refundObservation,'customer-refunded');
+      assert.equal(s.scenario,'job-refund-pf-1048');
+      assert.equal(screens[action.destination]?.scenario,'job-refund-pf-1048-fee-pending');
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.equal(action.kind,'open');
+    }
     if (action.focusDraftTitle!==undefined || action.label==='Edit draft') {
       assert.equal(action.focusDraftTitle,true);
       assert.equal(action.label,'Edit draft');

@@ -864,6 +864,22 @@ async function runCase(
       observations.add('Relay failure missing');
     if (statuses[0] !== statuses[1] || statuses.some((n) => !n || n >= 400))
       record.notes.push('HTTP web/design ' + statuses.join('/'));
+    if (s.scenario==='job-refund-pf-1048' || s.scenario==='job-refund-pf-1048-fee-pending') {
+      for (const page of [web,nav]) {
+        const main=page.locator('main');
+        const fee=s.scenario.endsWith('fee-pending');
+        const note=fee?'Stripe confirmed the customer refund. The marketplace fee is still pending.':
+          'Waiting for Stripe to confirm the original refund.';
+        if (!await main.getByRole('heading',{name:'Seller refund',exact:true}).isVisible() ||
+            !await main.getByText(note,{exact:true}).isVisible() ||
+            !await main.getByText('Awaiting confirmation',{exact:true}).isVisible() ||
+            !await main.getByText('Unconfirmed',{exact:true}).isVisible() ||
+            /launch|Railway/i.test(await main.innerText()) ||
+            await main.locator('form,button[name=action]').count() ||
+            await main.getByRole('link',{name:'Seller and offers',exact:true}).getAttribute('href')!=='/dashboard/teams/fractalsynapse/seller')
+          throw Error('Unexpected seller refund progress, controls or scope');
+      }
+    }
     if (s.scenario?.startsWith('managed') && statuses.some((status) => status !== 200))
       observations.add('Managed state must reach a successful product document');
     if (ballotStudy && s.scenario==='priorities-edit') {
@@ -1075,6 +1091,14 @@ async function runCase(
           method:'POST',headers:{origin:design},body:action.inboxEvent,
         });
         if (response.status!==204 || !notifyRelease(run.state)) throw Error('Unexpected marketplace release delivery');
+      }
+      if (action.refundObservation) {
+        const response=await fetch(design+prefix+'/events/refund',{
+          method:'POST',headers:{origin:design},body:action.refundObservation,
+        });
+        const {refundEvent}=await import('../../../fixtures/operations/commerce.ts');
+        if (response.status!==204 || !refundEvent(run.state,action.refundObservation))
+          throw Error('Customer settlement was not recorded on both sides');
       }
       if (action.healthEvent) {
         const event=action.healthEvent;

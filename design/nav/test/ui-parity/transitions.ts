@@ -341,6 +341,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await prepare(page,target,[],async()=>{throw Error('Unexpected ballot mutation')});
     if (new URL(page.url()).pathname!==prefix+target.url) throw Error('Wrong review address');
   }
+  if (action.refundObservation) {
+    const before=page.url();
+    const main=page.locator('main');
+    if (!await main.getByText(decisionScenarios['job-refund-pf-1048'].note,{exact:true}).isVisible())
+      throw Error('Expected original refund pending');
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (page.url()!==before || response?.status()!==200 || response.request().redirectedFrom() ||
+        response.request().method()!=='GET' || !await main.getByText('Awaiting confirmation',{exact:true}).isVisible() ||
+        !await main.getByText(decisionScenarios['job-refund-pf-1048-fee-pending'].note,{exact:true}).isVisible() ||
+        world?.commerce.settlements.filter(row=>row.kind==='refund' && row.orderId==='pf-1048').length!==1 ||
+        world.change?.operation?.state!=='uncertain') throw Error('Wrong fee-pending receipt');
+    return {status:'refund received',path:new URL(before).pathname.slice(prefix.length),requests:[200],methods:['GET']};
+  }
   if (action.focusDraftTitle) {
     const path='/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014';
     const address=new URL(page.url());
@@ -2932,7 +2945,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -3147,6 +3160,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
     action.control?.name==='Retry cold redeploy' && left.status==='renewal recovered' && right.status==='renewal recovered' ||
     action.serviceEvent==='storage-connected' && left.status==='service refreshed' && right.status==='service refreshed' ||
+    action.refundObservation && left.status==='refund received' && right.status==='refund received' ||
     action.launchConsent && left.status==='launch authorized' && right.status==='launch authorized' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
