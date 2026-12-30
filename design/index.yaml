@@ -29444,6 +29444,13 @@ screens:
     evidence:
       - "The Product Engineering catalog distinguishes hosted apps, shared services and starters."
     actions:
+      - label: Start from the Starter Web receipt
+        destination: managed-app-starter-configure
+        kind: open
+        control: {role: link, name: Start from this release, region: content}
+        via:
+          - {link: Acquisitions, region: context, route: receipts, path: /dashboard/teams/product-engineering/marketplace/acquisitions}
+          - {link: Starter Web 0.1.0, region: content, route: receipt, path: /dashboard/teams/product-engineering/marketplace/acquisitions/starter-web}
       - label: TreeSeed
         destination: managed-app-team-treeseed-listing
         kind: open

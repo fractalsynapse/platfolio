@@ -467,6 +467,15 @@ for (const [id,s] of Object.entries(screens)) {
         ...(services?[{link:'Configure deployment',screen:'managed-app-install',region:'content'}]:[])
       ]);
       assert.deepEqual(action.control,{role:'link',region:'content',name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
+    } else if (action.label==='Start from the Starter Web receipt') {
+      assert.equal(id,'managed-app-catalog');
+      assert.equal(action.destination,'managed-app-starter-configure');
+      assert.deepEqual(action.control,{role:'link',name:'Start from this release',region:'content'});
+      const path=contract.routes.receipts!.path.replace('{teamSlug}','product-engineering');
+      assert.deepEqual(action.via,[
+        {link:'Acquisitions',region:'context',route:'receipts',path},
+        {link:'Starter Web 0.1.0',region:'content',route:'receipt',path:path+'/starter-web'},
+      ]);
     } else if (action.serviceEvent==='alternative-connected') {
       assert.deepEqual(action.via,[
         {link:'Configuration',region:'content',route:'configuration',path:screens['managed-app-install']!.url!.split('?')[0]},

@@ -71,6 +71,19 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.label==='Start from the Starter Web receipt') {
+    const result=edge.result;
+    const path='/dashboard/teams/product-engineering/marketplace/acquisitions';
+    if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,['managed-app-starter-configure']) ||
+        !isDeepStrictEqual(result.visited,[path,path+'/starter-web'])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (trace.some(line=>!line.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(line=>/^GET (listReceipts|getReceipt|listConnections) /.test(line)),
+            ['GET listReceipts 200  limit','GET getReceipt 200  ','GET getReceipt 200  ','GET listConnections 200  integrationId']))
+        return false;
+    }
+  }
   if (edge.action.serviceEvent) {
     const result=edge.result;
     const via=edge.action.via?.map(step=>'screen' in step?step.screen:step.path)??[];
