@@ -26424,6 +26424,30 @@
     "fractal-first-integration-submit/360/dark": {
       "pixels": "67fa246b76f635ee5918efa9e477b527965bbd677e05d4976366056c89ee9eff",
       "semantics": "59f293fc61ad09c2db488ae46d93c0c8523c38eebf514222bed04646d40a68ee"
+    },
+    "starter-web-production-add-domain/1440/light": {
+      "pixels": "37c5b94a7b6a8256b33207df75ba01e51182c42720ff652be71fc2c46a652d61",
+      "semantics": "1362fe0f5c228047518f0f8fe92278b163bc139877031139331da4c4f690fb11"
+    },
+    "starter-web-production-add-domain/1440/dark": {
+      "pixels": "63554f77137af8cb439b9265840f45c94eaf2cb07c913bb8131eb2ce9a79ede5",
+      "semantics": "2a5daaac2e65b43d0678259ff9b52592dfb0ad081e6670e06de6687b558a5e01"
+    },
+    "starter-web-production-add-domain/768/light": {
+      "pixels": "1d4b0b54030dd8cca8b43b65b3bf1a031dc98006bf427836f038f63560cde7d5",
+      "semantics": "6117b8d5e44c81de1683a5aaeb8352b48f1cff112f322fcb7b87c2fbe0e20f48"
+    },
+    "starter-web-production-add-domain/768/dark": {
+      "pixels": "5e79934888a4819c239430b5b463be5f3394889360c060751e2cf8d9140b4cf6",
+      "semantics": "2b422feb8da2fb3cc3838057895117ed0d2bc20d1f3b255b667a67a42a0c1b76"
+    },
+    "starter-web-production-add-domain/360/light": {
+      "pixels": "566d9bdfcde2d7fcb6197d1d2bdb7acc74d39e677cc83c91d9530f1be20cd96c",
+      "semantics": "18516158d5133ea41104f2d962f27295e5b22efeabe4eb05064c225b09f3b78a"
+    },
+    "starter-web-production-add-domain/360/dark": {
+      "pixels": "f71174bb6cf0b3bbfefe38bef306858b16213b71190ff804e5c58b2e49c573e6",
+      "semantics": "70c145ed56182e25e8558f6da10cba2ca8a5788d9532abc6e10ccac34654fb4a"
     }
   },
   "semanticRevisions": [
@@ -26833,6 +26857,13 @@
       "reason": "Opening the first submission retains the empty publisher history in both applications.",
       "screens": [
         "fractal-first-integration-submit"
+      ]
+    },
+    {
+      "revision": "169980f3be34842c93b5cebc4517ed188539cf39",
+      "reason": "The add-domain link retains Starter Web production and its verified DNS records.",
+      "screens": [
+        "starter-web-production-add-domain"
       ]
     }
   ]

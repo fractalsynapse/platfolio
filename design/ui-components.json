@@ -60502,6 +60502,12 @@
     "fractal-first-integration-submit/768/light": 1220,
     "fractal-first-integration-submit/768/dark": 1220,
     "fractal-first-integration-submit/360/light": 1221,
-    "fractal-first-integration-submit/360/dark": 1221
+    "fractal-first-integration-submit/360/dark": 1221,
+    "starter-web-production-add-domain/1440/light": 771,
+    "starter-web-production-add-domain/1440/dark": 771,
+    "starter-web-production-add-domain/768/light": 772,
+    "starter-web-production-add-domain/768/dark": 772,
+    "starter-web-production-add-domain/360/light": 773,
+    "starter-web-production-add-domain/360/dark": 773
   }
 }
