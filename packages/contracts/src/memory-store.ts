@@ -2192,14 +2192,18 @@ export class MemoryStore implements Store {
     if (!subscription) throw new Error('Development period has no matching subscription.');
     const key = JSON.stringify([subscription.teamId, subscription.projectId, period.cycleStart]);
     const previous = this.developmentPeriods.get(key);
-    if ((previous && !isDeepStrictEqual({ ...previous, payment: period.payment, ...(period.netPaidCredits === undefined ? {} : { netPaidCredits: period.netPaidCredits }) }, period)) ||
-      [...this.developmentPeriods].some(([id, r]) => id !== key && r.scope === period.scope && r.invoiceRef === period.invoiceRef)) {
+    const { payment: _payment, netPaidCredits: _units, late: _late, ...identity } = period;
+    if (previous) {
+      const { payment: _priorPayment, netPaidCredits: _priorUnits, late: _priorLate, ...priorIdentity } = previous;
+      if (!isDeepStrictEqual(identity, priorIdentity)) throw new Error('The development invoice does not match the stored billing period.');
+      if (previous.payment === 'refunded' || (previous.payment === 'paid' &&
+        (period.payment === 'unpaid' || period.payment === 'paid' && previous.netPaidCredits !== undefined &&
+          period.netPaidCredits !== undefined && previous.netPaidCredits <= period.netPaidCredits))) return;
+    }
+    if ([...this.developmentPeriods].some(([id, row]) => id !== key && row.scope === period.scope && row.invoiceRef === period.invoiceRef)) {
       throw new Error('The development invoice does not match the stored billing period.');
     }
-    if (previous?.payment === 'refunded' || (previous?.payment === 'paid' &&
-      (period.payment === 'unpaid' || period.payment === 'paid' && previous.netPaidCredits !== undefined &&
-        period.netPaidCredits !== undefined && previous.netPaidCredits < period.netPaidCredits))) return;
-    this.developmentPeriods.set(key, period);
+    this.developmentPeriods.set(key, previous?.late ? { ...period, late: true } : period);
   }
 
   async getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string) {

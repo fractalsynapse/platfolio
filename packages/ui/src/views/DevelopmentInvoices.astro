@@ -17,14 +17,15 @@ const date=(value:string)=>new Date(value).toLocaleDateString('en-US',{timeZone:
 const current=selected && selected.periodStartsAt===budget.startsAt && selected.periodEndsAt===budget.endsAt;
 ---
 <nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href={base}>Development subscriptions</a> / <a href={base+'?invoice=all'}>Development invoices</a>
+  <a href={base}>Priority credits</a> / <a href={base+'?invoice=all'}>Development invoices</a>
 </nav>
 <WorkspaceHeading title={selected?'Invoice '+selected.id:'Development invoices'} description={team.displayName}/>
 <div class="receipt"><div>
 {selected ? <>
   <section class="workspace-block panel">
     <h2>{selected.state==='open'?'Payment due':selected.state==='refunded'?'Invoice refunded':'Invoice paid'}</h2>
-    <p role="status">{selected.state==='open'?'Payment is required before this invoice can fund credits.':
+    <p role="status">{selected.creditFunding==='reconciliation_required'?'Payment arrived after this credit month closed. It needs billing reconciliation.':
+      selected.state==='open'?'Payment is required before this invoice can fund credits.':
       selected.state==='refunded'?'The invoice and prior allocations remain visible in credit history.':
       'Payment confirmed. Platfolio recorded one budget for this billing cycle.'}</p>
     {selected.paymentRecovery && current && <a class="button primary" href={selected.paymentRecovery.href}>Pay invoice on Stripe</a>}
@@ -36,7 +37,7 @@ const current=selected && selected.periodStartsAt===budget.startsAt && selected.
       <div><dt>Cycle starts</dt><dd>{selected.periodStartsAt && date(selected.periodStartsAt)} UTC</dd></div>
       <div><dt>Amount</dt><dd>{orderPrice(selected.amount)}</dd></div>
       <div><dt>Status</dt><dd>{status[selected.state] ?? selected.state}</dd></div>
-      <div><dt>Team credits</dt><dd>{selected.state==='refunded'?'Withdrawn for this period':selected.state==='open'?'No credits granted':'Granted for this period'}</dd></div>
+      <div><dt>Team credits</dt><dd>{selected.creditFunding==='reconciliation_required'?'Needs reconciliation':selected.state==='refunded'?'Withdrawn for this period':selected.state==='open'?'No credits granted':'Granted for this period'}</dd></div>
     </WorkspaceFacts>
     <a href={base+'?invoice=all'}>All invoices</a>
   </section>

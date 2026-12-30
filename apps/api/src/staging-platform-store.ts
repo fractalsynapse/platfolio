@@ -79,3 +79,18 @@ export async function enrollStagingPriorityTeam(connectionString: string, schema
     await db.end();
   }
 }
+
+export async function enablePriorityCreditProgram(connectionString: string, schema: string | undefined,
+  projectId: string, cutover: string) {
+  const table = '"' + safeSchema(schema) + '"."priority_credit_programs"';
+  const db = new Client({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 10000 });
+  await db.connect();
+  try {
+    const result = await db.query(`INSERT INTO ${table} AS program (project_id, cutover_at, open_enrollment)
+      VALUES ($1, $2, true) ON CONFLICT (project_id) DO UPDATE SET open_enrollment = true
+      WHERE program.cutover_at = EXCLUDED.cutover_at`, [projectId, cutover]);
+    if (result.rowCount !== 1) throw new Error('Use the existing priority-credit program cutover.');
+  } finally {
+    await db.end();
+  }
+}

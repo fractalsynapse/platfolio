@@ -10,7 +10,7 @@ import type { StripeDevelopment } from '../../control-plane/src/stripe-developme
 import { bindProtectedOperation } from './protected-operation.ts';
 
 type Model = components['schemas'];
-type Billing = Pick<ReturnType<typeof developmentSubscriptions>, 'quantityFor' | 'updateRenewal'> &
+type Billing = Pick<ReturnType<typeof developmentSubscriptions>, 'canQuoteQuantity' | 'updateRenewal'> &
   { scope: string; projectId: string; renewalTerms: StripeDevelopment['renewalTerms'] };
 type DevelopmentRenewalReview = {
   kind: 'development-renewal'; plan: Model['Plan']; subscriptionId: string;
@@ -58,9 +58,8 @@ export function bindCommerceRenewals(contract: ProductContract, context: KernelC
     const quantity = command.action === 'stop_renewal' ? 0 : command.paidCreditQuantity ?? 0;
     if (command.action === 'resume_renewal' ? observed.renews : !observed.renews) return stale;
     if (quantity > 0) {
-      const next = billing.quantityFor(quantity);
-      if (!next || command.offerId !== 'development-' + billing.projectId || command.offerRevision !== 1 ||
-          command.expectedPrice?.amountMinor !== next.plan.amountMinor || command.expectedPrice.currency !== 'usd') return stale;
+      if (!billing.canQuoteQuantity(quantity) || command.offerId !== 'development-' + billing.projectId || command.offerRevision !== 1 ||
+          command.expectedPrice?.amountMinor !== 50 * quantity || command.expectedPrice.currency !== 'usd') return stale;
     }
 
     const id = randomUUID();

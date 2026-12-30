@@ -242,4 +242,32 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
     })).ok);
   }
   assert.equal(started.size, 3, 'both approved sandbox orders can start after the legacy pilot was used');
+
+  const firstPartyRelease = { ...approval, kind: 'first_party_release' as const, buyerTeamId: monthlyBuyerTeamId,
+    offerId: randomUUID() };
+  const firstPartyQuote = { id: firstPartyRelease.offerId, sellerTeamId: firstPartyRelease.sellerTeamId,
+    revision: 1, offer: { ...terms, releaseAccessOnly: true as const } };
+  assert.ok((await hub.store.saveMarketplaceOfferRevision(firstPartyQuote, 'seller')).ok);
+  const firstPartyPolicy = { paused: true, firstPartyRelease };
+  const checkoutRelease = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, firstPartyPolicy);
+  const buyRelease = (teamId = monthlyBuyerTeamId, revision = 1, offerId = firstPartyRelease.offerId) =>
+    checkoutRelease.begin(hub.store, teamId, 'buyer', { requestId: randomUUID(), offerId, revision, purpose: 'purchase' });
+  assert.equal((await buyRelease()).status, 503, 'paused');
+  firstPartyPolicy.paused = false;
+  assert.equal((await buyRelease(approval.buyerTeamId)).status, 503, 'wrong buyer');
+  assert.equal((await buyRelease(monthlyBuyerTeamId, 2)).status, 503, 'wrong revision');
+  assert.equal((await buyRelease(monthlyBuyerTeamId, 1, monthly.offerId)).status, 503, 'different offer');
+  assert.equal(checkoutRelease.canStartQuote(monthlyBuyerTeamId, { ...firstPartyQuote, offer: terms }), false, 'coverage excluded');
+  assert.equal(checkoutRelease.canStartQuote(monthlyBuyerTeamId, { ...firstPartyQuote,
+    offer: { ...firstPartyQuote.offer, price: { ...terms.price, amountMinor: 99 } } }), false, 'wrong price');
+  assert.equal(started.size, 3);
+  const newOrder = await buyRelease();
+  assert.equal(newOrder.status, 200, JSON.stringify(newOrder.body));
+  const result = MarketplaceCheckoutSchema.parse(newOrder.body);
+  assert.ok(result.state === 'order' && result.checkoutUrl);
+  assert.notEqual(result.order.id, first.order.id);
+  assert.deepEqual((await buyRelease()).body, newOrder.body, 'resume the same checkout');
+  assert.equal(started.size, 4);
+  assert.equal(await hub.store.reserveMarketplacePilotOrder(scope, first.order.id), true);
+  assert.equal(await hub.store.reserveMarketplacePilotOrder(scope, result.order.id), false);
 });

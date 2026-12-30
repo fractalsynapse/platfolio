@@ -8,11 +8,118 @@ production hub and spoke, and an attended transaction. Keep payments off
 until that approval. Production public checkout, subscriptions and Connect
 each need a separate go-live decision. [Release policy](../../docs/MAINTAINING.md#official-hub-and-private-spoke-release)
 
+## Full production checkout
+
+The production rollout supersedes the attended pilot. Use the existing live
+account for production and the existing sandbox account for staging. Remove the
+pilot buyer restriction, one-order reservation, and pilot price range from the
+full checkout policy. Preserve the reservation, order, receipt, and provider
+event history. Keep team ownership, approved seller bindings, exact quote
+revision, signed events, and provider reconciliation as checkout requirements.
+An approved live configuration with checkout open stays open through releases.
+
+Platfolio owns the offer terms. Stripe holds a reusable product for a first-party
+offer and a reusable price for each approved revision. Reconcile by stable
+identifiers before creating a product or price. Verify Stripe's account, mode,
+price, currency, and billing interval before Checkout uses the Price ID. A
+catalog mismatch blocks that checkout and preserves historical purchases.
+
+The first pilot used an inline Stripe Price. The live account read-back found
+zero active products and seven archived products, including the one associated
+with the fulfilled Shared Identity order. The restricted live integration key
+could read Products and received HTTP 403 when listing Prices. Record the
+product and price read-back for the published offer before opening full
+checkout. Leave the archived pilot objects linked to their original purchase.
+[Stripe products and prices](https://docs.stripe.com/products-prices/manage-prices)
+
+## Subscription design
+
+**Decision recorded December 30, 2026. Implementation pending.** Platfolio owns the
+offer, reviewed terms, payment-to-benefit mapping, and entitlement history. Stripe
+holds the corresponding billing catalog. Activating a reviewed paid platform offer
+reconciles the Stripe product for that platform and the reusable price for the exact
+offer revision. Priority credits use a first-party recurring USD unit price. Reconcile
+both catalogs by stable identifiers and verify the account, mode, currency, amount,
+and billing interval. Preserve historical orders, invoices, and the exact receipts
+from one-time purchases.
+
+### Priority credits
+
+- The buyer team owner enters through **Priority credits** in the team and sees the
+  current month's free, paid, reserved, and available credits. The same balance
+  funds proposal allocations and priority support.
+- A first purchase reviews a whole quantity at $0.50 each. Show **Due today**,
+  **Credits available after payment**, **Use by** with the UTC credit-month end,
+  and **Next renewal** with its amount and date. Collect the initial payment on
+  Stripe's hosted invoice and retain the UTC renewal boundary. The unit price and quantity apply
+  in full even when the first month is partial. For example, 50 credits purchased
+  mid-January cost $25 for January. If renewal stays on, Stripe bills the next $25
+  for February. The owner sees both charges and dates before proceeding.
+- The first payment funds the reviewed current UTC month. Record the payable credit
+  month on the reviewed intent and invoice binding. Revalidate the quote on checkout
+  start and when resuming. At rollover, require review of the new period for a new
+  checkout. Resolve an already issued invoice under its original binding.
+- A return from Checkout, an authorization, or a pending invoice leaves the budget
+  at its existing amount. When the signed event and provider read-back establish
+  cleared payment, match the account, mode, subscription, invoice, team, project,
+  unit price, quantity, amount, and credit period. Apply one grant per invoice
+  atomically with the budget revision. The owner can use the new balance in the
+  current month immediately. Duplicate or out-of-order events converge on the same
+  grant. Refresh an open ballot or support review if the balance revision changed.
+- Failed invoices add no units. Recovery pays the same invoice and funds the same
+  month while it is open. A payment confirmed for a closed month goes to billing
+  reconciliation. Unused credits expire at month end. A reviewed quantity change
+  adjusts the next eligible renewal, while zero stops renewal after the current
+  period. A refund reverses only its invoice's funded units and preserves the free
+  grant, other invoices, and historical records.
+
+### Platform subscriptions
+
+- The publisher approves the recurring terms and eligible releases. The buyer owner
+  reviews the seller, price, renewal terms, initial exact release, and what remains
+  available after coverage ends. Reuse the existing order on return or retry.
+- On verified first payment, issue the receipt for the exact initial release and set
+  the paid-through date. Active coverage allows the buyer to acquire eligible
+  successor releases. A verified renewal extends coverage. Acquisition and deployment
+  keep their exact version and digest even as coverage renews.
+- Stopping renewal preserves coverage through the paid-through date. A failed
+  renewal does not extend it. An applicable refund can change paid coverage under
+  the reviewed offer terms. The end of coverage blocks new covered acquisitions,
+  including versions published earlier that the buyer did not acquire.
+- The team keeps its exact acquisitions, receipts, deployment pins, and application
+  data. Running workloads continue. An authorized owner can redeploy or restore an
+  acquired version from the exact retained image and a compatible restore point,
+  including without the hub when the required artifacts, backups, and credentials
+  are already local. The order and receipt show acquired versions separately from
+  coverage and expose the existing scoped deploy or restore path.
+
+### Contract and screen review
+
+Keep the existing routes and team-owner boundaries. Update the matched sitemap,
+OpenAPI, MCP, and generated types with the implementation after reviewing these changes.
+
+| Surface | Required behavior |
+| --- | --- |
+| Team **Priority credits** and order | Use the existing subscriptions and order routes. The initial `quoteOffer` response needs separate current credit period dates, amount due now, and next renewal terms. `startCheckout` binds the reviewed price and current period under the existing idempotency key, and a stale period returns to review. `getOrder`, `listOrderInvoices`, `listSubscriptions`, and `getTeamCredits` separate pending payment, the funded balance, and scheduled renewal changes. Existing recurring terms keep their original interpretation. |
+| Proposal priorities and support review | Read the same revised, team- and project-scoped budget after the invoice has reconciled. Preserve unsaved work when a refreshed balance requires a new review. Credit balances, invoices, payment actions and private support details retain their existing authorization. |
+| Platform quote, order, receipt, and restore | Use the existing publishing review, `quoteOffer`, `startCheckout`, order and coverage renewal operations. Show the paid-through date and exact acquisitions independently. Confirm scoped acquisition and recovery operations continue from the same receipt after expiry. |
+| MCP | Preserve the matching authorization and side-effect rules. Keep provider checkout and renewal approvals with the interactive owner. Existing machine reads of acquired releases and recovery operations follow the same receipt-versus-coverage rule. |
+
+Use the [subscription workflow review](../mockups/README.md#subscription-workflow-review)
+for the screen references and the [acceptance checklist](../../docs/checklist.md#subscription-behavior-acceptance)
+for the new staging scenarios.
+
 ## 1. Prove the payment controls in staging
 
 Use Stripe's staging sandbox, including for every purchase before the separately approved live pilot. The hub has two controls. Stripe mode `off` starts the release without a payment provider. With a provider connected, `PLATFOLIO_STRIPE_CHECKOUT=paused` blocks Checkout session creation and URL issuance, while signed webhook intake, order read-back and fulfillment keep running. Existing Stripe links can still be used until they expire. Verify the active deployment has applied the pause everywhere, then expire open pilot sessions in Stripe and reconcile any completed while the pause was taking effect. [Stripe Checkout session expiration](https://docs.stripe.com/api/checkout/sessions/expire)
 
 Live checkout defaults to paused. An open pilot requires a restricted live key and `PLATFOLIO_STRIPE_RELEASE_PILOT` with `buyerTeamId`, `sellerTeamId`, `offerId`, `revision` and `amountMinor`. Approve separate buyer and seller teams, one first-party release offer and revision, and a price between $0.50 and $1.00 USD. A database reservation binds the Stripe account and mode to its first eligible order. Retries can recover that same order. Expiry, refunds, changing the approved offer, restarting, or toggling the flag cannot grant another order. The pilot has no runtime reset. The staging sandbox can use the same restriction for rehearsal.
+
+### First-party release checkout after the attended pilot
+
+Review one additional named buyer and the exact first-party release-access offer for the next attended sale. Set `kind: first_party_release` in the protected `PLATFOLIO_STRIPE_RELEASE_PILOT` object along with the existing buyer, seller, offer, revision, and amount fields. The seller must be the configured Hub publisher and the price remains $0.50–$1.00 USD for this rollout. Install the reviewed release with checkout paused. Open an attended window only after checking the merchant and operational controls in [section 4](#4-one-attended-live-purchase).
+
+Checkout reuses the buyer's open order and the Stripe session for that order. A provider-confirmed expired or failed checkout allows a new attempt with a fresh request ID. A buyer who already holds the release gets its original receipt. The completed pilot order, receipt and account-wide reservation remain in the database. Use the existing Orders and receipt screens for the authorized buyer. The standard Checkout response remains scoped to the authenticated team owner. [Checkout workflow](../workflows.md#buy-a-paid-release-or-eligible-service-offer)
 
 For hosted coverage acceptance, set the same configuration field to an object with `kind: sandbox_coverage`, `sellerTeamId`, and distinct `oneTime` and `monthly` objects. Each object identifies its `buyerTeamId`, exact active `offerId` and `revision`, and USD `amountMinor` from 50 to 100. Choose separate buyers for independent purchases of coverage on the same listing. These approvals apply only to the named buyers and first-party seller in sandbox mode. Set checkout to `open` for the rehearsal, then restore `paused` and the prior pilot configuration. Signed events and read-back remain enabled while checkout is paused. The one-time offer supports manual renewal after coverage ends. When a monthly test buyer has no preconfigured test-clock customer, Platfolio creates one for the order and reuses it on checkout retry. Monthly renewal and cancellation use the Stripe subscription. [Stripe billing tests](https://docs.stripe.com/billing/testing)
 

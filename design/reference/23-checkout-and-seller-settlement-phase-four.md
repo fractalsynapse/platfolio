@@ -10,8 +10,11 @@ before applying the exact pin in its own environment.
 ## 4C — Verify the buyer journey, expiry, and refunds in staging
 
 The staging pilot used Stripe sandbox and a private spoke to exercise purchase,
-recovery, and the effect of access changes on retained releases. Expiry can end
-online coverage. Local retained versions remain available for recovery.
+recovery, and the effect of access changes on retained releases. Ending coverage
+blocks new covered acquisitions once the paid-through date passes. An existing
+exact acquisition and its receipt stay with the buyer team. The team can keep
+running that version and redeploy or restore it from verified retained artifacts,
+including with the hub unavailable. [Subscription design](24-production-commerce-rollout.md#subscription-design)
 Use the [production pilot controls](24-production-commerce-rollout.md)
 for any future live rehearsal.
 

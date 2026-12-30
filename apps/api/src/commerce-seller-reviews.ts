@@ -48,14 +48,15 @@ function offerView(quote: MarketplaceOfferRevision, sellerHandle: string, releas
 }
 
 export function bindCommerceSellerReviews(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
-  connect?: StripeConnect, firstParty?: { teamId: string; sandboxScope?: string }) {
+  connect?: StripeConnect, firstParty?: { teamId: string; coverageScope?: string;
+    syncCatalog?: (offer: MarketplaceOfferRevision) => Promise<string> }) {
   const { store } = context;
 
   const connected = (teamId: string) => connect?.teamId === teamId ? connect : undefined;
   const paymentScope = (teamId: string) => firstParty?.teamId === teamId
-    ? firstParty.sandboxScope ?? 'marketplace:first-party-release'
+    ? firstParty.coverageScope ?? 'marketplace:first-party-release'
     : connected(teamId)?.provider.scope;
-  const releasePilot = (teamId: string) => firstParty?.teamId === teamId && !firstParty.sandboxScope;
+  const releasePilot = (teamId: string) => firstParty?.teamId === teamId && !firstParty.coverageScope && !firstParty.syncCatalog;
 
   function canActivate(terms: MarketplaceOfferRevision) {
     if (!releasePilot(terms.sellerTeamId)) return true;
@@ -239,20 +240,35 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
     if (command.kind === 'disconnect') {
       if (!sellerBound || !await store.setMarketplaceSellerScope(saved.teamId, processor.provider.scope, false)) return stale;
     } else if (command.kind === 'offer') {
-      if (command.terms.offer.available) {
-        if (!canActivate(command.terms) || !await publication(command.terms)) return stale;
-        const offer = command.terms.offer;
-        if (offer.kind === 'service') return stale;
-        if (offer.connectedSeller) {
-          if (!sellerBound || !binding?.enabled) return stale;
-          const seller = await processor.status().catch(() => undefined);
-          if (!seller) return unavailable;
-          if (seller.state !== 'ready' || seller.merchant?.name !== offer.connectedSeller.name ||
-              seller.merchant.supportUrl !== offer.connectedSeller.supportUrl) return stale;
+      const applied = await store.withMarketplacePaymentExecution('catalog-offer/' + command.terms.id, async () => {
+        const current = await store.getMarketplaceOffer(command.terms.id);
+        if (!current || current.sellerTeamId !== saved.teamId) return stale;
+        if (current.revision === command.terms.revision) {
+          return (await store.saveMarketplaceOfferRevision(command.terms, saved.actorId)).ok ? { status: 200 as const } : stale;
         }
-      }
-      const result = await store.saveMarketplaceOfferRevision(command.terms, saved.actorId);
-      if (!result.ok) return stale;
+        if (current.revision + 1 !== command.terms.revision) return stale;
+        if (command.terms.offer.available) {
+          if (!canActivate(command.terms) || !await publication(command.terms)) return stale;
+          const offer = command.terms.offer;
+          if (offer.kind === 'service') return stale;
+          if (offer.connectedSeller) {
+            if (!sellerBound || !binding?.enabled) return stale;
+            const seller = await processor.status().catch(() => undefined);
+            if (!seller) return unavailable;
+            if (seller.state !== 'ready' || seller.merchant?.name !== offer.connectedSeller.name ||
+                seller.merchant.supportUrl !== offer.connectedSeller.supportUrl) return stale;
+          } else if (firstParty?.teamId === saved.teamId && firstParty.syncCatalog) {
+            try {
+              await firstParty.syncCatalog(command.terms);
+            } catch {
+              return unavailable;
+            }
+          }
+        }
+        const result = await store.saveMarketplaceOfferRevision(command.terms, saved.actorId);
+        return result.ok ? { status: 200 as const } : stale;
+      });
+      if (applied?.status !== 200) return applied ?? unavailable;
     } else {
       if (!sellerBound) return missing;
       const refund = await store.withMarketplacePaymentExecution(command.orderId, async () => {

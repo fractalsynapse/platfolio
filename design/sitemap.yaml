@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.51
+version: 0.1.52
 governance:
   state: versioned
   initialApproval:
@@ -829,16 +829,18 @@ routes:
     feature: commerce
     continuation: The provider return resolves the buyer team and order on the hub. Fulfillment uses provider-confirmed evidence.
     description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
-      the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
+      the next charge separately. Ending coverage preserves acquired versions for running and recovery.
+      Cancelling renewal is a reviewed change. An eligible unpaid invoice
       opens its own payment recovery across a verified provider handoff.
   subscriptions:
-    label: Development subscriptions
+    label: Priority credits
     path: /dashboard/teams/{teamSlug}/development
     parent: team
     role: hub
     access: team_owner
-    description: Show free and invoice-funded credits, current and next paid quantity, invoice status,
-      and scoped recovery. Quote recurring additions at the approved per-credit price.
+    description: Show free and invoice-funded priority credits, available balance, current and next paid
+      quantity, and scoped invoice recovery. An immediate first-payment quote shows the charge due now,
+      the credit period end, and the next renewal. Confirmed payment funds the current period.
     operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
     feature: commerce
   seller:
