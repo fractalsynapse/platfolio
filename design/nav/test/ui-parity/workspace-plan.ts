@@ -1,0 +1,49 @@
+import { isDeepStrictEqual } from 'node:util';
+import { catalog } from '../../../viewer/catalog/index.ts';
+import type { World } from '../../../fixtures/entities/world.ts';
+
+const base='dashboard-teams-fractalsynapse-spokes-';
+// These are the three pairs already explicitly grouped as a single plan
+// or receipt by the design contract. Never infer aliases by matching pixels.
+const pairs={
+  create:['new-integration-launch-review-71db9876','new-server-runner-review-fc87d0b1'],
+  update:['studio-lab-server-runner-update-b191caa8','studio-sandbox-integration-update-review-a45a875d'],
+  apply:['new-integration-launch-verified-9223346d','product-engineering-integration-launch-verified-37ef99c3'],
+};
+type Step=keyof typeof pairs;
+export function workspacePair(step:Step,target:string,matches:string[]) {
+  const pair=pairs[step].map(key=>base+key);
+  return target===pair[0] && isDeepStrictEqual(matches,pair) &&
+    catalog.comparisons.some(group=>group.states.some(row=>isDeepStrictEqual(row,pair)));
+}
+
+export function workspaceWrites(step:Step) {
+  if (step==='apply') return ['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest '];
+  return [step==='create'
+    ? 'POST planSpokeChange 201 action,hostingConnectionId,name,packageReleaseId,providerWorkspace '
+    : 'POST planSpokeChange 201 action,expectedReleaseId,packageReleaseId,spokeId '];
+}
+
+export function workspaceProof(w:World, step:Step) {
+  const update=step==='update';
+  const change=w.change;
+  const plan=change?.plan;
+  const scope=plan?.scope;
+  const workspace=w.spokes.filter(s=>s.id==='studio-sandbox');
+  if (!change || !plan || !scope || w.installation.role!=='hub' ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') ||
+      plan.id!==(update?'update':'launch')+'-studio-sandbox' ||
+      plan.action!==(update?'update':'launch')+'_private_workspace' ||
+      !isDeepStrictEqual(scope,{installationId:w.installation.id,teamId:'fractalsynapse',spokeId:'studio-sandbox'}) ||
+      plan.approval!=='human' || plan.blockers.length || plan.proposed?.releaseId!=='studio-next' ||
+      plan.proposed.digest!=='sha256:'+'3'.repeat(64) || plan.proposed.sourceCommit!=='b'.repeat(40) ||
+      plan.changes[0]!=='Install Platfolio 0.1.3 in internal-platfolio.') return false;
+  if (step!=='apply') return !change.operation && !change.approval && (update
+    ? workspace.length===1 && workspace[0]?.packageReleaseId==='studio-release' && workspace[0].state==='succeeded'
+    : workspace.length===0);
+  return workspace.length===1 && workspace[0]?.packageReleaseId==='studio-next' &&
+    workspace[0].state==='succeeded' && workspace[0].site==='https://studio-sandbox.studio.example' &&
+    change.approval?.digest===plan.digest && change.approval.planId===plan.id &&
+    change.operation?.state==='succeeded' && !change.operation.blockers.length &&
+    change.operation.planId===plan.id && isDeepStrictEqual(change.operation.scope,scope);
+}

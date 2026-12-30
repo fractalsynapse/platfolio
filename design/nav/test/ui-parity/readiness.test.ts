@@ -320,3 +320,28 @@ test('authenticated public visits require approved content on both pages and a r
   for (const change of [{entry:'other'},{bodies:[pin.body,'other']},{hashes:['a','b']}])
     assert.ok(!accepted({...edge,result:{...result,publicEvidence:{...publicEvidence,...change}}}));
 });
+
+test('workspace approval evidence only joins the exact reviewed launch pair',async()=>{
+  const {workspacePair,workspaceProof}=await import('./workspace-plan.ts');
+  const {world}=await import('../../../fixtures/entities/world.ts');
+  const {startLaunch}=await import('../../../fixtures/operations/launch.ts');
+  const pair=['dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d',
+    'dashboard-teams-fractalsynapse-spokes-product-engineering-integration-launch-verified-37ef99c3'];
+  assert.ok(workspacePair('apply',pair[0]!,pair));
+  assert.ok(!workspacePair('create',pair[0]!,pair));
+  assert.ok(!workspacePair('apply',pair[1]!,pair));
+  assert.ok(!workspacePair('apply',pair[0]!,pair.slice(1)));
+  assert.ok(!workspacePair('apply',pair[0]!,[...pair,'other']));
+  const review=world('launch-review','http://127.0.0.1');
+  startLaunch(review);
+  assert.ok(workspaceProof(review,'create'));
+  assert.ok(!workspaceProof(review,'apply'));
+  assert.ok(!workspaceProof(review,'update'));
+  review.change!.plan.proposed!.digest='sha256:'+'0'.repeat(64);
+  assert.ok(!workspaceProof(review,'create'));
+  const update=world('launch-update','http://127.0.0.1');
+  startLaunch(update);
+  assert.ok(workspaceProof(update,'update'));
+  update.change!.plan.scope.spokeId='other';
+  assert.ok(!workspaceProof(update,'update'));
+});

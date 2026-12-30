@@ -1,3 +1,4 @@
+import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -35,6 +36,16 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.workspacePlan) {
+    const step=edge.action.workspacePlan;
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    const id=(step==='update'?'update':'launch')+'-studio-sandbox';
+    if (!proof || !edge.contracts || !workspacePair(step,edge.action.destination,proof.matches) ||
+        !edge.result || !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,['workspace-plan:'+id+':'+step])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),workspaceWrites(step))) return false;
+    }
+  }
   if (edge.action.authenticatedPublic) {
     const proof=edge.result && 'publicEvidence' in edge.result && edge.result.publicEvidence;
     const pin=publicBodies[edge.action.destination];

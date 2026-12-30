@@ -1,3 +1,4 @@
+import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
@@ -609,6 +610,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.label==='Launch another workspace') {
+    const input=page.locator('main input[name=name]');
+    if (path!=='/dashboard/teams/fractalsynapse/spokes/new' || methods.join()!=='GET' || requests.join()!=='200' ||
+        heading!=='Launch private workspace' || !await input.isEditable() || await input.inputValue()!=='' ||
+        await input.getAttribute('placeholder')!=='studio-sandbox')
+      return {status:'wrong launch form',path,heading};
+    // Reproduce the approved editable draft. Nothing is submitted here.
+    await input.fill('studio-sandbox');
+    await input.blur();
+    if (!await page.getByRole('button',{name:'Review launch',exact:true}).isEnabled())
+      throw Error('Draft cannot be reviewed');
+  }
   if (action.firstAdministrator) {
     const review=await page.locator('main').innerText();
     if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || heading!=='Review production deployment' ||
@@ -722,6 +735,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.observeThrough==='succeeded' && world?.scenario.startsWith('launch-')) {
     const op=world.change?.operation;
+    if (action.control?.name==='Approve and launch') {
+      const sites=world.spokes.filter(s=>s.id==='studio-sandbox');
+      if (op?.planId!=='launch-studio-sandbox' || sites.length!==1 || sites[0]?.state!=='succeeded' ||
+          sites[0]?.site!=='https://studio-sandbox.studio.example' || heading!=='Private workspace ready' ||
+          await page.getByRole('link',{name:'View private workspace',exact:true}).getAttribute('href')!=='/dashboard/teams/fractalsynapse/spokes/studio-sandbox')
+        return {status:'wrong launch result',path,heading};
+    }
     if (op?.state!=='succeeded' || op.scope.teamId!=='fractalsynapse' || op.scope.spokeId!=='studio-sandbox' ||
         op.blockers.length || world.spokes.find(s=>s.id==='studio-sandbox')?.packageReleaseId!=='studio-next')
       return {status:'wrong workspace update result',path,heading};
@@ -1508,7 +1528,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.reviewRailway) {
+    if (action.workspacePlan) {
+      if (!world || !workspaceProof(world,action.workspacePlan) ||
+          !workspacePair(action.workspacePlan,id,destinationAudit.matches) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          ![left,right].every(r=>r.requests?.join()===(action.workspacePlan==='apply'?'303,200,200,200,200':'303,200')))
+        throw Error('Unexpected workspace plan or receipt '+JSON.stringify(destinationAudit));
+      visited.push('workspace-plan:'+world.change!.plan.id+':'+action.workspacePlan);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.reviewRailway) {
       if (!railwayReceipt(id,action.reviewRailway,siblings,destinationAudit.matches) ||
           ![left,right].every(result=>result.requests?.join()==='303,200' && result.heading==='Railway'))
         throw Error('Unexpected Railway receipt or review intent');

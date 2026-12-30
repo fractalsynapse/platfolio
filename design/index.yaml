@@ -17150,6 +17150,7 @@ screens:
     actions:
       - label: "Review launch"
         destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-review-71db9876
+        workspacePlan: create
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/compact-dark.webp
@@ -17189,7 +17190,10 @@ screens:
     actions:
       - label: "Approve launch"
         destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+        workspacePlan: apply
         kind: submit
+        control: {role: button, name: Approve and launch}
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/integration-launch-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/integration-launch-review/compact-light.webp
@@ -17268,7 +17272,10 @@ screens:
     actions:
       - label: "Approve launch"
         destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+        workspacePlan: apply
         kind: submit
+        control: {role: button, name: Approve and launch}
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-light.webp
@@ -17287,6 +17294,7 @@ screens:
     actions:
       - label: "Review update"
         destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        workspacePlan: update
         kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/compact-dark.webp
@@ -17387,6 +17395,7 @@ screens:
     actions:
       - label: "Review update"
         destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        workspacePlan: update
         kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp
@@ -17427,6 +17436,7 @@ screens:
     actions:
       - label: "Review update"
         destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        workspacePlan: update
         kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp
@@ -17468,6 +17478,8 @@ screens:
       - label: "Launch another workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
+        via: [{link: Fractal Synapse, region: content, screen: dashboard-teams-fractalsynapse-c58a1a61}]
+        control: {role: link, name: Launch private workspace, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/blocked/compact-light.webp
@@ -17650,6 +17662,7 @@ screens:
     actions:
       - label: "Review update"
         destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        workspacePlan: update
         kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/reconnect/compact-dark.webp
@@ -17670,6 +17683,8 @@ screens:
       - label: "Launch another workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
+        via: [{link: Fractal Synapse, region: content, screen: dashboard-teams-fractalsynapse-c58a1a61}]
+        control: {role: link, name: Launch private workspace, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/removal-pending/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/removal-pending/compact-light.webp
@@ -17709,6 +17724,8 @@ screens:
       - label: "Launch another workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
+        via: [{link: Fractal Synapse, region: content, screen: dashboard-teams-fractalsynapse-c58a1a61}]
+        control: {role: link, name: Launch private workspace, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/compact-light.webp

@@ -315,6 +315,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.control?.role,'link',id);
       assert.equal(screens['managed-app-access']?.url,path('configuration')+'?view=app-access');
       assert.equal(screens['managed-app-dependencies']?.url,path('environment')+'/dependencies');
+    } else if (action.via!==undefined && action.label==='Launch another workspace') {
+      assert.ok(['launch-blocked','launch-retired','launch-removing'].includes(s.scenario!));
+      assert.equal(action.kind,'open');
+      assert.equal(s.url,'/dashboard/teams/fractalsynapse/spokes/studio-sandbox');
+      assert.equal(screens[action.destination]?.scenario,'launch-configure');
+      assert.deepEqual(action.via,[{link:'Fractal Synapse',region:'content',screen:'dashboard-teams-fractalsynapse-c58a1a61'}]);
+      assert.deepEqual(action.control,{role:'link',name:'Launch private workspace',region:'content'});
     } else if (action.via!==undefined) {
       if (!action.promotionReview) {
         assert.ok(action.via.length && action.control?.role==='link',id);
@@ -527,6 +534,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.label,'Select team');
       assert.equal(action.kind,'open');
     }
+    if (action.workspacePlan!==undefined) {
+      const [sources,to,label,kind]={
+        create:[['launch-configure'],'launch-review','Review launch','submit'],
+        update:[['launch-ready','launch-signed-in','launch-access','launch-reconnect'],'launch-update','Review update','open'],
+        apply:[['launch-review','launch-placement'],'launch-launched','Approve launch','submit'],
+      }[action.workspacePlan] as [string[],string,string,string];
+      assert.ok(sources.includes(s.scenario!),id);
+      assert.equal(screens[action.destination]?.scenario,to,id);
+      assert.equal(action.kind,kind,id);
+      assert.equal(action.label,label,id);
+      assert.equal(action.observeThrough,action.workspacePlan==='apply'?'succeeded':undefined,id);
+      assert.ok(!action.expectedHeading && !action.expectedState,id);
+    }
     if (action.authenticatedPublic!==undefined) {
       assert.equal(action.authenticatedPublic,true);
       assert.equal(action.kind,'open');
@@ -605,6 +625,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Redeploy the current pin'});
       assert.equal(action.destination,'dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6');
       assert.equal(s.url,screens[action.destination]?.url);
+    } else if (action.observeThrough !== undefined && ['launch-placement','launch-review'].includes(s.scenario!)) {
+      assert.equal(s.url,'/dashboard/changes/launch-studio-sandbox',id);
+      assert.equal(action.kind,'submit',id);
+      assert.deepEqual(action.control,{role:'button',name:'Approve and launch'},id);
+      assert.equal(action.observeThrough,'succeeded',id);
+      assert.equal(screens[action.destination]?.scenario,'launch-launched',id);
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/launch-studio-sandbox',id);
     } else if (action.observeThrough !== undefined && ['launch-update','launch-update-review'].includes(s.scenario!)) {
       assert.equal(s.url,'/dashboard/changes/update-studio-sandbox',id);
       assert.equal(action.kind,'submit',id);

@@ -4,6 +4,9 @@ import { submittedDecision,recordDecision } from './decisions.ts';
 import { denied,missing,ok,problem } from './response.ts';
 const teamId='fractalsynapse';
 const time='2026-12-26T15:24:00Z';
+// The installed fixture remembers its original Railway workspace. The
+// update request contains only the spoke and release IDs, never placement.
+const originalWorkspace='internal-platfolio';
 const base='/dashboard/teams/'+teamId+'/spokes/';
 const installers:Model['SpokePackage'][]=['0.1.3','0.1.2'].map((version,index)=>({
   id:index?'studio-release':'studio-next',version,summary:'Site, identity, secret storage and registry.',
@@ -16,7 +19,7 @@ function evidence(origin:string,rel:string,result:NonNullable<Model['Observation
 export function startLaunch(w:World) {
   if (!w.scenario.startsWith('launch-')) return;
   const step=w.scenario.slice(7);
-  w.access.byTeam.get(teamId)!.find(row=>row.id==='railway')!.allowedResources=['internal-platfolio'];
+  w.access.byTeam.get(teamId)!.find(row=>row.id==='railway')!.allowedResources=[originalWorkspace];
   const workspace=w.spokes.find(s=>s.id==='studio-sandbox')!;
   if (['configure','review','placement','connect','host','grant'].includes(step)) w.spokes.splice(w.spokes.indexOf(workspace),1);
   if (['connect','grant'].includes(step)) {
@@ -38,7 +41,7 @@ export function startLaunch(w:World) {
   if (update||['review','placement','launched','verified','resume'].includes(step)) {
     if (!update && w.spokes.includes(workspace)) w.spokes.splice(w.spokes.indexOf(workspace),1);
     launchOperation(w,'planSpokeChange',{teamId},{name:workspace.id,action:update?'update':'launch',spokeId:workspace.id,
-      packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:'internal-platfolio'});
+      packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:originalWorkspace});
     if (['launched','verified','updated','resume'].includes(step)) {
       // A resumed launch has a project record before the site has verified.
       if (step==='resume') w.spokes.push({id:workspace.id,name:workspace.name,state:'verifying',packageReleaseId:'studio-next'});
@@ -69,6 +72,8 @@ export function launchOperation(w:World,op:string,path:Record<string,string>,bod
   const connection=w.access.byTeam.get(teamId)?.find(row=>row.id===body.hostingConnectionId && row.status==='verified');
   if (launch && (!connection||!connection.allowedResources?.includes(body.providerWorkspace!))) return denied;
   if (body.action==='update' && current?.packageReleaseId!==body.expectedReleaseId) return expired;
+  const placement=body.action==='update' && current?.id==='studio-sandbox' && w.scenario.startsWith('launch-')
+    ? originalWorkspace : body.providerWorkspace;
   const label=remove?'Remove workspace':launch?'Launch workspace':'Update workspace';
   const back=base+(launch?'new':id);
   const origin=w.installation.origin;
@@ -76,7 +81,7 @@ export function launchOperation(w:World,op:string,path:Record<string,string>,bod
   w.change=submittedDecision(w.installation,time,{id:body.action+'-'+id,scope:{installationId:w.installation.id,teamId,spokeId:id},
     action:body.action+'_private_workspace',back,record:{target:id,submit:label,proof:remove?'Workspace removed.':'Site and identity verified.',
       changes:remove?['Remove the managed project.','Keep the workspace record and its history.']:
-        ['Install Platfolio '+target!.version+' in '+(body.providerWorkspace??'the original Railway project')+'.',launch?'Create the site and local owner.':'Preserve application pins and persistent volumes.']},
+        ['Install Platfolio '+target!.version+' in '+(placement??'the original Railway project')+'.',launch?'Create the site and local owner.':'Preserve application pins and persistent volumes.']},
     // The operation page reads the reserved workspace before the provider
     // finishes. Only completion makes the site address available.
     onState:state=>{
