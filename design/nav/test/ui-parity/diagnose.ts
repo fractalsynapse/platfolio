@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
+import { matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
@@ -47,6 +47,7 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     if (!catalog.workflows[id]) throw Error('Lost workflow '+id);
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
+  const coverage={screens:0,focusedScreens:0,actions:0,confirmed:0,failed:0,uncaptured:0,stale:0};
   for (const [id,s] of Object.entries(catalog.screens)) {
     if (!values.actions) throw Error('Supply --actions <browser action report>');
     const local=focused.get(id);
@@ -57,8 +58,21 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
       if (item.id!==id || !item.discovery || item.errors.length) throw Error('Missing paired inventory for '+id);
       pairs.set(id,item.discovery);
     }
-    edges.set(id,rows.filter(row=>accepted(row) && s.actions!.some(a=>
-      JSON.stringify(a)===JSON.stringify(row.action))).map(row=>row.action.destination));
+    const matched=matchActions(s.actions!,rows);
+    const confirmed:string[]=[];
+    coverage.screens++;
+    coverage.focusedScreens+=Number(!!local);
+    coverage.stale+=matched.stale;
+    for(const row of matched.rows) {
+      coverage.actions++;
+      if(!row) coverage.uncaptured++;
+      else if(!accepted(row)) coverage.failed++;
+      else {
+        coverage.confirmed++;
+        confirmed.push(row.action.destination);
+      }
+    }
+    edges.set(id,confirmed);
   }
   const cache=new Map<string,Lead[]>();
   function neighbors(key:string) {
@@ -129,6 +143,10 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     }
     for (const path of bridges(w.entry,w.screens,key=>edges.get(key)!))
       console.log(id,path.join(' → '));
+  }
+  if (previous) {
+    console.error('Action diagnostics across catalog (mixed captures, not a fresh gate) · '+JSON.stringify(coverage));
+    if(coverage.stale || coverage.uncaptured) process.exitCode=1;
   }
   if (previous) console.error('Workflow diagnostics · '+JSON.stringify(totals));
   process.exitCode??=0;

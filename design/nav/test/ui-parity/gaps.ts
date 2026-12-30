@@ -91,3 +91,15 @@ export function missingChanges(members:string[],previouslyMissing:string[],missi
     addedUnreachable:missing.filter(id=>!members.includes(id)),
   };
 }
+
+// A report can predate a new screen, label or interaction contract.
+// Consume each observation at most once and never credit stale definitions.
+export function matchActions<A,E extends {action:A}>(declared:A[],observed:E[]) {
+  const unused=[...observed];
+  const rows=declared.map(action=>{
+    const key=JSON.stringify(action);
+    const index=unused.findIndex(row=>JSON.stringify(row.action)===key);
+    return index<0?undefined:unused.splice(index,1)[0];
+  });
+  return {rows,stale:unused.length};
+}

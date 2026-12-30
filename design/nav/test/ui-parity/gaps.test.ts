@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { missingChanges, gaps, bridges, leads } from './gaps.ts';
+import { matchActions, missingChanges, gaps, bridges, leads } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -50,5 +50,15 @@ test('diagnostic paths prefer proven detours and never turn a shared URL into an
 test('separate regressions from new disconnected members without losing either gap',()=>{
   assert.deepEqual(missingChanges(['root','old','blocked'],['blocked'],['old','blocked','new']),{
     lost:['old'],addedUnreachable:['new'],
+  });
+});
+
+test('focused graph evidence is consumed once and cannot cover a changed action',()=>{
+  const a={label:'Open',destination:'form'};
+  const b={label:'Save',destination:'receipt'};
+  const old={label:'Save',destination:'form'};
+  const read={action:a};
+  assert.deepEqual(matchActions([b,a,a],[read,{action:old}]),{
+    rows:[undefined,read,undefined],stale:1,
   });
 });
