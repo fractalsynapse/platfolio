@@ -492,7 +492,18 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.firstAdministrator,'jordan@example.test');
       assert.deepEqual(action.control,{role:'button',name:'Review deployment'});
     }
-    if (action.watchDeployment!==undefined || action.destination==='managed-app-progress' || action.destination==='managed-app-ready') {
+    if (action.watchLifecycle!==undefined) {
+      const waiting=action.watchLifecycle==='waiting';
+      const resume=s.scenario==='resume-verifying';
+      assert.equal(s.scenario,resume?'resume-verifying':waiting?'restore-waiting':'restore-verifying',id);
+      assert.equal(action.kind,waiting?'submit':'open');
+      assert.equal(action.watchLifecycle,waiting?'waiting':'verifying');
+      assert.equal(action.observeThrough,waiting?'verifying':'succeeded');
+      assert.equal(action.expectedHeading,resume?'Resume verified':waiting?'Verifying checkpoint restore':'Restore verified');
+      assert.equal(screens[action.destination]?.scenario,resume?'resume-verified':waiting?'restore-verifying':'restore-verified');
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.ok(!action.control && !action.expectedState);
+    } else if (action.watchDeployment!==undefined || action.destination==='managed-app-progress' || action.destination==='managed-app-ready') {
       const watch=action.destination==='managed-app-ready';
       assert.equal(action.watchDeployment,watch?true:undefined,id);
       assert.equal(action.destination,watch?'managed-app-ready':'managed-app-progress',id);
@@ -533,7 +544,13 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(seed?.phase,action.observeThrough,id);
       }
     }
-    if (action.progressEvent !== undefined) {
+    if (action.progressEvent==='rollback-verified') {
+      assert.equal(s.scenario,'rollback-verifying');
+      assert.equal(action.destination,'rollback-verified');
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.equal(action.control?.name,'Refresh status');
+      assert.equal(action.expectedHeading,'Image rollback verified');
+    } else if (action.progressEvent !== undefined) {
       const [before,after]={uncertain:['applying','uncertain'],applying:['queued','applying'],verifying:['applying','verifying'],succeeded:['verifying','verified']}[action.progressEvent];
       assert.equal(s.scenario,'promotion-'+before,id);
       assert.equal(screens[action.destination]?.scenario,'promotion-'+after,id);

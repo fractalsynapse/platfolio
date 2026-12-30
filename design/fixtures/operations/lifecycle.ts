@@ -149,6 +149,15 @@ export function tick(change:Change|undefined,id:string) {
 
 // A worker observation can precede a manual status read. Only advance a
 // previously approved operation by one step, using the normal poll model.
+export function progressObservation(change:Change|undefined, event:string) {
+  if (event!=='rollback-verified') return promotionObservation(change,event);
+  if (!change || change.plan.action!=='rollback_images' || change.plan.id!=='rollback-field-notes-021' ||
+      change.operation?.state!=='verifying' || change.operation.planId!==change.plan.id ||
+      change.approval?.planId!==change.plan.id || change.approval.digest!==change.plan.digest ||
+      change.operation.blockers.length || change.plan.proposed?.releaseId!=='0.2.1') return false;
+  tick(change,change.operation.id);
+  return change.environment.applied?.digest===change.plan.proposed.digest;
+}
 export function promotionObservation(change:Change|undefined, event:string) {
   const job=change?.operation;
   if (!job || !change?.approval || change.plan.action!=='promote_release' ||

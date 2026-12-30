@@ -1,6 +1,6 @@
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { pollResponses } from './transitions.ts';
-import { tick, promotionObservation } from '../../../fixtures/operations/lifecycle.ts';
+import { tick, progressObservation } from '../../../fixtures/operations/lifecycle.ts';
 import { observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
@@ -864,8 +864,8 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/progress',{
           method:'POST',headers:{origin:design},body:event,
         });
-        if (response.status!==204 || !promotionObservation(run.state.change,event))
-          throw Error('Unexpected promotion progress');
+        if (response.status!==204 || !progressObservation(run.state.change,event))
+          throw Error('Unexpected operation progress');
       }
       if (action.fieldObservation) {
         const event=action.fieldObservation;

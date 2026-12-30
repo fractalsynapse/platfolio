@@ -124,7 +124,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const retry=action.control?.name==='Retry cold redeploy';
     if (retry && (before.search!=='?attention=1' || new URL(page.url()).search ||
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
-    const phases=action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
+    const phases=action.watchLifecycle==='waiting' ? ['verifying'] as const :
+      action.watchLifecycle==='verifying' ? ['succeeded'] as const :
+      action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
     for (const stage of phases) {
       await page.waitForLoadState('load');
       if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
@@ -158,6 +160,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (stage===action.observeThrough) break;
     }
     return undefined;
+  }
+  if (action.watchLifecycle) {
+    const before=new URL(page.url());
+    const change=world?.change;
+    const start=change?.operation;
+    const waiting=action.watchLifecycle==='waiting';
+    if (!change || !start || start.state!==action.watchLifecycle ||
+        !['restore','resume'].includes(change.plan.action) || start.planId!==change.plan.id ||
+        change.approval?.digest!==change.plan.digest || change.approval?.planId!==change.plan.id ||
+        waiting!==start.blockers.some(b=>b.code==='provider_authorization_required') ||
+        before.pathname!==prefix+'/dashboard/operations/'+start.id || before.search)
+      return {status:'wrong lifecycle phase'};
+    const failure=await watch(before.pathname,before);
+    if (failure) return failure;
+    const heading=await page.locator('main h1').innerText();
+    if (page.url()!==before.href || heading!==action.expectedHeading || await page.locator('[data-preview-error]').count() ||
+        change.operation?.blockers.length || change.operation?.state!==action.observeThrough)
+      return {status:'incorrect lifecycle result',heading};
+    return {status:'lifecycle observed',heading,path:before.pathname.slice(prefix.length)};
   }
   if (action.watchDeployment) {
     const before = new URL(page.url());
@@ -1114,8 +1135,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
-  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.watchDeployment || action.progressEvent || action.reviewObservation) && source!==action.destination &&
-      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.progressEvent || action.reviewObservation)) {
+  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+      url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -1159,6 +1180,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));

@@ -12919,6 +12919,8 @@ screens:
       - label: "Check Railway approval"
         destination: dashboard-operations-restore-workbench-staging-verifying-1f559c29
         kind: submit
+        watchLifecycle: waiting
+        observeThrough: verifying
         expectedHeading: "Verifying checkpoint restore"
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/compact-dark.webp
@@ -12959,6 +12961,8 @@ screens:
       - label: "View verified restore"
         destination: dashboard-operations-restore-workbench-staging-verified-38a27421
         kind: open
+        watchLifecycle: verifying
+        observeThrough: succeeded
         expectedHeading: "Restore verified"
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/verifying/compact-dark.webp
@@ -12982,6 +12986,8 @@ screens:
       - label: "Inspect resumed workloads"
         destination: dashboard-operations-resume-workbench-staging-verified-d18d1fca
         kind: open
+        watchLifecycle: verifying
+        observeThrough: succeeded
         expectedHeading: "Resume verified"
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/compact-dark.webp
@@ -13028,6 +13034,7 @@ screens:
       - label: "Retry verification"
         destination: dashboard-operations-resume-workbench-staging-96af84af
         kind: submit
+        control: {role: button, name: Retry lifecycle check}
         expectedHeading: "Verifying the saved deployment"
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/verify-sign-in/compact-dark.webp
@@ -13321,6 +13328,7 @@ screens:
         destination: rollback-verified
         kind: open
         control: {"role":"link","name":"Refresh status"}
+        progressEvent: rollback-verified
         expectedHeading: "Image rollback verified"
     references:
       compact-dark: dashboard/operations/rollback-field-notes-021/compact-dark.webp
