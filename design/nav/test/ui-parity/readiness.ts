@@ -71,6 +71,26 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.teamEvent || edge.action.reviewOwner || edge.action.control?.record==='invitation') {
+    const event=edge.action.teamEvent;
+    const result=edge.result;
+    const id=edge.action.destination;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],event?['team:'+event]:[])) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const response=result[side];
+      if (trace.some(t=>!t.startsWith('GET ')) || !('path' in response) ||
+          response.path!==catalog.screens[id]?.url || !('methods' in response) ||
+          !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual(response.requests,[200])) return false;
+      if (event==='sandbox-running') {
+        if (!trace.includes('GET getSpoke 200  ') || !trace.includes('GET getSpokePackage 200  teamId')) return false;
+      } else if (edge.action.reviewOwner || event==='ownership-transferred') {
+        if (!trace.includes('GET listMembers 200  ') ||
+            trace.filter(t=>t==='GET getMember 200  ').length!==(edge.action.reviewOwner?1:0)) return false;
+      } else if (trace.filter(t=>t==='GET listInvitations 200  ').length!==(event==='invited-again'?1:2)) return false;
+    }
+  }
   if (edge.action.label==='Pay invoice on Stripe') {
     const id=edge.action.destination;
     if (!edge.contracts || !edge.result?.destinationAudit ||

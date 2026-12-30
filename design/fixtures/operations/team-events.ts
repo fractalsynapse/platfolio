@@ -1,0 +1,59 @@
+import type {World} from '../entities/world.ts';
+
+export const teamEvents={
+  'invite-withdrawn':['dashboard-invitations-empty-7b89d768','empty'],
+  'invite-expired':['dashboard-invitations-expired-7e30c52a','expired'],
+  'ownership-transferred':['dashboard-teams-fractalsynapse-members-member-1be8e999','member'],
+  'sandbox-running':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4','active'],
+  'invited-again':['dashboard-invitations-4727bc95','invited'],
+} as const;
+export type TeamEvent=keyof typeof teamEvents;
+
+export function observeTeam(w:World,event:TeamEvent) {
+  const team=w.teams.find(t=>t.id==='fractalsynapse');
+  if (w.installation.role!=='hub') return false;
+  if (event==='invited-again') {
+    // Another owner ends the old membership and invites this verified
+    // address back. Preserve the independent Open Tools invitation.
+    const roster=w.members.get('fractalsynapse');
+    const self=roster?.find(m=>m.id===w.session.subjectId);
+    const email=w.session.verifiedPrimaryEmail;
+    if (w.scenario!=='member' || team?.role!=='member' || !roster || self?.role!=='member' ||
+        !roster.some(m=>m.id!==w.session.subjectId && m.role==='owner') || !email ||
+        w.invitations.length!==1 || w.invitations[0]?.teamId!=='open-tools') return false;
+    w.teams.splice(w.teams.indexOf(team),1);
+    roster.splice(roster.indexOf(self),1);
+    w.invitations.unshift({id:'rejoin',teamId:team.id,teamDisplayName:team.displayName,
+      address:email,role:'member',status:'pending',delivery:'sent'});
+    return true;
+  }
+  if (event==='invite-expired') {
+    const invitation=w.invitations.find(i=>i.id==='welcome');
+    if (w.scenario!=='invited' || team || invitation?.teamId!=='fractalsynapse' ||
+        invitation.status!=='pending' || invitation.address!==w.session.verifiedPrimaryEmail) return false;
+    invitation.status='expired';
+    return true;
+  }
+  if (w.scenario!=='hub' || team?.role!=='owner') return false;
+  if (event==='invite-withdrawn') {
+    const invite=w.invitations.find(i=>i.id==='welcome');
+    if (!invite || invite.address!==w.session.verifiedPrimaryEmail || invite.status!=='pending' ||
+        invite.teamId!=='open-tools' || w.teams.some(t=>t.id===invite.teamId)) return false;
+    w.invitations.splice(w.invitations.indexOf(invite),1);
+    return true;
+  }
+  if (event==='ownership-transferred') {
+    const members=w.members.get(team.id);
+    const owner=members?.find(m=>m.id===w.session.subjectId);
+    const successor=members?.find(m=>m.id==='sam');
+    if (owner?.role!=='owner' || successor?.role!=='member') return false;
+    successor.role='owner';
+    owner.role=team.role='member';
+    return true;
+  }
+  const workspace=w.spokes.find(s=>s.id==='studio-sandbox');
+  if (event!=='sandbox-running' || !workspace || workspace.state!=='failed' || workspace.site || workspace.packageReleaseId!=='studio-release')
+    return false;
+  workspace.state='succeeded';
+  return true;
+}

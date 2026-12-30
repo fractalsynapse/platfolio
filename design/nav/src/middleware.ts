@@ -1,4 +1,5 @@
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
+import {observeTeam} from '../../fixtures/operations/team-events.ts';
 import {observeService} from '../../fixtures/managed/events.ts';
 import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
@@ -85,6 +86,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text();
     if (!screen.actions?.some(a=>a.reviewObservation===event)) return new Response(null,{status:400});
     return new Response(null,{status:observeReview(w,event)?204:409});
+  }
+  if (path==='/events/team' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const name=await ctx.request.text();
+    const event=screen.actions?.find(a=>a.teamEvent===name)?.teamEvent;
+    if (!event) return new Response(null,{status:400});
+    return new Response(null,{status:observeTeam(w,event)?204:409});
   }
   if (path==='/events/revoke-membership' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

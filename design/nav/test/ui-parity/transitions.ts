@@ -469,6 +469,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.getByRole('row')
       .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]')})
+    : action.control?.record==='invitation' || action.teamEvent==='invite-expired'
+    ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})})
     : action.control?.record==='purchase'
     ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
     : action.control?.record==='listing'
@@ -934,6 +936,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !job.evidence.some(e=>e.source==='application' && e.result===(failed?'failed':'verified')))))
       throw Error('Incorrect renewal result '+JSON.stringify({heading,requests,methods,state:job?.state}));
     return {status:retry?'renewal recovered':'ambiguous destination',path,heading,requests,methods};
+  }
+  if (action.teamEvent || action.reviewOwner || action.control?.record==='invitation') {
+    if (path!==catalog.screens[action.destination]?.url || after.hash || requests.join()!=='200' ||
+        methods.join()!=='GET' || world?.installation.role!=='hub') throw Error('Wrong team return '+path);
+    if (action.teamEvent==='invite-expired' && (await page.getByRole('button',{name:'Accept invitation'}).count() ||
+        !await page.getByText('Invitation expired',{exact:true}).isVisible())) throw Error('Stale invitation is actionable');
+    const role=page.locator('main select[name=role]');
+    if (action.reviewOwner) {
+      const {follow:prepare}=await import('./reach.ts');
+      if (await role.count()!==1 || await role.inputValue()!=='member' ||
+          await page.locator('main input[name=member]').inputValue()!=='sam') throw Error('Wrong role editor');
+      await prepare(page,catalog.screens[action.destination]!,[],async()=>{throw Error('Unexpected role write')});
+      if (await role.inputValue()!=='owner' || methods.join()!=='GET' ||
+          world.members.get('fractalsynapse')?.find(m=>m.id==='sam')?.role!=='member')
+        throw Error('Role draft was not local');
+    } else if (action.teamEvent==='ownership-transferred' &&
+        (await role.count() || await page.getByRole('link',{name:'Manage invitations'}).count()))
+      throw Error('Members cannot edit roles or manage invitations');
+    return {status:'ambiguous destination',path,heading,requests,methods};
   }
   if (action.destination==='managed-app-hosting-repair') {
     const field=page.locator('form[aria-label="Railway workspace token"] input[type=password]');

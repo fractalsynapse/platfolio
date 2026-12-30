@@ -10787,6 +10787,16 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Check invitations after the last invitation is withdrawn
+        destination: dashboard-invitations-empty-7b89d768
+        kind: open
+        teamEvent: invite-withdrawn
+        control: {role: link, name: Invitations, region: header, menu: Menu}
+      - label: Inspect the recovered Studio Sandbox
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
+        kind: open
+        teamEvent: sandbox-running
+        control: {role: link, name: Studio Sandbox, region: content}
       - label: Follow a team link after membership is revoked
         destination: 404-0ae11177
         kind: open
@@ -11053,6 +11063,15 @@ screens:
     scenario: invited
     url: /dashboard
     actions:
+      - label: Review an invitation that expired while the dashboard was open
+        destination: dashboard-invitations-expired-7e30c52a
+        kind: open
+        teamEvent: invite-expired
+        control: {role: link, name: Review invitation, region: content}
+      - label: Review the Fractal Synapse invitation
+        destination: dashboard-invitations-review-9e479b46
+        kind: open
+        control: {role: link, name: Review invitation, region: content, record: invitation}
       - label: "Home"
         destination: home-c14cecec
         kind: open
@@ -14561,6 +14580,16 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: Inspect members after ownership transfers to Sam
+        destination: dashboard-teams-fractalsynapse-members-member-1be8e999
+        kind: open
+        teamEvent: ownership-transferred
+        control: {role: link, name: Members}
+      - label: Review making Sam an owner without saving
+        destination: dashboard-teams-fractalsynapse-members-review-role-18837206
+        kind: open
+        reviewOwner: true
+        control: {role: link, name: Members}
       - label: Open an empty hub inbox
         kind: open
         destination: dashboard-notifications-caught-up-8d57237a
@@ -16297,6 +16326,11 @@ screens:
     scenario: member
     url: /dashboard/teams/fractalsynapse/members
     actions:
+      - label: Check invitations after Sam ends membership and invites me back
+        destination: dashboard-invitations-4727bc95
+        kind: open
+        teamEvent: invited-again
+        control: {role: link, name: Invitations, region: header, menu: Menu}
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open

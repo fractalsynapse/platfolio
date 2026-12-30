@@ -1,3 +1,4 @@
+import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
 import { localMoves } from './local-migrations.ts';
@@ -322,6 +323,23 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.teamEvent) {
+      const [target,scenario]=teamEvents[action.teamEvent];
+      assert.equal(action.destination,target);
+      assert.equal(screens[target]!.scenario,scenario);
+      const event=action.teamEvent;
+      assert.equal(s.scenario,event==='invited-again'?'member':event==='invite-expired'?'invited':'hub');
+      assert.equal(action.kind,'open');
+      assert.equal(id,event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
+        event==='invited-again'?'dashboard-teams-fractalsynapse-members-member-1be8e999':
+        event==='invite-expired'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
+    }
+    if (action.reviewOwner) {
+      assert.equal(id,'dashboard-teams-fractalsynapse-c58a1a61');
+      assert.equal(action.destination,'dashboard-teams-fractalsynapse-members-review-role-18837206');
+      assert.equal(screens[action.destination]!.parity?.journey,'role');
+      assert.deepEqual(action.control,{role:'link',name:'Members'});
+    }
     if (action.serviceEvent) {
       assert.equal(id,'managed-app-'+serviceEvents[action.serviceEvent][0]);
       assert.equal(action.kind,'open');
@@ -609,6 +627,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.control?.record!==undefined) {
       const [name,target]={
+        invitation:['Review invitation','dashboard-invitations-review-9e479b46'],
         purchase:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358'],
         identity:['Review access request','dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770'],
         provider:['View access requests','dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38'],

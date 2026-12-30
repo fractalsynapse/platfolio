@@ -1,3 +1,4 @@
+import {observeTeam} from '../../../fixtures/operations/team-events.ts';
 import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
@@ -962,6 +963,12 @@ async function runCase(
         if (response.status!==204 || !expectCredentialFailure(run.state.change))
           throw Error('Expected an unsubmitted credential renewal');
         anonymousChecks.push('provider:credential-check-failed');
+      }
+      if (action.teamEvent) {
+        const event=action.teamEvent;
+        const response=await fetch(design+prefix+'/events/team',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !observeTeam(run.state,event)) throw Error('Unexpected team event '+event);
+        anonymousChecks.push('team:'+event);
       }
       if (action.serviceEvent) {
         const event=action.serviceEvent;
