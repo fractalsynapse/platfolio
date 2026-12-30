@@ -323,6 +323,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.identityForm) {
+      const [source,button,target]={
+        register:['keycloak-register','Create an account','/identity/verify-email?step=verify'],
+        recovery:['keycloak-forgot-password','Request reset link','/identity/update-password?step=update'],
+        update:['keycloak-update-password','Save new password','/identity/action-result?step=updated'],
+      }[action.identityForm];
+      assert.equal(id,source);
+      assert.equal(screens[action.destination]!.url,target);
+      assert.deepEqual(action.control,{role:'button',name:button});
+    }
     if (action.teamEvent) {
       const [target,scenario]=teamEvents[action.teamEvent];
       assert.equal(action.destination,target);

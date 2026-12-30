@@ -31410,6 +31410,8 @@ screens:
       - label: "Verify your email"
         destination: realms-platfolio-login-actions-required-action-verify-email-f3683cf5
         kind: open
+        identityForm: register
+        control: {role: button, name: Create an account}
     references: {}
   keycloak-verify-email:
     page: keycloak-verify-email
@@ -31446,6 +31448,8 @@ screens:
       - label: "Reset password"
         destination: realms-platfolio-login-actions-required-action-update-password-8fa064d7
         kind: open
+        identityForm: recovery
+        control: {role: button, name: Request reset link}
     references: {}
   keycloak-update-password:
     page: keycloak-update-password
@@ -31464,6 +31468,8 @@ screens:
       - label: "Save password"
         destination: realms-platfolio-login-actions-required-action-password-updated-18ed3ea6
         kind: open
+        identityForm: update
+        control: {role: button, name: Save new password}
     references: {}
   keycloak-action-result:
     page: keycloak-action-result

@@ -664,6 +664,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.vaultStep) {
     const {submitVault}=await import('./vault.ts');
     await submitVault(page,control,action.vaultStep);
+  } else if (action.identityForm) {
+    const step=action.identityForm;
+    const form={register:'kc-register-form',update:'kc-passwd-update-form',recovery:'kc-reset-password-form'}[step];
+    const submit=page.locator('#'+form+'[method=post] button[type=submit]');
+    if (await submit.count()!==1 || !await submit.and(control).isVisible()) throw Error('Wrong Keycloak form');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom())
+      throw Error('Unexpected local issuer submission');
+    if (step==='recovery') {
+      const link=page.getByRole('link',{name:'Continue to Platfolio',exact:true});
+      if (page.url()!==before.origin+prefix+'/identity/action-result?step=sent' ||
+          !/email/i.test(await page.locator('#kc-page-title').innerText()) || !await link.isVisible())
+        throw Error('Missing reset instructions');
+      await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    }
   } else if (action.label==='Continue to Stripe') await paymentDocument(page,control);
   else if (name==='Continue with GitHub') {
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}), control.click({timeout:3000})]);
@@ -909,6 +924,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.identityForm) {
+    const count=action.identityForm==='recovery'?2:1;
+    if (methods.length!==count || requests.length!==count || requests.some(n=>n!==200) ||
+        methods.some(m=>m!=='GET') || path!==catalog.screens[action.destination]?.url || after.hash ||
+        !await page.locator('#kc-page-title').isVisible()) throw Error('Wrong issuer result '+path);
+    return {status:'ambiguous destination',path,heading,methods,requests};
+  }
   if (action.integrationOwner) {
     const provider=before.pathname.slice(prefix.length).split('/')[2];
     const hub=provider==='github'||provider==='railway';

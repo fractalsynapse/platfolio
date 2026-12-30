@@ -15,9 +15,6 @@ export const templates = {
 } as const;
 const destinations: Record<string, string> = {
   '/sign-in': '/dashboard',
-  '/identity/register': '/identity/verify-email',
-  '/identity/forgot-password': '/identity/update-password',
-  '/identity/update-password': '/identity/action-result',
   '/identity/verify-email': '/identity/verify-email',
 };
 const assets = new Map([
@@ -55,7 +52,7 @@ export function identityPage(
   continuation?: string,
   appEntry?: string,
 ) {
-  const example = identityExample(step, path);
+  const example = identityExample(formContext(path, step), path);
   const file = !step && spoke && !link && path === '/sign-in' ? 'private' : formContext(path, step);
   const next = continuation ?? example?.next ?? destinations[path] ?? '/sign-in';
   const target = base + (link ? '/identity/link/complete' : next);
