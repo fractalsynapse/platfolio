@@ -345,8 +345,13 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       (config.stripeCheckout.mode !== 'sandbox' || config.stripeCheckout.checkout.connectPilot.sellerTeamId !== config.stripeCheckout.connect?.teamId)) {
     throw new Error('The sandbox Connect checkout pilot requires the configured Connect seller.');
   }
-  if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
-    throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  const stripePolicy = config.stripeCheckout?.checkout;
+  if (stripePolicy?.firstPartyRelease && (stripePolicy.firstPartyRelease.sellerTeamId !== config.marketplacePublisherTeam ||
+      stripePolicy.pilot || stripePolicy.connectPilot || stripePolicy.coveragePilot)) {
+    throw new Error('First-party checkout requires the configured marketplace publisher and one checkout policy.');
+  }
+  if (config.stripeCheckout?.mode === 'live' && stripePolicy?.paused === false && !stripePolicy.pilot && !stripePolicy.firstPartyRelease) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot or first-party release.');
   }
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service

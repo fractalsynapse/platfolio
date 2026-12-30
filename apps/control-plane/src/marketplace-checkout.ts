@@ -31,11 +31,11 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   const accountProviders = [provider, connect?.provider].filter((entry): entry is MarketplaceCheckoutProvider => !!entry);
   const providerFor = (scope?: string) => accountProviders.find(entry => entry.scope === scope);
   const pilot = enabled && connect ? { teamId: connect.teamId, scope: connect.provider.scope } : undefined;
-  const approval = policy.pilot;
+  const approval = policy.pilot ?? policy.firstPartyRelease;
   const coveragePilot = policy.coveragePilot;
   const connectApproval = policy.connectPilot;
   const limited = (): Response_ => ({ status: 503, body: { error: 'checkout-limited',
-    message: 'This purchase is unavailable during the limited checkout pilot.' } });
+    message: 'This purchase is outside the approved checkout scope.' } });
 
   function coverageAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose']) {
     if (!coveragePilot || quote.sellerTeamId !== coveragePilot.sellerTeamId) return false;
@@ -57,6 +57,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   function releaseAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision) {
     return !!approval && buyerTeamId === approval.buyerTeamId && quote.sellerTeamId === approval.sellerTeamId &&
       quote.id === approval.offerId && quote.revision === approval.revision && quote.offer.kind === 'release' &&
+      (!policy.firstPartyRelease || (quote.offer.releaseAccessOnly === true && !quote.offer.coverageInterval)) &&
       !quote.offer.connectedSeller && quote.offer.price.currency === 'USD' && quote.offer.price.amountMinor === approval.amountMinor;
   }
 
@@ -77,11 +78,10 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         !coverageAllowed(order.buyerTeamId, order.quote, order.purpose))) return { blocked: limited() };
     if (connectApproval && (processor !== connect?.provider || order.connectFeeMinor === undefined ||
         order.purpose !== 'purchase' || !connectAllowed(order.buyerTeamId, order.quote))) return { blocked: limited() };
-    if (approval) {
-      if (processor !== provider || order.purpose !== 'purchase' || order.connectFeeMinor !== undefined ||
-          !releaseAllowed(order.buyerTeamId, order.quote) || !await store.reserveMarketplacePilotOrder(processor.scope, order.id)) {
-        return { blocked: limited() };
-      }
+    if (approval && (processor !== provider || order.purpose !== 'purchase' || order.connectFeeMinor !== undefined ||
+        !releaseAllowed(order.buyerTeamId, order.quote) ||
+        (policy.pilot && !await store.reserveMarketplacePilotOrder(processor.scope, order.id)))) {
+      return { blocked: limited() };
     }
     if (connect && processor === connect.provider && !sessionRef) {
       const binding = await store.getMarketplaceSellerScope(order.quote.sellerTeamId);
@@ -142,6 +142,10 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         input.revision !== approval.revision || input.purpose !== 'purchase')) return limited();
     const operation = 'beginMarketplaceCheckout';
     try {
+      if (policy.firstPartyRelease) {
+        const quote = await store.getMarketplaceOffer(input.offerId);
+        if (!quote || !releaseAllowed(teamId, quote)) return limited();
+      }
       if (coveragePilot) {
         if (teamId !== coveragePilot.oneTime.buyerTeamId && teamId !== coveragePilot.monthly.buyerTeamId) return limited();
         const quote = await store.getMarketplaceOffer(input.offerId);
