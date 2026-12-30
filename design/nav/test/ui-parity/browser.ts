@@ -975,8 +975,8 @@ async function runCase(
         if(response.status!==204 || !observeReview(run.state,event))
           throw Error('Unmatched change review observation '+event);
       }
-      if (action.progressEvent || action.watchRemoval==='unavailable') {
-        const event=action.progressEvent ?? 'inventory-unavailable';
+      if (action.progressEvent || action.watchRemoval==='unavailable' || action.agentStep==='timeout') {
+        const event=action.agentStep==='timeout'?'readiness-timeout':action.progressEvent ?? 'inventory-unavailable';
         const response=await fetch(design+prefix+'/events/progress',{
           method:'POST',headers:{origin:design},body:event,
         });
@@ -989,7 +989,7 @@ async function runCase(
         if (!observeAppDomain(run.state,action.dnsProbe))
           throw Error('Unexpected application DNS observation');
       }
-      if (action.observeThrough==='failed') {
+      if (action.observeThrough==='failed' && !action.agentStep) {
         const response=await fetch(design+prefix+'/events/credential-check',{method:'POST',headers:{origin:design}});
         if (response.status!==204 || !expectCredentialFailure(run.state.change))
           throw Error('Expected an unsubmitted credential renewal');

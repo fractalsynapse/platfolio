@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { world } from '../../fixtures/entities/world.ts';
 import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
-import { tick } from '../../fixtures/operations/lifecycle.ts';
+import { progressObservation, tick } from '../../fixtures/operations/lifecycle.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { decisions, decisionScenarios, gatewayDecision } from '../../fixtures/scenarios/decisions.ts';
 import { createProductClient } from '../src/server/contracts.ts';
@@ -94,4 +94,25 @@ test('GR-061 consumes one matching human approval for Studio Web staging only',a
   assert.equal(state.toolTraces.length,1);
   assert.equal(state.toolTraces[0]?.handoff,receipt.data?.id);
   assert.equal(state.traces.filter(row=>row.operation==='applyPlan').length,1);
+});
+
+test('delegated probe failures need an approved in-flight redeploy and stay failed across reads',()=>{
+  const {change,planId}=example('job-mcp-redeploy-studio-web-staging');
+  assert.equal(progressObservation(change,'readiness-timeout'),false);
+  tick(change,planId);
+  const approval=change.approval!;
+  const digest=approval.digest;
+  approval.digest='invalid';
+  assert.equal(progressObservation(change,'readiness-timeout'),false);
+  tick(change,planId);
+  assert.equal(change.operation?.state,'verifying');
+  approval.digest=digest;
+  assert.equal(progressObservation(change,'readiness-timeout'),true);
+  assert.equal(progressObservation(change,'readiness-timeout'),false);
+  tick(change,planId);
+  assert.equal(change.operation?.state,'failed');
+  const failed=structuredClone(change.operation);
+  tick(change,planId);
+  assert.deepEqual(change.operation,failed);
+  assert.equal(change.approval,approval);
 });

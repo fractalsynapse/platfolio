@@ -572,6 +572,21 @@ export function accepted(edge: Edge) {
     }
   }
   const handover=edge.action.destination==='dashboard-operations-export-workbench-staging-b641525e';
+  if (edge.action.agentStep) {
+    const step=edge.action.agentStep;
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        (step!=='apply' && proof.beforeHashes?.length!==2) ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const writes=step==='approve'?['POST approvePlan 200 digest ']:step==='apply'?['POST applyPlan 202 approvalId,digest ']:
+      step==='resume'?['POST retryOperation 202  ']:[];
+    const requests=step==='apply'?[200,200,200]:writes.length?[303,200]:[200];
+    for (const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      if (!('requests' in row) || !isDeepStrictEqual(row.requests,requests) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(v=>!v.startsWith('GET ')),writes)) return false;
+    }
+  }
   if (edge.action.agentApply) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof ||

@@ -146,7 +146,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/events/progress' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
     const event=await ctx.request.text();
-    if (!screen.actions?.some(a=>a.progressEvent===event || event==='inventory-unavailable' && a.watchRemoval==='unavailable')) return new Response(null,{status:400});
+    if (!screen.actions?.some(a=>a.progressEvent===event || event==='readiness-timeout' && a.agentStep==='timeout' || event==='inventory-unavailable' && a.watchRemoval==='unavailable')) return new Response(null,{status:400});
     return new Response(null,{status:progressObservation(w.change,event)?204:409});
   }
   if (path === '/events/field-notes' && ctx.request.method === 'POST') {
@@ -205,7 +205,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
     http:run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path==='/events/agent' && ctx.request.method==='POST') {
-    if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply))
+    if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply || a.agentStep==='apply'))
       return new Response(null,{status:403});
     return applyStagingRedeploy(w);
   }

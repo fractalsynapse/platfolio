@@ -1128,6 +1128,20 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,'succeeded');
       assert.equal(action.expectedHeading,heading);
       assert.deepEqual(action.control,{role:'button',name:button});
+    } else if (action.agentStep!==undefined) {
+      const root='mcp-redeploy-studio-web-staging';
+      const review='review-'+root,job='job-'+root;
+      const [from,to,label,kind,stage]={
+        approve:[review,review+'-approved','Record approval without applying','submit'],
+        apply:[review+'-approved',job,'Apply approved staging redeploy','open','applying'],
+        probe:[job,job+'-verifying','Wait for Railway read-back','open','verifying'],
+        timeout:[job+'-verifying',job+'-blocked','Observe readiness timeout','open','failed'],
+        healthy:[s.scenario===job+'-retry'?job+'-retry':job+'-verifying',job+'-verified','Verify staging readiness','open','succeeded'],
+        resume:[job+'-blocked',job+'-retry','Retry readiness check','recovery'],
+      }[action.agentStep];
+      assert.deepEqual([s.scenario,screens[action.destination]?.scenario,action.label,action.kind,action.observeThrough],
+        [from,to,label,kind,stage],id);
+      assert.ok(!action.control && !action.expectedHeading && !action.expectedState && !action.agentApply);
     } else if (action.observeThrough!==undefined && s.scenario==='service-approved') {
       assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access');
       assert.equal(screens[action.destination]?.url,s.url);

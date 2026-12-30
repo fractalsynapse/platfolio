@@ -139,7 +139,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         (!prefix && world?.change?.operation?.state!=='verifying'))) return {status:'wrong retry phase'};
     const checkpoint=operation===prefix+'/dashboard/operations/checkpoint-workbench-staging' &&
       action.destination==='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb';
-    const phases=action.observeThrough==='waiting'?['waiting'] as const :
+    const phases=action.agentStep==='probe'?['verifying'] as const :
+      action.agentStep==='healthy'?['succeeded'] as const :
+      action.agentStep==='timeout'?['failed'] as const :
+      action.observeThrough==='waiting'?['waiting'] as const :
       action.observeThrough==='failed'?['applying','verifying','failed'] as const :
       action.watchLifecycle==='waiting' ? ['verifying'] as const :
       action.watchLifecycle==='verifying' || action.watchBucket || checkpoint ? ['succeeded'] as const :
@@ -205,6 +208,53 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (address!==page.url() || await toggle.locator('..').getAttribute('open')===null)
       return {status:'switcher did not open'};
     return {status:'switcher opened'};
+  }
+  if (action.agentStep) {
+    const step=action.agentStep;
+    const before=new URL(page.url());
+    const plan=world?.change?.plan;
+    if (!world || !plan || plan.id!=='mcp-redeploy-studio-web-staging' || plan.action!=='redeploy' ||
+        plan.scope.appId!=='product-engineering-studio-web' || plan.scope.environment!=='staging' ||
+        plan.scope.teamId!=='product-engineering' || plan.blockers.length || before.search || before.hash)
+      throw Error('Unexpected agent scope');
+    const main=page.locator('main');
+    const approved=step==='approve';
+    const path=prefix+'/dashboard/'+(approved?'changes':'operations')+'/'+plan.id;
+    if (before.pathname!==(step==='apply'?prefix+'/dashboard/changes/'+plan.id:path))
+      throw Error('Unexpected agent source');
+    const methods:string[]=[],requests:number[]=[];
+    page.on('response',res=>{
+      const request=res.request();
+      if (request.isNavigationRequest() && request.frame()===page.mainFrame()) {
+        methods.push(request.method());
+        requests.push(res.status());
+      }
+    });
+    if (approved || step==='resume') {
+      const submit=main.getByRole('button',{name:approved?'Approve redeploy':'Retry readiness check',exact:true});
+      if (!prefix && (approved ? world.change?.approval || world.change?.operation :
+          !world.change?.operation?.retryable || world.change.operation.state!=='failed')) throw Error('Wrong initial approval or failure');
+      if (step==='resume' && !(await main.innerText()).includes('Retry verification only.')) throw Error('Missing probe failure');
+      await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),submit.click({timeout:3000})]);
+      if (methods.join()!=='POST,GET' || requests.join()!=='303,200') throw Error('Wrong decision redirect');
+    } else {
+      if (step==='apply') {
+        const {agentHandoff}=await import('./agent.ts');
+        if (await agentHandoff(page,prefix,world,before)!==path) throw Error('Wrong application');
+      }
+      const failure=await watch(path,before);
+      if (failure) return failure;
+      if (methods.join()!==(step==='apply'?'GET,GET,GET':'GET') || requests.some(status=>status!==200))
+        throw Error('Wrong agent status navigation');
+    }
+    const target=catalog.screens[action.destination]!;
+    const change=world.change;
+    if (page.url()!==before.origin+path || path!==prefix+target.url || change?.approval?.digest!==plan.digest ||
+        change.approval.planId!==plan.id || (approved ? !!change.operation :
+          change.operation?.id!==plan.id || change.operation.state!==target.state ||
+          change.operation.planId!==plan.id || change.operation.action!==plan.action) ||
+        await page.locator('[data-preview-error]').count()) throw Error('Unexpected agent receipt');
+    return {status:step==='apply'?'ambiguous destination':'agent transition',path:path.slice(prefix.length),methods,requests};
   }
   if (action.watchBucket) {
     const before=new URL(page.url());
@@ -2654,7 +2704,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2873,6 +2923,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
+    action.agentStep && left.status==='agent transition' && right.status==='agent transition' ||
     action.watchBucket && left.status==='bucket verified' && right.status==='bucket verified' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
     action.watchRemoval && left.status==='removal checked' && right.status==='removal checked' ||

@@ -60,8 +60,17 @@ export function recordedDecision(w: World) {
     return s.page==='operation' && record?.id===job.planId && record?.phase===job.state &&
       s.url==='/dashboard/operations/'+encodeURIComponent(job.id);
   }) : [];
+  // One stage can have distinct records (initial probe and resumed probe).
+  // Match actual worker evidence independently of the entry bookmark.
+  const observations=entry && job && job.id==='mcp-redeploy-studio-web-staging' ?
+    Object.values(catalog.screens).filter(s=>{
+      const record=decisionScenarios[s.scenario as keyof typeof decisionScenarios];
+      return s.page==='operation' && record?.id===job.planId && record.phase===job.state &&
+        record.note && (job.evidence.some(e=>e.source==='application' && e.reference===record.note) ||
+                        job.blockers.some(b=>b.message===record.note));
+    }) : [];
   const decisionSubject =
-    change.summary ??
+    change.summary ?? (observations.length===1 ? observations[0]!.title : undefined) ??
     (entry?.page === 'operation' && job?.state === seed.phase ? entry.title : matching.length===1 ? matching[0]!.title : record.target);
   return { decision, decisionSubject };
 }

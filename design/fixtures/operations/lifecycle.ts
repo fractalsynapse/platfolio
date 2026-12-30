@@ -42,6 +42,7 @@ export const lifecycle = {
 } as const satisfies Record<string,Seed>;
 
 export interface Change {
+  probeTimedOut?:true;
   inventoryUnavailable?:true;
   failCredentialCheck?:true;
   verification?: Model['AppHandoverVerification'];
@@ -106,9 +107,20 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
 }
 export function approve(change:Change) {
   const {id,digest,expiresAt} = change.plan;
+  if (!change.approval && !change.plan.blockers.length && change.decision?.phase==='review' &&
+      change.plan.id==='mcp-redeploy-studio-web-staging')
+    change.decision=decisionScenarios['review-mcp-redeploy-studio-web-staging-approved'];
   return change.approval ??= {id:'approval-'+id,planId:id,digest,expiresAt};
 }
 export function transition(change:Change,state:Stage) {
+  if (change.decision && change.plan.id==='mcp-redeploy-studio-web-staging') {
+    const previous=change.operation?.state;
+    const observation=state==='verifying' && previous==='applying' ? decisionScenarios['job-mcp-redeploy-studio-web-staging-verifying'] :
+      state==='verifying' && previous==='failed' ? decisionScenarios['job-mcp-redeploy-studio-web-staging-retry'] :
+      state==='succeeded' && previous==='verifying' ? decisionScenarios['job-mcp-redeploy-studio-web-staging-verified'] :
+      state==='failed' && previous==='verifying' ? decisionScenarios['job-mcp-redeploy-studio-web-staging-blocked'] : undefined;
+    if (observation) return recordDecision(change,change.decision,state,observation.note);
+  }
   if (change.decision) return recordDecision(change,change.decision,state);
   const {plan,environment,origin,time} = change;
   const {id,scope,action,expected,proposed} = plan;
@@ -162,6 +174,14 @@ function approvedRemoval(change:Change) {
 
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
+  if (id==='mcp-redeploy-studio-web-staging') {
+    if (!authorizedRedeploy(change)) return;
+    if (change.probeTimedOut && change.operation.state==='verifying') {
+      delete change.probeTimedOut;
+      transition(change,'failed');
+      return;
+    }
+  }
   if (change.decision && change.operation.state==='waiting') return;
   // These two approvals authorize a handoff. Only the external publisher or
   // repository owner can complete it, regardless of how often the page polls.
@@ -195,7 +215,22 @@ export function tick(change:Change|undefined,id:string) {
 
 // A worker observation can precede a manual status read. Only advance a
 // previously approved operation by one step, using the normal poll model.
+function authorizedRedeploy(change:Change) {
+  const {plan,approval,operation}=change;
+  return plan.id==='mcp-redeploy-studio-web-staging' && plan.action==='redeploy' &&
+    plan.scope.appId==='product-engineering-studio-web' && plan.scope.environment==='staging' &&
+    plan.scope.teamId==='product-engineering' && !plan.blockers.length &&
+    approval?.planId===plan.id && approval.digest===plan.digest && operation?.id===plan.id &&
+    operation.planId===plan.id && operation.action===plan.action && !operation.blockers.length;
+}
+
 export function progressObservation(change:Change|undefined, event:string) {
+  if (event==='readiness-timeout') {
+    if (!change || change.probeTimedOut || change.operation?.state!=='verifying' ||
+        !authorizedRedeploy(change)) return false;
+    change.probeTimedOut=true;
+    return true;
+  }
   if (event==='inventory-unavailable') {
     if (!change || change.inventoryUnavailable || change.operation?.state!=='applying' ||
         !change.decision || !approvedRemoval(change)) return false;

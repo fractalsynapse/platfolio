@@ -9393,6 +9393,11 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
         control: {"role":"link","name":"Product Engineering workspace home"}
+      - label: "Apply approved staging redeploy"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-fe551f4c
+        kind: open
+        agentStep: apply
+        observeThrough: applying
     references:
       compact-dark: dashboard/changes/mcp-redeploy-studio-web-staging/approved/compact-dark.webp
       compact-light: dashboard/changes/mcp-redeploy-studio-web-staging/approved/compact-light.webp
@@ -9420,6 +9425,10 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
         control: {"role":"link","name":"Product Engineering workspace home"}
+      - label: "Record approval without applying"
+        destination: dashboard-changes-mcp-redeploy-studio-web-staging-approved-0e3c7ca2
+        kind: submit
+        agentStep: approve
     references:
       compact-dark: dashboard/changes/mcp-redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/mcp-redeploy-studio-web-staging/compact-light.webp
@@ -12179,6 +12188,10 @@ screens:
         kind: open
         control: {"role":"link","name":"View plan"}
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
+      - label: "Retry readiness check"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-retry-fcbd25d7
+        kind: recovery
+        agentStep: resume
     references:
       compact-dark: dashboard/operations/mcp-redeploy-studio-web-staging/blocked/compact-dark.webp
       compact-light: dashboard/operations/mcp-redeploy-studio-web-staging/blocked/compact-light.webp
@@ -12201,6 +12214,11 @@ screens:
         kind: open
         control: {"role":"link","name":"View plan"}
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
+      - label: "Wait for Railway read-back"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-verifying-080974cf
+        kind: open
+        agentStep: probe
+        observeThrough: verifying
     references:
       compact-dark: dashboard/operations/mcp-redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/operations/mcp-redeploy-studio-web-staging/compact-light.webp
@@ -12267,6 +12285,11 @@ screens:
         kind: open
         control: {"role":"link","name":"View plan"}
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
+      - label: "Verify staging readiness"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-verified-f9a480ad
+        kind: open
+        agentStep: healthy
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/operations/mcp-redeploy-studio-web-staging/retry/compact-dark.webp
       compact-light: dashboard/operations/mcp-redeploy-studio-web-staging/retry/compact-light.webp
@@ -12311,6 +12334,16 @@ screens:
         kind: open
         control: {"role":"link","name":"View plan"}
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
+      - label: "Observe readiness timeout"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b
+        kind: open
+        agentStep: timeout
+        observeThrough: failed
+      - label: "Verify staging readiness"
+        destination: dashboard-operations-mcp-redeploy-studio-web-staging-verified-f9a480ad
+        kind: open
+        agentStep: healthy
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/operations/mcp-redeploy-studio-web-staging/verifying/compact-dark.webp
       compact-light: dashboard/operations/mcp-redeploy-studio-web-staging/verifying/compact-light.webp
