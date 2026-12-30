@@ -1666,6 +1666,13 @@ for paired clicks and `progress.json`. Historical outcomes come from the origina
 The comparison rejects missing original actions. Current captures must satisfy
 the current validator even when their earlier evidence used another format. Run the complete gate for acceptance.
 
+Use `pnpm run ui:diagnose --graphs --actions <original-run> --focused <actions>`
+to preview workflow reachability after editing memberships. The diagnostic takes
+fresh action rows from the focused directory and uses the original run elsewhere.
+It reports regained and lost screen IDs and groups of screens needing entry
+paths. A new unreachable screen is reported as lost. Only the full gate establishes
+current coverage.
+
 On Linux, the repair command uses the same network split as the full gate
 when user namespaces are available. Run it from the host so the issuer can
 publish its temporary Keycloak port on host loopback. The validator runs

@@ -10,6 +10,7 @@ import { accepted, diagnosis, type readiness } from './readiness.ts';
 
 const { values } = parseArgs({
   options: {
+    graphs: { type: 'boolean' },
     paths: { type: 'boolean' },
     focused: { type: 'string' },
     bridges: { type: 'boolean' },
@@ -26,7 +27,15 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
-if (values.paths || values.branches || values.bridges) {
+if (values.graphs || values.paths || values.branches || values.bridges) {
+  if (values.workflow && !catalog.workflows[values.workflow]) throw Error('Unknown workflow');
+  const report: {viewer: ReturnType<typeof readiness>; screens:{id:string; probe:boolean; workflows:string[]}[]}|undefined=
+    values.graphs && values.actions ? JSON.parse(readFileSync(join(values.actions,'report.json'),'utf8')):undefined;
+  if (values.graphs && !report?.viewer) throw Error('Missing original workflow report');
+  const previous=report?.viewer;
+  const totals={workflows:0,improved:0,regained:0,lost:0,removed:0,disconnected:0,unreachable:0};
+  if (previous) for (const id of Object.keys(previous.workflows))
+    if (!catalog.workflows[id]) throw Error('Lost workflow '+id);
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
   const edges=new Map<string,string[]>();
   for (const [id,s] of Object.entries(catalog.screens)) {
@@ -59,6 +68,29 @@ if (values.paths || values.branches || values.bridges) {
   }
   for (const [id,w] of Object.entries(catalog.workflows)) {
     if (values.workflow && values.workflow!==id) continue;
+    if (previous) {
+      const prior=previous.workflows[id];
+      if(!prior) throw Error('Missing previous workflow '+id);
+      const index=gaps(w.entry,w.screens,key=>catalog.screens[key]!.actions!.map(a=>a.destination));
+      const clicked=gaps(w.entry,w.screens,key=>edges.get(key)!);
+      const members=report!.screens.filter(row=>!row.probe && row.workflows.includes(id)).map(row=>row.id);
+      if(new Set(members).size!==prior.screens) throw Error('Incomplete original workflow '+id);
+      const removed=members.filter(key=>!w.screens.includes(key));
+      const regained=prior.unreachable.filter(key=>w.screens.includes(key) && !clicked.missing.includes(key));
+      const lost=clicked.missing.filter(key=>!prior.unreachable.includes(key));
+      totals.workflows++;
+      if (regained.length) totals.improved++;
+      totals.regained+=regained.length;
+      totals.lost+=lost.length;
+      totals.removed+=removed.length;
+      totals.disconnected+=Number(index.missing.length>0);
+      totals.unreachable+=Number(clicked.missing.length>0);
+      console.log(JSON.stringify({workflow:id,entry:w.entry,screens:w.screens.length,removed,
+        disconnected:index.missing.length,unreachable:clicked.missing.length,regained,lost,
+        requiredEntries:index.roots,unverifiedEntries:clicked.roots}));
+      if(lost.length || removed.length) process.exitCode=1;
+      continue;
+    }
     if (values.paths || values.branches) {
       const graph=gaps(w.entry,w.screens,key=>edges.get(key)!);
       const reachable=w.screens.filter(s=>!graph.missing.includes(s));
@@ -88,7 +120,11 @@ if (values.paths || values.branches || values.bridges) {
     for (const path of bridges(w.entry,w.screens,key=>edges.get(key)!))
       console.log(id,path.join(' → '));
   }
-  process.exit(0);
+  if (previous) console.error('Workflow diagnostics · '+JSON.stringify(totals));
+  process.exitCode??=0;
+  // Flush large reports even when stdout is a pipe.
+  await new Promise<void>(resolve=>process.stdout.write('',()=>resolve()));
+  process.exit(process.exitCode);
 }
 if (!values.inventory) throw Error('Supply --inventory <paired inventory>');
 const groups = new Map<string, unknown[]>();
