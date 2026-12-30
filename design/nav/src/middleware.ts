@@ -26,7 +26,7 @@ import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { notifyRelease } from '../../fixtures/entities/world.ts';
-import {loginFailure} from '../../fixtures/scenarios/identity.ts';
+import {loginFailure,standaloneAddress} from '../../fixtures/scenarios/identity.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
@@ -295,6 +295,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
+    if (ctx.request.method==='GET' && w.scenario==='identity' && ctx.cookies.get('local_issuer_session')?.value==='standalone') {
+      const standalone=standaloneAddress(path,url.search);
+      if (standalone) return ctx.redirect(base+standalone,303);
+    }
     const failure=path==='/sign-in' && ctx.request.method==='GET' && ['identity','identity-hub'].includes(w.scenario)
       ? loginFailure(url.searchParams.get('step')||'login',ctx.cookies.get('local_login_event')?.value) : undefined;
     const identity = receiptLogin || linking || Object.hasOwn(templates,path);

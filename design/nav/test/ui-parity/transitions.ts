@@ -1083,6 +1083,37 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await form.locator('[aria-invalid=true]').count()!==2))
       throw Error('Wrong login failure '+JSON.stringify([path,requests,methods,await page.locator('h1').allTextContents()]));
     return {status:'ambiguous destination',path,requests,methods,loginFailure:action.loginFailure,retry};
+  } else if (action.standaloneIssuer) {
+    const link=action.control?.role==='link';
+    const recovery=action.destination==='keycloak-update-password';
+    if (!link) {
+      const form=recovery?'kc-reset-password-form':action.destination==='keycloak-verify-email'?'kc-register-form':'kc-passwd-update-form';
+      if (!await control.and(page.locator('#'+form+'[method=post] button[type=submit]')).isVisible())
+        throw Error('Missing standalone issuer form '+form);
+    }
+    const navigate=async (button:typeof control)=> {
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),button.click({timeout:3000})]);
+      if (response?.status()!==200 || response.request().method()!=='GET') throw Error('Standalone issuer navigation failed');
+      return response.request();
+    };
+    let request=await navigate(control);
+    if (recovery) {
+      if (request.redirectedFrom() || request.url()!==before.origin+prefix+'/identity/action-result?step=sent' ||
+          !/email/i.test(await page.locator('#kc-page-title').innerText())) throw Error('Missing reset receipt');
+      request=await navigate(page.getByRole('link',{name:'Continue to Platfolio',exact:true}));
+    }
+    const redirect=request.redirectedFrom();
+    const initial=redirect?.redirectedFrom();
+    const path=catalog.screens[action.destination]!.url!;
+    const step={'/identity/register':'register','/identity/forgot-password':'recovery','/identity/verify-email':'verify',
+      '/identity/update-password':'update','/identity/action-result':'updated'}[path];
+    if (!step || !redirect || redirect.url()!==before.origin+prefix+path+'?step='+step ||
+        (await redirect.response())?.status()!==303 || request.url()!==before.origin+prefix+path ||
+        page.url()!==request.url() || !await page.locator('#kc-page-title').isVisible() ||
+        (link && !prefix ? !initial || initial.redirectedFrom() || (await initial.response())?.status()!==303 ||
+          new URL(initial.url()).pathname!=='/realms/platfolio/login-actions/'+(step==='register'?'registration':'reset-credentials') :
+          !!initial)) throw Error('Unexpected standalone issuer handoff '+JSON.stringify([page.url(),redirect?.url(),initial?.url()]));
+    return {status:'ambiguous destination',standalone:step,path,requests,methods};
   } else if (action.identityForm) {
     const step=action.identityForm;
     const form={register:'kc-register-form',update:'kc-passwd-update-form',recovery:'kc-reset-password-form'}[step];

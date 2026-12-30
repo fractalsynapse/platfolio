@@ -32055,6 +32055,16 @@ screens:
     evidence:
       - Show Forgot password. Offer registration on the hub and on spokes with public registration enabled. Offer linked hub sign-in only when the spoke enabled it. Keep local sign-in available.
     actions:
+      - label: "Start standalone password recovery"
+        destination: keycloak-forgot-password
+        kind: open
+        standaloneIssuer: true
+        control: {role: link, name: "Forgot password?"}
+      - label: "Start standalone registration"
+        destination: keycloak-register
+        kind: open
+        standaloneIssuer: true
+        control: {role: link, name: "Create an account"}
       - label: "Create an account"
         destination: realms-platfolio-login-actions-registration-d783ff62
         kind: open
@@ -32091,6 +32101,11 @@ screens:
     evidence:
       - Explain email verification and preserve the intended task. An invitation still requires acceptance after registration.
     actions:
+      - label: "Register without a saved destination"
+        destination: keycloak-verify-email
+        kind: submit
+        standaloneIssuer: true
+        control: {role: button, name: "Create an account"}
       - label: "Verify your email"
         destination: realms-platfolio-login-actions-required-action-verify-email-f3683cf5
         kind: open
@@ -32131,6 +32146,11 @@ screens:
     evidence:
       - Request a recovery link through the installation’s configured mail relay.
     actions:
+      - label: "Continue standalone password recovery"
+        destination: keycloak-update-password
+        kind: submit
+        standaloneIssuer: true
+        control: {role: button, name: "Request reset link"}
       - label: "Reset password"
         destination: realms-platfolio-login-actions-required-action-update-password-8fa064d7
         kind: open
@@ -32151,6 +32171,11 @@ screens:
     evidence:
       - Reuse the same form for recovery and first sign-in. The spoke owner continues to the remaining private workspace setup steps after changing the temporary password.
     actions:
+      - label: "Finish standalone password recovery"
+        destination: keycloak-action-result
+        kind: submit
+        standaloneIssuer: true
+        control: {role: button, name: "Save new password"}
       - label: "Save password"
         destination: realms-platfolio-login-actions-required-action-password-updated-18ed3ea6
         kind: open

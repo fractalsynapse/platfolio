@@ -380,6 +380,9 @@ async function runCase(
           reducedMotion: 'reduce',
           serviceWorkers: 'block',
         });
+        if (action?.standaloneIssuer) await p.context().addCookies([{
+          url:new URL(address).origin,name:'local_issuer_session',value:'standalone',httpOnly:true,sameSite:'Strict',
+        }]);
         if (action?.loginFailure) await p.context().addCookies([{
           url:new URL(address).origin,name:'local_login_event',value:action.loginFailure,httpOnly:true,sameSite:'Strict',
         }]);

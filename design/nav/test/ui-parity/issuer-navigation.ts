@@ -1,7 +1,7 @@
 import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
 import { createServer } from 'node:http';
 import { listen } from '../server.ts';
-import { loginFailure, identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
+import { standaloneAddress, loginFailure, identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
 
 // The disposable renderer has no OIDC client session. Exercise its actual
 // login-action links through a local broker, without accepting credentials.
@@ -70,6 +70,10 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (mail) return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
       if (privateRealm && req.url==='/sign-in')
         return void res.writeHead(303,{location:'/sign-in?step=private'}).end();
+      if (/(?:^|; )local_issuer_session=standalone(?:;|$)/.test(req.headers.cookie??'')) {
+        const standalone=standaloneAddress(url.pathname,url.search);
+        if (standalone) return void res.writeHead(303,{location:standalone}).end();
+      }
       const destination = continuations.get(url.pathname);
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;

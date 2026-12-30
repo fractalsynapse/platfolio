@@ -441,6 +441,20 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'realms-platfolio-login-actions-action-token-email-verified-b83dcbd1');
       assert.deepEqual(action.control,{role:'link',name:'Verify email'});
     }
+    if (action.standaloneIssuer!==undefined) {
+      assert.equal(action.standaloneIssuer,true);
+      const step=new Map([
+        ['keycloak-register',['keycloak-sign-in','Create an account']],
+        ['keycloak-forgot-password',['keycloak-sign-in','Forgot password?']],
+        ['keycloak-verify-email',['keycloak-register','Create an account']],
+        ['keycloak-update-password',['keycloak-forgot-password','Request reset link']],
+        ['keycloak-action-result',['keycloak-update-password','Save new password']],
+      ]).get(action.destination);
+      assert.ok(step && step[0]===id,id);
+      assert.equal(action.kind,id==='keycloak-sign-in'?'open':'submit');
+      assert.deepEqual(action.control,{role:id==='keycloak-sign-in'?'link':'button',name:step[1]});
+      assert.equal(action.identityForm,undefined);
+    }
     if (action.identityForm) {
       const [source,button,target]={
         register:['keycloak-register','Create an account','/identity/verify-email?step=verify'],

@@ -67,3 +67,12 @@ export function loginFailure(step:string,event?:string) {
   if (event==='session-expired') return identityStudies.timeout.path+(resume?'?step=timeout':'');
   if (event==='access-denied') return identityStudies.error.path+(resume?'?step=error':'');
 }
+
+// A standalone realm has no client task to resume. Only default contexts
+// have a standalone address. Preserve errors, receipts and provider returns.
+export function standaloneAddress(path:string,search:string) {
+  if (!Object.hasOwn(initialIdentity,path)) return;
+  const step=initialIdentity[path as keyof typeof initialIdentity];
+  if (['register','recovery','verify','update','updated'].includes(step) && search==='?step='+step)
+    return path;
+}

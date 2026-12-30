@@ -199,6 +199,18 @@ export function accepted(edge: Edge) {
             ['POST validateIntegrationPackage '+history.status+' package,version '])) return false;
     }
   }
+  if (edge.action.standaloneIssuer) {
+    const result=edge.result;
+    const id=edge.action.destination;
+    if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id])) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      const statuses=id==='keycloak-update-password'?[200,303,200]:
+        edge.action.control?.role==='link' && key==='web'?[303,303,200]:[303,200];
+      if (!('standalone' in side) || !side.standalone || side.path!==catalog.screens[id]?.url ||
+          !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
+    }
+  }
   if (edge.action.loginFailure) {
     const result=edge.result;
     if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
