@@ -9,9 +9,9 @@ import { FREE_STARTER_RELEASE } from '../packages/manifest/src/template-catalog.
 
 const release = {
   package: '@fractalsynapse/demogen',
-  version: '0.1.5',
-  integrity: 'sha512-DR/zjdSEFAFCwY7KL2yOF3PhIiPVNPnj/b9y0W+6/KBjw89CohlpgQuIKCCCnfhzRW5r/IiUR/7QERJzddylbg==',
-  image: 'ghcr.io/fractalsynapse/demogen@sha256:c9d375443d6228b4c073cc4e27c68d82ebbd929da11b599eaba80de2be9524f6',
+  version: '0.1.7',
+  integrity: 'sha512-SHHW/ehVw9G451nIzkIRKlpsq09MBK4SfzjPeQl20o97f6ti7/Z77i9alF1tjgmqjMH2TVpyYadf0SBZSXacRA==',
+  image: 'ghcr.io/fractalsynapse/demogen@sha256:8f69d8001eee0ec32cdec266fb6a11e69ccf08bd636cada3cc5854dd4eb65253',
 }
 const editDir = process.env.DEMOGEN_EDIT_DIR
 const output = resolve(process.env.DEMOGEN_OUTPUT ?? '.demogen/output')
