@@ -1536,11 +1536,29 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   for (const step of action.via ?? []) {
     const key='screen' in step ? step.screen : step.path;
     const target='screen' in step ? catalog.screens[step.screen]!.url! : step.path;
+    const resize=source==='managed-app-resize-verified';
     const team=target.split('/')[3];
     if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
         (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
       throw Error('Missing owner scope for '+key);
-    if (world.scenario==='managed' && !action.previousDestination &&
+    if (action.label==='Backups') {
+      const job=world.change?.operation;
+      const mode=world.scenario.slice('service-'.length);
+      const expected=['rolled-back','verified'].includes(mode)?'rollback_images':
+        ['checkpoint','backed-up'].includes(mode)?'create_checkpoint':'restore';
+      if (!world.scenario.startsWith('service-') || team!=='product-engineering' ||
+          job?.state!=='succeeded' || job.action!==expected || job.planId!=='worker-'+mode ||
+          job.scope.teamId!==team || job.scope.appId!==team+'-starter-worker' || job.scope.environment!=='staging')
+        throw Error('Missing verified Starter Worker maintenance');
+    } else if (resize) {
+      const change=world.change;
+      if (world.scenario!=='managed' || team!=='product-engineering' || change?.plan.id!=='managed-resize' ||
+          change.operation?.state!=='succeeded' ||
+          change.operation.planId!==change.plan.id || change.approval?.digest!==change.plan.digest ||
+          change.plan.scope.appId!==team+'-team-keycloak' || change.plan.scope.environment!=='production' ||
+          change.plan.serviceMemoryChange?.service!=='keycloak' || change.plan.serviceMemoryChange.memoryMiB!==1536)
+        throw Error('Missing verified memory change');
+    } else if (world.scenario==='managed' && !action.previousDestination &&
         (source==='managed-app-review' || source==='managed-app-provider-review')) {
       const provider=source==='managed-app-provider-review';
       const slug=provider?'treedx':'research-library';

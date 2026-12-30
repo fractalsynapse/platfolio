@@ -279,7 +279,7 @@ export function startManaged(w: World, screen: string) {
   w.change = change;
   if (state === 'review' || state.endsWith('-review')) return;
   // Observe only deployments that already have a matching approval.
-  if (state==='rotation-retry' || state==='progress') {
+  if (state==='rotation-retry' || state==='progress' || state==='resize-verified') {
     const {id,digest,expiresAt}=change.plan;
     change.approval={id:'approval-'+id,digest,planId:id,expiresAt};
   }

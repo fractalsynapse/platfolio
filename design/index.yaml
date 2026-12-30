@@ -24909,6 +24909,9 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: Back to Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-verified/compact-light.webp
@@ -24947,6 +24950,10 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: View staging deployments, region: content, route: deployments, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/deployments}
+          - {link: Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-light.webp
@@ -24966,6 +24973,9 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: Back to Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-light.webp
@@ -24985,6 +24995,9 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: Back to Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-light.webp
@@ -25023,6 +25036,9 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: Back to Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/compact-light.webp
@@ -25061,6 +25077,10 @@ screens:
       - label: "Backups"
         destination: dashboard-teams-product-engineering-backups-26e659aa
         kind: open
+        via:
+          - {link: View staging deployments, region: content, route: deployments, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/deployments}
+          - {link: Lifecycle, region: content, route: lifecycle, path: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle}
+        control: {role: link, name: Manage backup policy, region: content}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-light.webp
@@ -30649,6 +30669,9 @@ screens:
       - label: Back to configuration
         destination: managed-app-resize-service
         kind: open
+        via:
+          - {link: View deployment evidence, region: content, route: deployment, path: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production/deployments/managed-resize}
+        control: {role: link, name: Open configuration, region: content}
     state: verified
     references:
       desktop-light: composed/managed-app-resize-verified-desktop-light.webp

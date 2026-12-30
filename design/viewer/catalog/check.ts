@@ -340,7 +340,30 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.memoryChange,{service:'keycloak',memoryMiB:1536});
       assert.deepEqual(action.control,{role:'button',name:'Review memory change'});
     }
-    if (action.via!==undefined && ['managed-app-review','managed-app-provider-review'].includes(id) && !action.previousDestination) {
+    if (action.label==='Backups' && s.scenario?.startsWith('service-')) {
+      const rollback=['rolled-back','verified'].includes(s.state);
+      assert.ok(rollback || ['backed-up','checkpoint','restored','recovered'].includes(s.state));
+      assert.equal(s.scenario,'service-'+s.state);
+      assert.equal(s.url,'/dashboard/operations/worker-'+s.state);
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,'dashboard-teams-product-engineering-backups-26e659aa');
+      const worker=(route:'deployments'|'lifecycle')=>contract.routes[route]!.path.replace('{teamSlug}','product-engineering')
+        .replace('{appSlug}','starter-worker').replace('{environment}','staging');
+      assert.deepEqual(action.via,[
+        ...(rollback?[{link:'View staging deployments',region:'content',route:'deployments',path:worker('deployments')}]:[]),
+        {link:rollback?'Lifecycle':'Back to Lifecycle',region:'content',route:'lifecycle',path:worker('lifecycle')}
+      ]);
+      assert.deepEqual(action.control,{role:'link',name:'Manage backup policy',region:'content'});
+    } else if (action.via!==undefined && id==='managed-app-resize-verified') {
+      assert.equal(action.destination,'managed-app-resize-service');
+      assert.equal(action.kind,'open');
+      assert.equal(s.url,'/dashboard/operations/managed-resize');
+      const env='/dashboard/teams/product-engineering/apps/team-keycloak/environments/production';
+      assert.deepEqual(action.via,[
+        {link:'View deployment evidence',region:'content',route:'deployment',path:env+'/deployments/managed-resize'},
+      ]);
+      assert.deepEqual(action.control,{role:'link',name:'Open configuration',region:'content'});
+    } else if (action.via!==undefined && ['managed-app-review','managed-app-provider-review'].includes(id) && !action.previousDestination) {
       const provider=id==='managed-app-provider-review';
       const services=action.label==='Edit workspace services';
       const configuration=contract.routes.configuration!.path.replace('{teamSlug}','product-engineering')
