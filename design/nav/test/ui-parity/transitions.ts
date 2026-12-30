@@ -3,6 +3,8 @@ import { observeGrant, providerPath } from '../../../fixtures/operations/provide
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
+import {isDeepStrictEqual} from 'node:util';
+import {sandboxMatches,sandboxVisits} from './sandbox.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
@@ -2514,6 +2516,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         throw Error('Wrong publication '+JSON.stringify(destinationAudit));
       await Promise.all([publication(web,world),publication(nav,world)]);
       visited.push('field-notes:published-delivery');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.teamEvent==='sandbox-railway' || action.teamEvent==='sandbox-runner') {
+      if (!sandboxMatches(action.teamEvent,id,destinationAudit.matches) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !isDeepStrictEqual(visited,sandboxVisits(action.teamEvent)))
+        throw Error('Missing Studio Sandbox history '+JSON.stringify([visited,destinationAudit]));
       left.status=right.status='reached';
       reached=true;
     } else if (action.workspacePlan) {

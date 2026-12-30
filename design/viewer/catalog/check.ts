@@ -54,7 +54,7 @@ for (const {reason,states} of catalog.comparisons) {
   }
   comparisons.push('');
 }
-assert.equal(compared.size,192,'Keep the original 190 comparison screens and both team allocation states');
+assert.equal(compared.size,193,'Keep the original 190 comparison screens, both team allocation states and the verified runner');
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 const byPage: Record<string,string[]> = {};

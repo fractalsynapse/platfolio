@@ -968,6 +968,11 @@ async function runCase(
       }
       if (action.teamEvent) {
         const event=action.teamEvent;
+        if (event==='sandbox-railway' || event==='sandbox-runner') {
+          const {inspectProvider}=await import('./sandbox.ts');
+          for (const [page,side] of [[web,'web'],[nav,'design']] as const)
+            anonymousChecks.push(await inspectProvider(page,side,event));
+        }
         const response=await fetch(design+prefix+'/events/team',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !observeTeam(run.state,event)) throw Error('Unexpected team event '+event);
         anonymousChecks.push('team:'+event);

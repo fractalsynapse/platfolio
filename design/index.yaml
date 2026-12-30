@@ -10792,6 +10792,16 @@ screens:
         kind: open
         teamEvent: invite-withdrawn
         control: {role: link, name: Invitations, region: header, menu: Menu}
+      - label: Inspect Studio Sandbox after Railway verification
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+        kind: open
+        teamEvent: sandbox-railway
+        control: {role: link, name: Studio Sandbox, region: content}
+      - label: Inspect Studio Sandbox after server runner verification
+        destination: dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622
+        kind: open
+        teamEvent: sandbox-runner
+        control: {role: link, name: Studio Sandbox, region: content}
       - label: Inspect the recovered Studio Sandbox
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
         kind: open
@@ -31815,10 +31825,11 @@ comparisons:
     states:
       - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-complete-6209095f
         - dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
-  - reason: "The blocked launch has no site. The ready installation exposes its verified address and first sign-in controls."
+  - reason: "The blocked launch has no site. The ready installation exposes its verified address and first sign-in controls. Require separate Railway and server runner histories for the identical ready screens."
     states:
       - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-blocked-e94877d0
-      - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+      - - dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622
+        - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
   - reason: "The recovered subscription confirms the number of paid credits in the active period."
     states:
       - - dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5

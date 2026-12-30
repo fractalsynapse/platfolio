@@ -4,6 +4,8 @@ export const teamEvents={
   'invite-withdrawn':['dashboard-invitations-empty-7b89d768','empty'],
   'invite-expired':['dashboard-invitations-expired-7e30c52a','expired'],
   'ownership-transferred':['dashboard-teams-fractalsynapse-members-member-1be8e999','member'],
+  'sandbox-railway':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6','launch-ready'],
+  'sandbox-runner':['dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622','launch-ready'],
   'sandbox-running':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4','active'],
   'invited-again':['dashboard-invitations-4727bc95','invited'],
 } as const;
@@ -52,8 +54,32 @@ export function observeTeam(w:World,event:TeamEvent) {
     return true;
   }
   const workspace=w.spokes.find(s=>s.id==='studio-sandbox');
-  if (event!=='sandbox-running' || !workspace || workspace.state!=='failed' || workspace.site || workspace.packageReleaseId!=='studio-release')
+  if (!workspace || workspace.state!=='failed' || workspace.site || workspace.packageReleaseId!=='studio-release')
     return false;
+  if (event==='sandbox-railway' || event==='sandbox-runner') {
+    if (workspace.marketplaceState==='connected') return false;
+    if (event==='sandbox-railway') {
+      const connection=w.access.byTeam.get(team.id)?.find(c=>c.id==='railway');
+      if (connection?.teamId!==team.id || connection.status!=='verified' ||
+          connection.evidence?.result!=='verified' || connection.evidence.freshness!=='current' ||
+          !connection.allowedResources?.includes('Internal Platfolio') ||
+          !connection.usedBy?.some(s=>s.teamId===team.id && s.installationId===w.installation.id && s.spokeId===workspace.id)) return false;
+    } else {
+      const runner=w.fleet.runners.find(r=>r.id==='studio-node-01');
+      if (runner?.scope.teamId!==team.id || runner.scope.hubId!==w.installation.id ||
+          runner.state!=='ready' || !runner.canLaunch || !runner.lastHeartbeatAt ||
+          runner.host.workspaceDomain!=='studio.example' || runner.workspaceCount!==0 ||
+          !runner.preflight || Object.values(runner.preflight).some(status=>status!=='passed')) return false;
+      const fleet=w.fleet.inventory;
+      const servers=fleet.servers.filter(s=>s.id===runner.id);
+      const [server]=servers;
+      if (fleet.mode!=='owner' || servers.length!==1 || server?.state!=='ready' || server.firstBlocker ||
+          server.hostname!==runner.host.hostname || server.bindingRevision!==runner.bindingRevision) return false;
+      runner.workspaceCount++;
+    }
+    workspace.site='https://sandbox.studio.example';
+    workspace.marketplaceState='connected';
+  } else if (event!=='sandbox-running') return false;
   workspace.state='succeeded';
   return true;
 }

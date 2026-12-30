@@ -2,6 +2,7 @@ import { activeAdministration, mailReturns } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
+import {sandboxMatches,sandboxVisits} from './sandbox.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
@@ -103,17 +104,22 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.teamEvent || edge.action.reviewOwner || edge.action.control?.record==='invitation') {
     const event=edge.action.teamEvent;
+    const sandbox=event==='sandbox-railway'||event==='sandbox-runner';
     const result=edge.result;
     const id=edge.action.destination;
-    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
-        !isDeepStrictEqual('visited' in result?result.visited??[]:[],event?['team:'+event]:[])) return false;
+    if (!edge.contracts || !result?.destinationAudit || !(sandbox?sandboxMatches(event,id,result.destinationAudit.matches):isDeepStrictEqual(result.destinationAudit.matches,[id])) ||
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],sandbox?sandboxVisits(event):event?['team:'+event]:[])) return false;
     for (const side of ['web','design'] as const) {
       const trace=edge.contracts[side];
       const response=result[side];
       if (trace.some(t=>!t.startsWith('GET ')) || !('path' in response) ||
           response.path!==catalog.screens[id]?.url || !('methods' in response) ||
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual(response.requests,[200])) return false;
-      if (event==='sandbox-running') {
+      if (sandbox || event==='sandbox-running') {
+        if (sandbox) {
+          const checks=trace.filter(line=>/^GET (getConnection|getServerRunner|getSharedServerFleet|getSpoke) /.test(line));
+          if (!isDeepStrictEqual(checks,[event==='sandbox-railway'?'GET getConnection 200  ':'GET getSharedServerFleet 200  ','GET getSpoke 200  '])) return false;
+        }
         if (!trace.includes('GET getSpoke 200  ') || !trace.includes('GET getSpokePackage 200  teamId')) return false;
       } else if (edge.action.reviewOwner || event==='ownership-transferred') {
         if (!trace.includes('GET listMembers 200  ') ||
