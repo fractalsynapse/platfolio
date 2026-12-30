@@ -21988,6 +21988,8 @@ screens:
       - label: "Review and connect"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-connected-c9390677
         kind: submit
+        control: {role: button, name: Review and connect}
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/compact-light.webp

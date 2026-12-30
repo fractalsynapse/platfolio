@@ -10,6 +10,27 @@ const consumer={installationId:'studio',teamId,appId:teamId+'-workbench',environ
 const provider={installationId:'northline-studio',teamId:'northline',appId:'northline-identity',environment:'production'};
 const scopePath='/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies';
 const servicePath='/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies';
+function recordBindingResult(w:World,binding:Model['Binding'],summary:string) {
+  const team=w.teams.find(t=>t.id===binding.consumer.teamId);
+  const app=w.apps.find(a=>a.teamId===team?.id && a.id===binding.consumer.appId);
+  if (team && app && binding.consumer.environment) {
+    const id=binding.state+'-'+binding.id;
+    const href=w.installation.origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+'/apps/'+
+      encodeURIComponent(app.slug)+'/environments/'+encodeURIComponent(binding.consumer.environment)+
+      '/dependencies?'+new URLSearchParams({binding:binding.id});
+    w.services.requestResult={id,recordedAt:time,type:'action_completed',actor:w.session.subjectId,
+      target:{teamId:team.id,installationId:w.installation.id},summary,
+      link:{rel:'result',href},evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:time}};
+    w.session.recentResult={teamId:team.id,eventId:id};
+  }
+}
+
+function completed() {
+  return {credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set' as const,destination:'Railway · web'},
+    environmentUrl:'https://workbench.studio.example',
+    evidence:[{source:'application' as const,observedAt:time,result:'verified' as const,freshness:'current' as const,
+      reference:'Sign-in and callback verified.'}]};
+}
 export function services(scenario:string) {
   const mode=scenario.slice(8);
   const contract:Model['ServiceContract']={id:'identity',name:'Northline Identity',capability:'identity',version:'1.0.0',
@@ -23,8 +44,7 @@ export function services(scenario:string) {
     const archives=scenario==='managed' && library && scope.teamId===teamId &&
       scope.environment==='production' && service.id==='archives';
     const row:Model['Binding']={id:archives?service.id:'access',consumer:scope,serviceId:service.id,state,contractVersion:service.version,
-      ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'},environmentUrl:'https://workbench.studio.example',
-        evidence:[{source:'application',observedAt:time,result:'verified',freshness:'current',reference:'Sign-in and callback verified.'}]}:{})};
+      ...(state==='ready'?completed():{})};
     bindings.push(row);
     requests.push({id:library?'library':'workbench',consumer:scope,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
       consumerDisplay:{appName:library?'Research Library':'Workbench',teamName:'Product Engineering',workspaceName:'Studio Sandbox'},callback:library?'https://library.studio.example/auth/callback':'https://workbench.studio.example/auth/callback',
@@ -95,18 +115,7 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
     const binding=request(item,'requested',scope);
     // Confirm submission, not approval. Only the requesting user receives
     // a receipt tied to this binding and the exact consumer environment.
-    const team=w.teams.find(t=>t.id===binding.consumer.teamId);
-    const app=w.apps.find(a=>a.teamId===team?.id && a.id===binding.consumer.appId);
-    if (team && app && binding.consumer.environment) {
-      const id='requested-'+binding.id;
-      const href=w.installation.origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+'/apps/'+
-        encodeURIComponent(app.slug)+'/environments/'+encodeURIComponent(binding.consumer.environment)+
-        '/dependencies?'+new URLSearchParams({binding:binding.id});
-      w.services.requestResult={id,recordedAt:time,type:'action_completed',actor:w.session.subjectId,
-        target:{teamId:team.id,installationId:w.installation.id},summary:outcomes.request(item.name),
-        link:{rel:'result',href},evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:time}};
-      w.session.recentResult={teamId:team.id,eventId:id};
-    }
+    recordBindingResult(w,binding,outcomes.request(item.name));
     return ok(binding,201);
   }
   if (op==='decideBindingRequest') {
@@ -125,7 +134,10 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
   const intent=body.action;
   if (intent==='replace'&&!replacement || intent==='bind'&&binding?.state!=='approved') return problem(409,'Approve this environment before connecting it.');
   const label=publishing?intent==='retire_service'?'Retire service':'Publish service':intent==='replace'?'Switch identity provider':intent==='bind'?'Connect service':'Disconnect service';
-  w.change=submittedDecision(w.installation,time,{id:'service-change-'+w.revision,scope:provided?provider:consumer,action:intent||'publish_service',back:provided?servicePath:scopePath,
+  const connecting=intent==='bind' && binding?.id==='access' && binding.serviceId==='identity' && !publishing &&
+    path.teamId===consumer.teamId && path.appId===consumer.appId && path.environment===consumer.environment;
+  const back=provided?servicePath:connecting?scopePath+'?binding='+encodeURIComponent(binding.id):scopePath;
+  w.change=submittedDecision(w.installation,time,{id:'service-change-'+w.revision,scope:provided?provider:consumer,action:intent||'publish_service',back,
     record:{target:provided?item!.name:'Workbench · Staging',submit:label,
       changes:[label+' · '+(item?.name??'Northline Identity'),provided?'Keep existing approved consumers visible.':'Verify the sign-in callback without exposing the client secret.'],
       proof:'Verified service contract and scope.'},
@@ -134,7 +146,12 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
       else if (binding) {
         binding.state=intent==='bind'||intent==='replace'?'ready':'revoked';
         if (replacement) {binding.serviceId=replacement.serviceId;bindings.splice(bindings.indexOf(replacement),1);}
-        if (binding.state==='ready') binding.credentialPresence={name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'};
+        if (connecting) {
+          const verification=completed();
+          Object.assign(binding,verification);
+          recordBindingResult(w,binding,outcomes.binding(verification.credentialPresence.destination));
+        }
+        else if (binding.state==='ready') binding.credentialPresence={name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'};
       }
     }});
   return ok(w.change.plan,201);

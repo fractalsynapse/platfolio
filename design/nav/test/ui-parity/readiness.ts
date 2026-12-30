@@ -139,6 +139,25 @@ export function accepted(edge: Edge) {
       if (invite && !after.includes('GET listAppAccessGrants 200  ')) return false;
     }
   }
+  if (edge.action.control?.name==='Review and connect') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!proof || proof.beforeHashes?.length!==2 || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        !edge.result || !edge.contracts) return false;
+    const read='GET listBindings 200  limit';
+    const plan='GET getPlan 200  ';
+    const status='GET getOperation 202  ';
+    const activity='GET listActivity 200  limit';
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const result=edge.result[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[303,200,303,200,200,200,200,200]) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || [read,plan,status,activity].includes(t)),[
+            read,read,read,read,'POST planBindingChange 201 action,bindingId,serviceId ',plan,plan,
+            'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+            status,plan,status,status,plan,status,status,plan,status,status,plan,activity,read,read,activity,
+          ])) return false;
+    }
+  }
   if (edge.action.dnsProbe) {
     const result=edge.result;
     const proof=result && 'destinationAudit' in result && result.destinationAudit;

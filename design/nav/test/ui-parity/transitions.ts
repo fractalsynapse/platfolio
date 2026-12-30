@@ -673,7 +673,36 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await page.getByText('Studio Sandbox launch stopped partway',{exact:true}).count())
       throw Error('Incorrect unread marketplace filter');
   }
-  if (action.observeThrough) {
+  if (action.observeThrough && action.control?.name==='Review and connect') {
+    const change=world?.change;
+    const id=change?.plan.id;
+    const binding=world?.services.bindings.find(b=>b.id==='access');
+    const submit=page.getByRole('button',{name:'Connect service',exact:true});
+    if ((!prefix && (world?.scenario!=='service-approved' || id!=='service-change-1' || !change ||
+        change.plan.action!=='bind' || change.plan.scope.appId!=='product-engineering-workbench' ||
+        change.plan.scope.environment!=='staging' || change.plan.scope.teamId!=='product-engineering' ||
+        binding?.serviceId!=='identity' || binding.state!=='approved' || change.approval || change.operation)) ||
+        methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        page.url()!==before.origin+prefix+'/dashboard/changes/service-change-1' || !await submit.isVisible() ||
+        !(await page.locator('main').innerText()).includes('Northline Identity')) throw Error('Wrong service review');
+    const operation=prefix+'/dashboard/operations/service-change-1';
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),submit.click({timeout:3000})]);
+    if (page.url()!==before.origin+operation || methods.join()!=='POST,GET,POST,GET' || requests.join()!=='303,200,303,200')
+      throw Error('Wrong service approval redirect');
+    const failure=await watch(operation,before);
+    if (failure) return failure;
+    const back=page.locator('main section').getByRole('link',{name:'Back to Dependencies',exact:true});
+    if (await back.getAttribute('href')!==before.pathname.slice(prefix.length)+before.search ||
+        !await page.locator('.title-status').getByText('Verified',{exact:true}).isVisible())
+      throw Error('Missing verified service return');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),back.click({timeout:3000})]);
+    const saved=world?.services.bindings.find(b=>b.id==='access');
+    if (page.url()!==before.href || response?.status()!==200 || (!prefix && (saved?.state!=='ready' ||
+        !saved.evidence?.some(e=>e.reference==='Sign-in and callback verified.' && e.result==='verified'))) ||
+        !(await page.locator('main').innerText()).includes('Credential verified in Railway · web'))
+      throw Error('Unverified identity binding');
+    return {status:'binding verified',path:before.pathname.slice(prefix.length)+before.search,methods,requests};
+  } else if (action.observeThrough) {
     const operation = before.pathname.replace('/changes/', '/operations/');
     if (methods.join() !== 'POST,GET' || requests.join() !== '303,200' ||
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
@@ -1813,6 +1842,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
     action.control?.name==='Create replacement key' && left.status==='replacement issued' && right.status==='replacement issued' ||
+    action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||

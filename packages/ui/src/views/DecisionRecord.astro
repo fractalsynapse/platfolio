@@ -30,7 +30,8 @@ const { title, description, plan, operation, requestKey, submit, cancel, error, 
   confirmation, retry, agent, approved, progress } = Astro.props;
 const labels = {waiting:'Waiting for action', queued:'Queued', applying:'Applying', verifying:'Verifying',
   succeeded:'Verified', failed:'Blocked', uncertain:'Confirmation needed', cancelled:'Cancelled'};
-const returnLabel = cancel.includes('/acquisitions/') ? 'Acquisition receipt' : cancel.includes('/publishing/') ? 'Listing' :
+const returnLabel = plan.action === 'bind' && cancel.includes('/dependencies?binding=') ? 'Back to Dependencies' :
+  cancel.includes('/acquisitions/') ? 'Acquisition receipt' : cancel.includes('/publishing/') ? 'Listing' :
   cancel.includes('/marketplace?') ? 'Installed integrations' : cancel.includes('/drafts/') ? 'Private draft' : undefined;
 const review = '/dashboard/changes/'+encodeURIComponent(plan.id);
 const result = '/dashboard/operations/'+encodeURIComponent(plan.id);

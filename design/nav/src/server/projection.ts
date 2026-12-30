@@ -78,7 +78,7 @@ export async function projection(
     if (enabled) return { choice: { mode: dns.mode, hostname: dns.hostname, provider: dns.provider } };
   }
   const pinned = w.change?.plan.action === 'redeploy' && w.change.plan.expected;
-  if (w.scenario !== 'managed' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario)) {
+  if (w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario)) {
     const id = w.change.plan.id;
     const progress = path === '/dashboard/operations/' + id;
     if (progress || path === '/dashboard/changes/' + id) {

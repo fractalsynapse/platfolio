@@ -727,6 +727,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,'succeeded',id);
       assert.equal(screens[action.destination]?.scenario,'launch-updated',id);
       assert.equal(screens[action.destination]?.url,'/dashboard/operations/update-studio-sandbox',id);
+    } else if (action.observeThrough!==undefined && s.scenario==='service-approved') {
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access');
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.equal(screens[action.destination]?.scenario,'service-bound');
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Review and connect'});
     } else if (action.observeThrough!==undefined && s.scenario==='stop-workloads') {
       assert.equal(s.url,'/dashboard/changes/stop-workbench-staging');
       assert.equal(screens[action.destination]?.scenario,'stop-verified');
