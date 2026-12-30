@@ -25,7 +25,7 @@ const { positionals, values } = parseArgs({
     label: { type: 'string' },
     state: { type: 'string', multiple: true },
     page: { type: 'string' },
-    screen: { type: 'string' },
+    screen: { type: 'string', multiple: true },
     recorded: { type: 'boolean' },
     explain: { type: 'boolean' },
     full: { type: 'string' },
@@ -36,9 +36,10 @@ if (!kind || !['accessibility', 'matrix', 'actions', 'inventory'].includes(kind)
   throw Error('Specify accessibility, matrix, actions or inventory');
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json')).viewer;
+for (const id of values.screen ?? []) if (!Object.hasOwn(catalog.screens,id)) throw Error('Unknown screen '+id);
 const ids = Object.keys(catalog.screens).filter(
   (id) =>
-    (!values.screen || id === values.screen) &&
+    (!values.screen || values.screen.includes(id)) &&
     (!values.destination || catalog.screens[id]!.actions?.some((a) => a.destination === values.destination)) &&
     (!values.label || catalog.screens[id]!.actions?.some((a) => a.label === values.label)) &&
     (!values.state || values.state.includes(catalog.screens[id]!.state)) &&

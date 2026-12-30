@@ -53,6 +53,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  if (path==='/fixtures/hub-operator' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const release=await ctx.request.text();
+    if (!release || !screen.actions?.some(a=>a.hubRelease===release) || w.installation.role!=='hub' ||
+        run.destination || run.operator) return new Response(null,{status:409});
+    run.operator=w;
+    return new Response(null,{status:204});
+  }
   // Select the installed dock applications before visiting the source page.
   // This fixture option never changes the reports or the active conversation.
   if (path === '/fixtures/dock' && ctx.request.method === 'POST') {
@@ -139,7 +147,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
   const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
-    path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/embed/');
+    path.startsWith('/priority-credits/') || path==='/feedback-connect' || (path.endsWith('/deploy') && path===screen.url) || path.startsWith('/embed/');
   if (path==='/' && authenticated) return ctx.redirect(base+'/dashboard',303);
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;

@@ -38,6 +38,19 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.hubRelease) {
+    const path='/marketplace/starter-web/releases/0.1.0/deploy';
+    const login='/sign-in?'+new URLSearchParams({next:path});
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['web:guest:303:'+login,'design:guest:303:'+login])) return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const trace=edge.contracts[side];
+      if (!('path' in result) || result.path!==path || !('requests' in result) || !isDeepStrictEqual(result.requests,[200]) ||
+          trace.some(line=>!line.startsWith('GET ')) || !trace.includes('GET getPlatformRelease 200  ') ||
+          !trace.includes('GET listTeams 200  limit') || !trace.includes('GET listSpokes 200  limit')) return false;
+    }
+  }
   if (edge.action.control?.record==='listing') {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || !edge.contracts || !publicationMatches(edge.action.destination,proof.matches) ||

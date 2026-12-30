@@ -396,3 +396,19 @@ test('inspection requires hydrated theme choices and preserves ordinary disabled
     await browser.close();
   }
 });
+
+test('a release picker requires guest handoffs and authorized workspace reads on both sides',()=>{
+  const path='/marketplace/starter-web/releases/0.1.0/deploy';
+  const login='/sign-in?'+new URLSearchParams({next:path});
+  const result={status:'reached',path,requests:[200]};
+  const trace=['GET getPlatformRelease 200  ','GET listTeams 200  limit','GET listSpokes 200  limit'];
+  const edge={
+    action:{...action,hubRelease:'starter-web/0.1.0' as const,label:'Deploy',destination:'marketplace-starter-web-releases-0-1-0-deploy-f6c59171'},
+    errors:[],contracts:{web:trace,design:trace},
+    result:{web:result,design:result,passed:true,differences:0,visited:['web:guest:303:'+login,'design:guest:303:'+login]},
+  };
+  assert.ok(accepted(edge));
+  assert.ok(!accepted({...edge,result:{...edge.result,visited:[]}}));
+  assert.ok(!accepted({...edge,contracts:{web:trace,design:trace.slice(0,2)}}));
+  assert.ok(!accepted({...edge,result:{...edge.result,web:{...result,requests:[303,200]}}}));
+});

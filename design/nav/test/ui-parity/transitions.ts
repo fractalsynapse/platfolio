@@ -867,6 +867,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.hubRelease) {
+    const release='/marketplace/starter-web/releases/0.1.0';
+    const form=page.locator('main form:has(select[name=workspace])');
+    const picker=form.getByLabel('Private workspace',{exact:true});
+    if (![release,'/marketplace/starter-web/releases'].includes(before.pathname.slice(prefix.length)) ||
+        path!==release+'/deploy' || methods.join()!=='GET' || requests.join()!=='200' ||
+        heading!=='Choose a private workspace' || await form.getAttribute('action',{timeout:3000})!==path ||
+        !await picker.isVisible() || !await picker.isEnabled() ||
+        await picker.locator('option[value="fractalsynapse/fractal-studio"]').count()!==1 ||
+        await picker.locator('option[value$="/studio-sandbox"]').count() ||
+        !await form.getByRole('button',{name:'Continue to workspace',exact:true}).isEnabled() ||
+        await form.getByRole('link',{name:'Back to release'}).getAttribute('href')!==release)
+      throw Error('Incorrect Starter Web destination or authorized workspace');
+  }
   if (action.ownerEntry) {
     const bootstrap=action.ownerEntry==='bootstrap';
     if (heading!==action.expectedHeading || path!=='/dashboard/setup' ||
@@ -1400,10 +1414,10 @@ const semanticHash = (tree: Awaited<ReturnType<typeof inspect>>) =>
   createHash('sha256').update(JSON.stringify(tree)).digest('hex');
 
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string, anonymousChecks:string[] = []) {
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
-  const visited:string[]=[];
+  const visited:string[]=[...anonymousChecks];
   if (action.initialInbox) {
     // Only vary off-page inbox data. Both sources must retain their complete
     // approved appearance before exercising the real header link.

@@ -14493,6 +14493,14 @@ screens:
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
         control: {role: link, name: Launch private workspace, region: content}
+      - label: "Public team profile "
+        destination: teams-fractalsynapse-0e4b6684
+        kind: open
+        control: {"role":"link","name":"Public team profile "}
+      - label: "Settings"
+        destination: dashboard-teams-fractalsynapse-settings-8535eb85
+        kind: open
+        control: {"role":"link","name":"Settings"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/compact-light.webp
@@ -22723,6 +22731,10 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
         control: {"role":"link","name":"Overview"}
+      - label: "View deployment activity"
+        destination: dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2
+        kind: open
+        control: {"role":"link","name":"View deployment activity"}
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/studio-web-staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/studio-web-staging/compact-light.webp
@@ -23393,6 +23405,10 @@ screens:
         destination: dashboard-teams-product-engineering-marketplace-b75ee433
         kind: open
         control: {"role":"link","name":"Marketplace"}
+      - label: "Product Engineering workspace home"
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {"role":"link","name":"Product Engineering workspace home"}
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/compact-light.webp
@@ -27535,6 +27551,11 @@ screens:
         destination: marketplace-starter-web-releases-c33766dc
         kind: open
         control: {"name":"Releases","role":"link","navigation":"Breadcrumb"}
+      - label: "Deploy"
+        destination: marketplace-starter-web-releases-0-1-0-deploy-f6c59171
+        kind: open
+        hubRelease: starter-web/0.1.0
+        control: {"role":"link","name":"Deploy"}
     references:
       compact-dark: marketplace/starter-web/releases/0.1.0/compact-dark.webp
       compact-light: marketplace/starter-web/releases/0.1.0/compact-light.webp
@@ -27577,6 +27598,7 @@ screens:
       - label: "Deploy"
         destination: marketplace-starter-web-releases-0-1-0-deploy-f6c59171
         kind: open
+        hubRelease: starter-web/0.1.0
         control: {"role":"link","name":"Deploy"}
     references:
       compact-dark: marketplace/starter-web/releases/compact-dark.webp
@@ -27768,6 +27790,14 @@ screens:
         destination: proposals-dns-alert-team-credits-draft-fb79d261
         kind: open
         control: {"role":"link","name":"Notify owners when a custom domain expires"}
+      - label: "Marketplace"
+        destination: marketplace-214020aa
+        kind: open
+        control: {"role":"link","name":"Marketplace"}
+      - label: "Guide custom domain setup"
+        destination: proposals-guided-custom-domains-4fb34af6
+        kind: open
+        control: {"role":"link","name":"Guide custom domain setup"}
     references:
       compact-dark: proposals/compact-dark.webp
       compact-light: proposals/compact-light.webp

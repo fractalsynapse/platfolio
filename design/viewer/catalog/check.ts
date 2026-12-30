@@ -917,6 +917,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/setup');
       assert.equal(s.url,screens[action.destination]?.url);
     }
+    if (action.hubRelease!==undefined || (action.label==='Deploy' && action.destination==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171')) {
+      assert.ok(['marketplace-starter-web-releases-0-1-0-0e07c9e2','marketplace-starter-web-releases-c33766dc'].includes(id));
+      assert.equal(s.scenario,'public');
+      assert.equal(action.hubRelease,'starter-web/0.1.0');
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,'Deploy');
+      assert.deepEqual(action.control,{role:'link',name:'Deploy'});
+      assert.equal(screens[action.destination]?.url,'/marketplace/starter-web/releases/0.1.0/deploy');
+    }
     if (action.initialInbox!==undefined) {
       const empty=action.initialInbox==='empty';
       assert.ok(empty || action.initialInbox==='failed-build');
