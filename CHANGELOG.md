@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Buy team priority credits for the current UTC month and use them for proposal voting or priority support after verified payment (#288).
+- Create the Stripe catalog for approved first-party subscription offers automatically and retain acquired platform versions after coverage ends (#288).
+
+- Allow an attended first-party release purchase for one approved buyer and offer after the original Stripe pilot (#288).
+
 - Use Demogen 0.1.7 and its matching pinned image for demo acceptance (#752).
 
 - Serve the Hub Publishing entry with its published release list and wire the product checkout and signed webhook to the same scoped live Stripe provider (#288).

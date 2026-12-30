@@ -89,6 +89,7 @@ export async function settledInputs(page: Page, scenario: string) {
     await expect(allocation).toBeInViewport();
   }
   if (scenario === 'admin-key-issued') await page.locator('#new-key').waitFor();
+  if (scenario === 'commerce-development-contributor') await expect(page.locator('#contributor')).toBeInViewport();
   if (scenario.startsWith('search-')) {
     const target =
       scenario === 'search-unavailable' || scenario === 'search-no-results'

@@ -1,11 +1,13 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
-import { ConnectCheckoutPilotSchema, CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema, ReleaseCheckoutPilotSchema,
+import { CatalogCheckoutSchema, ConnectCheckoutPilotSchema, CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema,
+  FirstPartyReleaseCheckoutSchema, ReleaseCheckoutPilotSchema,
   type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
 import { stripeRef } from './stripe-invoice-payment.ts';
+import { stripeCatalog } from './stripe-catalog.ts';
 
 const checkoutEvents = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
@@ -66,6 +68,12 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
       const approval: unknown = JSON.parse(checkoutApproval);
       const release = ReleaseCheckoutPilotSchema.safeParse(approval);
       if (release.success) return { pilot: release.data };
+      const firstPartyRelease = FirstPartyReleaseCheckoutSchema.safeParse(approval);
+      if (firstPartyRelease.success && firstPartyRelease.data.sellerTeamId === env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM) {
+        return { firstPartyRelease: firstPartyRelease.data };
+      }
+      const catalog = CatalogCheckoutSchema.safeParse(approval);
+      if (catalog.success && catalog.data.sellerTeamId === env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM) return { catalog: catalog.data };
       if (mode === 'sandbox') {
         const coverage = CoverageCheckoutPilotSchema.safeParse(approval);
         if (coverage.success) return { coveragePilot: coverage.data };
@@ -73,19 +81,26 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
         if (connected.success) return { connectPilot: connected.data };
       }
     } catch { /* Keep configuration values out of errors. */ }
-    throw new Error('Set a valid Stripe release pilot, sandbox coverage pilot, or sandbox Connect pilot with an exact offer and price.');
+    throw new Error('Set a valid Stripe release pilot, first-party release for the configured publisher, sandbox coverage pilot, or sandbox Connect pilot with an exact offer and price.');
   })() : undefined;
-  if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot && !approved?.firstPartyRelease && !approved?.catalog) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot or marketplace catalog.');
+  }
   const checkout: MarketplaceCheckoutPolicy = {
-    paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot || approved?.connectPilot ? 'paused' : 'open')) === 'paused',
+    paused: (checkoutSetting ?? (mode === 'live' || approved?.catalog || approved?.firstPartyRelease || approved?.coveragePilot || approved?.connectPilot
+      ? 'paused' : 'open')) === 'paused',
     ...approved,
   };
   const origin = new URL(siteOrigin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
   if (origin.origin !== siteOrigin || (origin.protocol !== 'https:' && !(mode === 'sandbox' && loopback && origin.protocol === 'http:')) ||
       (mode === 'live' && loopback)) throw new Error('Use an HTTPS hub browser origin, or loopback HTTP for a Stripe sandbox.');
-  const development = developmentConfig(env);
-  if (development && mode !== 'sandbox') throw new Error('Development subscriptions require Stripe sandbox mode for the pilot.');
+  const legacyDevelopment = developmentConfig(env);
+  const priorityCredits = checkout.catalog?.priorityCredits;
+  if (legacyDevelopment && (mode !== 'sandbox' || (priorityCredits && legacyDevelopment.projectId !== priorityCredits.projectId))) {
+    throw new Error('Sandbox billing history must match the configured priority-credit project.');
+  }
+  const development = legacyDevelopment ?? (priorityCredits ? { projectId: priorityCredits.projectId, prices: [] } : undefined);
   const connect = env.PLATFOLIO_STRIPE_CONNECT_PILOT ? (() => {
     try {
       const pilot = z.object({ teamId: team,
@@ -198,6 +213,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
   const prefix = live ? 'cs_live_' : 'cs_test_';
   const { call } = stripeConnection(config, fetchImpl, connectedAccount);
   const { verifyAccount } = stripeConnection(config, fetchImpl);
+  const catalog = config.checkout?.catalog && !connectedAccount ? stripeCatalog(call, live) : undefined;
 
   function target(session: StripeSession): MarketplacePaymentTarget | undefined {
     const parsed = metadata.safeParse(session.metadata);
@@ -211,7 +227,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
     const match = target(session);
     const { price } = order.quote.offer;
     const monthly = monthlyCoverage(order);
-    if (monthly && (live || connectedAccount)) throw new Error('Recurring coverage requires the first-party Stripe sandbox.');
+    if (monthly && (connectedAccount || (live && !catalog))) throw new Error('Recurring coverage requires a first-party Stripe catalog or sandbox.');
     if (!!connectedAccount !== (order.connectFeeMinor !== undefined) ||
         !match || session.mode !== (monthly ? 'subscription' : 'payment') || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
         session.metadata?.platfolio_offer !== order.quote.id || session.metadata?.platfolio_revision !== String(order.quote.revision) ||
@@ -257,18 +273,24 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       else {
         const { price, title } = order.quote.offer;
         const monthly = monthlyCoverage(order);
-        if (monthly && (live || connectedAccount)) throw new Error('Recurring coverage requires the first-party Stripe sandbox.');
+        if (monthly && (connectedAccount || (live && !catalog))) throw new Error('Recurring coverage requires a first-party Stripe catalog or sandbox.');
         const back = new URL(workspacePaths.marketplaceOrder(order.buyerTeamId, order.id), config.siteOrigin);
+        const catalogPrice = catalog ? await catalog(order.quote) : undefined;
         const data = new URLSearchParams({
           mode: 'payment', ui_mode: 'hosted', client_reference_id: order.id,
           success_url: back.href, cancel_url: back.href,
           'payment_method_types[0]': 'card', 'payment_intent_data[capture_method]': 'automatic',
           'adaptive_pricing[enabled]': 'false', 'automatic_tax[enabled]': 'false',
-          'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': price.currency.toLowerCase(),
-          'line_items[0][price_data][unit_amount]': String(price.amountMinor), 'line_items[0][price_data][product_data][name]': title,
+          'line_items[0][quantity]': '1',
           'metadata[platfolio_order]': order.id, 'metadata[platfolio_buyer]': order.buyerTeamId,
           'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
         });
+        if (catalogPrice) data.set('line_items[0][price]', catalogPrice);
+        else {
+          data.set('line_items[0][price_data][currency]', price.currency.toLowerCase());
+          data.set('line_items[0][price_data][unit_amount]', String(price.amountMinor));
+          data.set('line_items[0][price_data][product_data][name]', title);
+        }
         if (monthly) {
           const testClock = config.development?.coverageTestClock;
           if (testClock?.buyerTeamId === order.buyerTeamId) {
@@ -284,7 +306,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           }
           data.set('mode', 'subscription');
           data.delete('payment_intent_data[capture_method]');
-          data.set('line_items[0][price_data][recurring][interval]', 'month');
+          if (!catalogPrice) data.set('line_items[0][price_data][recurring][interval]', 'month');
           for (const key of ['platfolio_order', 'platfolio_buyer', 'platfolio_offer', 'platfolio_revision', 'platfolio_scope']) {
             data.set('subscription_data[metadata][' + key + ']', data.get('metadata[' + key + ']')!);
           }
@@ -318,7 +340,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const type = event.data.type;
       const resource = type.startsWith('checkout.session.') ? 'session' : type.startsWith('invoice.') ? 'invoice'
         : type.startsWith('customer.subscription.') ? 'subscription' : 'payment';
-      if ((live || connectedAccount) && (resource === 'invoice' || resource === 'subscription')) return null;
+      if (connectedAccount && (resource === 'invoice' || resource === 'subscription')) return null;
       const ref = resource === 'payment' ? object.payment_intent : object.id;
       if (!ref || !reference[resource].test(ref) || (resource === 'session' && !ref.startsWith(prefix))) return null;
       const billingResource = resource === 'invoice' || resource === 'subscription' ? resource : undefined;

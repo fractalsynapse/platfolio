@@ -10,39 +10,40 @@ const scopeDetails = z.object({
 });
 type Scope = z.infer<typeof scopeDetails>;
 
-const price = z.object({ id: stripeRef('price'), livemode: z.literal(false), currency: z.literal('usd'),
-  unit_amount: z.number().int().positive(), billing_scheme: z.literal('per_unit'),
-  recurring: z.object({ interval: z.literal('month'), interval_count: z.literal(1), usage_type: z.literal('licensed') }) });
-const subscription = z.object({
-  id: stripeRef('sub'), livemode: z.literal(false), metadata: scopeDetails,
-  cancel_at_period_end: z.boolean(), status: z.enum(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']),
-  items: stripeFullList(z.object({ quantity: z.literal(1), price, current_period_start: z.number().int().positive(),
-    current_period_end: z.number().int().positive() })),
-});
-const invoice = z.object({
-  id: stripeRef('in'), livemode: z.literal(false), status: z.enum(['draft', 'open', 'paid', 'uncollectible', 'void']),
-  collection_method: z.literal('charge_automatically'), currency: z.literal('usd'), total: z.number().int().positive(), amount_paid: z.number().int().nonnegative(),
-  hosted_invoice_url: z.url().nullish(), status_transitions: z.object({ paid_at: z.number().int().positive().nullish() }),
-  parent: z.object({ subscription_details: z.object({ subscription: stripeRef('sub'), metadata: scopeDetails }) }),
-  lines: stripeFullList(z.object({ amount: z.number().int().positive(), quantity: z.literal(1),
-    period: z.object({ start: z.number().int().positive(), end: z.number().int().positive() }),
-    parent: z.object({ subscription_item_details: z.object({ proration: z.literal(false) }) }),
-    pricing: z.object({ price_details: z.object({ price: stripeRef('price') }) }),
-  })),
-});
-const session = z.object({
-  id: z.string().regex(/^cs_test_[A-Za-z0-9]+$/), mode: z.literal('subscription'), livemode: z.literal(false),
-  status: z.literal('complete'), subscription: stripeRef('sub'), client_reference_id: z.uuid(),
-  amount_total: z.number().int().positive(), currency: z.literal('usd'),
-  metadata: scopeDetails.omit({ platfolio_coverage: true }),
-});
-
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
 export function stripeCoverage(config: StripeCheckoutConfig, fetchProvider: typeof fetch = fetch) {
-  if (config.mode !== 'sandbox') return;
+  if (config.mode === 'live' && !config.checkout?.catalog) return;
   const { call, verifyAccount } = stripeConnection(config, fetchProvider);
-  const scope = 'stripe:sandbox:' + config.account;
+  const live = config.mode === 'live';
+  const scope = `stripe:${config.mode}:${config.account}`;
+
+  const price = z.object({ id: stripeRef('price'), livemode: z.literal(live), currency: z.literal('usd'),
+    unit_amount: z.number().int().positive(), billing_scheme: z.literal('per_unit'),
+    recurring: z.object({ interval: z.literal('month'), interval_count: z.literal(1), usage_type: z.literal('licensed') }) });
+  const subscription = z.object({
+    id: stripeRef('sub'), livemode: z.literal(live), metadata: scopeDetails,
+    cancel_at_period_end: z.boolean(), status: z.enum(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']),
+    items: stripeFullList(z.object({ quantity: z.literal(1), price, current_period_start: z.number().int().positive(),
+      current_period_end: z.number().int().positive() })),
+  });
+  const invoice = z.object({
+    id: stripeRef('in'), livemode: z.literal(live), status: z.enum(['draft', 'open', 'paid', 'uncollectible', 'void']),
+    collection_method: z.literal('charge_automatically'), currency: z.literal('usd'), total: z.number().int().positive(), amount_paid: z.number().int().nonnegative(),
+    hosted_invoice_url: z.url().nullish(), status_transitions: z.object({ paid_at: z.number().int().positive().nullish() }),
+    parent: z.object({ subscription_details: z.object({ subscription: stripeRef('sub'), metadata: scopeDetails }) }),
+    lines: stripeFullList(z.object({ amount: z.number().int().positive(), quantity: z.literal(1),
+      period: z.object({ start: z.number().int().positive(), end: z.number().int().positive() }),
+      parent: z.object({ subscription_item_details: z.object({ proration: z.literal(false) }) }),
+      pricing: z.object({ price_details: z.object({ price: stripeRef('price') }) }),
+    })),
+  });
+  const session = z.object({
+    id: z.string().regex(live ? /^cs_live_[A-Za-z0-9]+$/ : /^cs_test_[A-Za-z0-9]+$/), mode: z.literal('subscription'), livemode: z.literal(live),
+    status: z.literal('complete'), subscription: stripeRef('sub'), client_reference_id: z.uuid(),
+    amount_total: z.number().int().positive(), currency: z.literal('usd'),
+    metadata: scopeDetails.omit({ platfolio_coverage: true }),
+  });
 
   function assertMetadata(saved: MarketplaceOrder, meta: Omit<Scope, 'platfolio_coverage'>) {
     if (!monthlyCoverage(saved) || saved.connectFeeMinor || saved.id !== meta.platfolio_order || saved.buyerTeamId !== meta.platfolio_buyer ||
@@ -97,7 +98,7 @@ export function stripeCoverage(config: StripeCheckoutConfig, fetchProvider: type
     if (fact.status === 'paid') {
       if (!fact.status_transitions.paid_at || fact.amount_paid !== amount) throw new Error('Stripe did not confirm invoice payment.');
       paidAt = iso(fact.status_transitions.paid_at);
-      if (!await readStripeInvoicePayment(call, fact.id, amount)) state = 'refunded';
+      if (!await readStripeInvoicePayment(call, fact.id, amount, live)) state = 'refunded';
     }
     const link = fact.status === 'open' && fact.hosted_invoice_url ? URL.parse(fact.hosted_invoice_url) : undefined;
     const recovery = link?.origin === 'https://invoice.stripe.com' && !link.username && !link.password ? link.href : undefined;
@@ -124,7 +125,7 @@ export function stripeCoverage(config: StripeCheckoutConfig, fetchProvider: type
       subRef = parsed.data.id;
       meta = parsed.data.metadata;
     } else {
-      invoiceRef = event.billingResource === 'invoice' ? event.reference : await invoiceForStripePayment(call, event.reference);
+      invoiceRef = event.billingResource === 'invoice' ? event.reference : await invoiceForStripePayment(call, event.reference, live);
       if (!invoiceRef) return;
       const parsed = invoice.safeParse(await call('invoices/' + invoiceRef));
       if (!parsed.success || parsed.data.id !== invoiceRef) return;

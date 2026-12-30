@@ -12,7 +12,7 @@ type Props = { teams: Model['Team'][] } & (
 const page = Astro.props;
 const history = 'history' in page ? page.history : undefined;
 ---
-<Workspace title={history ? 'Development invoices' : 'Development subscriptions'}
+<Workspace title={history ? 'Development invoices' : 'Priority credits'}
   team={'history' in page ? page.history.team : page.subscriptions.team} teams={page.teams} navigationPath={history?.base}>
   {'history' in page ? <DevelopmentInvoices {...page.history} /> : <Development {...page.subscriptions} />}
 </Workspace>

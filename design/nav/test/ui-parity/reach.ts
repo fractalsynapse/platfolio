@@ -266,11 +266,20 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       break;
     }
     case 'scroll':
-      await scroll(
-        root
-          .locator(scenario === 'domains-details' ? '.domain-records-block, .domain-records' : '#contributor')
-          .first(),
-      );
+      if (scenario === 'commerce-development-contributor') {
+        await root.locator('#contributor').evaluate(async (section) => {
+          await document.fonts.ready;
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          section.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+        steps.push('Scroll to selection');
+      } else {
+        await scroll(
+          root
+            .locator(scenario === 'domains-details' ? '.domain-records-block, .domain-records' : '#contributor')
+            .first(),
+        );
+      }
       break;
     case 'capacity':
       await root.locator('#next-quantity').fill('100');
