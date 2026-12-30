@@ -1,3 +1,4 @@
+import { activeAdministration, mailReturns } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
@@ -894,6 +895,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await review.isVisible() || await review.getAttribute('href')!==href)
       return {status:'wrong integration owner destination',path,requests};
   }
+  if (action.localJourney==='administration') {
+    if (before.pathname!==prefix+'/dashboard/account' || path!=='/dashboard/administration' || after.hash ||
+        methods.join()!=='GET' || requests.join()!=='200' || heading!=='Administration' ||
+        await page.locator('header details.account-menu[open]').count())
+      throw Error('Unexpected administration return');
+    return {status:'administration returned',heading,methods,requests,path};
+  }
+  if (action.localJourney==='connected' && (before.pathname!==prefix+'/dashboard/setup' ||
+      world?.owner?.setup.marketplace!=='connected' || world.owner.setup.required ||
+      world.owner.setup.registry!=='ready' || world.owner.setup.currentStep!=='ready'))
+    throw Error('Enrollment changed on navigation');
   if (action.hubRelease==='starter-web/0.1.0' || action.label==='Choose a workspace' && action.via) {
     const release='/marketplace/starter-web/releases/0.1.0';
     const form=page.locator('main form:has(select[name=workspace])');
@@ -1445,6 +1457,61 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  let adminEntry: Awaited<ReturnType<typeof inspect>> | undefined;
+  if (action.localJourney) {
+    if (!source || !world || world.scenario!==catalog.screens[source]?.scenario ||
+        world.installation.id!==world.session.installationId) throw Error('Unexpected installation context');
+    const admin=action.localJourney==='administration';
+    const connected=action.localJourney==='connected';
+    const here=catalog.screens[source]!.url!;
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const samples=await lightSamples(web,nav,prefix,initial);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===here);
+    if (!uniqueState(source,siblings,reference,semanticHash(samples[1])))
+      throw Error('Unexpected local source '+source);
+    if (admin) {
+      adminEntry=samples[1];
+      const {isolate}=await import('./reach.ts');
+      await isolate(nav,'synthetic-password');
+    }
+    if (compare(await inspect(web,''),await inspect(nav,prefix)).length)
+      throw Error('Unpaired local source '+source);
+    if (connected) {
+      const setup=world.owner?.setup;
+      if (setup?.marketplace!=='connected' || setup.currentStep!=='ready' || setup.registry!=='ready' ||
+          setup.required || world.installation.role!=='spoke') throw Error('Missing connected installation');
+      for (const page of [web,nav]) {
+        if (!await page.getByText('Marketplace connected to fractalsynapse.',{exact:true}).isVisible() ||
+            await page.getByRole('link',{name:'Open private workspace',exact:true}).getAttribute('href')!=='/dashboard')
+          throw Error('The marketplace enrollment was not displayed');
+      }
+      visited.push(here);
+    } else {
+      const path=admin?'/dashboard/account':'/dashboard/teams/product-engineering';
+      const views=await Promise.all([web,nav].map(async (page,i)=>{
+        const base=i?prefix:'';
+        const origin=new URL(page.url()).origin;
+        if (page.url()!==origin+base+here) throw Error('Wrong local entry URL');
+        const menu=page.locator('header details.account-menu');
+        if (admin) await menu.locator('summary').click({timeout:3000});
+        const link=(admin?menu:page.locator('main')).getByRole('link',{
+          name:admin?'Profile':'Open team Product Engineering',exact:true});
+        if (await link.count()!==1 || await link.getAttribute('href')!==path) throw Error('Wrong local handoff link');
+        const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+        if (response?.status()!==200 || response.request().method()!=='GET' ||
+            page.url()!==origin+base+path || await page.locator('[data-preview-error]').count() ||
+            !await page.locator('main h1').first().isVisible()) throw Error('Wrong local handoff page');
+        await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+        await page.mouse.move(0,0);
+        await page.evaluate(async()=>{await document.fonts.ready});
+        return inspect(page,base);
+      }));
+      const diff=compare(views[0]!,views[1]!);
+      if (diff.length) throw Error('Different local handoff page '+JSON.stringify(diff[0]));
+      visited.push(path);
+    }
+  }
   if (action.initialInbox) {
     // Only vary off-page inbox data. Both sources must retain their complete
     // approved appearance before exercising the real header link.
@@ -1861,7 +1928,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       const final=await lightSamples(web,nav,prefix,await Promise.all([inspect(web,''),inspect(nav,prefix)]));
       if (!uniqueState(action.destination,siblings,reference,semanticHash(final[1]))) throw Error('Wrong open menu');
       left.status=right.status='reached';
-      return {web:left,design:right,differences:0,passed:true};
+      return {web:left,design:right,differences:0,passed:true,examples:undefined,destinationAudit:undefined};
     }
   }
   if (action.vaultStep) {
@@ -2037,6 +2104,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         (action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
           target.scenario!=='setup-mail' || target.url!=='/dashboard/setup' ||
           ![left,right].every(r=>r.status==='owner setup') :
+        action.localJourney==='administration' ?
+          source!==id || target.scenario!==world.scenario || hub!==(world.scenario==='admin-hub') ||
+          ![left,right].every(r=>r.status==='administration returned') :
         target.scenario!==(hub?'admin-hub':'admin-private') || target.url!=='/dashboard/administration' ||
         ![left,right].every(result=>result.status===(action.adminMenu?'no proven change':'ambiguous destination') &&
           result.heading==='Administration' && result.path===target.url && result.requests?.join()==='200')))
@@ -2058,8 +2128,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const protectedTree=(await lightSamples(web,nav,prefix,initial))[1];
     const hash=semanticHash(protectedTree);
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
-    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===target.url);
-    const matches=siblings.filter(key=>reference[key+'/1440/light']?.semantics===hash);
+    const mail=!!(adminEntry && mailReturns[id]);
+    const delta=adminEntry ? compare(adminEntry,protectedTree) : [];
+    if (adminEntry && (mail ? !activeAdministration(delta) : delta.length!==0))
+      throw Error('Unexpected administration changes '+JSON.stringify(delta.slice(0,6)));
+    // Keep the original source requirement above. On return compare against
+    // every base route sibling plus both explicit mail continuation states.
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===(adminEntry?'/dashboard/administration':target.url));
+    const returns={...reference};
+    if (adminEntry) for(const [screen,semantics] of Object.entries(mailReturns)) {
+      siblings.push(screen);
+      returns[screen+'/1440/light']={semantics};
+    }
+    const matches=siblings.filter(key=>returns[key+'/1440/light']?.semantics===hash);
     await field(web).fill('example-only');
     await field(web).blur();
     await web.locator('main').evaluate(main=>{
@@ -2070,10 +2151,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const {isolate}=await import('./reach.ts');
     await isolate(nav,'synthetic-password');
     const isolated=compare(await inspect(web,''),await inspect(nav,prefix));
-    const proven=uniqueState(id,siblings,reference,hash);
+    const proven=uniqueState(id,siblings,returns,hash);
     if (proven && !isolated.length) left.status=right.status='reached';
     return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
-      destinationAudit:undefined, examples:isolated.slice(0,3), relayEvidence:{raw,typed,hash,matches,isolated}};
+      ...(action.localJourney==='administration'?{visited}:{}),
+      destinationAudit:undefined, examples:(!proven && adminEntry ? compare(adminEntry,protectedTree) : isolated).slice(0,6), relayEvidence:{raw,typed,hash,matches,isolated,delta}};
   }
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
   const diffs = trees ? compare(...trees) : null;

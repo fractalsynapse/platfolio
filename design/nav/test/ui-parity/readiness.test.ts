@@ -465,3 +465,17 @@ test('worker verification requires one approval, application and all three poll 
   assert.ok(!check(trace,trace.filter(line=>!line.includes('approvePlan'))));
   assert.ok(!check(trace,[...trace,trace[2]!]));
 });
+
+test('a connected setup return requires a fresh local setup read without an enrollment mutation',()=>{
+  const action=catalog.screens['dashboard-setup-marketplace-connected-779343f2']!.actions![0]!;
+  const side={status:'reached',heading:'Your workspaces',path:'/dashboard',requests:[200]};
+  const result={web:side,design:side,passed:true,differences:0,visited:['/dashboard/setup']};
+  const trace=['GET getSetup 200  ','GET getMarketplaceConnection 200  ','GET getRegistry 200  ',
+    'GET getSetup 200  ','GET listTeams 200  limit','GET getInstallation 200  '];
+  const check=(web:string[],design:string[])=>accepted({action,errors:[],result,contracts:{web,design}});
+  assert.ok(check(trace,trace));
+  assert.ok(!check(trace,trace.filter((_,i)=>i!==3)));
+  assert.ok(!check([...trace,'POST enrollMarketplace 202 enable,hubTeamId '],trace));
+  result.visited=[];
+  assert.ok(!check(trace,trace));
+});

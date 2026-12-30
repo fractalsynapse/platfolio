@@ -1,4 +1,5 @@
 import {identityMoves} from '../../../viewer/catalog/identity-migrations.ts';
+import { localMoves } from '../../../viewer/catalog/local-migrations.ts';
 import { workspaceMoves } from '../../../viewer/catalog/workspace-migrations.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { marketMoves, newMarketScreens } from '../../../viewer/catalog/marketplace-migrations.ts';
@@ -143,13 +144,15 @@ for (const id of ids) {
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
-      const move=marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
+      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
       if(edge.action.previousDestination && !previous.has(priorKey)){
         if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
           throw Error('Unexpected migrated destination '+id);
         priorKey=JSON.stringify([move.previous.kind,move.previous.label,move.previous.destination]);
         const prior=previous.get(priorKey);
-        if(!prior || accepted(prior) || !isDeepStrictEqual(move.previous,prior.action))
+        const original=localMoves.get(id+'/'+edge.action.label)?.original;
+        if(!prior || accepted(prior) || !(isDeepStrictEqual(move.previous,prior.action) ||
+            original && isDeepStrictEqual(original,prior.action)))
           throw Error('Unexpected prior action '+id+' '+priorKey);
         migrations.push({id,previous:prior,replacement:edge,confirmed:accepted(edge)});
       }

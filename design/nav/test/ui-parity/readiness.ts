@@ -1,3 +1,4 @@
+import { activeAdministration, mailReturns } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
@@ -68,6 +69,32 @@ export function accepted(edge: Edge) {
           trace.slice(trace.indexOf(writes[1]!)+1).filter(line=>line==='GET getOperation 202  ').length!==7 ||
           !('path' in result) || result.path!==path || result.heading!==edge.action.expectedHeading ||
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
+    }
+  }
+  if (edge.action.localJourney) {
+    const admin=edge.action.localJourney==='administration';
+    const connected=edge.action.localJourney==='connected';
+    const via=admin?'/dashboard/account':connected?'/dashboard/setup':'/dashboard/teams/product-engineering';
+    if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,[via])) return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const trace=edge.contracts[side];
+      if (!('path' in result) || result.path!==(admin?'/dashboard/administration':'/dashboard') ||
+          !isDeepStrictEqual(result.requests,[200]) || trace.some(line=>!line.startsWith('GET '))) return false;
+      if (admin) {
+        const hub=catalog.screens[edge.action.destination]!.scenario==='admin-hub';
+        const check=hub?'GET listIntegrationReviews 200  limit':'GET getWorkspaceUpdates 200  ';
+        if (!edge.action.inspectRelay || trace.filter(line=>line===check).length!==2 ||
+            trace.filter(line=>line==='GET getMail 200  ').length<2 ||
+            trace.filter(line=>line==='GET getProfile 200  ').length<3) return false;
+      } else {
+        const start=trace.indexOf(connected?'GET getMarketplaceConnection 200  ':'GET resolveTeam 200  ');
+        if (start<0 || trace.lastIndexOf('GET listTeams 200  limit')<=start ||
+            trace.lastIndexOf('GET getInstallation 200  ')<=start ||
+            (connected && (!trace.includes('GET getRegistry 200  ') || trace.lastIndexOf('GET getSetup 200  ')<=start)))
+          return false;
+      }
     }
   }
   if (edge.action.integrationOwner) {
@@ -360,6 +387,11 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.ownerEntry || edge.action.inspectRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
+    if (edge.action.localJourney==='administration') {
+      const pin=mailReturns[edge.action.destination];
+      if (!proof || !proof.delta || (pin ? proof.hash!==pin || !activeAdministration(proof.delta) : proof.delta.length!==0))
+        return false;
+    }
     if (!proof || proof.raw?.length!==2 || proof.typed?.length!==1 || proof.isolated?.length!==0 ||
         proof.raw[0]?.field!=='aria' || proof.raw[0].path!=='document' ||
         !isDeepStrictEqual(proof.typed[0],proof.raw[1]) || proof.raw[1]?.field!=='controls' ||

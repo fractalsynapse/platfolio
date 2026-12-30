@@ -7162,8 +7162,11 @@ screens:
       - "Hub administration. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-hub-ed3ec7f5
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/hub/compact-dark.webp
@@ -7498,8 +7501,10 @@ screens:
       - "Replacement relay verified and saved. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-mail-saved-15268d68
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
         inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
@@ -7520,8 +7525,10 @@ screens:
       - "Existing relay unreachable. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-mail-unavailable-24f47b39
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
         inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
@@ -8048,8 +8055,11 @@ screens:
       - "Update available. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-available-befa5098
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/available/compact-dark.webp
@@ -8069,8 +8079,11 @@ screens:
       - "Hub update connection required. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-binding-required-0400f991
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/binding-required/compact-dark.webp
@@ -8090,8 +8103,11 @@ screens:
       - "Hub unavailable. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-hub-unavailable-f8fbcf45
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/hub-unavailable/compact-dark.webp
@@ -8111,8 +8127,11 @@ screens:
       - "Repository CI in control. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-repository-ci-67fb1514
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/repository-ci/compact-dark.webp
@@ -8132,8 +8151,11 @@ screens:
       - "Deployment control unverified. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-unverified-2ba15c59
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/unverified/compact-dark.webp
@@ -8154,8 +8176,11 @@ screens:
       - "Up to date. Check the installation and the permission required for the next step."
     actions:
       - label: "Administration"
-        destination: dashboard-administration-9a0e9874
+        destination: dashboard-administration-workspace-updates-up-to-date-ffd56201
+        previousDestination: dashboard-administration-9a0e9874
         kind: open
+        localJourney: administration
+        inspectRelay: true
         control: {"role":"link","name":"Administration","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/workspace-updates/up-to-date/compact-dark.webp
@@ -13874,9 +13899,12 @@ screens:
         findWorkbench: fractalsynapse
         control: {role: link, name: Production, region: content}
       - label: "Home"
-        destination: home-c14cecec
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: home-c14cecec
         kind: open
-        expectedState: home
+        localJourney: team-home
+        expectedState: privateDashboard
+        control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/private-workspace/compact-dark.webp
       compact-light: dashboard/private-workspace/compact-light.webp
@@ -14086,9 +14114,13 @@ screens:
     evidence:
       - "Returning from enrollment retains the completed installation checks and registry selection."
     actions:
-      - label: "Return to setup"
-        destination: dashboard-setup-ready-57e1db6d
+      - label: "Open private workspace"
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-setup-ready-57e1db6d
         kind: open
+        localJourney: connected
+        expectedState: privateDashboard
+        control: {"role":"link","name":"Open private workspace"}
     references:
       compact-dark: dashboard/setup/marketplace-connected/compact-dark.webp
       compact-light: dashboard/setup/marketplace-connected/compact-light.webp

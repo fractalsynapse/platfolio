@@ -1,4 +1,5 @@
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
+import { localMoves } from './local-migrations.ts';
 import { workspaceMoves } from './workspace-migrations.ts';
 import { marketMoves } from './marketplace-migrations.ts';
 import { reviewObservations } from '../../fixtures/operations/decisions.ts';
@@ -166,6 +167,15 @@ for (const [key,{previous,destination}] of identityMoves) {
       {...previous,destination,previousDestination:previous.destination,
       ...(state?{control:{role:'link',name:state==='timeout'?'Resume sign-in':'Back to sign in'}}:{})},key);
 }
+for (const [key,{replacement}] of localMoves) {
+  const source=screens[key.split('/')[0]!]!;
+  assert.deepEqual(source.actions?.find(a=>a.label===replacement.label),replacement,key);
+  if (replacement.localJourney==='administration') {
+    assert.equal(source.page,'installation-admin');
+    assert.equal(source.url,source.scenario!.startsWith('admin-relay-')?'/dashboard/administration?view=mail':'/dashboard/administration');
+    assert.equal(source.parity?.exception,'synthetic-password');
+  }
+}
 for (const [key,{previous,destination}] of workspaceMoves) {
   const id=key.split('/')[0]!;
   const screen=screens[id]!;
@@ -235,7 +245,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
@@ -296,7 +306,8 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
-    if (action.inspectRelay!==undefined) {
+    if (action.localJourney) assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement,id);
+    if (action.inspectRelay!==undefined && action.localJourney!=='administration') {
       const target=screens[action.destination]!;
       assert.equal(action.inspectRelay,true,id);
       assert.equal(action.kind,'open',id);
