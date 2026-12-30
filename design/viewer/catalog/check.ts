@@ -357,6 +357,12 @@ for (const [id,s] of Object.entries(screens)) {
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
+    if (action.privateInvitation) {
+      assert.equal(id,'dashboard-ee4d911e');
+      assert.equal(action.destination,'dashboard-invitations-continue-to-app-55930638');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Review Fractal Synapse invitation'});
+    }
     if (action.privateTeam) {
       const [from,to]={
         overview:['dashboard-private-workspace-d07e59d2','dashboard-teams-product-engineering-d91ac6c7'],

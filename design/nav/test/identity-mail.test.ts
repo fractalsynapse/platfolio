@@ -1,3 +1,5 @@
+import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
+import {world} from '../../fixtures/entities/world.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
@@ -14,4 +16,22 @@ test('a verification email stays in the issuing session and expires when used',a
   assert.equal(result?.status,303);
   assert.equal(result?.headers.get('location'),'/preview/local/identity/action-result?step=verified');
   assert.equal(open()?.status,410);
+});
+
+test('private invitation mail keeps the verified address, installation and production continuation',async()=>{
+  const hub=world('hub','http://127.0.0.1:4000');
+  const site=world('continue-to-app','http://127.0.0.1:4001');
+  const inbox=()=>invitationMail(hub,site,site.installation.origin);
+  const message=await inbox().text();
+  assert.ok(message.includes('href="http://127.0.0.1:4001/dashboard/invitations?invitationId=welcome&amp;next=/dashboard/teams/fractalsynapse/apps/workbench/environments/production"'));
+  assert.ok(!site.teams.some(t=>t.id==='fractalsynapse'));
+  const invite=site.invitations[0]!;
+  invite.status='accepted';
+  assert.equal(inbox().status,409);
+  invite.status='pending';
+  invite.address='wrong@example.test';
+  assert.equal(inbox().status,409);
+  invite.address=site.session.verifiedPrimaryEmail!;
+  site.apps.find(a=>a.id==='fractalsynapse-workbench')!.environments=['staging'];
+  assert.equal(inbox().status,409);
 });

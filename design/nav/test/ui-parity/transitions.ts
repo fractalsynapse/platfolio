@@ -370,6 +370,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await panel.getByRole('button',{name:'Review disable',exact:true}).isVisible()))
       return {status:'unavailable pin controls'};
   }
+  if (action.privateInvitation) {
+    const before=new URL(page.url());
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    const target=catalog.screens[action.destination]!.url!;
+    if (before.pathname!==prefix+'/fixtures/invitation-mail' || !world || world.installation.role!=='spoke' ||
+        response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==(prefix?before.origin+prefix:world.installation.origin)+target ||
+        !await page.getByRole('button',{name:'Accept invitation and open Workbench',exact:true}).isVisible() ||
+        await page.locator('main input[name=invitation]').inputValue()!=='welcome' ||
+        world.teams.some(t=>t.id==='fractalsynapse')) throw Error('Missing private invitation review '+page.url());
+    return {status:'ambiguous destination',path:target,requests:[response.status()],methods:[response.request().method()]};
+  }
   if (action.verificationMail) {
     const address=new URL(page.url());
     const base=address.origin+prefix;

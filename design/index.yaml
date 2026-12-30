@@ -10802,6 +10802,11 @@ screens:
         kind: open
         teamEvent: invite-withdrawn
         control: {role: link, name: Invitations, region: header, menu: Menu}
+      - label: Open the private Workbench invitation from email
+        destination: dashboard-invitations-continue-to-app-55930638
+        kind: open
+        privateInvitation: true
+        control: {role: link, name: Review Fractal Synapse invitation}
       - label: Inspect Studio Sandbox after Railway verification
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
         kind: open

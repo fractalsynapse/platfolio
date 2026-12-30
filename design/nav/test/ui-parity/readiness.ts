@@ -102,6 +102,21 @@ export function accepted(edge: Edge) {
       }
     }
   }
+  if (edge.action.privateInvitation) {
+    const id=edge.action.destination;
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['web:fractal-studio:workbench','design:fractal-studio:workbench'])) return false;
+    for (const side of ['web','design'] as const) {
+      const response=result[side];
+      const trace=edge.contracts[side];
+      if (!('path' in response) || response.path!==catalog.screens[id]?.url ||
+          !('methods' in response) || !isDeepStrictEqual(response.methods,['GET']) ||
+          !isDeepStrictEqual(response.requests,[200]) || trace.some(t=>!t.startsWith('GET ')) ||
+          trace.filter(t=>t==='GET listInvitations 200  ').length!==2 ||
+          trace.lastIndexOf('GET listInvitations 200  ')<=trace.lastIndexOf('GET listSpokes 200  limit')) return false;
+    }
+  }
   if (edge.action.privateTeam) {
     const step=edge.action.privateTeam;
     const result=edge.result;

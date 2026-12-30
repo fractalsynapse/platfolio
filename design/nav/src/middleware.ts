@@ -1,3 +1,4 @@
+import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
 import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
 import {observeTeam,reissueInvitation} from '../../fixtures/operations/team-events.ts';
@@ -60,6 +61,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (ctx.request.method==='GET' && !query) {
     const mail=readVerification(run,path,base);
     if (mail) return mail;
+  }
+  if (path==='/fixtures/invitation-mail' && ctx.request.method==='GET' && !query) {
+    if (!screen.actions?.some(a=>a.privateInvitation) || run.operator!==run.state || run.destination)
+      return new Response(null,{status:409});
+    const site=world('continue-to-app',origin);
+    const mail=invitationMail(run.state,site,base);
+    if (mail.ok) run.destination=site;
+    return mail;
   }
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
   if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
@@ -167,7 +176,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     return new Response(null, {status:204});
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
-    http:run.destination && run.state.scenario==='managed-public' ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+    http:run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path === '/mcp' && ctx.request.method==='POST') {
     const request = await ctx.request.json().catch(()=>null);
     if (typeof request?.name!=='string') return new Response('Expected a tool name',{status:400});

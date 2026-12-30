@@ -7,6 +7,7 @@ import { tick, progressObservation, expectCredentialFailure } from '../../../fix
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
+import {invitationMail} from '../../../fixtures/runtime/invitation-mail.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
 import { quality } from './quality.ts';
@@ -503,15 +504,17 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
-  const spokeLane=managedPin?await lane():undefined;
+  const spokeLane=managedPin || action?.privateInvitation?await lane():undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
     if (spokeLane) {
-      spoke=await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
+      spoke=action?.privateInvitation
+        ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
+        : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
       if (!site || site.site!=='https://studio.example' || spoke.role!=='spoke' ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
-      site.site=spoke.origin;
+      if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
     }
     if (
@@ -549,6 +552,11 @@ async function runCase(
         });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
+          if (action?.privateInvitation && spoke && ctx===live && url.href===origin+'/fixtures/invitation-mail' &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=invitationMail(run.state,spoke.run.state,spoke.origin);
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
           // Mirror the design middleware's worker on real status reads only.
           // Ordinary GETs, screenshots and other cases never advance a job.
           if (action?.observeThrough && url.origin === (ctx === live ? origin : design) &&
@@ -1062,6 +1070,24 @@ async function runCase(
         if (!step) throw Error('Missing inspection action');
         const result = await transition(web,nav,prefix,step,receipt,reports,run.state);
         if (!result.passed) throw Error('Inspection failed: '+JSON.stringify(result));
+      }
+      if (action.privateInvitation && spoke) {
+        if (run.state.installation.role!=='hub' || spoke.run.state.installation.role!=='spoke' ||
+            !spoke.signedIn || !signedIn || run.state.session.verifiedPrimaryEmail!==spoke.run.state.session.verifiedPrimaryEmail)
+          throw Error('Missing independent private session');
+        for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
+          if (page.url()!==base+'/dashboard' ||
+              !await page.getByRole('heading',{name:'Private workspaces',exact:true}).isVisible())
+            throw Error('Missing source hub dashboard');
+          const mail=await page.goto(base+'/fixtures/invitation-mail',{waitUntil:'load'});
+          const link=page.getByRole('link',{name:action.control!.name,exact:true});
+          if (mail?.status()!==200 || mail.request().redirectedFrom() ||
+              !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:'Fractal Studio',exact:true}).isVisible() ||
+              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+catalog.screens[action.destination]!.url)
+            throw Error('Invalid private invitation message on '+side);
+          anonymousChecks.push(side+':fractal-studio:workbench');
+        }
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
