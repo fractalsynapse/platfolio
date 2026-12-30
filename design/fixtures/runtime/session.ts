@@ -54,6 +54,12 @@ export function operatorSession(run: Run, installation: World, path: string, que
   if ((path.startsWith('/proposals/') && query.has('ballot')) || path === '/dashboard' || path.startsWith('/dashboard/')) run.operator = installation;
   return run.operator === installation;
 }
+// Request contexts may contain a copy scoped to the destination installation.
+// End only the matching operator session, preserving edits in both installations.
+export function signOut({id,state}: Pick<Run,'id'|'state'>) {
+  const run = runs.get(id);
+  if (run?.operator === state) delete run.operator;
+}
 export function reset(id: string) { runs.delete(id); }
 export function current() {
   const run = context.getStore();

@@ -1,5 +1,5 @@
-import { current, reset } from '../../../fixtures/runtime/session.ts';
+import { current, signOut } from '../../../fixtures/runtime/session.ts';
 export function POST() {
-  reset(current().id);
+  signOut(current());
   return new Response(null, { status: 303, headers: { Location: '/' } });
 }

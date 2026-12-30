@@ -110,6 +110,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   }
   const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/embed/');
+  if (path==='/' && authenticated) return ctx.redirect(base+'/dashboard',303);
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
   ctx.locals.cookiePathPrefix = base;

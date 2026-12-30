@@ -10676,6 +10676,7 @@ screens:
         destination: home-c14cecec
         kind: open
         expectedState: home
+        control: {"role":"button","name":"Sign out","region":"header","menu":"Account menu"}
       - label: "Create team"
         destination: dashboard-create-team-74a6dac9
         kind: open
@@ -10778,6 +10779,7 @@ screens:
         destination: home-c14cecec
         kind: open
         expectedState: home
+        control: {"role":"button","name":"Sign out","region":"header","menu":"Account menu"}
     references:
       compact-dark: dashboard/first-sign-in/compact-dark.webp
       compact-light: dashboard/first-sign-in/compact-light.webp
@@ -10924,6 +10926,7 @@ screens:
         destination: home-c14cecec
         kind: open
         expectedState: home
+        control: {"role":"button","name":"Sign out","region":"header","menu":"Account menu"}
     references:
       compact-dark: dashboard/invited/compact-dark.webp
       compact-light: dashboard/invited/compact-light.webp
@@ -25842,6 +25845,7 @@ screens:
         destination: home-c14cecec
         kind: open
         expectedState: home
+        control: {"role":"button","name":"Sign out","region":"header","menu":"Account menu"}
     references:
       compact-dark: dashboard/workspace-switcher/compact-dark.webp
       compact-light: dashboard/workspace-switcher/compact-light.webp

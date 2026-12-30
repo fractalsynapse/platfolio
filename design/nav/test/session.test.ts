@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
+import { context, operatorSession, reset, session, signOut } from '../../fixtures/runtime/session.ts';
 import { world } from '../../fixtures/entities/world.ts';
 
 test('a home session survives fixture additions when opening sign-in after a development reload', async t => {
@@ -59,6 +59,12 @@ test('public navigation preserves the current operator only in the same fixture 
   assert.equal(operatorSession(open(), run.state, profile), true);
   run.destination = world('private-marketplace', 'http://127.0.0.1:4328');
   assert.equal(operatorSession(run, run.destination, profile), false);
+  signOut({...run,state:run.destination});
+  assert.equal(operatorSession(open(),run.state,'/'),true);
+  signOut({...run});
+  assert.equal(open().state,run.state);
+  assert.equal(open().destination,run.destination);
+  assert.equal(operatorSession(open(),run.state,'/'),false);
   reset(id);
   const fresh = open();
   assert.equal(operatorSession(fresh, fresh.state, profile), false);

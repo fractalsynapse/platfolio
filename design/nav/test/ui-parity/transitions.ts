@@ -602,6 +602,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       }
       matched=true;
     } else if (state === 'walkthrough' || state === 'home') {
+      if (action.control?.name==='Sign out' && (before.pathname!==prefix+'/dashboard' ||
+          methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+          !(await page.locator('header').getByRole('link',{name:'Sign in',exact:true}).isVisible()) ||
+          await page.locator('header .account-menu').count()))
+        return {status:'wrong sign-out result',methods,requests,path};
       matched =
         path === '/' &&
         heading.replace(/\s+/g, ' ') === 'Bring your apps. Run them privately.' &&

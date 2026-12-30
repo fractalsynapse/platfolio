@@ -16,6 +16,7 @@ export async function lane() {
   let interaction = false;
   let injected = false;
   let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
+  let revoked = false;
   let prepared = false;
   let handoff: string | undefined;
   let run: ReturnType<typeof session> | undefined;
@@ -67,7 +68,11 @@ export async function lane() {
           handoff = command.handoff.destination;
           return json(true);
         }
-        if (command.handle !== handle) return json(null);
+        if (command.handle !== handle || revoked) return json(null);
+        if (command.action==='revoke' && command.endIdentity===true) {
+          revoked=true;
+          return json(true);
+        }
         return json(command.action === 'active' ? { access: 'fixture' } : command.action === 'touch');
       }
       if (request.url === '/api/v1/support/project') {
@@ -161,6 +166,7 @@ export async function lane() {
           ),
         );
       const { origin } = servers.get(key)!;
+      revoked = false;
       run = session(
         crypto.randomUUID(),
         id,
