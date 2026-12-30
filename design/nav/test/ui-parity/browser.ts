@@ -975,8 +975,8 @@ async function runCase(
         if(response.status!==204 || !observeReview(run.state,event))
           throw Error('Unmatched change review observation '+event);
       }
-      if (action.progressEvent) {
-        const event=action.progressEvent;
+      if (action.progressEvent || action.watchRemoval==='unavailable') {
+        const event=action.progressEvent ?? 'inventory-unavailable';
         const response=await fetch(design+prefix+'/events/progress',{
           method:'POST',headers:{origin:design},body:event,
         });

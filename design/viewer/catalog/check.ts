@@ -1053,6 +1053,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'provider-bucket-observed');
       assert.equal(screens[action.destination]?.url,s.url);
       assert.ok(!action.control && !action.expectedState);
+    } else if (action.watchRemoval!==undefined || action.observeThrough==='uncertain') {
+      assert.equal(s.scenario,'job-remove-studio-sandbox');
+      const absent=action.watchRemoval==='absent';
+      assert.ok(absent || action.watchRemoval==='unavailable');
+      assert.equal(screens[action.destination]?.scenario,s.scenario+(absent?'-verified':'-inventory-unavailable'));
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.equal(action.observeThrough,absent?'succeeded':'uncertain');
+      assert.equal(action.label,absent?'Verify project removal':'Observe unavailable provider inventory');
+      assert.equal(action.kind,'open');
+      assert.ok(!action.control && !action.expectedState && !action.expectedHeading);
     } else if (action.watchLifecycle!==undefined) {
       const waiting=action.watchLifecycle==='waiting';
       const resume=s.scenario==='resume-verifying';

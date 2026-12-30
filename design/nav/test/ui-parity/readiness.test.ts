@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accepted, regression, reachable } from './readiness.ts';
+import { removalReads, accepted, regression, reachable } from './readiness.ts';
 import { classify, signatures } from './policy.ts';
 import { postedHere, railwayReceipt, uniqueState, destination, type Action } from './transitions.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
@@ -509,4 +509,15 @@ test('a new proposal owner needs one creation, the correct proposal read and its
   for(const design of [web.slice(1),web.slice(0,-1),[web[0]!,...web],[...web,'POST saveTeamPriorities 200  ']])
     assert.ok(!accepted({...edge,contracts:{web,design}}));
   assert.ok(!accepted({...edge,result:{...result,publicEvidence:{...publicEvidence,bodies:['other','other']}}}));
+});
+
+test('workspace removal permits concurrent reads only within the same document',()=>{
+  const job='GET getOperation 202  ', plan='GET getPlan 200  ', spoke='GET getSpoke 200  ';
+  const trace=[job,spoke,plan,job,job,plan,spoke,job,job,spoke,plan];
+  assert.ok(removalReads(trace));
+  assert.ok(!removalReads(trace.slice(1)));
+  assert.ok(!removalReads([...trace,job]));
+  assert.ok(!removalReads([...trace,'POST applyPlan 202 approvalId,digest ']));
+  assert.ok(!removalReads([job,spoke,job,plan,...trace.slice(4)]));
+  assert.ok(!removalReads([job,plan,plan,...trace.slice(3)]));
 });

@@ -1,6 +1,6 @@
 import { publicationEvent } from "../../fixtures/operations/publication-event.ts";
 import { startApps } from '../../fixtures/operations/apps.ts';
-import { tick } from '../../fixtures/operations/lifecycle.ts';
+import { progressObservation, tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
@@ -737,4 +737,25 @@ test('reviewing installed Studio Sandbox uses the gateway removal plan without a
   assert.equal(state.change?.approval,undefined);
   assert.equal(state.change?.operation,undefined);
   assert.deepEqual(state.spokes,before);
+});
+
+test('inventory loss is scoped to the approved project and never proves removal', () => {
+  const id='remove-studio-sandbox';
+  const {change}=fixture('job-remove-studio-sandbox').state;
+  assert.ok(change?.approval);
+  const digest=change.approval.digest;
+  change.approval.digest='invalid';
+  assert.equal(progressObservation(change,'inventory-unavailable'),false);
+  tick(change,id);
+  assert.equal(change.operation?.state,'applying');
+  change.approval.digest=digest;
+  assert.equal(progressObservation(change,'inventory-unavailable'),true);
+  assert.equal(progressObservation(change,'inventory-unavailable'),false);
+  tick(change,id);
+  assert.equal(change.operation?.state,'verifying');
+  tick(change,id);
+  assert.equal(change.operation?.state,'uncertain');
+  const blocked=structuredClone(change.operation);
+  tick(change,id);
+  assert.deepEqual(change.operation,blocked);
 });

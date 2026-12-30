@@ -44,6 +44,17 @@ export function regression(before: Baseline, after: Baseline) {
   return differences;
 }
 
+export function removalReads(trace:string[]) {
+  // Each operation document fetches its plan and workspace concurrently.
+  // Preserve every request and poll boundary, including the initial read.
+  const job='GET getOperation 202  ', plan='GET getPlan 200  ', spoke='GET getSpoke 200  ';
+  const reads=trace.filter(v=>!v.startsWith('GET ') || /^GET (getOperation|getPlan|getSpoke) /.test(v));
+  for (const start of [1,5,9]) {
+    if (reads[start]===spoke && reads[start+1]===plan) reads.splice(start,2,plan,spoke);
+  }
+  return isDeepStrictEqual(reads,[job,plan,spoke,job,job,plan,spoke,job,job,plan,spoke]);
+}
+
 export function accepted(edge: Edge) {
   if (edge.action.via?.some(step=>step.region==='page')) {
     const expected=edge.action.via.map(step=>'screen' in step?step.screen:step.path);
@@ -579,6 +590,14 @@ export function accepted(edge: Edge) {
       if (!('requests' in row) || !isDeepStrictEqual(row.requests,[303,200]) ||
           !isDeepStrictEqual(edge.contracts[side].filter(v=>!v.startsWith('GET ')),
             ['POST planSpokeChange 201 action,checkpointIds,spokeId '])) return false;
+    }
+  }
+  if (edge.action.watchRemoval) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      if (!removalReads(edge.contracts[side])) return false;
     }
   }
   if (edge.action.removalStep) {

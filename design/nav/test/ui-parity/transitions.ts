@@ -143,7 +143,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       action.observeThrough==='failed'?['applying','verifying','failed'] as const :
       action.watchLifecycle==='waiting' ? ['verifying'] as const :
       action.watchLifecycle==='verifying' || action.watchBucket || checkpoint ? ['succeeded'] as const :
-      action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
+      action.watchRemoval==='unavailable' ? ['verifying','uncertain'] as const :
+      action.watchRemoval || action.watchDeployment ? ['verifying','succeeded'] as const : retry ? ['succeeded'] as const : ['applying','verifying','succeeded'] as const;
     for (const stage of phases) {
       await page.waitForLoadState('load');
       if (await notice.count() !== 1 || await notice.getAttribute('data-next'))
@@ -165,9 +166,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : await notice.count() ? await notice.getAttribute('data-revision') : null;
       if (checklist && (await notice.count() || !(await page.getByText('Ready to verify',{exact:true}).isVisible())))
         return {status:'missing manual handover'};
+      const terminal=stage==='failed' || stage==='uncertain';
       if (response.status()!==200 || !previous || !data.revision || data.revision===previous ||
-          data.working!==(stage!=='succeeded' && stage!=='failed') || data.ready!==(stage==='succeeded') ||
-          (stage==='failed' ? rendered!==null : stage!=='succeeded' && rendered!==data.revision) ||
+          data.working!==(stage!=='succeeded' && !terminal) || data.ready!==(stage==='succeeded') ||
+          (terminal ? rendered!==null : stage!=='succeeded' && rendered!==data.revision) ||
           (!prefix && (checkpoint?world?.backups.jobs.get('checkpoint-workbench-staging')?.state:world?.change?.operation?.state)!==stage) || new URL(page.url()).pathname!==operation)
         return {status:'incorrect operation progress',stage,actual:{
           status:response.status(),previous,current:data.revision,working:data.working,ready:data.ready,
@@ -247,6 +249,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         change.operation?.blockers.length || change.operation?.state!==action.observeThrough)
       return {status:'incorrect lifecycle result',heading};
     return {status:'lifecycle observed',heading,path:before.pathname.slice(prefix.length)};
+  }
+  if (action.watchRemoval) {
+    const before=new URL(page.url());
+    if (!prefix) removalResult(world,'workspace');
+    const absent=action.watchRemoval==='absent';
+    if (before.pathname!==prefix+'/dashboard/operations/remove-studio-sandbox' || before.search ||
+        await page.locator('main h1').innerText()!=='Removing private workspace') throw Error('Wrong initial removal');
+    const failure=await watch(before.pathname,before);
+    if (failure) return failure;
+    const heading=await page.locator('main h1').innerText();
+    const op=world?.change?.operation;
+    if (page.url()!==before.href || heading!==(absent?'Workspace removal verified':'Workspace removal awaiting verification') ||
+        await page.locator('[data-preview-error],[data-operation-progress]').count() ||
+        !op || op.state!==action.observeThrough || op.blockers.length!==(absent?0:1) ||
+        !op.evidence.some(item=>item.source==='application' && item.result===(absent?'verified':'unknown')))
+      throw Error('Incorrect removal evidence');
+    return {status:'removal checked',path:before.pathname.slice(prefix.length),heading};
   }
   if (action.watchDeployment) {
     const before = new URL(page.url());
@@ -2580,7 +2599,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.removalStep || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.removalStep || action.ballotStep || action.openSwitcher || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2801,6 +2820,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
     action.watchBucket && left.status==='bucket verified' && right.status==='bucket verified' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
+    action.watchRemoval && left.status==='removal checked' && right.status==='removal checked' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));

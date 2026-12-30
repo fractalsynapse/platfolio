@@ -13075,6 +13075,16 @@ screens:
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
         expectedHeading: "Recorded plan"
+      - label: "Verify project removal"
+        destination: dashboard-operations-remove-studio-sandbox-verified-f5dd5e3b
+        kind: open
+        watchRemoval: absent
+        observeThrough: succeeded
+      - label: "Observe unavailable provider inventory"
+        destination: dashboard-operations-remove-studio-sandbox-inventory-unavailable-c325ec58
+        kind: open
+        watchRemoval: unavailable
+        observeThrough: uncertain
     references:
       compact-dark: dashboard/operations/remove-studio-sandbox/compact-dark.webp
       compact-light: dashboard/operations/remove-studio-sandbox/compact-light.webp

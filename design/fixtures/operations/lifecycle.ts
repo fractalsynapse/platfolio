@@ -1,3 +1,4 @@
+import { decisionScenarios } from '../scenarios/decisions.ts';
 import { decisionFor, recordDecision, type DecisionSeed } from './decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 
@@ -41,6 +42,7 @@ export const lifecycle = {
 } as const satisfies Record<string,Seed>;
 
 export interface Change {
+  inventoryUnavailable?:true;
   failCredentialCheck?:true;
   verification?: Model['AppHandoverVerification'];
   decision?: DecisionSeed;
@@ -148,6 +150,16 @@ export function expectCredentialFailure(change:Change|undefined) {
   change.failCredentialCheck=true;
   return true;
 }
+function approvedRemoval(change:Change) {
+  const {plan,approval,operation}=change;
+  return plan.id==='remove-studio-sandbox' && plan.action==='remove_private_workspace' &&
+    plan.targetConnection==='railway' && plan.scope.spokeId==='studio-sandbox' &&
+    plan.scope.teamId==='fractalsynapse' && !plan.blockers.length &&
+    approval?.planId===plan.id && approval.digest===plan.digest &&
+    operation?.id===plan.id && operation.planId===plan.id && operation.action===plan.action &&
+    !operation.blockers.length;
+}
+
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
   if (change.decision && change.operation.state==='waiting') return;
@@ -158,6 +170,15 @@ export function tick(change:Change|undefined,id:string) {
     if (change.approval?.planId!==id || change.approval.digest!==change.plan.digest ||
         change.operation.planId!==id || change.plan.blockers.length) return;
     transition(change,'waiting');
+    return;
+  }
+  if (change.plan.id==='remove-studio-sandbox' && !approvedRemoval(change)) return;
+  if (change.decision && change.operation.state==='verifying' && approvedRemoval(change)) {
+    const unavailable=change.inventoryUnavailable;
+    delete change.inventoryUnavailable;
+    recordDecision(change,change.decision,unavailable?'uncertain':'succeeded',unavailable
+      ? decisionScenarios['job-remove-studio-sandbox-inventory-unavailable'].note
+      : decisionScenarios['job-remove-studio-sandbox-verified'].note);
     return;
   }
   if (change.failCredentialCheck && change.decision && change.operation.state==='verifying' &&
@@ -175,6 +196,12 @@ export function tick(change:Change|undefined,id:string) {
 // A worker observation can precede a manual status read. Only advance a
 // previously approved operation by one step, using the normal poll model.
 export function progressObservation(change:Change|undefined, event:string) {
+  if (event==='inventory-unavailable') {
+    if (!change || change.inventoryUnavailable || change.operation?.state!=='applying' ||
+        !change.decision || !approvedRemoval(change)) return false;
+    change.inventoryUnavailable=true;
+    return true;
+  }
   if (event!=='rollback-verified') return promotionObservation(change,event);
   if (!change || change.plan.action!=='rollback_images' || change.plan.id!=='rollback-field-notes-021' ||
       change.operation?.state!=='verifying' || change.operation.planId!==change.plan.id ||

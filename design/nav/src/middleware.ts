@@ -146,7 +146,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/events/progress' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
     const event=await ctx.request.text();
-    if (!screen.actions?.some(a=>a.progressEvent===event)) return new Response(null,{status:400});
+    if (!screen.actions?.some(a=>a.progressEvent===event || event==='inventory-unavailable' && a.watchRemoval==='unavailable')) return new Response(null,{status:400});
     return new Response(null,{status:progressObservation(w.change,event)?204:409});
   }
   if (path === '/events/field-notes' && ctx.request.method === 'POST') {
