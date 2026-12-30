@@ -130,7 +130,9 @@ export function submittedDecision(installation:Model['Installation'],time:string
 
 // Events represent observations by the service between two human reads.
 // They cannot approve, submit, switch owners, or move the browser.
+export const identityBlocker='Shared Identity is unavailable. Check the existing identity connection before resuming.';
 export const reviewObservations = {
+  'resume-blocked':'identity-reconnected',
   'review-activate-field-notes-021-blocked':'seller-verified',
   'review-deploy-workbench-staging-041-railway-expired':'original-project-reconnected',
   'review-export-workbench-staging-backup-unverified':'backup-verified',
@@ -144,14 +146,28 @@ export const reviewObservations = {
   'review-update-studio-sandbox-from-spoke-stale':'local-version-reconciled',
   'review-update-studio-sandbox-reauthorize':'hub-consent-restored',
   'review-update-studio-sandbox-stale':'local-version-reconciled',
-} as const satisfies Partial<Record<keyof typeof decisionScenarios,string>>;
+} as const satisfies Partial<Record<keyof typeof decisionScenarios|'resume-blocked',string>>;
 
 export function observeReview(world:import('../entities/world.ts').World,event:string) {
   const {change,scenario}=world;
   if (!Object.hasOwn(reviewObservations,scenario) || !change || change.approval || change.operation) return false;
   const key=scenario as keyof typeof reviewObservations;
-  const seed=decisionScenarios[key];
   const {plan,decision}=change;
+  if (key==='resume-blocked') {
+    const scope=plan.scope;
+    if (event!==reviewObservations[key] || decision || plan.action!=='resume' ||
+        plan.id!=='resume-workbench-staging' || world.installation.role!=='spoke' ||
+        scope.installationId!==world.installation.id || scope.teamId!=='product-engineering' ||
+        scope.appId!=='product-engineering-workbench' || scope.environment!=='staging' ||
+        change.environment.state!=='stopped' || !plan.expected?.digest ||
+        change.environment.applied?.digest!==plan.expected.digest ||
+        plan.proposed?.digest!==plan.expected.digest ||
+        plan.blockers.length!==1 || plan.blockers[0]?.code!=='precondition_failed' ||
+        plan.blockers[0]?.message!==identityBlocker) return false;
+    plan.blockers=[];
+    return true;
+  }
+  const seed=decisionScenarios[key];
   if (reviewObservations[key]!==event || !decision || decision.phase!=='blocked' ||
       decision.id!==seed.id || plan.id!==seed.id || plan.action!==decisions[seed.id].action ||
       plan.blockers.length!==1 || plan.blockers[0]?.code!=='precondition_failed' ||

@@ -10381,6 +10381,7 @@ screens:
       - label: "Review after reconnecting identity"
         destination: dashboard-changes-resume-workbench-staging-review-retained-e06e5590
         kind: recovery
+        reviewObservation: identity-reconnected
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-light.webp

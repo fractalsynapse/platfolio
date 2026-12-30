@@ -275,7 +275,8 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
-      assert.equal(action.label,'Review after resolving the blocker',id);
+      assert.equal(action.label,s.scenario==='resume-blocked'?'Review after reconnecting identity':'Review after resolving the blocker',id);
+      if (s.scenario==='resume-blocked') assert.equal(screens[action.destination]?.scenario,'resume-workloads');
       assert.ok(s.url?.startsWith('/dashboard/changes/') && s.state!==screens[action.destination]?.state && !action.control,id);
     }
     if (action.teamBallot || action.migratedFrom) assert.deepEqual(action,ballotMigrations.get(id),id);

@@ -1,5 +1,5 @@
 import { decisionScenarios } from '../scenarios/decisions.ts';
-import { decisionFor, recordDecision, type DecisionSeed } from './decisions.ts';
+import { identityBlocker, decisionFor, recordDecision, type DecisionSeed } from './decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 
 type Action = 'rollback_images' | 'restore' | 'handover_app' | 'promote_release' | 'redeploy' | 'stop_keep_data' | 'resume';
@@ -35,7 +35,7 @@ export const lifecycle = {
   'cold-redeploy-verifying': {...redeploy,state:'verifying'},
   'stop-workloads': {world:'spoke',action:'stop_keep_data',id:'stop-workbench-staging'},
   'resume-workloads':resume,
-  'resume-blocked':{...resume,blocker:'Shared Identity is unavailable. Check the existing identity connection before resuming.'},
+  'resume-blocked':{...resume,blocker:identityBlocker},
   'resume-verifying':{...resume,state:'verifying'},
   'resume-sign-in':{...resume,state:'failed'},
   'resume-verified':{...resume,state:'succeeded'},
