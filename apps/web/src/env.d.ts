@@ -3,6 +3,8 @@ declare namespace App {
     presentation: typeof import('./server/presentation.ts').presentation;
     gateway: ReturnType<typeof import('./server/gateway.ts').webGateway>;
     browserOrigin: string;
+    /** Trusted mount path for gateways hosted below the site root. */
+    cookiePathPrefix?: string;
     identity: import('./server/session.ts').RequestIdentity;
     catalogUnavailable?: boolean;
     workspaceOutcome?: string;

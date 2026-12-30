@@ -804,7 +804,36 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       return inspect(page,base);
     }));
     if(compare(views[0]!,views[1]!).length) throw Error('Different team catalog after setup return');
-    visited.push('setup-return');
+    // Navigate away from the URL carrying "from". The same return link
+    // must survive a fresh request and clear only on the original tab.
+    const restored=await Promise.all([web,nav].map(async(page,i)=>{
+      const base=i?prefix:'';
+      const origin=new URL(page.url()).origin;
+      const setup=catalog.screens[source!]!.url!;
+      const step=new URL(setup,origin).searchParams.get('setup');
+      const label=step==='services'?'Return to workspace services':'Return to app and target';
+      const resume=page.getByRole('link',{name:label,exact:true});
+      const tab=page.getByRole('navigation',{name:'Marketplace sections'}).getByRole('link',{name:'Platforms',exact:true});
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),tab.click()]);
+      if(response?.status()!==200 || page.url()!==origin+base+catalogUrl ||
+          !await resume.isVisible() || await resume.getAttribute('href')!==setup)
+        throw Error('Catalog lost the setup return '+setup);
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{await document.fonts.ready});
+      const catalogTree=await inspect(page,base);
+      const [returnResponse]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),resume.click()]);
+      if(returnResponse?.status()!==200 || page.url()!==origin+base+setup || await resume.count())
+        throw Error('Did not return to the original setup tab');
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{await document.fonts.ready});
+      return [catalogTree,await inspect(page,base)] as const;
+    }));
+    for(const index of [0,1] as const) {
+      const differences=compare(restored[0]![index],restored[1]![index]);
+      if(differences.length) throw Error('Different setup context '+JSON.stringify(differences[0]));
+    }
+    visited.push('setup-return','catalog-tab','setup-resumed');
+
   }
   const task=action.teamBallot;
   if (task) {

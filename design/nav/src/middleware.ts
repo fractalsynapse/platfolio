@@ -112,6 +112,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
+  ctx.locals.cookiePathPrefix = base;
   ctx.locals.presentation = presentation;
   // Keep the public address across internal route rewrites for active links
   // and sign-in continuations. Never expose internal handler names to users.

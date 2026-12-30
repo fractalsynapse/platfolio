@@ -186,7 +186,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.page,'configuration',id);
       assert.equal(action.label,'Back to Platforms',id);
       assert.equal(action.destination,'managed-app-catalog',id);
-      assert.deepEqual(action.control,{role:'link',name:'Platforms',navigation:'Marketplace sections'},id);
+      assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
     if (action.previousDestination!==undefined) assert.equal(marketMoves.get(id+'/'+action.label)?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {

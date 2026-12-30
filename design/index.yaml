@@ -29661,7 +29661,7 @@ screens:
         destination: managed-app-catalog
         kind: open
         setupReturn: true
-        control: {role: link, name: Platforms, navigation: Marketplace sections}
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: App and target
         destination: managed-app-install
         kind: open
@@ -29830,7 +29830,7 @@ screens:
         destination: managed-app-catalog
         kind: open
         setupReturn: true
-        control: {role: link, name: Platforms, navigation: Marketplace sections}
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: Workspace services
         destination: managed-app-configure-services
         kind: open
@@ -29933,7 +29933,7 @@ screens:
         destination: managed-app-catalog
         kind: open
         setupReturn: true
-        control: {role: link, name: Platforms, navigation: Marketplace sections}
+        control: {role: link, name: Marketplace, region: sidebar}
       - label: App and target
         destination: managed-app-install
         kind: open
