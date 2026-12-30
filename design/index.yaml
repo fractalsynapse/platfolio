@@ -4347,6 +4347,7 @@ workflows:
       - dashboard-teams-fractalsynapse-publishing-integrations-published-207b5d08
       - dashboard-teams-fractalsynapse-publishing-integrations-store-changes-requested-e5ae002b
       - dashboard-teams-fractalsynapse-publishing-integrations-store-empty-78babe69
+      - fractal-first-integration-submit
       - dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
       - dashboard-teams-fractalsynapse-publishing-integrations-store-package-control-fac862aa
       - dashboard-teams-fractalsynapse-publishing-integrations-store-published-community-8b4e6164
@@ -16895,7 +16896,8 @@ screens:
       - "Publisher dashboard · Empty state. Confirm the team, release and applicable next action."
     actions:
       - label: "Submit integration"
-        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4
+        destination: fractal-first-integration-submit
+        previousDestination: dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4
         kind: open
         control: {"role":"link","name":"Submit integration"}
     references:
@@ -16983,6 +16985,22 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-published-official/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-published-official/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/publishing/integrations/store-published-official/light.webp
+  fractal-first-integration-submit:
+    page: listing-editor
+    title: Submit a first integration with no prior submissions
+    review: draft
+    implementation: interactive
+    scenario: edition-package-empty
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submit=1"
+    state: first-package-submit
+    evidence:
+      - Opening the submission form retains the empty history for Fractal Synapse.
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-empty-78babe69
+        kind: open
+        control: {"role":"link","name":"Integrations"}
+    references: {}
   dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4:
     page: listing-editor
     title: Exact release submission · Package and source

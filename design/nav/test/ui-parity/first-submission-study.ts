@@ -1,0 +1,40 @@
+// Verify the original browser arrival against two independent six-cell captures.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,realpathSync} from 'node:fs';
+import {join} from 'node:path';
+import {inputs} from './evidence.ts';
+import {appendNewReferences} from './new-references.ts';
+
+
+import {historyMoves} from '../../../viewer/catalog/history-migrations.ts';
+const [journey,prior,out]=process.argv.slice(2);
+assert.ok(journey && prior && out);
+assert.equal(new Set([journey,prior,out].map(d=>realpathSync(d))).size,3);
+const read=(...file:string[])=>JSON.parse(readFileSync(join(...file),'utf8'));
+const git=(...args:string[])=>execFileSync('git',args,{encoding:'utf8'}).trim();
+const ids=['fractal-first-integration-submit'];
+assert.equal(git('diff','--name-only','bb5906158','--','apps','packages','integrations',
+  'pnpm-lock.yaml','design/nav/src','design/ui-approved.json','design/ui-components.json'),'');
+const signature=inputs();
+assert.equal(read(journey,'selection.json').signature,signature);
+for (const dir of [prior,out]) assert.deepEqual(read(dir,'selection.json'),{kind:'matrix',ids,signature});
+for (const id of ids) {
+  const moves=[...historyMoves].filter(([,m])=>m.destination===id);
+  assert.equal(moves.length,1);
+  const [key,move]=moves[0]!;
+  const actions=read(journey,'actions',key.split('/')[0]+'.json');
+  assert.equal(actions.length,1);
+  const edge=actions[0];
+  assert.equal(edge.action.label,move.previous.label);
+  assert.deepEqual(edge.errors,[]);
+  assert.equal(edge.action.destination,id);
+  assert.equal(edge.action.previousDestination,move.previous.destination);
+  assert.equal(edge.result.differences,0);
+  for(const dir of [prior,out]){
+    const row=read(dir,'screens',id+'.json');
+    const cell=row.results.find((c:{label:string})=>c.label===id+'-1440-light-entry');
+    assert.deepEqual(edge.result.destinationAudit.hashes,[cell.audit.semantics,cell.audit.semantics]);
+  }
+}
+appendNewReferences(prior,out,ids,'Opening the first submission retains the empty publisher history in both applications.');

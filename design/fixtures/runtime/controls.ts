@@ -216,7 +216,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       if (state.startsWith('edition-') && !document.querySelector('main [role=alert]')) {
         const mode = state.slice(8);
         const values: Record<string, string> = {};
-        if (mode.startsWith('package-') && mode !== 'package-submit') {
+        if (mode.startsWith('package-') && mode !== 'package-submit' && mode !== 'package-empty') {
           Object.assign(values, {
             package: mode === 'package-rejected' ? '@platfolio/github' : '@northline/zone-tools',
             version: '1.2.0',
