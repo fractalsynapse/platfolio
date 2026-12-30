@@ -5,7 +5,7 @@ import { startLaunch } from '../operations/launch.ts';
 import { startStoreReview } from '../operations/store.ts';
 import { startManaged } from '../managed/install.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { world, type World } from '../entities/world.ts';
+import { world, type World, type InitialInbox } from '../entities/world.ts';
 import type { Scenario } from '../scenarios/index.ts';
 
 interface Run { operator?: World; dock?: 'feedback'; id: string; screen: string; state: World; destination?: World; accessed: number }
@@ -23,11 +23,12 @@ function restoreDefaults(state: World) {
   }
 }
 
-export function session(id: string, screen: string, scenario: Scenario, origin: string): Run {
+export function session(id: string, screen: string, scenario: Scenario, origin: string, inbox?: InitialInbox): Run {
   const now = Date.now();
   for (const [key, run] of runs) if (run.accessed < now - 3600000) runs.delete(key);
   const current = runs.get(id);
   if (current) {
+    if (inbox) throw Error("Cannot reseed an existing session");
     if (!initialized.has(current)) {
       restoreDefaults(current.state);
       if (current.destination) restoreDefaults(current.destination);
@@ -36,7 +37,7 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
     current.accessed = now;
     return current;
   }
-  const run = { id, screen, state: world(scenario, origin), accessed: now };
+  const run = { id, screen, state: world(scenario, origin, inbox), accessed: now };
   startStoreReview(run.state);
   startLaunch(run.state);
   startMaintenance(run.state);

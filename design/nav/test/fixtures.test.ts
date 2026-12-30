@@ -608,3 +608,20 @@ test('a published release adds one unread hub update without changing critical a
   missing.releases.splice(0);
   assert.equal(notifyRelease(missing),false);
 });
+
+test('initial inbox scope is fixed before the first read and survives navigation',async()=>{
+  const {session,reset}=await import('../../fixtures/runtime/session.ts');
+  for(const [role,initial,example] of [['hub','empty','caught-up'],['spoke','failed-build','spoke-inbox']] as const) {
+    const id=crypto.randomUUID();
+    try {
+      const {state}=session(id,'inbox-test',role,origin,initial);
+      assert.deepEqual(state.notifications,fixture(example).state.notifications);
+      assert.deepEqual(state.teams,fixture(role).state.teams);
+      assert.throws(()=>world(role==='hub'?'spoke':'hub',origin,initial),/Wrong installation/);
+      assert.throws(()=>session(id,'inbox-test',role,origin,initial),/Cannot reseed/);
+      assert.equal(session(id,'inbox-test',role,origin).state,state);
+    } finally {
+      reset(id);
+    }
+  }
+});

@@ -38,6 +38,18 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const screen = catalog.screens[key!];
   if (!screen?.scenario || !screen.url) return new Response('Unknown fixture', {status:404});
   const base = '/preview/' + id + '/' + key;
+  if (path==='/fixtures/inbox' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const inbox=await ctx.request.text();
+    if ((inbox!=='empty' && inbox!=='failed-build') || !screen.actions?.some(a=>a.initialInbox===inbox))
+      return new Response(null,{status:400});
+    try {
+      session(id!,key!,screen.scenario,origin,inbox);
+    } catch {
+      return new Response(null,{status:409});
+    }
+    return new Response(null,{status:204});
+  }
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;

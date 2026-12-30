@@ -727,6 +727,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'spoke');
       assert.deepEqual(action.control,{role:'link',name:'Production',region:'content'});
     }
+    if (action.initialInbox!==undefined) {
+      const empty=action.initialInbox==='empty';
+      assert.ok(empty || action.initialInbox==='failed-build');
+      assert.equal(id,empty?'dashboard-teams-fractalsynapse-c58a1a61':'dashboard-teams-product-engineering-apps-workbench-9c521e1f');
+      assert.equal(s.scenario,empty?'hub':'spoke');
+      assert.equal(screens[action.destination]?.scenario,empty?'caught-up':'spoke-inbox');
+      assert.equal(screens[action.destination]?.url,'/dashboard/notifications');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Notifications',region:'header'});
+    }
     if (action.inboxEvent!==undefined) {
       assert.equal(id,'dashboard-notifications-hub-a37fefb7');
       assert.equal(action.inboxEvent,'release_published');

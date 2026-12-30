@@ -140,6 +140,7 @@ export async function lane() {
       scenario: Scenario,
       path: string,
       mode: 'entry' | 'controls' | 'inputs' | 'journey' = 'entry',
+      inbox?:import('../../../fixtures/entities/world.ts').InitialInbox,
     ) {
       interaction = false;
       simulated = mode !== 'entry';
@@ -171,7 +172,7 @@ export async function lane() {
         crypto.randomUUID(),
         id,
         scenario === 'report-confirmed' ? 'report-review' : scenario,
-        origin,
+        origin,inbox,
       );
       const current = run;
       support =

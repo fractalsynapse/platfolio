@@ -26,7 +26,9 @@ export function team(slug: string, displayName: string, role: 'owner' | 'member'
   return { id: slug, slug, displayName, role, profile: { handle: slug, displayName, public: true } };
 }
 
-export function world(scenario: Scenario, origin: string) {
+export type InitialInbox='empty'|'failed-build';
+export function world(scenario: Scenario, origin: string, initialInbox?: InitialInbox) {
+  if (initialInbox && scenario!==(initialInbox==='empty'?'hub':'spoke')) throw Error('Wrong installation for initial inbox');
   const base = scenarios[scenario].world;
   const spoke = base.startsWith('spoke');
   const installation: Model['Installation'] = {
@@ -69,7 +71,7 @@ export function world(scenario: Scenario, origin: string) {
     { id: 'sam', displayName: 'Sam Rivera', role: t.role === 'owner' ? 'member' : 'owner' },
   ]);
   const notifications: Model['Notification'][] = [];
-  if (teams.length && scenario !== 'caught-up') {
+  if (teams.length && !initialInbox && scenario !== 'caught-up' && scenario!=='spoke-inbox') {
     for (const [id, summary] of [['update','Fractal Studio update needs recovery'],['launch','Studio Sandbox launch stopped partway']] as const) {
       const t = teams[0]!;
       notifications.push({ id, read: false, severity: 'critical', alertState: 'open', event: {
@@ -78,9 +80,9 @@ export function world(scenario: Scenario, origin: string) {
       } });
     }
   }
-  if (scenario==='spoke-inbox') {
+  if (scenario==='spoke-inbox' || initialInbox==='failed-build') {
     const team=teams.find(item=>item.id==='product-engineering')!;
-    notifications.splice(0,notifications.length,{id:'build',read:false,severity:'critical',alertState:'open',event:{
+    notifications.push({id:'build',read:false,severity:'critical',alertState:'open',event:{
       id:'build',type:'deployment_failed',target:{installationId:installation.id,teamId:team.id,appId:team.id+'-workbench',environment:'staging'},
       recordedAt:timestamp,summary:'Workbench staging deployment needs attention',
       link:{rel:'deployment',href:origin+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build'},

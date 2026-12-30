@@ -1157,6 +1157,21 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  if (action.initialInbox) {
+    // Only vary off-page inbox data. Both sources must retain their complete
+    // approved appearance before exercising the real header link.
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (!source || !world || compare(...initial).length ||
+        hashes.some(hash=>hash!==reference[source+'/1440/light']?.semantics))
+      throw Error('Inbox setup changed the source screen '+source);
+    const [notice]=world.notifications;
+    if (action.initialInbox==='empty'?world.installation.role!=='hub' || world.notifications.length!==0 :
+        world.installation.role!=='spoke' || world.notifications.length!==1 || !notice ||
+        notice.alertState!=='open' || notice.read || notice.event.target.appId!=='product-engineering-workbench' ||
+        notice.event.target.environment!=='staging') throw Error('Wrong starting inbox');
+  }
   if (action.findWorkbench) {
     const team=action.findWorkbench;
     const app='/dashboard/teams/'+team+'/apps/workbench';

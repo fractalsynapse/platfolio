@@ -14419,6 +14419,11 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: Open an empty hub inbox
+        kind: open
+        destination: dashboard-notifications-caught-up-8d57237a
+        initialInbox: empty
+        control: {role: link, name: Notifications, region: header}
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
@@ -21274,6 +21279,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench
     actions:
+      - label: Inspect the workspace deployment alert
+        kind: open
+        destination: dashboard-notifications-9cb0fcfc
+        initialInbox: failed-build
+        control: {role: link, name: Notifications, region: header}
       - label: "Inspect Field Notes staging"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
         kind: open

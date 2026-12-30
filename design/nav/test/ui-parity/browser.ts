@@ -439,7 +439,7 @@ async function runCase(
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
   const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
-    await service.prepare(sessionScreen(id), s.scenario!, path, mode);
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox);
   if (replay) {
     record.notes.push(
       inputs
@@ -448,6 +448,12 @@ async function runCase(
     );
   } else record.notes.push(...notes);
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
+  if (action?.initialInbox) {
+    const response=await fetch(design+prefix+'/fixtures/inbox',{
+      method:'POST',headers:{origin:design},body:action.initialInbox,
+    });
+    if (response.status!==204) throw Error('Could not initialize inbox');
+  }
   // Cookies are scoped to a host, not a port. Keep the web session cookie
   // out of the design middleware even though both origins use 127.0.0.1.
   const createContext = () =>
