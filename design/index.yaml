@@ -5202,6 +5202,7 @@ workflows:
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
       - dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
       - dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb
+      - fractal-credits-25
       - dashboard-teams-fractalsynapse-development-3146f801
       - dashboard-teams-fractalsynapse-development-contributor-published-fdcbc461
       - dashboard-teams-fractalsynapse-development-contributor-020eba3b
@@ -5217,6 +5218,7 @@ workflows:
       - dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9
       - dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
       - dashboard-teams-harbor-studio-development-team-credits-draft-ending-8a1ca25c
+      - harbor-resume-renewal
       - dashboard-teams-harbor-studio-development-team-credits-draft-payment-due-f2b7d544
       - dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a
       - dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d
@@ -5411,6 +5413,7 @@ workflows:
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
       - dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
       - dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb
+      - fractal-credits-25
       - dashboard-teams-fractalsynapse-development-3146f801
       - dashboard-teams-fractalsynapse-development-contributor-published-fdcbc461
       - dashboard-teams-fractalsynapse-development-contributor-020eba3b
@@ -5426,6 +5429,7 @@ workflows:
       - dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9
       - dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
       - dashboard-teams-harbor-studio-development-team-credits-draft-ending-8a1ca25c
+      - harbor-resume-renewal
       - dashboard-teams-harbor-studio-development-team-credits-draft-payment-due-f2b7d544
       - dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a
       - dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d
@@ -15535,6 +15539,37 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/development/changed/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/development/changed/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/changed/light.webp
+  fractal-credits-25:
+    page: subscriptions
+    title: Compare a 25-credit monthly quote
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-choose-plan
+    url: "/dashboard/teams/fractalsynapse/development?quantity=25"
+    state: quote-25
+    evidence:
+      - "Fractal Synapse can compare $12.50 with $25.00 without placing an order."
+    actions:
+      - label: "Review purchase"
+        destination: dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb
+        kind: submit
+        monthlyCredits: 50
+    references: {}
+  harbor-resume-renewal:
+    page: review-plan
+    title: Review resuming Harbor Studio renewal
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-credits-resume
+    url: /dashboard/changes/resume-development-renewal
+    state: review
+    evidence:
+      - "Harbor Studio retains its existing allocation and billing method. Cancel leaves the subscription ending."
+    actions:
+      - label: "Cancel"
+        destination: dashboard-teams-harbor-studio-development-team-credits-draft-ending-8a1ca25c
+        kind: open
+    references: {}
   dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb:
     page: subscriptions
     title: Choose monthly capacity
@@ -15547,7 +15582,9 @@ screens:
       - "The selected monthly quantity is priced before checkout."
     actions:
       - label: "Review purchase"
-        destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        destination: fractal-credits-25
+        previousDestination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        monthlyCredits: 25
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/choose-plan/compact-dark.webp
@@ -15624,7 +15661,9 @@ screens:
       - "Future renewals stop without removing current credits."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        destination: dashboard-changes-resume-development-renewal-1e39be99
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        resumeSubscription: fractalsynapse
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/ending/compact-dark.webp
@@ -15751,7 +15790,9 @@ screens:
       - "A team without an active plan can request a quote."
     actions:
       - label: "Review purchase"
-        destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        destination: dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb
+        previousDestination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        monthlyCredits: 50
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/new/compact-dark.webp
@@ -19368,7 +19409,9 @@ screens:
       - "The paid term ends without an additional charge."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        destination: harbor-resume-renewal
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        resumeSubscription: harbor-studio
         kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/ending/compact-dark.webp

@@ -14,7 +14,7 @@ export function commerce(scenario:string,origin:string) {
     scenario.startsWith('priorities-')?'harbor-studio':context?.team ?? 'fractalsynapse';
   const mode = scenario==='checkout-paused' ? scenario : context ? scenario.slice('commerce-'.length) : '';
   const due = mode.endsWith('payment-due');
-  const ending = mode.endsWith('-ending');
+  const ending = mode.endsWith('-ending') || mode==='development-credits-resume';
   const canceled = mode.endsWith('canceled');
   const refunded = mode.endsWith('refunded');
   const newPlan = ['new','choose-plan','credits-purchase','credits-quantity'].some(k=>mode==='development-'+k);

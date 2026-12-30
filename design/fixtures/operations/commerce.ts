@@ -33,7 +33,8 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
     if (!change || !owner) return denied;
     change.plan.scope.teamId=teamId;
     change.plan.changes=details;
-    if (id!=='refund-pf-1048' || details[0]!==decisions[id].changes[0]) change.summary=details[0]!;
+    if (id!=='refund-pf-1048' && id!=='resume-development-renewal' ||
+        details[0]!==decisions[id].changes[0]) change.summary=details[0]!;
     change.plan.digest='sha256:'+createHash('sha256').update(JSON.stringify([teamId,id,details,w.revision])).digest('hex');
     book.pending={id,complete};
     w.change=change;
@@ -136,8 +137,10 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
       if (!subscription || subscription.id!==path.subscriptionId || Number(body.expectedRevision)!==subscription.revision) return stale;
       const stop=body.action==='stop_renewal';
       const count=stop?0:Number(body.paidCreditQuantity);
+      if (body.action==='resume_renewal' && subscription.status!=='ending') return stale;
+      const resume=body.action==='resume_renewal' && count===subscription.capacity;
       return review(stop?'stop-development-renewal':body.action==='resume_renewal'?'resume-development-renewal':'change-development-capacity',
-        [count+' paid credits next month · $'+(count/2).toFixed(2),'Current credits remain available until '+book.budget.endsAt.slice(0,10)+'.'],
+        resume?[...decisions['resume-development-renewal'].changes]:[count+' paid credits next month · $'+(count/2).toFixed(2),'Current credits remain available until '+book.budget.endsAt.slice(0,10)+'.'],
         ()=>{subscription.nextCapacity=count;subscription.status=stop?'ending':'active';subscription.revision=(subscription.revision??0)+1;
           if (stop) delete subscription.nextCreditTerms;else subscription.nextCreditTerms=creditQuote(count);});
     }

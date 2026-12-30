@@ -8,11 +8,13 @@ export type DecisionSeed = SubmittedDecision | typeof decisionScenarios[keyof ty
 const apps = {web:'studio-web',field:'field-notes',studio:'studio-workbench',wb:'workbench',identity:'shared-identity'};
 const statuses = ['waiting','applying','verifying','succeeded','failed','uncertain'] as const;
 export function decisionFor(key:string, installation:Model['Installation'], time:string): Change | undefined {
+  const harbor=key==='commerce-development-credits-resume';
+  if (harbor) key='review-resume-development-renewal';
   if (!Object.hasOwn(decisionScenarios,key)) return;
   const seed = decisionScenarios[key as keyof typeof decisionScenarios];
   const {id,phase,note} = seed;
   const {action,changes,place,target} = decisions[id];
-  const teamId = installation.role==='hub'?'fractalsynapse':'product-engineering';
+  const teamId = harbor?'harbor-studio':installation.role==='hub'?'fractalsynapse':'product-engineering';
   const scope:Model['Scope'] = {installationId:installation.id,teamId};
   if (place!=='hub' && place!=='spoke') {
     scope.appId = teamId+'-'+apps[place];

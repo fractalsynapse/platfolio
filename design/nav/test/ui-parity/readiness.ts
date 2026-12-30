@@ -931,6 +931,19 @@ export function accepted(edge: Edge) {
           ])) return false;
     }
   }
+  if (edge.action.resumeSubscription) {
+    const result=edge.result;
+    const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['POST','GET']) ||
+          !isDeepStrictEqual(trip.requests,[303,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),
+            [write,'GET getPlan 200  ','GET getOperation 404  '])) return false;
+    }
+  }
   if (edge.action.monthlyCredits) {
     const result=edge.result;
     if (!result || !edge.contracts || !('destinationAudit' in result) ||
@@ -940,7 +953,7 @@ export function accepted(edge: Edge) {
       const trip=result[side];
       if (!('requests' in trip) || !isDeepStrictEqual(trip.requests,[200]) ||
           !('methods' in trip) || !isDeepStrictEqual(trip.methods,['GET']) ||
-          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===quote),[quote,quote])) return false;
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===quote),edge.action.previousDestination && edge.action.monthlyCredits===50?[quote]:[quote,quote])) return false;
     }
   }
   if (edge.action.launchConsent) {

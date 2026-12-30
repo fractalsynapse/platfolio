@@ -435,6 +435,8 @@ export function gatewayDecision(scenario: string, currentAction?: string) {
   // These records are created by the same fixture commands as form submissions.
   // Keep the dedicated review for disconnect and backup requests with no matching
   // gateway review. The progress routes can render the recorded checkpoint.
+  if (currentAction==='review_development_renewal' &&
+      ['commerce-development-credits-resume','commerce-development-credits-ending','commerce-development-ending'].includes(scenario)) return true;
   if (scenario.startsWith('launch-')) return true;
   if (scenario.startsWith('store-')) return scenario !== 'store-spoke-cloudflare-disconnect';
   if (['service-rollback', 'service-rolled-back', 'service-restore', 'service-restored',

@@ -1110,18 +1110,40 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else if (action.resumeSubscription) {
+    const form=control.locator('xpath=ancestor::form');
+    const base='/dashboard/teams/'+action.resumeSubscription+'/development';
+    const path='/dashboard/changes/resume-development-renewal';
+    if (before.href!==before.origin+prefix+base || await form.locator('[name=action]').inputValue()!=='resume_renewal' ||
+        await form.locator('[name=paidCreditQuantity]').inputValue()!=='50' ||
+        await form.locator('[name=subscriptionId]').inputValue()!=='development') throw Error('Expected an ending subscription');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const cancel=page.getByRole('link',{name:'Cancel',exact:true});
+    if (page.url()!==before.origin+prefix+path || methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        !await page.getByRole('button',{name:'Approve renewal change',exact:true}).isVisible() ||
+        !await cancel.isVisible() || await cancel.getAttribute('href')!==base ||
+        world?.change?.plan.scope.teamId!==action.resumeSubscription || world.change.plan.id!=='resume-development-renewal' ||
+        world.change.approval || world.change.operation || world.commerce.subscriptions[0]?.status!=='ending')
+      throw Error('Wrong renewal review '+JSON.stringify([page.url(),requests,await page.locator('h1').allTextContents(),
+        await cancel.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),world?.change?.plan.scope]));
+    return {status:'ambiguous destination',path,requests,methods};
   } else if (action.monthlyCredits) {
     const quantity=page.getByRole('spinbutton',{name:'Monthly paid credits',exact:true});
     const checkout=page.getByRole('button',{name:'Continue to Stripe',exact:true});
     const amount=checkout.locator('xpath=ancestor::form').locator('input[name=amount]');
-    if (before.search!=='?quantity=25' || !await quantity.isVisible() || await quantity.inputValue()!=='25' ||
-        !await checkout.isVisible() || await amount.inputValue()!=='1250') throw Error('Missing 25-credit quote');
-    await quantity.fill(String(action.monthlyCredits));
+    const next=action.monthlyCredits;
+    const prior=before.searchParams.get('quantity');
+    const query='?quantity='+next;
+    if (!await quantity.isVisible() || await quantity.inputValue()!==(prior??'50') ||
+        (prior ? before.search!==(next===50?'?quantity=25':'?quantity=50') || !await checkout.isVisible() ||
+          await amount.inputValue()!==String(Number(prior)*50) : await checkout.count()!==0))
+      throw Error('Wrong initial credit quote');
+    await quantity.fill(String(next));
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
-    if (requests.join()!=='200' || methods.join()!=='GET' || page.url()!==before.origin+before.pathname+'?quantity=50' ||
-        await quantity.inputValue()!=='50' || !await checkout.isVisible() || await amount.inputValue()!=='2500')
-      throw Error('Incorrect 50-credit quote');
-    return {status:'ambiguous destination',path:before.pathname.slice(prefix.length)+'?quantity=50',requests,methods};
+    if (requests.join()!=='200' || methods.join()!=='GET' || page.url()!==before.origin+before.pathname+query ||
+        await quantity.inputValue()!==String(next) || !await checkout.isVisible() || await amount.inputValue()!==String(next*50))
+      throw Error('Incorrect credit quote '+JSON.stringify([page.url(),requests,await quantity.inputValue()]));
+    return {status:'ambiguous destination',path:before.pathname.slice(prefix.length)+query,requests,methods};
   } else if (action.launchConsent) {
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
     const allow=page.getByRole('button',{name:'Allow access',exact:true});
