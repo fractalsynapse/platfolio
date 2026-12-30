@@ -10,7 +10,7 @@ import { inputs, digest } from './signature.ts';
 import { fingerprint, type Evidence, type Review } from './contracts.ts';
 
 const cache = join(root, 'test-results/design/reviews');
-type Capture = { evidence: Evidence; tags: string[] };
+type Capture = { targets:Record<string,{tagged:number;duplicates:number;fallback:number;ambiguous:number}>; evidence: Evidence; tags: string[] };
 export function recordEvidence(output: string, ids: string[]) {
   const { signature, ids: measured } = JSON.parse(readFileSync(join(output, 'run.json'), 'utf8'));
   if (signature !== inputs(root)) throw Error('Review capture inputs changed');
@@ -101,7 +101,7 @@ export function compare(row: Review, current?: Evidence) {
 export function evidenceState(reviews: Review[]) {
   const impact: Record<string, string[]> = {};
   const inventory: Targets = {};
-  if (!existsSync(cache) && !reviews.length) return { impact, inventory };
+  if (!existsSync(cache) && !reviews.length) return { impact, inventory,signature:undefined };
   const signature = inputs(root);
   for (const id of Object.keys(catalog.screens)) {
     const row = readCapture(id, signature);

@@ -1,7 +1,8 @@
+import {reviewStatus} from '../status.ts'
 import {inspector} from './inspector.ts'
 import type {Target} from '../review.ts'
 import type {Catalog} from '../catalog/index.ts'
-import {affected,categories,priorities,scopes,cells,contexts,key,status,activeNote,type Context,type Note,type Targets} from '../review.ts'
+import {affected,categories,priorities,scopes,cells,contexts,key,activeNote,type Context,type Note,type Targets} from '../review.ts'
 import type {Review,Feedback,Mutation} from '../server/contracts.ts'
 
 type Snapshot={version:string;nonce:string;reviewer:string;reviews:Review[];items:Feedback[];inventory?:Targets;impact?:Record<string,string[]>;technical?:Record<string,string>;signature?:string}
@@ -82,11 +83,7 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  el('review-cancel').onclick=()=>dialog.close()
  dialog.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();form.requestSubmit()}}
  const applicable=(row:Context)=>notes.filter(f=>f.affected.includes(key(row)))
- function decision(row:Context){return data?.reviews.find(r=>key(r)===key(row))?.history.at(-1)}
- function state(row:Context){const s=status(decision(row),applicable(row),!!data?.impact?.[key(row)]?.length)
- if(s!=='accepted')return s
- const coverage=new Set(data?.reviews.find(r=>key(r)===key(row))?.history.flatMap(h=>Object.keys(h.coverage)))
- return coverage.size===6?s:'in-review'}
+ function state(row:Context){return reviewStatus(row,data?.reviews??[],notes,data?.impact??{})}
  function screen(row:Context,snapshot:Snapshot){
  const item=catalog.screens[row.screen]!
  content.append(node('small',row.workflow+' · '+(catalog.workflows[row.workflow]?.title??'Independent previews')),node('h2',item.title))
