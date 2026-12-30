@@ -26,6 +26,7 @@ import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { notifyRelease } from '../../fixtures/entities/world.ts';
+import {loginFailure} from '../../fixtures/scenarios/identity.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
@@ -290,6 +291,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
+    const failure=path==='/sign-in' && ctx.request.method==='GET' && ['identity','identity-hub'].includes(w.scenario)
+      ? loginFailure(url.searchParams.get('step')||'login',ctx.cookies.get('local_login_event')?.value) : undefined;
     const identity = receiptLogin || linking || Object.hasOwn(templates,path);
     if (w.scenario==='report-external' && path==='/external/starter-web/domains') url.pathname='/report-host';
     if (w.enrollment && (path===entryPath || path===screen.gateway) && url.searchParams.has('enroll')) url.pathname='/enroll';
@@ -298,7 +301,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     // Projected actions have already processed the request. A validation error
     // renders the GET of the same page, without submitting the action twice.
     const entry = inputs && ctx.request.method==='POST' ? new Request(url) : url;
-    const response = inputs instanceof Response ? inputs : identity && path!=='/sign-in' ? identityPage(linking || receiptLogin ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke',receiptLogin ? path : undefined) : await next(entry);
+    const response = inputs instanceof Response ? inputs : identity && (failure || path!=='/sign-in') ? identityPage(linking || receiptLogin ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke',receiptLogin ? path : failure) : await next(entry);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);

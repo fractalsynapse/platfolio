@@ -56,3 +56,14 @@ export const contexts = {
 export function formContext(path: keyof typeof initialIdentity, step: string) {
   return identityExample(step, path) ? step : initialIdentity[path];
 }
+
+export type LoginFailure='credentials-rejected'|'session-expired'|'access-denied';
+// The issuer can fail before or after an unsuccessful attempt to resume a
+// release. Only the latter has a continuation to carry through recovery.
+export function loginFailure(step:string,event?:string) {
+  if (step!=='login' && step!=='invalid') return;
+  const resume=step==='invalid';
+  if (event==='credentials-rejected' && !resume) return identityStudies.invalid.path+'?step=invalid';
+  if (event==='session-expired') return identityStudies.timeout.path+(resume?'?step=timeout':'');
+  if (event==='access-denied') return identityStudies.error.path+(resume?'?step=error':'');
+}

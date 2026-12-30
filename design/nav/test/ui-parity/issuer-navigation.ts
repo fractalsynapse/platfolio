@@ -1,7 +1,7 @@
 import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
 import { createServer } from 'node:http';
 import { listen } from '../server.ts';
-import { identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
+import { loginFailure, identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
 
 // The disposable renderer has no OIDC client session. Exercise its actual
 // login-action links through a local broker, without accepting credentials.
@@ -27,11 +27,12 @@ const forms = new Map([
   ['required', 'kc-passwd-update-form'],
   ['recovery', 'kc-reset-password-form'],
 ]);
-function bindSubmission(path: string, html: string) {
+function bindSubmission(path: string, html: string, event?:string) {
   const step = path.split('/').pop()!;
-  const form = forms.get(step);
+  const failure=loginFailure(step,event);
+  const form = failure?'kc-form-login':forms.get(step);
   if (!form || path !== '/realms/platfolio/design/' + step) return html;
-  const next = Object.keys(initialIdentity).map(route => identityExample(step,route)).find(Boolean)?.next;
+  const next = failure ?? Object.keys(initialIdentity).map(route => identityExample(step,route)).find(Boolean)?.next;
   if (!next) throw Error('No issuer continuation for ' + step);
   return html.replace('</body>', `<script>
     document.addEventListener('beforeinput', event => event.preventDefault());
@@ -104,7 +105,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       });
       const type = response.headers.get('content-type') ?? 'application/octet-stream';
       const body = type.startsWith('text/html')
-        ? bindSubmission(path.split('?')[0]!, (await response.text()).replaceAll(upstream, origin))
+        ? bindSubmission(path.split('?')[0]!, (await response.text()).replaceAll(upstream, origin),
+            req.headers.cookie?.match(/(?:^|; )local_login_event=([a-z-]+)(?:;|$)/)?.[1])
         : Buffer.from(await response.arrayBuffer());
       if (path==='/realms/platfolio/design/verify' && response.ok && typeof body==='string' &&
           body.includes('reviewer@example.test') && body.includes('Verify your email')) {

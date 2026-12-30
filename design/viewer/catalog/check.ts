@@ -347,6 +347,18 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.loginFailure!==undefined) {
+      const resume=id==='realms-platfolio-login-actions-authenticate-invalid-credentials-8b9c1bfe';
+      assert.ok(id==='keycloak-sign-in' || resume);
+      const destination={
+        'credentials-rejected':'/sign-in?step=invalid',
+        'session-expired':'/identity/session-expired'+(resume?'?step=timeout':''),
+        'access-denied':'/identity/auth-error'+(resume?'?step=error':''),
+      }[action.loginFailure];
+      assert.ok(destination && screens[action.destination]?.url===destination && action.destination!==id);
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Sign in'});
+    }
     if (action.mailEvent!==undefined) {
       assert.ok(action.mailEvent==='expired'||action.mailEvent==='separate');
       const reset=action.mailEvent==='expired';

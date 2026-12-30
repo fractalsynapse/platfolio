@@ -29346,6 +29346,16 @@ screens:
         destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
         kind: recovery
         control: {role: button, name: "Sign in"}
+      - label: "Submit after the sign-in session expires"
+        destination: realms-platfolio-login-actions-authenticate-session-expired-326e43da
+        kind: submit
+        loginFailure: session-expired
+        control: {role: button, name: Sign in}
+      - label: "Submit without authorization"
+        destination: realms-platfolio-login-actions-authenticate-authorization-error-f85f7199
+        kind: submit
+        loginFailure: access-denied
+        control: {role: button, name: Sign in}
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/invalid-credentials/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/invalid-credentials/light.webp
@@ -31939,6 +31949,21 @@ screens:
       - label: "Forgot password?"
         destination: realms-platfolio-login-actions-reset-credentials-3c9de481
         kind: open
+      - label: "Submit after the sign-in session expires"
+        destination: keycloak-session-expired
+        kind: submit
+        loginFailure: session-expired
+        control: {role: button, name: Sign in}
+      - label: "Submit without authorization"
+        destination: keycloak-auth-error
+        kind: submit
+        loginFailure: access-denied
+        control: {role: button, name: Sign in}
+      - label: "Try invalid credentials"
+        destination: realms-platfolio-login-actions-authenticate-invalid-credentials-8b9c1bfe
+        kind: submit
+        loginFailure: credentials-rejected
+        control: {role: button, name: Sign in}
     references: {}
   keycloak-register:
     page: keycloak-register

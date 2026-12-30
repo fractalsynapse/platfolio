@@ -380,6 +380,9 @@ async function runCase(
           reducedMotion: 'reduce',
           serviceWorkers: 'block',
         });
+        if (action?.loginFailure) await p.context().addCookies([{
+          url:new URL(address).origin,name:'local_login_event',value:action.loginFailure,httpOnly:true,sameSite:'Strict',
+        }]);
         await p.addInitScript('window.__name = fn => fn');
         await p.route('**/*', (route) =>
           new URL(route.request().url()).origin === new URL(address).origin

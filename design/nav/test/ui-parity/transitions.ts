@@ -958,6 +958,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET')
       throw Error('Unexpected local sign-in response');
     await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+  } else if (action.loginFailure) {
+    const form=page.locator('form#kc-form-login[method=post]');
+    const retry=before.pathname.endsWith('/invalid') || before.search==='?step=invalid';
+    const invalid=page.getByText('Invalid username or password.',{exact:true});
+    if (!await form.locator('input#kc-login[type=submit]').and(control).isVisible() ||
+        await invalid.isVisible()!==retry || await form.locator('input[type=password]').inputValue()!=='')
+      throw Error('Wrong login form before failure');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const path=page.url().slice((before.origin+prefix).length);
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        response.request().postData() || requests.join()!=='200' || methods.join()!=='GET' ||
+        page.url()!==before.origin+prefix+catalog.screens[action.destination]?.url ||
+        !await page.locator('#kc-page-title').isVisible() ||
+        action.loginFailure==='credentials-rejected' && (!await invalid.isVisible() ||
+          await form.locator('[aria-invalid=true]').count()!==2))
+      throw Error('Wrong login failure '+JSON.stringify([path,requests,methods,await page.locator('h1').allTextContents()]));
+    return {status:'ambiguous destination',path,requests,methods,loginFailure:action.loginFailure,retry};
   } else if (action.identityForm) {
     const step=action.identityForm;
     const form={register:'kc-register-form',update:'kc-passwd-update-form',recovery:'kc-reset-password-form'}[step];

@@ -102,6 +102,16 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual([...trace].sort(),reads.sort())) return false;
     }
   }
+  if (edge.action.loginFailure) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of [result.web,result.design]) {
+      if (!('loginFailure' in side) || side.loginFailure!==edge.action.loginFailure ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          side.retry!==(/step=(timeout|error)$/.test(side.path!)) ||
+          !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200])) return false;
+    }
+  }
   if (edge.action.mailEvent || edge.action.verificationMail || edge.action.identityForm) {
     const result=edge.result;
     const id=edge.action.destination;

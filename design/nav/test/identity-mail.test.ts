@@ -1,3 +1,4 @@
+import {loginFailure} from '../../fixtures/scenarios/identity.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
 import {world} from '../../fixtures/entities/world.ts';
 import test from 'node:test';
@@ -53,4 +54,15 @@ test('private invitation mail keeps the verified address, installation and produ
   invite.address=site.session.verifiedPrimaryEmail!;
   site.apps.find(a=>a.id==='fractalsynapse-workbench')!.environments=['staging'];
   assert.equal(inbox().status,409);
+});
+
+test('only the hub login and release retry accept a simulated login failure',()=>{
+  assert.equal(loginFailure('login','credentials-rejected'),'/sign-in?step=invalid');
+  assert.equal(loginFailure('invalid','session-expired'),'/identity/session-expired?step=timeout');
+  assert.equal(loginFailure('login','session-expired'),'/identity/session-expired');
+  assert.equal(loginFailure('login','access-denied'),'/identity/auth-error');
+  assert.equal(loginFailure('invalid','access-denied'),'/identity/auth-error?step=error');
+  for (const step of ['first','private','register','verify','github','required'])
+    assert.equal(loginFailure(step,'access-denied'),undefined);
+  assert.equal(loginFailure('login','/dashboard'),undefined);
 });
