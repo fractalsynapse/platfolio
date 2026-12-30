@@ -322,6 +322,9 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'launch-configure');
       assert.deepEqual(action.via,[{link:'Fractal Synapse',region:'content',screen:'dashboard-teams-fractalsynapse-c58a1a61'}]);
       assert.deepEqual(action.control,{role:'link',name:'Launch private workspace',region:'content'});
+    } else if (action.via!==undefined && action.control?.record==='listing') {
+      assert.equal(s.scenario,'edition-create');
+      assert.deepEqual(action.via,[{link:'Cancel',region:'content',screen:'dashboard-teams-product-engineering-publishing-d39e0da2'}]);
     } else if (action.via!==undefined) {
       if (!action.promotionReview) {
         assert.ok(action.via.length && action.control?.role==='link',id);
@@ -365,6 +368,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,available?'field-source':'field-release',id);
       assert.equal(action.control?.name,available?'Staging':'View deployment',id);
       assert.equal(action.via?.length,available?2:1,id);
+    }
+    if (action.control?.record!==undefined) {
+      const [name,target]={
+        identity:['Review access request','dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770'],
+        provider:['View access requests','dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38'],
+        listing:['Manage listing','dashboard-teams-product-engineering-publishing-field-notes-04e05502'],
+        applied:['View deployment','dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788'],
+      }[action.control.record];
+      assert.equal(action.kind,'open',id);
+      assert.equal(action.control.role,'link',id);
+      assert.equal(action.control.name,name,id);
+      assert.equal(action.control.region,'content',id);
+      assert.equal(action.destination,target,id);
     }
     if (action.control?.verifiedSource!==undefined) {
       assert.equal(action.control.verifiedSource,'9c1f4c2',id);

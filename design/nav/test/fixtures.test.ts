@@ -572,3 +572,22 @@ test('revoked team membership hides the team address while retaining the owner a
   assert.deepEqual(state.members.get('design-studio')?.map(m=>m.role),['owner']);
   assert.ok(state.directory.some(t=>t.id==='design-studio'));
 });
+
+test('requesting a shared service records the submission without authorizing the binding',async()=>{
+  const {state,client}=fixture('service-request');
+  const teamId='product-engineering';
+  const path={teamId,appId:teamId+'-workbench',environment:'staging'};
+  const submit=()=>client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests',{
+    params:{...params,path},body:{serviceId:'identity',contractVersion:'1.0.0'}});
+  assert.equal((await submit()).response.status,201);
+  assert.equal(state.services.bindings[0]?.state,'requested');
+  assert.equal(state.services.requests[0]?.state,'requested');
+  assert.equal(state.services.bindings[0]?.credentialPresence,undefined);
+  const log=await client.GET('/teams/{teamId}/activity',{params:{path:{teamId},query:{limit:30}}});
+  const result=log.data!.items.find(row=>row.id===state.session.recentResult?.eventId);
+  assert.equal(result?.actor,state.session.subjectId);
+  assert.equal(result?.link?.href,origin+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access');
+  assert.equal(result?.summary,'Access requested for Northline Identity. The provider must approve this environment.');
+  assert.equal((await submit()).response.status,201);
+  assert.equal(state.services.requests.length,1);
+});

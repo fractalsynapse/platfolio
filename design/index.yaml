@@ -19872,6 +19872,8 @@ screens:
       - label: "All requests"
         destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
         kind: open
+        via: [{link: Cancel, region: content, screen: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-provided-bf7242d5}]
+        control: {role: link, name: View access requests, region: content, record: provider}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-light.webp
@@ -19891,6 +19893,7 @@ screens:
       - label: "All requests"
         destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
         kind: open
+        control: {role: link, name: View access requests, region: content, record: provider}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-light.webp
@@ -19988,6 +19991,7 @@ screens:
       - label: "All requests"
         destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
         kind: open
+        control: {role: link, name: View access requests, region: content, record: provider}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/compact-light.webp
@@ -21065,6 +21069,7 @@ screens:
       - label: "Inspect applied image"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
         kind: open
+        control: {role: link, name: View deployment, region: content, record: applied}
       - label: "Open blocker"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa
         kind: open
@@ -21873,6 +21878,8 @@ screens:
       - label: "Find a shared service"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
+        via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
+        control: {role: link, name: Find a shared service, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-light.webp
@@ -21892,6 +21899,7 @@ screens:
       - label: "Request access"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770
         kind: open
+        control: {role: link, name: Review access request, region: content, record: identity}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/discover/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/discover/compact-light.webp
@@ -21931,6 +21939,8 @@ screens:
       - label: "Find a shared service"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
+        via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
+        control: {role: link, name: Find a shared service, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-light.webp
@@ -21950,6 +21960,8 @@ screens:
       - label: "Find a shared service"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
+        via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
+        control: {role: link, name: Find a shared service, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-light.webp
@@ -21989,6 +22001,7 @@ screens:
       - label: "Request access"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-requested-1dd5c4bc
         kind: submit
+        control: {role: button, name: Send access request, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/compact-light.webp
@@ -22029,6 +22042,8 @@ screens:
       - label: "Find a shared service"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
+        via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
+        control: {role: link, name: Find a shared service, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-light.webp
@@ -23244,6 +23259,7 @@ screens:
       - label: "Open listing"
         destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
         kind: open
+        control: {role: link, name: Manage listing, region: content, record: listing}
       - label: "Marketplace"
         destination: dashboard-teams-product-engineering-marketplace-b75ee433
         kind: open
@@ -23721,6 +23737,7 @@ screens:
       - label: "Open listing"
         destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
         kind: open
+        control: {role: link, name: Manage listing, region: content, record: listing}
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/from-app/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/from-app/compact-light.webp
@@ -23740,6 +23757,8 @@ screens:
       - label: "Open listing"
         destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
         kind: open
+        via: [{link: Cancel, region: content, screen: dashboard-teams-product-engineering-publishing-d39e0da2}]
+        control: {role: link, name: Manage listing, region: content, record: listing}
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/new-from-deployment/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/new-from-deployment/compact-light.webp

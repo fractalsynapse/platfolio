@@ -1,3 +1,4 @@
+import {outcomes} from '../../../packages/ui/src/content/outcomes.ts';
 import type {World} from '../entities/world.ts';
 import type {Model} from '../../nav/src/server/contracts.ts';
 import {recordDecision,submittedDecision} from './decisions.ts';
@@ -37,7 +38,7 @@ export function services(scenario:string) {
     requests[0]!.state=mode==='approve'?'approved':'denied';
     bindings[0]!.state=mode==='approve'?'approved':'revoked';
   }
-  return {mode,catalog,requests,bindings,request};
+  return {mode,catalog,requests,bindings,request,requestResult:undefined as Model['Event']|undefined};
 }
 export function startMaintenance(w:World) {
   const mode=w.services.mode;
@@ -89,7 +90,22 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
     if (!managed||!item || item.version!==body.contractVersion||item.publicationState!=='published') return missing;
     if (bindings.some(row=>row.serviceId===item.id)) return problem(409,'This request already exists.');
     const scope=w.appRecords.settings.get(path.appId+'/'+path.environment)?.scope;
-    return ok(request(item,'requested',scope),201);
+    const binding=request(item,'requested',scope);
+    // Confirm submission, not approval. Only the requesting user receives
+    // a receipt tied to this binding and the exact consumer environment.
+    const team=w.teams.find(t=>t.id===binding.consumer.teamId);
+    const app=w.apps.find(a=>a.teamId===team?.id && a.id===binding.consumer.appId);
+    if (team && app && binding.consumer.environment) {
+      const id='requested-'+binding.id;
+      const href=w.installation.origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+'/apps/'+
+        encodeURIComponent(app.slug)+'/environments/'+encodeURIComponent(binding.consumer.environment)+
+        '/dependencies?'+new URLSearchParams({binding:binding.id});
+      w.services.requestResult={id,recordedAt:time,type:'action_completed',actor:w.session.subjectId,
+        target:{teamId:team.id,installationId:w.installation.id},summary:outcomes.request(item.name),
+        link:{rel:'result',href},evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:time}};
+      w.session.recentResult={teamId:team.id,eventId:id};
+    }
+    return ok(binding,201);
   }
   if (op==='decideBindingRequest') {
     const row=requests.find(r=>r.id===path.requestId && r.serviceId===item?.id);

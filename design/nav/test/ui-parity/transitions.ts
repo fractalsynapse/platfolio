@@ -1,3 +1,4 @@
+import {publication,publicationMatches} from './listing.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
@@ -421,6 +422,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     : action.control?.pinnedRedeploy
     ? container.getByRole('row')
       .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
+      .filter({has:page.locator('.status-chip[data-tone=success]')})
+    : action.control?.record==='listing'
+    ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Field Notes',{exact:true})})
+    : action.control?.record==='identity'
+    ? container.locator('ul.service-results > li').filter({has:page.getByText('Northline Identity',{exact:true})})
+    : action.control?.record==='provider'
+    ? container.locator('.service-record').filter({has:page.getByText('Northline Identity',{exact:true})})
+    : action.control?.record==='applied'
+    ? container.locator('ul.deployment-history > li')
+      .filter({has:page.getByText('9c1f4c2',{exact:true})})
+      .filter({has:page.getByText('Applied deployment',{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]')})
     : action.control?.verifiedSource
     ? container.locator('ul.deployment-history > li')
@@ -1528,7 +1540,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.workspacePlan) {
+    if (action.control?.record==='listing') {
+      if (!world || !publicationMatches(id,destinationAudit.matches) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          ![left,right].every(r=>r.requests?.join()==='200' && r.heading==='Field Notes'))
+        throw Error('Wrong publication '+JSON.stringify(destinationAudit));
+      await Promise.all([publication(web,world),publication(nav,world)]);
+      visited.push('field-notes:published-delivery');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.workspacePlan) {
       if (!world || !workspaceProof(world,action.workspacePlan) ||
           !workspacePair(action.workspacePlan,id,destinationAudit.matches) ||
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||

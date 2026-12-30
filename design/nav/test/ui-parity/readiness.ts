@@ -1,3 +1,4 @@
+import {publicationMatches} from './listing.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
@@ -36,6 +37,14 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.control?.record==='listing') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!proof || !edge.contracts || !publicationMatches(edge.action.destination,proof.matches) ||
+        !edge.result || !('visited' in edge.result) || edge.result.visited?.at(-1)!=='field-notes:published-delivery') return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ') || /^GET (getPublishingListing|listPublishingReleases) /.test(line)),
+          ['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit'])) return false;
+  }
   if (edge.action.workspacePlan) {
     const step=edge.action.workspacePlan;
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
