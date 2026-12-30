@@ -16856,6 +16856,7 @@ screens:
     state: tagged-compose-blocked
     evidence:
       - An unavailable image prevents the release review and keeps the listing on the previous release.
+      - Find Git tags restores the source form without submitting another draft or opening an approval.
     actions:
       - label: Review exact release
         destination: publishing-tagged-compose-blocked

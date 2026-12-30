@@ -1201,6 +1201,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await page.getByRole('navigation',{name:'Breadcrumb'}).getByText('Release 0.2.1',{exact:true}).isVisible())
       throw Error('Missing published release record '+page.url());
     return {status:'ambiguous destination',path,methods,requests,editor};
+  } else if (action.destination==='publishing-tagged-compose-blocked') {
+    const tag=page.getByLabel('Git tag',{exact:true});
+    if (await page.getByRole('alert').count() || !await tag.isVisible() ||
+        await tag.inputValue()!=='0.0.0-platfolio.63db8d5.ghcr' ||
+        await page.locator('input[name=repository]').inputValue()!==before.searchParams.get('repository'))
+      throw Error('Missing exact release source before review');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const alert=page.locator('main [role=alert]');
+    const message='The pinned image could not be pulled from the public registry.';
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==before.href ||
+        methods.join()!=='POST' || requests.join()!=='200' || !await alert.isVisible() ||
+        (await alert.innerText()).trim()!==message || await tag.inputValue()!=='0.0.0-platfolio.63db8d5.ghcr' ||
+        await page.getByRole('button',{name:'Approve and publish',exact:true}).count())
+      throw Error('Missing registry blocker '+JSON.stringify([page.url(),methods,requests,await alert.allTextContents()]));
+    return {status:'ambiguous destination',registryBlocker:message,path:before.pathname.slice(prefix.length)+before.search,methods,requests};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';
@@ -3124,6 +3139,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected initial vault step');
     await prepareVault(web,nav,action.vaultStep,world);
   }
+  const blockedRelease=action.destination==='publishing-tagged-compose-blocked';
+  const priorRelease=blockedRelease && world ? structuredClone([world.editions.releases,world.editions.listings]):undefined;
   // Both browser journeys start together. Only the web lane drives the World
   // passed to follow. Its worker must commit before either lane checks the
   // shared postconditions, even if the design server completes first.
@@ -3132,6 +3149,25 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     webResult,
     follow(nav, prefix, action, receipt, reports, world, action.observeThrough ? webResult : undefined),
   ]);
+  if (blockedRelease) {
+    if (source!==action.destination || world?.scenario!=='edition-hub-tagged-blocked' || world.change ||
+        !isDeepStrictEqual(priorRelease,[world.editions.releases,world.editions.listings]) ||
+        !('registryBlocker' in left && 'registryBlocker' in right && left.registryBlocker===right.registryBlocker))
+      throw Error('Registry rejection changed the listing or created a review');
+    const errors=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const mismatch=compare(...errors);
+    if (mismatch.length) throw Error('Unpaired release rejection '+JSON.stringify(mismatch[0]));
+    visited.push('draftRelease:422',semanticHash(errors[0]),semanticHash(errors[1]));
+    for (const page of [web,nav]) {
+      const start=page.url();
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+        page.getByRole('button',{name:'Find Git tags',exact:true}).click({timeout:3000})]);
+      if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+          page.url()!==start || await page.locator('main [role=alert]').count() || world.change ||
+          !isDeepStrictEqual(priorRelease,[world.editions.releases,world.editions.listings]))
+        throw Error('Tag discovery failed to restore the original editor '+page.url());
+    }
+  }
   if (action.vaultStep) {
     const first=action.vaultStep==='initialize';
     const owner=world?.owner;
@@ -3467,6 +3503,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             row.name==='production' && row.state==='unconfigured' && !row.applied))
         throw Error('Missing starter environment creation or exact editor history');
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (blockedRelease) {
+      const pair=['publishing-tagged-compose','publishing-tagged-compose-blocked'];
+      if (!isDeepStrictEqual(siblings,pair) || !isDeepStrictEqual(destinationAudit.matches,pair) ||
+          hashes.some(hash=>visited.includes(hash))) throw Error('Unverified release recovery '+JSON.stringify(destinationAudit));
       left.status=right.status='reached';
       reached=true;
     } else if (action.launchConsent) {

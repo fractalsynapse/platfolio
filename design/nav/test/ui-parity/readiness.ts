@@ -1026,6 +1026,22 @@ export function accepted(edge: Edge) {
           !starterTrace(edge.contracts[key])) return false;
     }
   }
+  if (edge.action.destination==='publishing-tagged-compose-blocked') {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,['publishing-tagged-compose','publishing-tagged-compose-blocked']) ||
+        result.visited?.length!==3 || result.visited[0]!=='draftRelease:422' ||
+        !/^[a-f0-9]{64}$/.test(result.visited[1]!) || result.visited[1]!==result.visited[2] ||
+        result.destinationAudit.hashes.includes(result.visited[1]!)) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      if (!('registryBlocker' in side) || side.registryBlocker!=='The pinned image could not be pulled from the public registry.' ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['POST','GET']) || !isDeepStrictEqual(side.requests,[200,200]) ||
+          !isDeepStrictEqual(edge.contracts[key].filter(line=>!line.startsWith('GET ')),
+            ['POST draftRelease 422 delivery,listingId,taggedCompose,visibility '])) return false;
+    }
+  }
   if (edge.action.resumeSubscription) {
     const result=edge.result;
     const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';
