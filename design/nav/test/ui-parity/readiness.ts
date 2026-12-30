@@ -1,3 +1,4 @@
+import {starterArrival,starterTrace} from './starter-hosting.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {enrollmentHistory} from './workbench.ts';
 import {enrollmentStep,operator} from '../../../viewer/catalog/enrollment.ts';
@@ -983,6 +984,20 @@ export function accepted(edge: Edge) {
               (service?'serviceDelivery':'releaseId')+',terms '])) return false;
       } else if (writes.length || !('billingCycle' in side) ||
           side.billingCycle!==(id==='fractal-development-january-unpaid'?'january-2027':'november-2026')) return false;
+    }
+  }
+  if (edge.action.label==='Configure hosting' && edge.action.control?.name==='Choose hosting') {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit ||
+        !starterArrival(edge.action.destination,result.destinationAudit.matches) ||
+        !('visited' in result) || !['app-prepared','app-staging'].some(s=>isDeepStrictEqual(result.visited,
+          ['starter:'+s,'created:production','editor:staging']))) return false;
+    for (const key of ['web','design'] as const) {
+      const side=result[key];
+      if (!('starter' in side) || side.starter!=='product-engineering-studio-web' ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['POST','GET']) || !isDeepStrictEqual(side.requests,[303,200]) ||
+          !starterTrace(edge.contracts[key])) return false;
     }
   }
   if (edge.action.resumeSubscription) {

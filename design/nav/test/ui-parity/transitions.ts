@@ -1,3 +1,4 @@
+import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
@@ -1159,6 +1160,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {...await saveSellerDraft(page,control,prefix,action.destination==='fractal-saved-service-draft',methods,requests,world)};
   } else if (action.destination==='fractal-development-november-refund' || action.destination==='fractal-development-january-unpaid') {
     return {...await returnToBilling(page,control,prefix,action.destination==='fractal-development-january-unpaid',methods,requests,world)};
+  } else if (action.label==='Configure hosting' && action.control?.name==='Choose hosting') {
+    const base='/dashboard/teams/product-engineering/apps/';
+    const app='product-engineering-studio-web';
+    const path=base+'studio-web/environments/staging/configuration?hosting=edit';
+    const form=control.locator('xpath=ancestor::form');
+    if (before.href!==before.origin+prefix+base+'new?draft='+app ||
+        !await form.getByRole('heading',{name:'Studio Web',exact:true}).isVisible() ||
+        !await form.getByText('Staging and Production',{exact:true}).isVisible()) throw Error('Wrong starter environment');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || page.url()!==before.origin+prefix+path ||
+        !isDeepStrictEqual(world?.apps.find(a=>a.id===app)?.environments,['staging','production']))
+      throw Error('Incorrect starter preparation '+JSON.stringify([page.url(),methods,requests,world?.apps.find(a=>a.id===app)?.environments]));
+    return {status:'ambiguous destination',path,methods,requests,starter:app};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';
@@ -3414,6 +3428,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             validations.get('package-0')?.package!=='@northline/dns' || validations.get('package-0')?.version!=='1.3.0'))
         throw Error('Incorrect npm history '+JSON.stringify([source,history.entry,validations?.size,destinationAudit.matches,destinationAudit.explanation]));
       visited.push(source,action.validatePackage);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.label==='Configure hosting' && action.control?.name==='Choose hosting') {
+      if (!source || !world || !['app-prepared','app-staging'].includes(world.scenario) ||
+          catalog.screens[source]?.scenario!==world.scenario || !starterArrival(id,destinationAudit.matches) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          ![left,right].every(side=>'starter' in side && side.starter==='product-engineering-studio-web') ||
+          !world.deployments.environments.get('product-engineering-studio-web')?.some(row=>
+            row.name==='production' && row.state==='unconfigured' && !row.applied))
+        throw Error('Missing starter environment creation or exact editor history');
+      visited.push('starter:'+world.scenario,'created:production','editor:staging');
       left.status=right.status='reached';
       reached=true;
     } else if (action.launchConsent) {

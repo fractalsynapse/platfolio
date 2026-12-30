@@ -21495,6 +21495,7 @@ screens:
       - label: "Configure hosting"
         destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
         kind: open
+        control: {role: button, name: Choose hosting}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-studio-web/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-studio-web/compact-light.webp
@@ -22029,6 +22030,7 @@ screens:
       - label: "Configure hosting"
         destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
         kind: open
+        control: {role: button, name: Choose hosting}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/source-ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/source-ready/compact-light.webp
