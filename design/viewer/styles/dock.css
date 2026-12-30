@@ -42,3 +42,5 @@
  .review-title .review-actions {position:static;order:-1;align-self:flex-end}
  .review .review-title:has(.review-toggle[aria-expanded="false"]) > strong {padding:0}
 }
+#design-outline {position:fixed;pointer-events:none;z-index:20;border:2px solid #3470ef;background:#3470ef19;box-shadow:0 0 0 1px white;border-radius:4px}
+#design-outline::before {content:attr(data-label);position:absolute;left:0;top:0;max-width:min(290px,65vw);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateY(-100%);padding:4px 8px;background:#174aaa;color:white;border-radius:4px;font:12px system-ui}

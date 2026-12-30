@@ -1,3 +1,5 @@
+import {inspector} from './inspector.ts'
+import type {Target} from '../review.ts'
 import type {Catalog} from '../catalog/index.ts'
 import {affected,categories,priorities,scopes,cells,contexts,key,status,activeNote,type Context,type Note,type Targets} from '../review.ts'
 import type {Review,Feedback,Mutation} from '../server/contracts.ts'
@@ -121,8 +123,19 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  if(snapshot.technical)content.append(node('small',snapshot.technical))
  list(row,snapshot,comments)
  }
+ let retarget:Note|undefined
+ const picker=inspector(frame,(targets,index)=>{
+ if(!data||!c||choices.length!==1||dialog.open){picker.clear();toggle(true);return}
+ editor(c,data,retarget,targets[index],targets,index)
+ retarget=undefined
+ })
+ function startSelection(item?:Note){
+ retarget=item
+ notice.textContent='Select an element in the preview. Press Escape to cancel.'
+ picker.start()
+ }
  let filter='Open'
- function editor(row:Context,snapshot:Snapshot,item?:Note,target=item?.target){
+ function editor(row:Context,snapshot:Snapshot,item?:Note,target=item?.target,targets?:Target[],index=0){
  const draft='design.comment.'+(item?.id??key(row))
  const text=node('textarea');text.rows=4;text.required=true;text.autofocus=true
  text.value=sessionStorage.getItem(draft)??item?.text??''
@@ -152,6 +165,21 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  })
  extra.append(node('summary','More options'),field('Category',cat),field('Priority',priority),field('Scope',scope),field('Block acceptance ',blocking),field('Expected result',expected))
  fields.append(node('small',catalog.screens[row.screen]!.title+' · '+(target?[target.role,target.name||target.id||target.region].join(' · '):'Whole screen')),field('Feedback',text),extra,recipients)
+ if(targets){
+ const chain=node('select')
+ targets.forEach((t,i)=>chain.add(new Option(t.role+' · '+(t.name||t.id||t.region),String(i))))
+ chain.value=String(index)
+ chain.onchange=()=>{target=targets[Number(chain.value)];if(target)picker.locate(target,false);warn()}
+ fields.prepend(field('Selected element',chain))
+ const rect=picker.overlay.getBoundingClientRect()
+ if(innerWidth>650){
+ const x=rect.right+dialog.offsetWidth+14<innerWidth?rect.right+10:rect.left-dialog.offsetWidth-10
+ dialog.style.margin='0'
+ dialog.style.left=Math.max(8,Math.min(x,innerWidth-dialog.offsetWidth-8))+'px'
+ dialog.style.top=Math.max(8,Math.min(rect.top,innerHeight-dialog.offsetHeight-12))+'px'
+ }
+ }
+ dialog.onclose=()=>picker.clear()
  scope.onchange=warn;warn()
  text.focus()
  }
@@ -167,7 +195,7 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  }
  function list(row:Context,snapshot:Snapshot,comments:Note[]){
  const actions=node('div','','dock-row')
- actions.append(button('Add feedback',()=>editor(row,snapshot),'primary'))
+ actions.append(button('Add feedback',()=>editor(row,snapshot),'primary'),button('Select element',()=>startSelection()))
  content.append(actions)
  const group=(f:Note)=>activeNote(f)?'Open':f.status==='resolved'?'Resolved':'Archive'
  const filters=node('div','','dock-row')
@@ -184,7 +212,18 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  const controls=node('div','','dock-row')
  const original={workflow:f.workflow,screen:f.screen}
  if(key(original)!==key(row))controls.append(button('Original screen',()=>go(f.screen,f.workflow)))
- else controls.append(button('Edit',()=>editor(original,snapshot,f)))
+ else {
+ const locate=()=>{
+ if(!f.target)return
+ if(viewport.value!==f.viewport||theme.value!==f.theme){
+ viewport.value=f.viewport;theme.value=f.theme
+ viewport.dispatchEvent(new Event('change'));theme.dispatchEvent(new Event('change'))
+ }
+ notice.textContent=picker.locate(f.target)
+ }
+ if(f.target)controls.append(button('Locate',locate))
+ controls.append(button('Edit',()=>{locate();editor(original,snapshot,f)}),button('Reassociate',()=>startSelection(f)))
+ }
  if(activeNote(f))controls.append(button('Resolve',()=>change(f,'resolved',snapshot)),button('Withdraw',()=>change(f,'withdrawn',snapshot)))
  else controls.append(button('Reopen',()=>change(f,'reopened',snapshot)))
  if(f.status==='resolved')controls.append(button('Accept resolution',()=>change(f,'accepted',snapshot)))
@@ -216,5 +255,5 @@ export function mountReview(catalog:Catalog,frame:HTMLIFrameElement,theme:HTMLSe
  if(localStorage.getItem('design.dock.open')==='true')toggle(true)
  else void refresh()
  window.addEventListener('focus',()=>{if(!dock.hidden&&!dialog.open)void refresh()})
- return {loading(){c=undefined;choices=[];render()},show(context:Context,options:string[]){c=context;choices=options;inspect();render()},inspect(){inspect();render()}}
+ return {loading(){picker.clear();retarget=undefined;c=undefined;choices=[];render()},show(context:Context,options:string[]){picker.clear();picker.bind(frame.contentDocument);c=context;choices=options;inspect();render()},inspect(){inspect();render()}}
 }
