@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Allow an attended first-party release purchase for one approved buyer and offer after the original Stripe pilot (#288).
+
 - Serve the Hub Publishing entry with its published release list and wire the product checkout and signed webhook to the same scoped live Stripe provider (#288).
 
 - Let the configured first-party publisher review one-time paid release offers while Stripe is off or checkout is paused (#288).
