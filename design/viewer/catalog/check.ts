@@ -296,6 +296,13 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,screens[action.destination]?.url,id);
       }
     }
+    if (action.monthlyCredits!==undefined || s.scenario==='commerce-development-credits-quantity' && action.label==='Review purchase') {
+      assert.equal(action.monthlyCredits,50);
+      assert.equal(s.url,'/dashboard/teams/harbor-studio/development?quantity=25');
+      assert.equal(action.kind,'submit');
+      assert.equal(action.label,'Review purchase');
+      assert.equal(screens[action.destination]?.url,'/dashboard/teams/harbor-studio/development?quantity=50');
+    }
     if (action.launchConsent!==undefined || action.label==='Configure workspace' && ['launch-connect','launch-grant'].includes(s.scenario!)) {
       assert.equal(action.launchConsent,true);
       assert.ok(['launch-connect','launch-grant'].includes(s.scenario!));

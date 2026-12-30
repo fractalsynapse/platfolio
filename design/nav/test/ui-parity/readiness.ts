@@ -842,6 +842,18 @@ export function accepted(edge: Edge) {
           ])) return false;
     }
   }
+  if (edge.action.monthlyCredits) {
+    const result=edge.result;
+    if (!result || !edge.contracts || !('destinationAudit' in result) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
+    const quote='GET quoteOffer 200  paidCreditQuantity';
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('requests' in trip) || !isDeepStrictEqual(trip.requests,[200]) ||
+          !('methods' in trip) || !isDeepStrictEqual(trip.methods,['GET']) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===quote),[quote,quote])) return false;
+    }
+  }
   if (edge.action.launchConsent) {
     const result=edge.result;
     const proof=result && 'destinationAudit' in result && result.destinationAudit;

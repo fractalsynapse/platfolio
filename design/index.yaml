@@ -19478,6 +19478,7 @@ screens:
       - label: "Review purchase"
         destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
         kind: submit
+        monthlyCredits: 50
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/quantity/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/quantity/compact-light.webp

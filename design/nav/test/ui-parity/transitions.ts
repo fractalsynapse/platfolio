@@ -967,6 +967,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else if (action.monthlyCredits) {
+    const quantity=page.getByRole('spinbutton',{name:'Monthly paid credits',exact:true});
+    const checkout=page.getByRole('button',{name:'Continue to Stripe',exact:true});
+    const amount=checkout.locator('xpath=ancestor::form').locator('input[name=amount]');
+    if (before.search!=='?quantity=25' || !await quantity.isVisible() || await quantity.inputValue()!=='25' ||
+        !await checkout.isVisible() || await amount.inputValue()!=='1250') throw Error('Missing 25-credit quote');
+    await quantity.fill(String(action.monthlyCredits));
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (requests.join()!=='200' || methods.join()!=='GET' || page.url()!==before.origin+before.pathname+'?quantity=50' ||
+        await quantity.inputValue()!=='50' || !await checkout.isVisible() || await amount.inputValue()!=='2500')
+      throw Error('Incorrect 50-credit quote');
+    return {status:'ambiguous destination',path:before.pathname.slice(prefix.length)+'?quantity=50',requests,methods};
   } else if (action.launchConsent) {
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
     const allow=page.getByRole('button',{name:'Allow access',exact:true});
