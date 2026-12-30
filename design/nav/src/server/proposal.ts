@@ -1,3 +1,4 @@
+import type { PageInputs } from '../../../../apps/web/src/server/page-inputs.d.ts';
 import type { AstroGlobal } from 'astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { alerts } from '../../../fixtures/entities/priorities.ts';
@@ -36,7 +37,7 @@ export async function proposalInputs(Astro: Pick<AstroGlobal, 'params' | 'url' |
       ? id === alerts ? 2 : 7 : current;
     return { id, title: priorities.proposals.find((p) => p.id === id)!.title, current, next };
   });
-  const allocation =
+  const allocation: PageInputs['allocation'] =
     show && ballot?.data && account
       ? {
           team: account.displayName,
