@@ -421,6 +421,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.getByRole('row')
       .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]')})
+    : action.control?.verifiedSource
+    ? container.locator('ul.deployment-history > li')
+      .filter({has:page.getByText(action.control.verifiedSource,{exact:true})})
+      .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
+      .filter({has:page.locator('.status-chip[data-tone=success]')})
     : action.control?.verifiedRelease
     ? container.locator('ul.deployment-history > li')
       .filter({has:page.getByText(action.control.verifiedRelease,{exact:true})})

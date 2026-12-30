@@ -20808,6 +20808,9 @@ screens:
       - label: "View deployment"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
         kind: open
+        via:
+          - {link: Deployment history, region: content, route: deployments, path: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments}
+        control: {role: link, name: View deployment, region: content, verifiedSource: 9c1f4c2}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-light.webp

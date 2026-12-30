@@ -339,11 +339,12 @@ for (const [id,s] of Object.entries(screens)) {
         else {
           assert.ok(step.route==='app' || step.route==='deployments' || step.route==='environment',id);
           const route=contract.routes[step.route]!.path;
-          const app=team+'/apps/field-notes';
+          const slug=action.control?.verifiedSource?'studio-web':'field-notes';
+          const app=team+'/apps/'+slug;
           const env=destinationPath.split('/environments/')[1]!.split('/')[0]!;
           assert.ok(destinationPath.startsWith(app+'/environments/'),id);
           assert.equal(step.path,route.replace('{teamSlug}','product-engineering')
-            .replace('{appSlug}','field-notes').replace('{environment}',env),id);
+            .replace('{appSlug}',slug).replace('{environment}',env),id);
         }
         assert.ok(link.trim() && ['sidebar','content'].includes(region),id);
         visited.add(screen);
@@ -357,6 +358,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,available?'field-source':'field-release',id);
       assert.equal(action.control?.name,available?'Staging':'View deployment',id);
       assert.equal(action.via?.length,available?2:1,id);
+    }
+    if (action.control?.verifiedSource!==undefined) {
+      assert.equal(action.control.verifiedSource,'9c1f4c2',id);
+      assert.equal(action.control.name,'View deployment',id);
+      assert.equal(s.scenario,'redeploy-verified',id);
+      assert.equal(s.page,'environment',id);
+      assert.equal(screens[action.destination]?.url,s.url+'/deployments/redeploy-studio-web-staging',id);
+      assert.deepEqual(action.via,[{link:'Deployment history',region:'content',route:'deployments',path:s.url+'/deployments'}],id);
     }
     if (action.control?.pinnedRedeploy!==undefined) {
       assert.equal(action.control.pinnedRedeploy,true,id);
