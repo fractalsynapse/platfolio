@@ -347,6 +347,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.mailEvent!==undefined) {
+      assert.ok(action.mailEvent==='expired'||action.mailEvent==='separate');
+      const reset=action.mailEvent==='expired';
+      assert.equal(s.url,reset?'/identity/action-result?step=sent':'/identity/verify-email?step=verify');
+      assert.equal(screens[action.destination]!.url,reset?'/identity/auth-error?step=expired':'/identity/action-result?step=separate');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:reset?'Reset password':'Verify email'});
+      assert.equal(action.verificationMail,undefined);
+    }
     if (action.verificationMail) {
       assert.ok(['keycloak-verify-email','realms-platfolio-login-actions-required-action-verify-email-f3683cf5'].includes(id));
       assert.equal(action.destination,'realms-platfolio-login-actions-action-token-email-verified-b83dcbd1');

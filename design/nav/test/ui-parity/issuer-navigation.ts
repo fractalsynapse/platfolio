@@ -1,4 +1,4 @@
-import {deliverVerification,readVerification,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
+import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
 import { createServer } from 'node:http';
 import { listen } from '../server.ts';
 import { identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
@@ -60,10 +60,12 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
         const location=body===''?'/sign-in?step=retry':'/identity/action-result?step=linked';
         return void res.writeHead(303,{location}).end();
       }
+      if (req.method==='POST' && req.url==='/fixtures/reset-mail/advance')
+        return void res.writeHead(req.headers.origin===origin?advanceReset(mailbox).status:403).end();
       if (req.method !== 'GET' || !req.url?.startsWith('/')) return void res.writeHead(405).end();
       const url = new URL(req.url, origin);
       if (url.origin !== origin) return void res.writeHead(403).end();
-      const mail=!url.search && readVerification(mailbox,url.pathname,'');
+      const mail=!url.search && (readVerification(mailbox,url.pathname,'',req.headers.cookie??'') ?? readReset(mailbox,url.pathname,''));
       if (mail) return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
       if (privateRealm && req.url==='/sign-in')
         return void res.writeHead(303,{location:'/sign-in?step=private'}).end();
@@ -105,7 +107,12 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
         ? bindSubmission(path.split('?')[0]!, (await response.text()).replaceAll(upstream, origin))
         : Buffer.from(await response.arrayBuffer());
       if (path==='/realms/platfolio/design/verify' && response.ok && typeof body==='string' &&
-          body.includes('reviewer@example.test') && body.includes('Verify your email')) deliverVerification(mailbox);
+          body.includes('reviewer@example.test') && body.includes('Verify your email')) {
+        deliverVerification(mailbox);
+        res.setHeader('set-cookie',verificationCookie+'; Path=/fixtures/mail; HttpOnly; SameSite=Strict');
+      }
+      if (path==='/realms/platfolio/design/sent' && response.ok && typeof body==='string' &&
+          body.includes('You should receive an email shortly')) deliverReset(mailbox);
       res.writeHead(response.status, { 'content-type': type }).end(body);
     } catch {
       res.writeHead(502).end();

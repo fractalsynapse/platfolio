@@ -543,7 +543,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         world.teams.some(t=>t.id==='fractalsynapse')) throw Error('Missing private invitation review '+page.url());
     return {status:'ambiguous destination',path:target,requests:[response.status()],methods:[response.request().method()]};
   }
-  if (action.verificationMail) {
+  if (action.mailEvent==='expired') {
+    const base=new URL(page.url()).origin+prefix;
+    const inbox=base+'/fixtures/reset-mail';
+    if (!await page.getByRole('heading',{name:'You should receive an email shortly with further instructions.',exact:true}).isVisible())
+      throw Error('Missing reset request receipt');
+    const message=await page.goto(inbox,{waitUntil:'load',timeout:5000});
+    const link=page.getByRole('link',{name:'Reset password',exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() || page.url()!==inbox ||
+        !await page.getByText('This link expires in 15 minutes.',{exact:true}).isVisible() ||
+        new URL((await link.getAttribute('href'))!,inbox).href!==inbox+'/open') throw Error('Missing reset message');
+    const advance=await page.evaluate(async url=>(await fetch(url,{method:'POST',redirect:'error'})).status,inbox+'/advance');
+    if (advance!==204) throw Error('Reset clock failed '+advance);
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    const token=response?.request().redirectedFrom();
+    if (response?.status()!==200 || response.request().method()!=='GET' || token?.method()!=='GET' ||
+        token.url()!==inbox+'/open' || token.redirectedFrom() || (await token.response())?.status()!==303 ||
+        page.url()!==base+'/identity/auth-error?step=expired' ||
+        !await page.getByText('This reset link has expired. Request a fresh link to reset your password.',{exact:true}).isVisible() ||
+        (await page.request.get(token.url(),{maxRedirects:0})).status()!==410) throw Error('Reset did not expire');
+    return {status:'ambiguous destination',path:page.url().slice(base.length),mailConsumed:true,mailEvent:action.mailEvent};
+  }
+  if (action.verificationMail || action.mailEvent==='separate') {
     const address=new URL(page.url());
     const base=address.origin+prefix;
     const inbox=base+'/fixtures/mail';
@@ -552,6 +573,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Missing email challenge or recipient');
     // Only open the external mailbox. The browser must obtain the real
     // destination from a link delivered by this session's issuer.
+    const issued=async()=> (await page.context().cookies(inbox)).filter(c=>c.name==='local_verification' && c.httpOnly);
+    if ((await issued()).length!==1) throw Error('Missing issuer browser session');
+    if (action.mailEvent==='separate') {
+      await page.context().clearCookies({name:'local_verification'});
+      if ((await issued()).length) throw Error('Issuer session still present');
+    }
     const mail=await page.goto(inbox,{waitUntil:'load',timeout:5000});
     const link=page.getByRole('link',{name:action.control!.name,exact:true});
     if (mail?.status()!==200 || mail.request().redirectedFrom() || page.url()!==inbox ||
@@ -566,8 +593,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         page.url()!==base+catalog.screens[action.destination]?.url ||
         !await page.getByRole('heading',{name:'Your email address has been verified.',exact:true}).isVisible() ||
         (await page.request.get(token.url(),{maxRedirects:0})).status()!==410)
-      throw Error('Invalid verification result or reusable link');
-    return {status:'ambiguous destination',path,mailConsumed:true};
+      throw Error('Invalid verification result or reusable link '+JSON.stringify([!!prefix,token?.url(),
+        (await token?.response())?.status(),response?.status(),page.url(),await page.locator('h1').allTextContents(),
+        await issued().then(rows=>rows.length)]));
+    if (action.mailEvent==='separate' && !(await page.getByRole('link',{name:'Continue to Platfolio',exact:true})
+        .getAttribute('href'))?.endsWith('/sign-in?step=resume')) throw Error('Missing separate sign-in');
+    return {status:'ambiguous destination',path,mailConsumed:true,mailEvent:action.mailEvent};
   }
   if (action.destination==='realms-platfolio-login-actions-reset-credentials-3c9de481' && action.label==='Forgot password') {
     const start=new URL(page.url());

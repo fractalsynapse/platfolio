@@ -2,7 +2,7 @@ import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
-import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
+import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
 import {observeTeam,reissueInvitation} from '../../fixtures/operations/team-events.ts';
 import {observeService} from '../../fixtures/managed/events.ts';
@@ -61,8 +61,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   }
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
+  if (ctx.request.method==='POST' && path==='/fixtures/reset-mail/advance' && !query)
+    return ctx.request.headers.get('origin')===origin ? advanceReset(run) : new Response(null,{status:403});
   if (ctx.request.method==='GET' && !query) {
-    const mail=readVerification(run,path,base);
+    const mail=readVerification(run,path,base,ctx.request.headers.get('cookie')??'') ?? readReset(run,path,base);
     if (mail) return mail;
   }
   if ((path==='/fixtures/address-mail' || path==='/fixtures/address-mail/confirm') && ctx.request.method==='GET' && !query) {
@@ -340,10 +342,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);
-    if (path==='/identity/verify-email' && response.ok && ctx.request.method==='GET' &&
-        isolated.includes('reviewer@example.test') && isolated.includes('Verify your email')) deliverVerification(run);
-    headers.delete('content-length');
     headers.delete('set-cookie');
+    if (path==='/identity/action-result' && query==='?step=sent' && response.ok && ctx.request.method==='GET' &&
+        isolated.includes('You should receive an email shortly')) deliverReset(run);
+    if (path==='/identity/verify-email' && response.ok && ctx.request.method==='GET' &&
+        isolated.includes('reviewer@example.test') && isolated.includes('Verify your email')) {
+      deliverVerification(run);
+      headers.set('set-cookie',verificationCookie+'; Path='+base+'/fixtures/mail; HttpOnly; SameSite=Strict');
+    }
+    headers.delete('content-length');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
     return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.replacementDraft==='cancelled')).replace('</body>',notice + '</body>'),

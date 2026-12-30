@@ -102,13 +102,14 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual([...trace].sort(),reads.sort())) return false;
     }
   }
-  if (edge.action.verificationMail || edge.action.identityForm) {
+  if (edge.action.mailEvent || edge.action.verificationMail || edge.action.identityForm) {
     const result=edge.result;
     const id=edge.action.destination;
     if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[id])) return false;
     for (const side of [result.web,result.design]) {
       if (!('path' in side) || side.path!==catalog.screens[id]?.url) return false;
-      if (edge.action.verificationMail) {
+      if (edge.action.verificationMail || edge.action.mailEvent) {
+        if (edge.action.mailEvent && (!('mailEvent' in side) || side.mailEvent!==edge.action.mailEvent)) return false;
         if (!('mailConsumed' in side) || !side.mailConsumed) return false;
       } else {
         const n=edge.action.identityForm==='recovery'?2:1;

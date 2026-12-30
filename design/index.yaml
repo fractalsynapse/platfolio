@@ -29463,6 +29463,11 @@ screens:
         kind: open
         verificationMail: true
         control: {role: link, name: Verify email}
+      - label: "Verify email after leaving the original session"
+        destination: realms-platfolio-login-actions-action-token-email-verified-sign-in-required-2f6f98b1
+        kind: open
+        mailEvent: separate
+        control: {role: link, name: Verify email}
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/verify-email/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/verify-email/light.webp
@@ -29481,6 +29486,11 @@ screens:
         destination: realms-platfolio-login-actions-required-action-update-password-8fa064d7
         kind: open
         control: {"role":"link","name":"Continue to Platfolio"}
+      - label: "Open the reset link after 15 minutes"
+        destination: realms-platfolio-login-actions-action-token-expired-link-9482839a
+        kind: open
+        mailEvent: expired
+        control: {role: link, name: Reset password}
     references:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/check-your-email/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/check-your-email/light.webp
