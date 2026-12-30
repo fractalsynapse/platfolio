@@ -458,6 +458,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
+    if (action.firstAdministrator!==undefined || action.destination==='managed-app-review') {
+      assert.equal(id,'managed-app-configure-services');
+      assert.equal(action.destination,'managed-app-review');
+      assert.equal(action.firstAdministrator,'jordan@example.test');
+      assert.deepEqual(action.control,{role:'button',name:'Review deployment'});
+    }
     if (action.watchDeployment!==undefined || action.destination==='managed-app-progress' || action.destination==='managed-app-ready') {
       const watch=action.destination==='managed-app-ready';
       assert.equal(action.watchDeployment,watch?true:undefined,id);
@@ -468,7 +474,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open');
       assert.ok(!action.expectedHeading && !action.expectedState && !action.control);
       const job='/dashboard/operations/10000000-0000-4000-a000-000000000001';
-      assert.equal(s.url,watch?job:job.replace('/operations/','/changes/'));
+      assert.equal(s.url,watch?job:job.replace('/operations/','/changes/')+'?setup=platform');
       assert.equal(screens[action.destination]?.url,job);
     } else if (action.observeThrough !== undefined && s.scenario==='managed') {
       const retry=id==='managed-app-rotation-retry';

@@ -338,6 +338,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
+  if (action.firstAdministrator) {
+    const form=control.locator('xpath=ancestor::form');
+    const storage=await form.locator('[name=dependency-storage]').inputValue({timeout:3000});
+    if (!storage.includes('treedx') || await form.locator('[name=dependency-identity]').inputValue()!=='team-identity')
+      return {status:'wrong workspace dependencies',storage};
+    await form.locator('input[name=firstAdministrator]').fill(action.firstAdministrator,{timeout:3000});
+  }
   if (action.memoryChange) {
     const form=control.locator('xpath=ancestor::form');
     await form.locator('select[name=service]').selectOption(action.memoryChange.service,{timeout:3000});
@@ -457,6 +464,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.firstAdministrator) {
+    const review=await page.locator('main').innerText();
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || heading!=='Review production deployment' ||
+        !review.includes(action.firstAdministrator) || !review.includes('TreeSeed 0.1.0 · Research Library · TreeDX and Team Keycloak') ||
+        !await page.getByRole('button',{name:'Approve and deploy',exact:true}).isVisible())
+      return {status:'wrong setup review',path,heading,requests};
+  }
   if (action.promotionReview) {
     const phase=action.promotionReview;
     const prior=phase==='replace'||phase==='reopen';

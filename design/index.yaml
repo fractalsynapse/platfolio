@@ -29527,6 +29527,8 @@ screens:
       - label: Review deployment
         destination: managed-app-review
         kind: open
+        firstAdministrator: jordan@example.test
+        control: {role: button, name: Review deployment}
       - label: Back to app and target
         destination: managed-app-install
         kind: open
@@ -29986,7 +29988,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/changes/10000000-0000-4000-a000-000000000001
+    url: /dashboard/changes/10000000-0000-4000-a000-000000000001?setup=platform
     evidence:
       - "The final review preserves the chosen TreeSeed version, app name, target and service selections."
     actions:

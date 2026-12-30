@@ -1,3 +1,4 @@
+import {researchDeployment} from '../managed/states.ts';
 import {workerPublicKey} from './railway-review.ts';
 import {providerTask} from './providers.ts';
 import {createHash} from 'node:crypto';
@@ -228,6 +229,14 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     return problem(409,'The applied release changed. Review the new pin.');
   }
   // Only the scoped initial request may create the plan shown by direct entry.
+  const mapping=hosting.mappings;
+  const storage=mapping?.dependencies?.find(dep=>dep.id==='storage');
+  const install=w.scenario==='managed' && !w.change && op==='planEnvironmentChange' &&
+    action==='deploy' && administrator===researchDeployment.administrator &&
+    app.slug==='research-library' && name==='production' && !environment?.applied &&
+    definition.releaseId==='treeseed-0.1.0' && mapping?.connectionId==='railway' &&
+    storage?.mode==='shared' && storage.serviceRequestId==='treedx' &&
+    w.services.bindings.some(row=>row.id==='treedx' && row.state==='ready' && row.consumer.appId===app.id);
   const maintenanceReview=w.scenario==='managed' && name==='production' && op==='planEnvironmentChange' &&
     action==='redeploy' && environment?.applied && body.expectedAppliedDigest===environment.applied.digest
     ? app.slug==='team-keycloak' && body.service==='keycloak' && Number(body.memoryMiB)===1536 &&
@@ -239,9 +248,11 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
     (action==='recover_app_account' || action==='revoke_app_grant')
       ? action==='recover_app_account'?'managed-recover':'managed-remove' : maintenanceReview;
-  const id=firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
+  const id=install ? researchDeployment.id : firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
-    record:{target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
+    record:install ? {target:'Research Library · Production',submit:researchDeployment.change,
+      proof:'Research Library · Production verified',changes:[researchDeployment.change,researchDeployment.hosting]}
+    : {target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
       changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
         op==='planAppAccessChange'?'Restrict this change to this application and environment.':'Verify the health check and retain the existing data.']},
     complete:()=>{
@@ -270,7 +281,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     records.reviewRecipient = action==='recover_app_account' ? grant?.address : administrator;
     if (administrator) change.plan.firstAdministratorRequested=true;
   }
-  if (w.scenario==='managed' && action==='deploy')
+  if (!install && w.scenario==='managed' && action==='deploy')
     change.plan.changes[0]=[definition.releaseId,app.displayName,hosting.mappings?.connectionId,
       ...(hosting.mappings?.dependencies??[]).map(dep=>dep.serviceRequestId??dep.id)].filter(Boolean).join(' · ');
   if (action==='redeploy' && environment?.applied) change.plan.expected=environment.applied;

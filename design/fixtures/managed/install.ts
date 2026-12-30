@@ -3,10 +3,10 @@ import type { World } from '../entities/world.ts';
 import { appConfiguration } from '../operations/apps.ts';
 import { recordDecision, submittedDecision } from '../operations/decisions.ts';
 import { date, platformDetails, publisher, releaseRecord } from './platform-data.ts';
-import { platforms, teamSlug as teamId } from './states.ts';
+import { platforms, researchDeployment, teamSlug as teamId } from './states.ts';
 
 const target = 'production';
-const deployment = '10000000-0000-4000-a000-000000000001';
+const deployment = researchDeployment.id;
 const digest = 'sha256:' + 'c'.repeat(64);
 
 // One graph per review session. Direct entry seeds the same SDK records that
@@ -214,7 +214,7 @@ export function startManaged(w: World, screen: string) {
         ? identity
         : library;
   if (recovering) w.appRecords.reviewRecipient = 'alex@example.test';
-  if (key === 'install') w.appRecords.reviewRecipient = 'jordan@example.test';
+  if (key === 'install') w.appRecords.reviewRecipient = researchDeployment.administrator;
   const scope = selected.data.scope;
   const action = recovering
     ? 'recover_app_account'
@@ -235,7 +235,7 @@ export function startManaged(w: World, screen: string) {
             ? 'Starter Web 0.1.0 · platfolio-fixtures/research-web · Staging and Production'
             : provider
               ? 'TreeDX 0.3.0 · Offer the workspace service'
-              : 'TreeSeed 0.1.0 · Research Library · TreeDX and Team Keycloak';
+              : researchDeployment.change;
   const subject = selected.app.displayName + ' · Production';
   const proof = renewal
     ? 'TreeDX credential verified by Research Library'

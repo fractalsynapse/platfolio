@@ -6,3 +6,12 @@ export const platforms = {
     previous: '0.2.0', summary: 'Give apps a shared Git-backed service for versioned documents.' },
 } as const;
 export type Platform = keyof typeof platforms;
+
+// Direct review and the first submission of this exact installation use the
+// same record. A different target or service must produce a distinct plan.
+export const researchDeployment = {
+  id: '10000000-0000-4000-a000-000000000001',
+  administrator: 'jordan@example.test',
+  change: 'TreeSeed 0.1.0 · Research Library · TreeDX and Team Keycloak',
+  hosting: 'Railway · Internal Platfolio · Research Library · Production',
+};
