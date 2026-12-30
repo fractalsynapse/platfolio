@@ -3511,6 +3511,7 @@ workflows:
     entry: dashboard-teams-product-engineering-apps-workbench-9c521e1f
     screens:
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40
@@ -22186,6 +22187,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
         kind: open
         control: {"role":"link","name":"Deployments","region":"content"}
+      - label: Lifecycle
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
+        kind: open
+        control: {role: link, name: Lifecycle, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-light.webp
@@ -22816,6 +22821,14 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
         control: {"role":"link","name":"Overview","region":"content"}
+      - label: Create checkpoint
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
+        kind: open
+        control: {role: link, name: Create checkpoint, region: context}
+      - label: Prepare handover
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+        kind: open
+        control: {role: link, name: Prepare handover, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/compact-light.webp
