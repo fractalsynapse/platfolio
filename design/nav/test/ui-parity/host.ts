@@ -225,7 +225,7 @@ export async function lane() {
       );
       const current = run;
       support =
-        mode === 'journey' && /^(report-|feedback)/.test(scenario)
+        (mode === 'journey' && /^(report-|feedback)/.test(scenario)) || ['domains-before','domains-details'].includes(scenario)
           ? (await import('./reach-feedback.ts')).reporterApi(run.state)
           : undefined;
       const notes: string[] = [];

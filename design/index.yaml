@@ -14697,7 +14697,8 @@ screens:
       - label: "Open Feedback"
         destination: embed-support-platfolio-submit-team-credits-draft-a9159a18
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: domains-before
+        control: {"role":"button","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-light.webp
@@ -15647,7 +15648,8 @@ screens:
       - label: "Open Feedback"
         destination: embed-support-platfolio-submit-team-credits-draft-a9159a18
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: domains-details
+        control: {"role":"button","name":"Feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/closed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/closed/compact-light.webp
@@ -15800,7 +15802,8 @@ screens:
       - label: "Review screenshot"
         destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-metadata
+        control: {"role":"button","name":"Capture page"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-light.webp
@@ -15841,7 +15844,8 @@ screens:
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: recovery
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-failed
+        control: {"role":"button","name":"Send feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/retry/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/retry/compact-light.webp
@@ -15862,7 +15866,8 @@ screens:
       - label: "Expand preview"
         destination: embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-dock-preview
+        control: {"role":"button","name":"Actual size"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-light.webp
@@ -15883,7 +15888,7 @@ screens:
       - label: "Attach a file"
         destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-unsupported
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-light.webp
@@ -15904,7 +15909,8 @@ screens:
       - label: "Review attachment"
         destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-dock-attachment
+        control: {"role":"button","name":"Capture page"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-light.webp
@@ -15942,6 +15948,8 @@ screens:
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: open
+        dockStep: feedback-submit
+        control: {"role":"button","name":"Send feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/submit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/submit/compact-light.webp
@@ -27240,6 +27248,8 @@ screens:
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
+        dockStep: report-form
+        control: {"role":"button","name":"Send feedback"}
       - label: "Create team"
         destination: dashboard-create-team-74a6dac9
         kind: open
@@ -27267,6 +27277,8 @@ screens:
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
+        dockStep: report-files
+        control: {"role":"button","name":"Send feedback"}
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/attachments/compact-light.webp
@@ -27290,7 +27302,7 @@ screens:
       - label: "Attach a file"
         destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
         kind: recovery
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-unavailable
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-light.webp
@@ -27362,7 +27374,8 @@ screens:
       - label: "Expand preview"
         destination: embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-redacted
+        control: {"role":"button","name":"Actual size"}
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-light.webp
@@ -27386,7 +27399,8 @@ screens:
       - label: "Return to preview"
         destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-expand
+        control: {"role":"button","name":"Fit screenshot"}
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-light.webp
@@ -27410,7 +27424,8 @@ screens:
       - label: "Back to feedback"
         destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-preview
+        control: {"role":"button","name":"Attach screenshot"}
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-light.webp

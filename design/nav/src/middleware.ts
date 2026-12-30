@@ -95,7 +95,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   // This fixture option never changes the reports or the active conversation.
   if (path === '/fixtures/dock' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
-    if (!screen.actions?.some(a=>a.control?.frame==='feedback') || await ctx.request.text()!=='feedback')
+    if (!screen.actions?.some(a=>a.dockStep || a.control?.frame==='feedback') || await ctx.request.text()!=='feedback')
       return new Response(null,{status:400});
     run.dock='feedback';
     return new Response(null,{status:204});

@@ -1,3 +1,4 @@
+import {dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
@@ -368,6 +369,14 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(action.destination,'dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7');
       } else assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement);
       assert.equal(action.kind,'open');
+    }
+    if (action.dockStep!==undefined) {
+      const [label,kind,target,name]=dockSteps[action.dockStep];
+      assert.equal(action.dockStep,s.scenario,id);
+      assert.equal(action.label,label,id);
+      assert.equal(action.kind,kind,id);
+      assert.equal(screens[action.destination]?.scenario,target,id);
+      assert.deepEqual(action.control,name==='Files'?undefined:{role:'button',name},id);
     }
     if (action.addressMail) {
       assert.equal(id,'dashboard-account-emails-f6da9b48');

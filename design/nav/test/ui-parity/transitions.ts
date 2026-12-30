@@ -1,3 +1,4 @@
+import {exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
@@ -381,6 +382,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await dialog.getByRole('link',{name:'Cancel',exact:true}).evaluate(a=>a===document.activeElement))
       throw Error('Missing safe unlink review');
     return {status:'ambiguous destination',path:url.pathname.slice(prefix.length)+url.search};
+  }
+  if (action.dockStep) {
+    const dock=await exerciseDock(page,action.dockStep);
+    return {status:'reached',path:new URL(page.url()).pathname.slice(prefix.length),dock};
   }
   if (action.addressMail) {
     const base=new URL(page.url()).origin+prefix;
@@ -2739,7 +2744,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       reached = true;
     }
   }
-  if (reached && diffs && action.control?.frame === 'feedback') {
+  if (reached && diffs && (action.dockStep || action.control?.frame === 'feedback')) {
     const frames = await Promise.all([web,nav].map(async (page,i) => {
       const frame = await (await widget(page).elementHandle())?.contentFrame();
       if (!frame) throw Error('Feedback document disappeared');

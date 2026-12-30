@@ -1,3 +1,4 @@
+import { dockSteps } from '../../../viewer/catalog/dock.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
@@ -138,6 +139,24 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace.filter(t=>/^GET (getReceipt|getRetainedRelease|listReceipts) /.test(t)),
             step==='library'?[...read,list]:[list,...read])) return false;
     }
+  }
+  if (edge.action.dockStep) {
+    if (!edge.result) return false;
+    const {web,design}=edge.result;
+    const source=edge.action.dockStep;
+    const [label,kind,target,name]=dockSteps[source];
+    const expected={
+      source,target,name,
+      requests:source==='report-files'?[200,200]:target==='report-sent'?[200]:[],
+      screenshot:['report-dock-attachment','report-redacted','report-preview'].includes(source),
+      files:target==='report-files'||source==='report-dock-attachment'?
+        [['domain-details.txt','text/plain','CNAME preview.studio.example']]:[],
+    };
+    if (edge.action.label!==label || edge.action.kind!==kind || !('dock' in web) || !isDeepStrictEqual(web.dock,expected)) return false;
+    if (!('dock' in web && 'dock' in design && web.dock && design.dock) ||
+        web.dock.source!==edge.action.dockStep || web.dock.target!==catalog.screens[edge.action.destination]?.scenario ||
+        !isDeepStrictEqual(web.dock,design.dock) || web.path!==(edge.action.dockStep==='feedback-submit'?'/dashboard/teams/fractalsynapse':
+          '/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains') || web.path!==design.path) return false;
   }
   if (edge.action.addressMail) {
     const id=edge.action.destination;

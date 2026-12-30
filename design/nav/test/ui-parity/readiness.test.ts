@@ -479,3 +479,19 @@ test('a connected setup return requires a fresh local setup read without an enro
   result.visited=[];
   assert.ok(!check(trace,trace));
 });
+
+test('both dock documents must prove the exact upload and submission on the indexed host',()=>{
+  const source='report-files';
+  const action=Object.values(catalog.screens).flatMap(s=>s.actions??[]).find(a=>a.dockStep===source)!;
+  const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
+  const dock={source,target:'report-sent',name:'Send feedback',requests:[200,200],files:[],screenshot:false} as const;
+  const proof=(requests:number[],host=path)=>({status:'reached',path:host,dock:{...dock,requests,files:[]}});
+  const correct=proof([200,200]);
+  const check=(web:typeof correct,design:typeof correct)=>accepted({action,errors:[],result:{web,design,passed:true,differences:0}});
+  assert.ok(check(correct,correct));
+  for (const invalid of [proof([200]),proof([503,200]),proof([200,200,200]),proof([200,200],'/other/domains')]) {
+    assert.ok(!check(invalid,correct));
+    assert.ok(!check(correct,invalid));
+    assert.ok(!check(invalid,invalid));
+  }
+});

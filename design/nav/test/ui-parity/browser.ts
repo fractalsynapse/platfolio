@@ -519,10 +519,10 @@ async function runCase(
       spoke.beginInteraction();
     }
     if (
-      dock &&
+      action?.dockStep==='report-metadata' || dock &&
       /^(unsupported|unavailable|redacted|dock-attachment|expand|preview|dock-preview)$/.test(run.state.mode)
     )
-      await live.addInitScript({
+      for (const context of action?.dockStep==='report-metadata'?[live,preview]:[live]) await context.addInitScript({
         content:
           '(() => { const __name = f => f; (' +
           syntheticDisplay.toString() +
@@ -729,7 +729,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.control?.frame === 'feedback') {
+    if (action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
