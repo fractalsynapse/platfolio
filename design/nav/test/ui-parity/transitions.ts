@@ -1294,6 +1294,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ]);
     if (!read.ok()) throw Error('Domain refresh failed '+read.status());
     await page.locator('[data-domain-check] button[aria-disabled=false]').waitFor({state:'visible',timeout:5000});
+  } else if (action.label === 'Review refund') {
+    // A completed click can precede the new document's approval controls.
+    // Observe the actual submission once, including its redirect chain.
+    const [review] = await Promise.all([
+      page.waitForNavigation({ waitUntil: 'load', timeout: 5000 }),
+      control.click({ timeout: 3000 }),
+    ]);
+    const post = review?.request().redirectedFrom();
+    if (review?.url() !== before.origin + prefix + '/dashboard/changes/refund-pf-1048' ||
+        review.status() !== 200 || review.request().method() !== 'GET' ||
+        post?.url() !== before.href || post.method() !== 'POST' || post.redirectedFrom() ||
+        (await post.response())?.status() !== 303)
+      throw Error('Unexpected seller refund redirect ' + JSON.stringify({ methods, requests }));
   } else if (action.agentApply) {
     // The approval POST redirects to the same URL. The GET response event
     // alone does not mean the replacement approval document has loaded.
