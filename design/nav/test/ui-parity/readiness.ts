@@ -1,3 +1,4 @@
+import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
@@ -39,16 +40,35 @@ export function regression(before: Baseline, after: Baseline) {
 
 export function accepted(edge: Edge) {
   if (edge.action.hubRelease) {
-    const path='/marketplace/starter-web/releases/0.1.0/deploy';
-    const login='/sign-in?'+new URLSearchParams({next:path});
+    const managed=edge.action.hubRelease!=='starter-web/0.1.0';
+    const seed=edge.action.hubRelease==='treeseed/0.1.0';
+    const pins=releasePaths(edge.action.hubRelease);
+    const picker=managed?pins.picker:'/marketplace/starter-web/releases/0.1.0/deploy';
+    const login='/sign-in?'+new URLSearchParams({next:picker});
+    const visited=['web:guest:303:'+login,'design:guest:303:'+login];
+    const app='/dashboard/teams/product-engineering/apps/'+(seed?'research-library':'treedx');
+    const env=app+'/environments/production';
+    const path=managed?env+'/configuration':picker;
+    if (managed) {
+      if (edge.action.destination!==(seed?'managed-app-install':'managed-app-provider-configure')) return false;
+      visited.push(picker,pins.dashboard,pins.review,'dashboard-teams-product-engineering-apps-510aa6c7',app,env,path);
+    }
     if (!edge.contracts || !edge.result || !('visited' in edge.result) ||
-        !isDeepStrictEqual(edge.result.visited,['web:guest:303:'+login,'design:guest:303:'+login])) return false;
+        !isDeepStrictEqual(edge.result.visited,visited)) return false;
     for (const side of ['web','design'] as const) {
       const result=edge.result[side];
       const trace=edge.contracts[side];
       if (!('path' in result) || result.path!==path || !('requests' in result) || !isDeepStrictEqual(result.requests,[200]) ||
           trace.some(line=>!line.startsWith('GET ')) || !trace.includes('GET getPlatformRelease 200  ') ||
           !trace.includes('GET listTeams 200  limit') || !trace.includes('GET listSpokes 200  limit')) return false;
+      if (managed) {
+        const pickerRead=trace.indexOf('GET listSpokes 200  limit');
+        const teamRead=trace.lastIndexOf('GET getPlatformRelease 200  ');
+        const draft=trace.lastIndexOf('GET resolveApp 200  ');
+        if (trace.indexOf('GET getPlatformRelease 200  ')>=pickerRead || teamRead<=pickerRead ||
+            draft<=teamRead || trace.lastIndexOf('GET getAppReleaseRecipe 200  definitionDigest')<=draft)
+          return false;
+      }
     }
   }
   if (edge.action.control?.record==='listing') {

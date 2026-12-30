@@ -391,6 +391,25 @@ for (const [id,s] of Object.entries(screens)) {
         {link:'Configuration',region:'content',route:'configuration',path:configuration},
         ...(services?[{link:'Configure deployment',region:'content',screen:'managed-app-install'}]:[]),
       ]);
+    } else if (action.hubRelease && action.hubRelease!=='starter-web/0.1.0') {
+      const seed=action.hubRelease==='treeseed/0.1.0';
+      assert.equal(action.hubRelease,seed?'treeseed/0.1.0':'treedx/0.3.0');
+      assert.equal(s.scenario,'managed-public');
+      assert.ok(['listing','release','releases','release-verification'].some(suffix=>
+        id==='managed-app-'+(seed?'treeseed':'treedx')+'-'+suffix));
+      assert.equal(action.label,id.endsWith('-releases')?'Deploy '+(seed?'0.1.0':'0.3.0'):'Deploy');
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,seed?'managed-app-install':'managed-app-provider-configure');
+      const path=(route:'app'|'environment'|'configuration')=>contract.routes[route]!.path
+        .replace('{teamSlug}','product-engineering').replace('{appSlug}',seed?'research-library':'treedx')
+        .replace('{environment}','production');
+      assert.deepEqual(action.via,[
+        {link:'Apps',screen:'dashboard-teams-product-engineering-apps-510aa6c7',region:'sidebar'},
+        {link:seed?'Research Library':'TreeDX',route:'app',path:path('app'),region:'content'},
+        {link:'Production',route:'environment',path:path('environment'),region:'content'},
+        {link:'Configuration',route:'configuration',path:path('configuration'),region:'content'}
+      ]);
+      assert.deepEqual(action.control,{role:'link',region:'content',name:'Configure deployment'});
     } else if (action.via!==undefined && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup'].includes(action.label)) {
       const resume={
         'managed-app-provider-ready':'managed-app-configure-services',
@@ -917,7 +936,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/setup');
       assert.equal(s.url,screens[action.destination]?.url);
     }
-    if (action.hubRelease!==undefined || (action.label==='Deploy' && action.destination==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171')) {
+    if (action.hubRelease==='starter-web/0.1.0' || (action.label==='Deploy' && action.destination==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171')) {
       assert.ok(['marketplace-starter-web-releases-0-1-0-0e07c9e2','marketplace-starter-web-releases-c33766dc'].includes(id));
       assert.equal(s.scenario,'public');
       assert.equal(action.hubRelease,'starter-web/0.1.0');

@@ -19,6 +19,7 @@ import { changed, type Result } from './evidence.ts';
 import { needsServerInputs } from './inputs.ts';
 import { initialControls } from '../../../fixtures/runtime/controls.ts';
 import { feedback } from '../../src/server/feedback.ts';
+import { releasePaths,reviewOnSpoke } from './hub-release.ts';
 import { verifyHandoff } from './handoffs.ts';
 import { entries, sessionScreen } from './probes.ts';
 import { identityTarget } from '../../../viewer/catalog/targets.ts';
@@ -461,7 +462,7 @@ async function runCase(
   if (action?.hubRelease) {
     // Test the anonymous boundary independently. Never follow the redirect
     // to the issuer or count a request probe as the journey's browser click.
-    const release='/marketplace/starter-web/releases/0.1.0/deploy';
+    const release=action.hubRelease==='starter-web/0.1.0'?'/marketplace/starter-web/releases/0.1.0/deploy':releasePaths(action.hubRelease).picker;
     const login='/sign-in?'+new URLSearchParams({next:release});
     for (const base of [origin,design+prefix]) {
       const result=await fetch(base+release,{redirect:'manual'});
@@ -493,7 +494,18 @@ async function runCase(
       colorScheme: 'light',
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
+  const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
+  const spokeLane=managedPin?await lane():undefined;
+  let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
+    if (spokeLane) {
+      spoke=await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
+      const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
+      if (!site || site.site!=='https://studio.example' || spoke.role!=='spoke' ||
+          new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
+      site.site=spoke.origin;
+      spoke.beginInteraction();
+    }
     if (
       dock &&
       /^(unsupported|unavailable|redacted|dock-attachment|expand|preview|dock-preview)$/.test(run.state.mode)
@@ -629,6 +641,7 @@ async function runCase(
             }
             return route.fulfill({ response });
           }
+          if (ctx===live && spoke && url.origin===spoke.origin) return route.continue();
           if ((ctx === live ? origin : design) === url.origin) return route.continue();
           observations.add('Blocked external ' + route.request().resourceType() + ': ' + url.origin);
           return route.abort();
@@ -987,7 +1000,9 @@ async function runCase(
         const result = await transition(web,nav,prefix,step,receipt,reports,run.state);
         if (!result.passed) throw Error('Inspection failed: '+JSON.stringify(result));
       }
-      record.transition = await transition(web, nav, prefix, action, receipt, reports, run.state,
+      if (managedPin && spoke)
+        anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id, anonymousChecks);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
@@ -1147,13 +1162,16 @@ async function runCase(
     try {
       const trace = await fetch(design + prefix + '/trace');
       if (!trace.ok) throw Error('Missing fixture trace');
-      record.contracts.web = signatures(run.state.traces);
+      const traces=[...run.state.traces,...(spoke?.run.state.traces??[])];
+      if (spoke?.run.state.traces.some(t=>t.issue)) observations.add('Unimplemented spoke operation');
+      record.contracts.web = signatures(traces);
       record.contracts.design = signatures((await trace.json()).http);
     } catch (error) {
       observations.add(String(error));
     }
     record.errors.push(...observations);
     await Promise.all([live.close(), preview.close()]);
+    spokeLane?.stop();
     await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } }).catch(() => {});
   }
 }

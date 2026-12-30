@@ -412,3 +412,28 @@ test('a release picker requires guest handoffs and authorized workspace reads on
   assert.ok(!accepted({...edge,contracts:{web:trace,design:trace.slice(0,2)}}));
   assert.ok(!accepted({...edge,result:{...edge.result,web:{...result,requests:[303,200]}}}));
 });
+
+test('managed deployments must cross the hub, private dashboard and team review before reopening the acquired app',()=>{
+  const path='/dashboard/teams/product-engineering/apps/research-library';
+  const env=path+'/environments/production';
+  const picker='/marketplace/treeseed/releases/treeseed-0.1.0/deploy';
+  const login='/sign-in?'+new URLSearchParams({next:picker});
+  const visits=['web:guest:303:'+login,'design:guest:303:'+login,picker,
+    '/dashboard?listing=treeseed&release=treeseed-0.1.0',
+    '/dashboard/teams/product-engineering/marketplace?listing=treeseed&release=treeseed-0.1.0',
+    'dashboard-teams-product-engineering-apps-510aa6c7',path,env,env+'/configuration'];
+  const result={status:'reached',path:env+'/configuration',requests:[200]};
+  const trace=['GET getPlatformRelease 200  ','GET listTeams 200  limit','GET listSpokes 200  limit',
+    'GET getPlatformRelease 200  ','GET resolveApp 200  ','GET getAppReleaseRecipe 200  definitionDigest'];
+  const edge={
+    action:{...action,hubRelease:'treeseed/0.1.0' as const,label:'Deploy',destination:'managed-app-install'},
+    errors:[],contracts:{web:trace,design:trace},
+    result:{web:result,design:result,passed:true,differences:0,visited:visits},
+  };
+  assert.ok(accepted(edge));
+  for (const index of visits.keys())
+    assert.ok(!accepted({...edge,result:{...edge.result,visited:visits.filter((_,i)=>index!==i)}}));
+  assert.ok(!accepted({...edge,contracts:{web:trace,design:trace.slice(0,-1)}}));
+  assert.ok(!accepted({...edge,contracts:{web:trace.filter((_,i)=>i!==3),design:trace}}));
+  assert.ok(!accepted({...edge,action:{...edge.action,destination:'managed-app-provider-configure'}}));
+});

@@ -3,6 +3,7 @@ import { observeReview } from '../../fixtures/operations/decisions.ts';
 import { progressObservation } from '../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../fixtures/operations/publication-event.ts';
+import { startManaged } from '../../fixtures/managed/install.ts';
 import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { entryOutcome } from '../../fixtures/entities/outcome.ts';
@@ -129,7 +130,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     return new Response(null, {status:204});
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
-    http:w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+    http:run.destination && run.state.scenario==='managed-public' ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path === '/mcp' && ctx.request.method==='POST') {
     const request = await ctx.request.json().catch(()=>null);
     if (typeof request?.name!=='string') return new Response('Expected a tool name',{status:400});
@@ -230,6 +231,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         return ctx.redirect(base+'/payments/onboard',303);
       }
       if (path.endsWith('/deploy') && target.origin===w.spokes[0]?.site && target.pathname==='/dashboard') {
+        const listing=target.searchParams.get('listing');
+        if (!run.destination && w.scenario==='managed-public' && (listing==='treeseed' || listing==='treedx')) {
+          const destination=world('managed',origin);
+          startManaged(destination,'managed-app-'+(listing==='treeseed'?'install':'provider-configure'));
+          run.destination=destination;
+        }
         run.destination ??= world('private-marketplace',origin);
         return ctx.redirect(base+'/dashboard'+target.search,303);
       }

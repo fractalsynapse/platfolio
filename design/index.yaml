@@ -29191,6 +29191,13 @@ screens:
       - label: Deploy
         destination: managed-app-install
         kind: open
+        hubRelease: treeseed/0.1.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Latest release
         destination: managed-app-treeseed-release
         kind: open
@@ -29234,6 +29241,13 @@ screens:
       - label: Deploy 0.1.0
         destination: managed-app-install
         kind: open
+        hubRelease: treeseed/0.1.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Marketplace
         destination: managed-app-hub-marketplace
         kind: open
@@ -29294,6 +29308,13 @@ screens:
       - label: Deploy
         destination: managed-app-install
         kind: open
+        hubRelease: treeseed/0.1.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Release verification
         destination: managed-app-treeseed-release-verification
         kind: open
@@ -29411,6 +29432,13 @@ screens:
       - label: Deploy
         destination: managed-app-install
         kind: open
+        hubRelease: treeseed/0.1.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Release verification
         destination: managed-app-treeseed-release
         kind: open
@@ -29480,6 +29508,13 @@ screens:
       - label: Deploy
         destination: managed-app-provider-configure
         kind: open
+        hubRelease: treedx/0.3.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: TreeDX, route: app, path: /dashboard/teams/product-engineering/apps/treedx, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/treedx/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Latest release
         destination: managed-app-treedx-release
         kind: open
@@ -29523,6 +29558,13 @@ screens:
       - label: Deploy 0.3.0
         destination: managed-app-provider-configure
         kind: open
+        hubRelease: treedx/0.3.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: TreeDX, route: app, path: /dashboard/teams/product-engineering/apps/treedx, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/treedx/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Marketplace
         destination: managed-app-hub-marketplace
         kind: open
@@ -29583,6 +29625,13 @@ screens:
       - label: Deploy
         destination: managed-app-provider-configure
         kind: open
+        hubRelease: treedx/0.3.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: TreeDX, route: app, path: /dashboard/teams/product-engineering/apps/treedx, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/treedx/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Release verification
         destination: managed-app-treedx-release-verification
         kind: open
@@ -29700,6 +29749,13 @@ screens:
       - label: Deploy
         destination: managed-app-provider-configure
         kind: open
+        hubRelease: treedx/0.3.0
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: TreeDX, route: app, path: /dashboard/teams/product-engineering/apps/treedx, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/treedx/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
       - label: Release verification
         destination: managed-app-treedx-release
         kind: open

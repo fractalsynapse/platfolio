@@ -867,7 +867,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
-  if (action.hubRelease) {
+  if (action.hubRelease==='starter-web/0.1.0') {
     const release='/marketplace/starter-web/releases/0.1.0';
     const form=page.locator('main form:has(select[name=workspace])');
     const picker=form.getByLabel('Private workspace',{exact:true});
@@ -1643,6 +1643,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           change.plan.scope.environment!=='production' || change.plan.action!=='deploy' ||
           change.plan.blockers.length || change.operation || change.approval)
         throw Error('Wrong configuration review for '+key);
+    } else if (world.scenario==='managed' && action.hubRelease) {
+      if (team!=='product-engineering' || visited.length<5 || world.installation.role!=='spoke')
+        throw Error('Missing verified team release handoff');
     } else if (world.scenario==='managed' && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup'].includes(action.label)) {
       const library=team+'-research-library';
       const acquisition=world.appRecords.sources.get(library);
