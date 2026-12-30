@@ -10668,6 +10668,10 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Select team
+        destination: dashboard-workspace-switcher-0ff5f0a5
+        kind: open
+        openSwitcher: true
       - label: "Search or go to"
         destination: dashboard-search-48042b69
         kind: open
@@ -22419,6 +22423,10 @@ screens:
     evidence:
       - "Completed work and blocked attempts can be inspected without switching team scope."
     actions:
+      - label: Studio Web staging
+        destination: dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6
+        kind: open
+        deploymentFilters: {"appId": "product-engineering-studio-web", "environment": "staging"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -22439,6 +22447,18 @@ screens:
     evidence:
       - "The deployment list preserves app, environment and status context when opening a row."
     actions:
+      - label: Staging needs attention
+        destination: dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383
+        kind: open
+        deploymentFilters: {"environment": "staging", "state": "needs_attention"}
+      - label: Studio Web staging
+        destination: dashboard-teams-product-engineering-deployments-studio-web-staging-09a71f70
+        kind: open
+        deploymentFilters: {"appId": "product-engineering-studio-web", "environment": "staging"}
+      - label: Workbench across environments
+        destination: dashboard-teams-product-engineering-deployments-workbench-across-environments-58f9d12e
+        kind: open
+        deploymentFilters: {"appId": "product-engineering-workbench"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -22479,6 +22499,10 @@ screens:
     evidence:
       - "Filtered results contain only staging attempts that need attention."
     actions:
+      - label: Open blocker
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-from-team-deployments-46d9fb01
+        kind: open
+        control: {role: link, name: Open blocker, region: content}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -22519,6 +22543,10 @@ screens:
     evidence:
       - "Returning from verification restores the Studio Web deployment filters."
     actions:
+      - label: View deployment activity
+        destination: dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2
+        kind: open
+        control: {role: link, name: View deployment activity, region: content}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -22539,6 +22567,10 @@ screens:
     evidence:
       - "Workbench production and staging show independent latest deployment states."
     actions:
+      - label: Failed production deployments
+        destination: dashboard-teams-product-engineering-deployments-no-matching-deployments-3bd57787
+        kind: open
+        deploymentFilters: {"environment": "production", "state": "failed"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open

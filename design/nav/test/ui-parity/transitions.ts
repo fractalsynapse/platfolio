@@ -161,6 +161,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     }
     return undefined;
   }
+  if (action.deploymentFilters) {
+    const location=new URL(page.url());
+    if (location.pathname+location.search!==prefix+catalog.screens[action.destination]?.url)
+      return {status:'wrong deployment filters'};
+    return {status:'filtered deployments'};
+  }
+  if (action.openSwitcher) {
+    const address=page.url();
+    const toggle=page.locator('header details.link-disclosure > summary[aria-label="Select team"]');
+    if (!world || await toggle.count()!==1 || await toggle.locator('..').getAttribute('open')!==null)
+      return {status:'wrong initial switcher'};
+    await toggle.click({timeout:3000});
+    if (address!==page.url() || await toggle.locator('..').getAttribute('open')===null)
+      return {status:'switcher did not open'};
+    return {status:'switcher opened'};
+  }
   if (action.watchLifecycle) {
     const before=new URL(page.url());
     const change=world?.change;
@@ -1168,6 +1184,42 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (differences.length) throw Error('Intermediate UI mismatch on '+key+': '+JSON.stringify(differences[0]));
     visited.push(key);
   }
+  if (action.deploymentFilters) {
+    if (!source || world?.installation.role!=='spoke') throw Error('Missing deployment filter context');
+    const [collection,query]=catalog.screens[source]!.url!.split('?');
+    const values={appId:'',environment:'',state:'',...Object.fromEntries(new URLSearchParams(query))};
+    for (const [name,value] of Object.entries(action.deploymentFilters)) {
+      const from=new URLSearchParams(values);
+      Reflect.set(values,name,value);
+      const to=collection+'?'+new URLSearchParams(values);
+      const views=await Promise.all([web,nav].map(async(page,i)=>{
+        const base=i?prefix:'';
+        const address=new URL(page.url());
+        const form=page.getByRole('form',{name:'Deployment filters',exact:true});
+        if (address.pathname!==base+collection || await form.count()!==1) throw Error('Wrong deployment collection');
+        for (const [field,expected] of from) {
+          if (await form.locator('select[name='+field+']').inputValue({timeout:3000})!==expected)
+            throw Error('Wrong initial filter '+field);
+        }
+        const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+          form.locator('select[name='+name+']').selectOption(value,{timeout:3000})]);
+        if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+            page.url()!==address.origin+base+to || await page.locator('[data-preview-error]').count())
+          throw Error('Incorrect deployment filter submission '+name);
+        await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+        for (const [field,expected] of Object.entries(values)) {
+          if (await form.locator('select[name='+field+']').inputValue({timeout:3000})!==expected)
+            throw Error('Filter lost '+field);
+        }
+        await page.mouse.move(0,0);
+        await page.evaluate(async()=>{await document.fonts.ready});
+        return inspect(page,base);
+      }));
+      const differences=compare(views[0]!,views[1]!);
+      if (differences.length) throw Error('Deployment results differ '+JSON.stringify(differences[0]));
+      visited.push(to);
+    }
+  }
   // A POST can change state without changing either the address or heading.
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
@@ -1180,7 +1232,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.kind==='submit' || action.reviewDraft || action.ballotStep || action.openSwitcher || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -1225,6 +1277,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.openSwitcher && left.status==='switcher opened' && right.status==='switcher opened' ||
     action.watchLifecycle && left.status==='lifecycle observed' && right.status==='lifecycle observed' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
@@ -1232,7 +1285,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
   const edited=!!(beforeHashes && action.reviewDraft && left.status==='review draft edited' && right.status==='review draft edited');
   const removalRead=!!(action.diskHold && beforeHashes && left.status==='removal observed' && right.status==='removal observed');
-  const ambiguous = removalRead || edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
+  const filtered=!!(action.deploymentFilters && left.status==='filtered deployments' && right.status==='filtered deployments');
+  const ambiguous = filtered || removalRead || edited || drafted || posted || refreshed || left.status === 'ambiguous destination' && right.status === 'ambiguous destination';
   let reached = left.status === 'reached' && right.status === 'reached';
   if (reached || ambiguous)
     await Promise.all(

@@ -492,6 +492,29 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.firstAdministrator,'jordan@example.test');
       assert.deepEqual(action.control,{role:'button',name:'Review deployment'});
     }
+    if (action.openSwitcher!==undefined) {
+      assert.equal(id,'dashboard-ee4d911e');
+      assert.equal(action.destination,'dashboard-workspace-switcher-0ff5f0a5');
+      assert.equal(action.openSwitcher,true);
+      assert.equal(action.label,'Select team');
+      assert.equal(action.kind,'open');
+    }
+    if (action.deploymentFilters) {
+      const target=screens[action.destination]!;
+      assert.equal(s.page,'team-deployments');
+      assert.equal(target.scenario,s.scenario);
+      assert.equal(target.page,s.page);
+      assert.equal(action.kind,'open');
+      assert.ok(!action.control && !action.expectedState && !action.expectedHeading);
+      const [path,query]=s.url!.split('?');
+      const selections={appId:'',environment:'',state:'',...Object.fromEntries(new URLSearchParams(query))};
+      assert.ok(Object.keys(action.deploymentFilters).length);
+      for (const [name,value] of Object.entries(action.deploymentFilters)) {
+        assert.ok(Object.hasOwn(selections,name) && typeof value==='string' && value!==Reflect.get(selections,name));
+        Reflect.set(selections,name,value);
+      }
+      assert.equal(target.url,path+'?'+new URLSearchParams(selections));
+    }
     if (action.diskHold!==undefined || id==='app-removal-shared-project-disk-hold' ||
         id==='app-removal-dedicated-project-disk-hold') {
       const shared=action.diskHold==='shared';
