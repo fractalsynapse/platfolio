@@ -2215,8 +2215,9 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 
 ### Subscription behavior acceptance
 
-The rollout remains pending staging and production acceptance. Prior staging and
-live pilot results remain recorded below. [Subscription design](../design/reference/24-production-commerce-rollout.md#subscription-design)
+The reconciled build is deployed to staging. Full hosted acceptance and
+production activation remain open. Prior staging and live pilot results remain
+recorded below. [Subscription design](../design/reference/24-production-commerce-rollout.md#subscription-design)
 
 The local PostgreSQL gateway tests verified the current UTC quote, buyer scope,
 lost Stripe response recovery, one signed invoice grant, stale ballot rejection,
@@ -2228,6 +2229,50 @@ provider responses. Separately, the existing Stripe sandbox produced an open $1
 invoice for two current-month units with the subscription anchored at the next UTC
 month. That provider request verified the payment handoff and dates, and its
 disposable customer was removed without a charge.
+
+On December 30, 2026, staging ran the reconciled Hub at `01f71436` with the existing
+Stripe sandbox and Fleet spoke. Platfolio synchronized the reusable $0.50 first
+invoice and monthly prices and the $1 monthly price for the approved Starter Web
+offer. The Hub was healthy. After the sandbox checkout window, the staging offer
+review showed checkout unavailable and production checkout was still paused.
+[Staging Integration run](https://github.com/fractalsynapse/platfolio/actions/runs/52860525442)
+
+- **Initial priority credits.** The owner of Platfolio Staging Coverage reviewed
+  $25 due now, 50 credits available after payment, and a separate $25 renewal on
+  January 1 UTC. Stripe's hosted invoice opened for the reviewed amount. The
+  browser submit stalled before Stripe registered a payment attempt. Payment
+  through Stripe's sandbox API completed the same invoice
+  `in_1UsWKhHPG9ftOCV3PPKML4ou`. Platfolio showed 50 paid credits and 150 available
+  immediately. Stripe accepted redelivery of the original signed invoice event.
+- **Renewal, failure, and refunds.** The owner scheduled 40 credits on the next
+  invoice at $20 and kept the existing funded period. The simulated January
+  renewal `in_1UsWTyHPG9ftOCV3b6SM8G7z` failed and Platfolio showed payment due
+  with 100 free credits and no paid credits for that cycle. The original invoice
+  recovery link stayed available. Paying that same invoice restored 40 credits and
+  left 140 total. Stopping renewal left the funded period in place. A $5 sandbox
+  refund brought the paid balance to 30 and the total to 130. Refunding the
+  remaining $15 returned the balance to 100 free credits and left the first
+  invoice's $25 payment intact. Redelivery of the January payment event left the
+  refunded invoice and free balance unchanged.
+- **Platform subscription.** Fractal Synapse purchased the existing $1 monthly
+  Starter Web maintenance offer, revision 2. Platfolio fulfilled
+  `b65688fa-3ff0-4520-b968-63dae4ee4559` and issued `acquisition-60ceb0eb8925bb8d3e`
+  for release `release-4996edb43734efa597` (`0.1.1-staging.4`). The next verified
+  $1 invoice extended coverage through December 31 at 00:35 UTC. Stripe accepted
+  redelivery of the first invoice event. After the team stopped renewal and the
+  Stripe clock ended the subscription, Platfolio still showed active coverage
+  through the verified date. Fleet claimed the same receipt and verified its
+  offline copy with image digest
+  `sha256:6d6d06274dc3ced6c703b216251e160ebb11e90627f39911c4c1af0d11e2777d`.
+  After 00:35 UTC, the order showed expired coverage and retained the same
+  fulfilled receipt. Fleet still showed the exact release available offline and
+  ready to deploy. [Hub order](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/orders/b65688fa-3ff0-4520-b968-63dae4ee4559) · [Fleet receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-60ceb0eb8925bb8d3e)
+- **Remaining hosted evidence.** Staging has no proposals open for voting, and
+  its configured private feedback intake returns 404 following the old spoke's
+  removal. The paid Starter Web listing has one eligible release. Fleet rejected
+  staging the receipt on the existing source-managed app. These conditions leave
+  paid proposal and support spend, successor acquisition, and an actual offline
+  restore from this receipt unverified on staging.
 
 - [ ] **Immediate priority-credit funding.** From the team menu, purchase 50 credits
   mid-month in the existing Stripe sandbox. Verify $25 due now, the UTC expiry, and
