@@ -123,6 +123,23 @@ export function accepted(edge: Edge) {
             [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
     }
   }
+  if (edge.action.label==='Review refund' || edge.action.label==='Refund payment') {
+    const review=edge.action.label==='Review refund';
+    const result=edge.result;
+    const plan='GET getPlan 200  ', absent='GET getOperation 404  ';
+    const expected=review?['POST planRefund 201 orderId,reason ',plan,absent]:
+      [plan,absent,plan,'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+       ...Array(7).fill('GET getOperation 202  ')];
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,review?['POST','GET']:['POST','GET','GET','GET','GET']) ||
+          !isDeepStrictEqual(trip.requests,review?[303,200]:[303,200,200,200,200]) ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
+    }
+  }
   if (edge.action.control?.name==='Save private draft') {
     const result=edge.result;
     const read='GET getProposalDraft 200  ';

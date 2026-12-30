@@ -1,3 +1,4 @@
+import { decisions } from '../scenarios/decisions.ts';
 import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
 import { createHash } from 'node:crypto';
 import { creditQuote, ends, usd } from '../entities/commerce.ts';
@@ -32,7 +33,7 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
     if (!change || !owner) return denied;
     change.plan.scope.teamId=teamId;
     change.plan.changes=details;
-    change.summary=details[0]!;
+    if (id!=='refund-pf-1048' || details[0]!==decisions[id].changes[0]) change.summary=details[0]!;
     change.plan.digest='sha256:'+createHash('sha256').update(JSON.stringify([teamId,id,details,w.revision])).digest('hex');
     book.pending={id,complete};
     w.change=change;
@@ -174,7 +175,9 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
       const amount=Number(body.amountMinor??payment.amount.amountMinor);
       if (amount>payment.amount.amountMinor || settlements.some(row=>row.kind==='refund' && row.orderId===body.orderId)) return stale;
       return review(amount<payment.amount.amountMinor?'partially-refund-pf-1064':'refund-pf-1048',
-        ['Return $'+(amount/100).toFixed(2)+' on '+body.orderId+'.','Confirm the matching fee reversal.'],()=>{
+        payment.orderId==='pf-1048' && amount===payment.amount.amountMinor
+          ? [...decisions['refund-pf-1048'].changes]
+          : ['Return $'+(amount/100).toFixed(2)+' on '+body.orderId+'.','Confirm the matching fee reversal.'],()=>{
           settlements.unshift({...payment,id:'refund-'+payment.id,kind:'refund',amount:usd(amount)},
             {...payment,id:'returned-'+payment.id,kind:'fee',state:'reversed',amount:usd(Math.round(amount/10))});
         });

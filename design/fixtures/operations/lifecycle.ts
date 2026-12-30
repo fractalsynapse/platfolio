@@ -192,6 +192,12 @@ export function tick(change:Change|undefined,id:string) {
     transition(change,'waiting');
     return;
   }
+  if (id==='refund-pf-1048' && change.operation.state==='verifying' && change.decision &&
+      change.plan.action==='review_seller_refund' && change.plan.id===id && change.plan.scope.teamId==='fractalsynapse' &&
+      change.operation.planId===id && change.approval?.planId===id && change.approval.digest===change.plan.digest) {
+    recordDecision(change,change.decision,'uncertain',decisionScenarios['job-refund-pf-1048'].note);
+    return;
+  }
   if (change.plan.id==='remove-studio-sandbox' && !approvedRemoval(change)) return;
   if (change.decision && change.operation.state==='verifying' && approvedRemoval(change)) {
     const unavailable=change.inventoryUnavailable;

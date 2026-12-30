@@ -1112,6 +1112,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'provider-bucket-observed');
       assert.equal(screens[action.destination]?.url,s.url);
       assert.ok(!action.control && !action.expectedState);
+    } else if (s.scenario==='review-refund-pf-1048' && action.kind==='submit') {
+      assert.equal(action.observeThrough,'uncertain');
+      assert.equal(action.label,'Refund payment');
+      assert.deepEqual(action.control,{role:'button',name:'Approve change'});
+      assert.equal(screens[action.destination]?.scenario,'job-refund-pf-1048');
     } else if (action.watchRemoval!==undefined || action.observeThrough==='uncertain') {
       assert.equal(s.scenario,'job-remove-studio-sandbox');
       const absent=action.watchRemoval==='absent';

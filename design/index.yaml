@@ -10002,6 +10002,7 @@ screens:
       - label: "Refund payment"
         destination: dashboard-operations-refund-pf-1048-dc0b23ba
         kind: submit
+        observeThrough: uncertain
         control: {"role":"button","name":"Approve change"}
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61

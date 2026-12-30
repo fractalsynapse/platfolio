@@ -430,7 +430,8 @@ const progressActions = new Set([
 ]);
 export function gatewayDecision(scenario: string, currentAction?: string) {
   // A removal can start on the installed workspace, before a review scenario exists.
-  if (currentAction==='remove_private_workspace') return true;
+  if (currentAction==='remove_private_workspace' ||
+      scenario==='commerce-seller-sales-pf-1048' && currentAction==='review_seller_refund') return true;
   // These records are created by the same fixture commands as form submissions.
   // Keep the dedicated review for disconnect and backup requests with no matching
   // gateway review. The progress routes can render the recorded checkpoint.

@@ -798,3 +798,24 @@ test('only confirmed workspace retirement removes the listing and keeps its reco
     assert.equal(record.data?.id,path.spokeId);
   }
 });
+
+test('a pending full refund holds the original seller payment and fee until confirmation',async()=>{
+  const {client,state}=fixture('commerce-seller-sales-pf-1048');
+  const {settle}=await import('../../fixtures/operations/commerce.ts');
+  const before=structuredClone(state.commerce.settlements);
+  const plan=await client.POST('/teams/{teamId}/seller/refund-plans',{params:{...params,path:{teamId:'fractalsynapse'}},
+    body:{orderId:'pf-1048',reason:'requested_by_customer'}});
+  assert.equal(plan.data?.id,'refund-pf-1048');
+  const {id:planId,digest}=plan.data!;
+  const request={...params,path:{planId}};
+  const approval=await client.POST('/plans/{planId}/approvals',{params:request,body:{digest}});
+  const applied=await client.POST('/plans/{planId}/applications',{params:request,body:{digest,approvalId:approval.data!.id}});
+  assert.equal(applied.data?.state,'queued');
+  for (const expected of ['applying','verifying','uncertain','uncertain']) {
+    tick(state.change,planId);
+    settle(state);
+    assert.equal(state.change?.operation?.state,expected);
+    assert.equal(state.commerce.pending?.id,planId);
+    assert.deepEqual(state.commerce.settlements,before);
+  }
+});

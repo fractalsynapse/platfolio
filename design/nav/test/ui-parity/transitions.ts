@@ -1,3 +1,4 @@
+import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment} from './workbench.ts';
 import {exerciseDock} from './dock-actions.ts';
@@ -143,6 +144,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const phases=action.agentStep==='probe'?['verifying'] as const :
       action.agentStep==='healthy'?['succeeded'] as const :
       action.agentStep==='timeout'?['failed'] as const :
+      action.observeThrough==='uncertain' && operation.endsWith('/refund-pf-1048')?['applying','verifying','uncertain'] as const :
       action.observeThrough==='waiting'?['waiting'] as const :
       action.observeThrough==='failed'?['applying','verifying','failed'] as const :
       action.watchLifecycle==='waiting' ? ['verifying'] as const :
@@ -668,6 +670,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong release selector'};
     if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
   }
+  if (action.label==='Review refund') {
+    const summary=page.locator('main details:not([open]) > summary').and(page.getByText('Prepare a refund',{exact:true}));
+    if (await summary.count()!==1 || !await summary.isVisible()) throw Error('Missing paid settlement');
+    await summary.click({timeout:3000});
+    const form=page.locator('main details[open] form');
+    if (await form.locator('input[name=orderId]').inputValue()!=='pf-1048' ||
+        await form.locator('input[name=amountMinor]').inputValue()!=='' ||
+        await form.locator('input[name=amountMinor]').getAttribute('max')!=='100' ||
+        await form.locator('select[name=reason]').inputValue()!=='requested_by_customer')
+      throw Error('Wrong sale, amount or reason');
+  }
   const grantReview=action.grantTask==='recover'||action.grantTask==='remove';
   const grant=container.locator('.grant-list li').filter({has:page.getByText('alex@example.test',{exact:true})});
   if(grantReview && (await grant.count()!==1 || !await grant.getByText('Active',{exact:true}).isVisible()))
@@ -1144,6 +1157,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await page.getByText('Studio Sandbox launch stopped partway',{exact:true}).count())
       throw Error('Incorrect unread marketplace filter');
   }
+  if (action.label==='Review refund') {
+    const path='/dashboard/changes/refund-pf-1048';
+    if (requests.join()!=='303,200' || methods.join()!=='POST,GET' || page.url()!==before.origin+prefix+path ||
+        !await page.getByRole('button',{name:'Approve change',exact:true}).isVisible() ||
+        world?.commerce.pending?.id!=='refund-pf-1048' || world.change?.approval || world.change?.operation)
+      throw Error('Refund preview was not held for approval');
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   if (action.agentApply) {
     if (!world || methods.join()!=='POST,GET' || requests.join()!=='303,200')
       throw Error('Expected a human approval only');
@@ -1194,6 +1215,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (operation===prefix+'/dashboard/operations/refund-pf-1048') {
+      const note=decisionScenarios['job-refund-pf-1048'].note;
+      const job=world?.change?.operation;
+      if (job?.state!=='uncertain' || job.planId!=='refund-pf-1048' || job.scope.teamId!=='fractalsynapse' ||
+          job.blockers[0]?.message!==note || !(await page.locator('main').innerText()).includes(note))
+        throw Error('Unconfirmed Stripe refund was not held '+JSON.stringify([job?.state,job?.blockers]));
+      return {status:'ambiguous destination',path:operation.slice(prefix.length),requests,methods};
+    }
     if (operation.startsWith(prefix+'/dashboard/operations/provider-')) {
       const task=operation.split('provider-').at(-1)! as keyof typeof providerTasks;
       const spec=providerTasks[task];
