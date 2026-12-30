@@ -29775,6 +29775,8 @@ screens:
       - label: "Approve and create repository"
         destination: starter-organization-created
         kind: submit
+        control: {"role":"button","name":"Approve and create project"}
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
