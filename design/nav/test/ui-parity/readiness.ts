@@ -39,6 +39,18 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.integrationOwner) {
+    if (!edge.contracts || !edge.result) return false;
+    const reads=['GET getIntegration 200  ','GET listIntegrationPackageReleases 200  limit',
+      'GET listTeams 200  limit','GET getInstallation 200  '];
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const result=edge.result[side];
+      if (trace.some(line=>!line.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(line=>reads.includes(line)),[...reads,...reads]) ||
+          !('requests' in result) || !isDeepStrictEqual(result.requests,[200])) return false;
+    }
+  }
   if (edge.action.hubRelease) {
     const managed=edge.action.hubRelease!=='starter-web/0.1.0';
     const seed=edge.action.hubRelease==='treeseed/0.1.0';

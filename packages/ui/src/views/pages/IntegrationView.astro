@@ -13,10 +13,11 @@ import '@platfolio/ui/styles/integrations.css';
 interface Props {
   item: undefined | Model['Integration'];
   railway: boolean;
+  canChoose: boolean;
   action: { label: string; href: string };
   releases: Array<Model['IntegrationPackageRelease']>;
 }
-const { item, railway, action, releases } = Astro.props;
+const { item, railway, action, releases, canChoose } = Astro.props;
 ---
 <Public title={item?.name ?? 'Integration unavailable'}>
   {item ? <>
@@ -54,7 +55,8 @@ const { item, railway, action, releases } = Astro.props;
           <h2>Published releases</h2>
           <ul>{releases.map(release => <li><strong>{release.package}@{release.version}</strong>
             {' · '}{release.placement === 'spokes_only' ? 'Spokes only' : 'Hub and spokes'}</li>)}</ul>
-          <a href={Astro.locals.identity.state === 'authenticated' ? '/dashboard' : '/sign-in?next=%2Fdashboard'}>Open a team’s Marketplace to enable a release</a>
+          {canChoose ? <a href={'/integrations/' + encodeURIComponent(item.id) + '?choose=1'}>Choose destination</a> :
+          <a href={Astro.locals.identity.state === 'authenticated' ? '/dashboard' : '/sign-in?next=%2Fdashboard'}>Open a team’s Marketplace to enable a release</a>}
         </section>}
         {item.permissions?.length && <section id="access">
           <h2>{railway ? 'Access and billing' : 'Access'}</h2>

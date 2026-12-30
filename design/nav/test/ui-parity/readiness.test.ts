@@ -437,3 +437,18 @@ test('managed deployments must cross the hub, private dashboard and team review 
   assert.ok(!accepted({...edge,contracts:{web:trace.filter((_,i)=>i!==3),design:trace}}));
   assert.ok(!accepted({...edge,action:{...edge.action,destination:'managed-app-provider-configure'}}));
 });
+
+test('integration destinations recheck ownership and installation on both gateways without writes',()=>{
+  const action=catalog.screens['marketplace-integrations-cloudflare-store-listing-518dd2ba']!.actions![0]!;
+  assert.ok(action.integrationOwner);
+  const side={status:'reached',path:'/integrations/cloudflare',requests:[200]};
+  const result={web:side,design:side,passed:true,differences:0};
+  const reads=['GET getIntegration 200  ','GET listIntegrationPackageReleases 200  limit',
+    'GET listTeams 200  limit','GET getInstallation 200  '];
+  const trace=[...reads,...reads];
+  const check=(web:string[],design:string[])=>accepted({action,errors:[],result,contracts:{web,design}});
+  assert.ok(check(trace,trace));
+  assert.ok(!check(trace,reads));
+  assert.ok(!check(trace.slice(0,-1),trace));
+  assert.ok(!check(trace,[...trace,'POST activateIntegration 200  ']));
+});

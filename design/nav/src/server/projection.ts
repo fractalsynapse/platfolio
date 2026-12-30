@@ -9,7 +9,6 @@ import { agentInputs } from './agents.ts';
 import { invoiceInputs } from './billing.ts';
 import { decisionPage } from './decision.ts';
 import { inspectionPage } from './inspection.ts';
-import { selectionInputs } from './integration-destination.ts';
 
 // A proposed state supplies data to the same route. Never replace the
 // product page with an alternate review document to display these inputs.
@@ -88,11 +87,6 @@ export async function projection(
           ? { progress: { decision } }
           : { review: { decision } };
     }
-  }
-  if (path.startsWith('/integrations/') && query.has('choose') && w.scenario.startsWith('store-')) {
-    query.set('id', path.split('/')[2]!);
-    const integration = await selectionInputs(entry);
-    return integration instanceof Response ? integration : { integration };
   }
   if (
     path === '/dashboard/teams/fractalsynapse/development' &&

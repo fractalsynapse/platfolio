@@ -53,5 +53,5 @@ export type Scenario = keyof typeof scenarios;
 
 /** Match the installed integration gateway on both sides of a review. */
 export function integrationMarketplace(scenario: Scenario) {
-  return /^(edition-(package|review)|store-hub)-/.test(scenario);
+  return /^(?:(edition-(package|review)|store-hub)-|store-public-((github|railway)-public|github-official)$)/.test(scenario);
 }

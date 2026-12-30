@@ -936,6 +936,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/setup');
       assert.equal(s.url,screens[action.destination]?.url);
     }
+    if (action.integrationOwner!==undefined || ['Choose destination','View approved scopes'].includes(action.label)) {
+      assert.equal(action.integrationOwner,true);
+      const official=id==='marketplace-integrations-github-official-ba831c7a';
+      assert.equal(action.label,official?'View approved scopes':'Choose destination');
+      assert.deepEqual(action.control,{role:'link',name:'Choose destination'});
+      const provider=s.url?.split('/')[2];
+      assert.match(provider??'',/^(cloudflare|codex|server|github|railway)$/);
+      assert.equal(s.scenario,official?'store-public-github-official':'store-public-'+provider+'-public');
+      const target=screens[action.destination];
+      assert.equal(target?.url,s.url+'?choose=1');
+      const role=provider==='github'||provider==='railway'?'hub':'spoke';
+      assert.equal(target?.scenario,'store-'+role+'-'+provider+'-choose');
+    }
     if (action.hubRelease==='starter-web/0.1.0' || (action.label==='Deploy' && action.destination==='marketplace-starter-web-releases-0-1-0-deploy-f6c59171')) {
       assert.ok(['marketplace-starter-web-releases-0-1-0-0e07c9e2','marketplace-starter-web-releases-c33766dc'].includes(id));
       assert.equal(s.scenario,'public');

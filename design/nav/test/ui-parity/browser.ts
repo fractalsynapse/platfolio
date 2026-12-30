@@ -459,6 +459,10 @@ async function runCase(
   } else record.notes.push(...notes);
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
   const anonymousChecks:string[]=[];
+  if (action?.integrationOwner) {
+    const response=await fetch(design+prefix+'/fixtures/integration-owner',{method:'POST',headers:{origin:design}});
+    if (signedIn || response.status!==204) throw Error('Invalid integration owner session');
+  }
   if (action?.hubRelease) {
     // Test the anonymous boundary independently. Never follow the redirect
     // to the issuer or count a request probe as the journey's browser click.
@@ -532,7 +536,7 @@ async function runCase(
           await ctx.clock.install({ time: new Date(Date.parse(timestamp) - 60000) });
           await ctx.clock.pauseAt(new Date(timestamp));
         } else await ctx.clock.setFixedTime(new Date(timestamp));
-        if ((signedIn || action?.hubRelease) && ctx === live)
+        if ((signedIn || action?.hubRelease || action?.integrationOwner) && ctx === live)
           await ctx.addCookies([{ name: 'platfolio-session', value: handle, url: origin }]);
         ctx.on('requestfailed', (request) => {
           const reason = request.failure()?.errorText;

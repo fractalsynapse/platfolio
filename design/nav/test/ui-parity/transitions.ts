@@ -867,6 +867,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.integrationOwner) {
+    const provider=before.pathname.slice(prefix.length).split('/')[2];
+    const hub=provider==='github'||provider==='railway';
+    const team=hub?'fractalsynapse':'product-engineering';
+    const row=page.locator('main .workspace-list li');
+    const review=row.getByRole('link',{name:'Review enable',exact:true});
+    const href='/dashboard/teams/'+team+'/marketplace?view=integrations&integration='+provider;
+    if (path!=='/integrations/'+provider+'?choose=1' || before.search || after.hash ||
+        methods.join()!=='GET' || requests.join()!=='200' || await row.count()!==1 ||
+        !await row.getByText(hub?'Fractal Synapse':'Product Engineering',{exact:true}).isVisible() ||
+        !await row.getByText((hub?'Platfolio Hub':'Fractal Studio')+' · Owner',{exact:true}).isVisible() ||
+        !await review.isVisible() || await review.getAttribute('href')!==href)
+      return {status:'wrong integration owner destination',path,requests};
+  }
   if (action.hubRelease==='starter-web/0.1.0') {
     const release='/marketplace/starter-web/releases/0.1.0';
     const form=page.locator('main form:has(select[name=workspace])');

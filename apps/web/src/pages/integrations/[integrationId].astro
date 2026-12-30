@@ -15,7 +15,10 @@ const releases = item ? (await client.GET('/integrations/{integrationId}/release
   params: { path: { integrationId }, query: { limit: 30 } },
 }).catch(() => undefined))?.data?.items ?? [] : [];
 
-const pageProps = { item, railway, action, releases } as const;
-const view = Astro.locals.pageInputs?.integration ?? (item && await integrationSelection(Astro, item)) ?? { listing: pageProps };
+const selection = Astro.locals.pageInputs?.integration ?? (item && await integrationSelection(Astro, item));
+const canChoose = Boolean(selection && (Astro.locals.gateway.role === 'spoke' ||
+  (Astro.locals.gateway.runtimeIntegrations && releases.some(release => release.placement === 'hub_and_spokes'))));
+const pageProps = { item, railway, action, releases, canChoose } as const;
+const view = (Astro.url.searchParams.get('choose') === '1' && selection) || { listing: pageProps };
 ---
 <IntegrationPage {...view} />

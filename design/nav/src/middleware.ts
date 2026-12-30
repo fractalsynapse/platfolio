@@ -54,6 +54,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    if (!screen.actions?.some(a=>a.integrationOwner) || run.destination || run.operator ||
+        !w.teams.some(t=>t.id===w.store.teamId && t.role==='owner')) return new Response(null,{status:409});
+    run.operator=w;
+    return new Response(null,{status:204});
+  }
   if (path==='/fixtures/hub-operator' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     const release=await ctx.request.text();
@@ -147,7 +154,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
-  const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
+  const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && path+query===screen.url && url.searchParams.has('choose')) ||
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || (path.endsWith('/deploy') && path===screen.url) || path.startsWith('/embed/');
   if (path==='/' && authenticated) return ctx.redirect(base+'/dashboard',303);
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
@@ -165,7 +172,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const message=entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
   }
-  ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
+  ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.scenario.startsWith('store-') ? {...w.session,activeTeamId:w.store.teamId} : w.session } : {state:'anonymous'};
   return context.run({...run,state:w}, async () => {
     if (w.fleet.job && path==='/dashboard/operations/'+w.fleet.job.id) {
       const job = await productClient().GET('/operations/{operationId}',{params:{path:{operationId:w.fleet.job.id}}});
