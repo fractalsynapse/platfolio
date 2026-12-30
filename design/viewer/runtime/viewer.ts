@@ -1,3 +1,4 @@
+import {mountReview} from './dock.ts';
 import type { Catalog } from '../catalog/index.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -121,6 +122,7 @@ function appearance() {
   localStorage.setItem('starlight-theme',theme.value);
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
   fitPreview();
+  review?.inspect();
   const root=frame.contentDocument?.documentElement;
   if (root) root.dataset.theme=theme.value;
 }
@@ -169,6 +171,7 @@ function navigate(initial = false) {
   currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
   if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
   pendingSelection = currentUrl;
+  review?.loading();
   frame.src = currentUrl;
 }
 // Record the product location before its images, fonts and islands finish loading.
@@ -212,6 +215,7 @@ function syncLocation() {
     lastScroll = 0;
     expanded(false);
   }
+  const selected = url === pendingSelection && url===base+screens[active]?.url && base.endsWith('/'+active);
   pendingSelection = '';
   const product = url.slice(base.length);
   const candidates = all.filter(k=>screens[k]!.url===product);
@@ -227,6 +231,7 @@ function syncLocation() {
     el('reference-details').textContent = win.location.pathname.slice(base.length);
     el('reference-state').textContent = win.document.title;
   }
+  review?.show({screen:active,workflow:journey},selected?[active]:candidates);
   if (url !== currentUrl) {
     currentUrl = url;
     history.replaceState({ screen: active, url },'',hash(active,journey));
@@ -258,4 +263,5 @@ window.addEventListener('storage', event=>{
 });
 window.addEventListener('hashchange',()=>navigate());
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
+const review=params.has('capture') ? undefined : mountReview(catalog,frame,theme,viewport,go,hash);
 navigate(true);

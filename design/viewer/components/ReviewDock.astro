@@ -1,0 +1,20 @@
+---
+import '../styles/dock.css'
+---
+<aside hidden id="design-dock" aria-label="Design review">
+  <input type="range" aria-label="Review panel size" min="20" max="65" value="34" id="dock-size"/>
+  <div class="dock-heading"><strong>Design review</strong><button id="dock-close" aria-label="Close review">×</button></div>
+  <nav aria-label="Review scope" id="review-tabs">
+    <button aria-pressed="true">Screen</button><button>Workflow</button><button>All</button>
+  </nav>
+  <div id="review-message" role="status"></div>
+  <div id="review-content"></div>
+</aside>
+<dialog id="review-dialog" aria-labelledby="review-title">
+  <form id="review-form">
+    <h2 id="review-title"></h2>
+    <div id="review-fields"></div>
+    <p role="alert" id="review-error"></p>
+    <footer><button type="button" id="review-cancel">Cancel</button><button class="primary" id="review-submit">Save</button></footer>
+  </form>
+</dialog>

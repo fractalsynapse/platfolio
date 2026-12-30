@@ -1,3 +1,6 @@
+import { inputs } from '../../../viewer/server/signature.ts';
+import { prepare, readCapture, evidenceState } from '../../../viewer/server/evidence.ts';
+import { root } from '../../../viewer/server/store.ts';
 import type { APIRoute } from 'astro';
 import { randomUUID } from 'node:crypto';
 import { ReviewStore, reviewer } from '../../../viewer/server/store.ts';
@@ -6,6 +9,10 @@ const nonce = randomUUID();
 const store = new ReviewStore();
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+const snapshot = () => {
+  const data = store.read();
+  return json({ ...data, ...evidenceState(data.reviews), reviewer: reviewer(), nonce });
+};
 export const ALL: APIRoute = async ({ request, url }) => {
   const h = request.headers;
   if (
@@ -16,7 +23,7 @@ export const ALL: APIRoute = async ({ request, url }) => {
   )
     return json({ error: 'Local viewer only' }, 403);
   try {
-    if (request.method === 'GET') return json({ ...store.read(), reviewer: reviewer(), nonce });
+    if (request.method === 'GET') return snapshot();
     if (
       request.method !== 'POST' ||
       h.get('origin') !== url.origin ||
@@ -26,10 +33,19 @@ export const ALL: APIRoute = async ({ request, url }) => {
       return json({ error: 'Invalid viewer request' }, 403);
     const raw = await request.text();
     if (raw.length > 48000) return json({ error: 'Review is too large' }, 413);
-    const { version, action } = JSON.parse(raw);
+    const { version, action, prepare: screen } = JSON.parse(raw);
+    if (typeof screen === 'string') return json({ signature: await prepare(screen) });
     const op = mutation.parse(action);
-    store.save(op, version, { human: true });
-    return json({ ...store.read(), reviewer: reviewer(), nonce });
+    const evidence =
+      op.op === 'decide' && op.status === 'accepted'
+        ? readCapture(op.screen, inputs(root))?.evidence
+        : undefined;
+    store.save(op, version, {
+      human: true,
+      ...(evidence && { evidence }),
+      ...(op.op === 'save' && { inventory: evidenceState([]).inventory }),
+    });
+    return snapshot();
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : 'Review unavailable' }, 409);
   }

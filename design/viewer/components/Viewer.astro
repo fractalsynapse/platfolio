@@ -1,6 +1,7 @@
 ---
 import { catalog, contract, order } from '../catalog/index.ts';
 import '../styles/viewer.css';
+import ReviewDock from './ReviewDock.astro';
 const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) => {
   const route = contract.routes[id];
   const title = page.surface ?? (page.identity ? 'Sign-in and recovery' : route && 'label' in route ? route.label : id);
@@ -29,6 +30,7 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
           <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>
           <button class="button" id="next-screen" type="button" aria-label="Next" disabled></button>
         </nav>
+        <button class="button" id="review-open" aria-expanded="false" aria-controls="design-dock">Review</button>
         <button class="button review-toggle" id="review-toggle" type="button"
           aria-expanded="false" aria-controls="review-controls">Expand</button>
       </div>
@@ -47,6 +49,7 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
     <div id="preview-area">
       <iframe id="product" title="Platfolio preview" allow="focus-without-user-activation 'self'" sandbox="allow-same-origin allow-forms allow-scripts allow-downloads"></iframe>
     </div>
+    <ReviewDock />
   </div>
 </body>
 </html>
