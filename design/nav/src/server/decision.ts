@@ -74,7 +74,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
   const title = change.summary
     ? progress
       ? change.summary
-      : record.submit
+      : plan.decision?.subject ?? record.submit
     : progress
       ? operation?.decisionSubject ?? record.target
       : entry.page === 'review-plan' && !change.approval

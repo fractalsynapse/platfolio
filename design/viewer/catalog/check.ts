@@ -178,6 +178,11 @@ for (const [id,s] of Object.entries(screens)) {
   for (const action of s.actions ?? []) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
     if (action.control) assert.ok(['summary','link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
+    if (action.control?.capturedAt!==undefined) {
+      assert.equal(id,'dashboard-administration-recovery-9fed4866');
+      assert.equal(screens[action.destination]?.url,'/dashboard/administration/recovery?point=latest');
+      assert.deepEqual(action.control,{role:'link',name:'Review point',capturedAt:'2026-12-26T15:24:00Z'});
+    }
     if (action.control?.role==='summary') {
       assert.equal(s.page,'marketplace-release',id);
       assert.equal(action.control.name,'Release verification details',id);

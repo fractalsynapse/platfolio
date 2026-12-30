@@ -86,7 +86,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       if (!change.approval || change.approval.id!==body.approvalId) return denied;
       // App access actions finish in the apply request. Their receipt does not poll.
       const immediate = w.scenario==='managed' && ['recover_app_account','revoke_app_grant','change_enrollment'].includes(plan.action);
-      return ok(job ?? transition(change, immediate ? 'succeeded' : 'queued'),202);
+      // A checkpoint restore cannot swap Railway volumes before authorization.
+      const swap=plan.action==='restore' && plan.id==='restore-previous-workbench-staging' &&
+        plan.evidence?.some(e=>e.link?.rel==='restore-point' && e.link?.href.endsWith('?point=previous'));
+      return ok(job ?? transition(change, immediate ? 'succeeded' : swap ? 'waiting' : 'queued'),202);
     }
     if (operation === 'confirmRailwayAppProjectRemoval') {
       const project = job?.railwayAppRemoval?.project;

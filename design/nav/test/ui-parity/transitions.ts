@@ -344,7 +344,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if(action.grantTask==='send' && !(await page.locator('main').innerText()).includes('alex@example.test'))
     throw Error('Wrong recovery recipient');
-  const group = grantReview ? grant : action.control?.verifiedRelease
+  const group = grantReview ? grant : action.control?.capturedAt
+    ? container.locator('ul.recovery-list > li')
+      .filter({has:page.locator('time[datetime="'+action.control.capturedAt+'"]')})
+      .filter({has:page.getByText('Verified',{exact:true})})
+    : action.control?.verifiedRelease
     ? container.locator('ul.deployment-history > li')
       .filter({has:page.getByText(action.control.verifiedRelease,{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]').and(page.getByText('Verified',{exact:true}))})

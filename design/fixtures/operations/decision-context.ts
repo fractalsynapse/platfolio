@@ -37,8 +37,10 @@ export function recordedDecision(w: World) {
   const entry = catalog.screens[context.getStore()?.screen ?? ''];
   const job = change.operation;
   const decision: NonNullable<Model['Plan']['decision']> = {
+    // The offer summary describes the target. Keep the review title distinct
+    // from its submit button when arriving from a seller's saved draft.
     subject: change.summary
-      ? record.submit
+      ? change.plan.action==='activate_offer' ? planSubject(seed.id) : record.submit
       : entry?.page === 'review-plan' && !change.approval
         ? reviewSubject(context.getStore()!.screen,seed)
         : entry?.page === 'operation' ? planSubject(seed.id) : 'Review change',

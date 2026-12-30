@@ -7614,6 +7614,7 @@ screens:
       - label: "Review point"
         destination: dashboard-administration-recovery-offline-point-1030-6ecde764
         kind: open
+        control: {role: link, name: Review point, capturedAt: "2026-12-26T15:24:00Z"}
     references:
       compact-dark: dashboard/administration/recovery/compact-dark.webp
       compact-light: dashboard/administration/recovery/compact-light.webp
@@ -21069,6 +21070,7 @@ screens:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
         kind: open
+        control: {role: link, name: Studio Workbench, navigation: Breadcrumb}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-light.webp
