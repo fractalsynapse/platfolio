@@ -376,7 +376,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             'worker-ok',
             'general',
             'acknowledged',
-          ].includes(mode)
+          ].includes(mode) && !(mode === 'expired' && document.querySelector('main a[href="/support-authorization"]'))
         ) {
           // The compact section menu is also a disclosure. Open the task inside the content panel.
           const section = document.querySelector<HTMLDetailsElement>(
