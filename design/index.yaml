@@ -709,6 +709,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -953,6 +954,7 @@ workflows:
       - operation
       - app-new
       - deployment
+      - receipts
     entry: dashboard-teams-fractalsynapse-connections-cc0fb4c6
     screens:
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
@@ -988,6 +990,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -1460,6 +1463,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -3185,6 +3189,7 @@ workflows:
       - review-plan
       - operation
       - configuration
+      - receipts
     entry: dashboard-setup-7a5facda
     screens:
       - dashboard-setup-7a5facda
@@ -3218,6 +3223,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -3280,6 +3286,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -3364,6 +3371,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -3611,6 +3619,7 @@ workflows:
       - operation
       - environment
       - deployment
+      - receipts
     entry: dashboard-setup-7a5facda
     screens:
       - dashboard-setup-7a5facda
@@ -3660,6 +3669,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -3803,6 +3813,7 @@ workflows:
       - review-plan
       - operation
       - environment
+      - receipts
     entry: dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
     screens:
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
@@ -3845,6 +3856,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -4400,6 +4412,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -4585,6 +4598,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -4683,6 +4697,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+      - acquisitions-field-notes-023
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
@@ -23214,6 +23229,23 @@ screens:
       compact-light: dashboard/teams/product-engineering/deployments/workbench-across-environments/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/deployments/workbench-across-environments/dark.webp
       desktop-light: dashboard/teams/product-engineering/deployments/workbench-across-environments/light.webp
+  acquisitions-field-notes-023:
+    page: receipts
+    title: Acquisitions with Field Notes 0.2.3
+    review: draft
+    implementation: interactive
+    scenario: edition-private
+    url: /dashboard/teams/product-engineering/marketplace/acquisitions
+    state: acquired-023
+    evidence:
+      - Field Notes 0.2.3 and the older 0.2.1 receipt remain available alongside Shared Identity and Workbench.
+    actions:
+      - label: Review the private upstream for Field Notes 0.2.3
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7
+        kind: open
+        acquisition: private
+        control: {role: link, name: Field Notes 0.2.3, region: content}
+    references: {}
   dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b:
     page: receipts
     title: Acquisitions
@@ -23226,7 +23258,9 @@ screens:
       - "Acquisitions. Confirm the team, release and applicable next action."
     actions:
       - label: "Open receipt"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        acquisition: ready
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
     references:
@@ -23247,7 +23281,9 @@ screens:
       - "Buyer sees coverage ended and opens an acquired version. Confirm the team, release and applicable next action."
     actions:
       - label: "Open receipt"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        acquisition: retained
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
     references:
@@ -23267,7 +23303,9 @@ screens:
       - "Buyer sees a covered update while the old release runs. Confirm the team, release and applicable next action."
     actions:
       - label: "Open receipt"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        acquisition: retained
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
     references:
@@ -23367,7 +23405,9 @@ screens:
       - "Find a covered update in the spoke. Confirm the team, release and applicable next action."
     actions:
       - label: "Open receipt"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        acquisition: retained
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
     references:
@@ -23387,7 +23427,9 @@ screens:
       - "See the new receipt and existing pins. Confirm the team, release and applicable next action."
     actions:
       - label: "Open receipt"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        acquisition: retained
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
     references:
@@ -23407,7 +23449,9 @@ screens:
       - "Private-upstream receipt when scoped pulls are blocked. Confirm the team, release and applicable next action."
     actions:
       - label: "Back to acquisitions"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        acquisition: library
+        destination: acquisitions-field-notes-023
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
     references:
@@ -23427,7 +23471,9 @@ screens:
       - "Private-upstream receipt with verified scoped access. Confirm the team, release and applicable next action."
     actions:
       - label: "Back to acquisitions"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        acquisition: library
+        destination: acquisitions-field-notes-023
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
     references:
@@ -23447,7 +23493,9 @@ screens:
       - "Upstream unavailable before a local copy is retained. Confirm the team, release and applicable next action."
     actions:
       - label: "Back to acquisitions"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        acquisition: library
+        destination: acquisitions-field-notes-023
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
     references:
@@ -23467,7 +23515,9 @@ screens:
       - "Available offline on the original receipt and digest. Confirm the team, release and applicable next action."
     actions:
       - label: "Back to acquisitions"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        acquisition: library
+        destination: acquisitions-field-notes-023
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
     references:
@@ -23487,7 +23537,9 @@ screens:
       - "Public-upstream receipt with anonymous pull verification. Confirm the team, release and applicable next action."
     actions:
       - label: "Back to acquisitions"
-        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        acquisition: library
+        destination: acquisitions-field-notes-023
+        previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
     references:

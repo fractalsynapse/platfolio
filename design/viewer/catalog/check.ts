@@ -357,6 +357,13 @@ for (const [id,s] of Object.entries(screens)) {
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
+    if (action.acquisition) {
+      if (action.acquisition==='private') {
+        assert.equal(id,'acquisitions-field-notes-023');
+        assert.equal(action.destination,'dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7');
+      } else assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement);
+      assert.equal(action.kind,'open');
+    }
     if (action.addressMail) {
       assert.equal(id,'dashboard-account-emails-f6da9b48');
       assert.equal(action.destination,'dashboard-account-emails-verified-8aff5a42');

@@ -26280,6 +26280,30 @@
     "workbench-production-invited-member/360/dark": {
       "pixels": "73e516a51fb76fa9fcc022059b57d06dba536231584489bed99ee34b41a75e4d",
       "semantics": "27ccb4ab00184a6b42da0a30807d30cbd455026373df443958c2643a776af7c2"
+    },
+    "acquisitions-field-notes-023/1440/light": {
+      "pixels": "3d7a59a2abe31a7e3f5a7800e0cb0c5da641c60b9eb6d14a6d577dbea4853a6e",
+      "semantics": "efd7b1dffc30d5b116d74049e76da2250dad2acf07cee9932d05404cb8cd91f1"
+    },
+    "acquisitions-field-notes-023/1440/dark": {
+      "pixels": "924695aad073c2da721c5f591c01b81c7c0a68b6258bf5b4786f6d538c07c9b9",
+      "semantics": "81a32ecdffd75fb9128fed8f876a6afb90869ae5e46674b9fcf00c09a1b1a86e"
+    },
+    "acquisitions-field-notes-023/768/light": {
+      "pixels": "97cb0cb67275c7c822a42717e601178035847ec1de167835b84764df0bd60b58",
+      "semantics": "1a541f5bfa30f9a835db84d2c1000ab41b2282995d41c8c2407a2399e9eaa577"
+    },
+    "acquisitions-field-notes-023/768/dark": {
+      "pixels": "ae5ced61b48ccbeb5604fcb4bb4680f422ec0c995ce141693d76cc85628726d6",
+      "semantics": "6fc193211c1101e52cb881fd65e3e340efd5b5f315fd1c7a1b0be977f1bc4700"
+    },
+    "acquisitions-field-notes-023/360/light": {
+      "pixels": "8cb8032b4b76d7494571575a103ecca5a91d493dd1ec95625cdd065988e0fe8e",
+      "semantics": "a2afa15e86894c63cc66a27c54b1cc57d6d532f6579dcaf14566b6eb3912a803"
+    },
+    "acquisitions-field-notes-023/360/dark": {
+      "pixels": "5f3de450239ad4d984383ee9deca36cd49090ba2f0d7ad3e1ec58ad928013a4f",
+      "semantics": "aef73782025f6841be29eacb39a7f304e98f01a169d00a6ab880c460cf55a5b8"
     }
   },
   "semanticRevisions": [
@@ -26645,6 +26669,13 @@
       "reason": "Explicit acceptance resumes Workbench production as a member. Retain the owner view separately.",
       "screens": [
         "workbench-production-invited-member"
+      ]
+    },
+    {
+      "revision": "106e1b9af41aaf6f487b43123a20bd95c24a1082",
+      "reason": "Keep Field Notes 0.2.3 and 0.2.1 together after reviewing the newer receipt.",
+      "screens": [
+        "acquisitions-field-notes-023"
       ]
     }
   ]

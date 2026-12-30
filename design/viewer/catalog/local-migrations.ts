@@ -8,6 +8,28 @@ function migrate(source:string,previous:Action,next:Action,original?:Action) {
   const replacement={...next,previousDestination:previous.destination};
   localMoves.set(source+'/'+next.label,{previous,destination:next.destination,replacement,...(original&&{original})});
 }
+const receiptBase='dashboard-teams-product-engineering-marketplace-acquisitions-';
+for (const [source,acquisition] of [
+  ['7b530e9b','ready'],
+  ['coverage-ended-53b35aad','retained'],
+  ['coverage-granted-bb556b76','retained'],
+  ['field-notes-021-update-available-d4d835d0','retained'],
+  ['field-notes-022-acquired-fc2959de','retained'],
+  ['field-notes-023-115658c7','library'],
+  ['field-notes-023-access-blocked-e2fa7e9b','library'],
+  ['field-notes-023-origin-unavailable-cba6f7d8','library'],
+  ['field-notes-023-retained-2570c348','library'],
+  ['shared-identity-130-public-upstream-481e7c45','library'],
+] as const) {
+  const back=acquisition==='library';
+  const previous:Action={kind:'open',label:back?'Back to acquisitions':'Open receipt',
+    destination:receiptBase+(back?'7b530e9b':'field-notes-021-41719765'),
+    control:{role:'link',name:back?'Back to acquisitions':'Field Notes 0.2.1'}};
+  const destination=back?'acquisitions-field-notes-023':receiptBase+'field-notes-021-'+
+    (acquisition==='ready'?'ready-c46dbb2d':'previously-acquired-ada8b1df');
+  migrate(receiptBase+source,previous,{...previous,destination,acquisition});
+}
+
 const starterForm='managed-app-starter-configure';
 const starterReview='managed-app-starter-review';
 const acquisitions='/dashboard/teams/product-engineering/marketplace/acquisitions';

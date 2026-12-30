@@ -47,3 +47,10 @@ export function workspaceProof(w:World, step:Step) {
     change.operation?.state==='succeeded' && !change.operation.blockers.length &&
     change.operation.planId===plan.id && isDeepStrictEqual(change.operation.scope,scope);
 }
+
+export function retainedReceipt(step:'ready'|'retained',target:string,matches:string[]) {
+  const prefix='dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-';
+  const pair=[prefix+'previously-acquired-ada8b1df',prefix+'ready-c46dbb2d'];
+  return target===pair[step==='ready'?1:0] && isDeepStrictEqual(pair,matches) &&
+    catalog.comparisons.some(group=>group.states.some(state=>isDeepStrictEqual(state,pair)));
+}

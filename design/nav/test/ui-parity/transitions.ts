@@ -5,6 +5,7 @@ import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {sandboxMatches,sandboxVisits} from './sandbox.ts';
+import {retainedReceipt} from './workspace-plan.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
@@ -1023,6 +1024,44 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await main.getByRole('link',{name:'Go to homepage',exact:true}).isVisible() ||
         (await main.innerText()).includes('Design Studio'))
       return {status:'wrong revoked team response',path,requests,methods};
+    return {status:'ambiguous destination',path,requests,methods};
+  }
+  if (action.acquisition) {
+    if (path!==catalog.screens[action.destination]!.url || after.hash || requests.join()!=='200' ||
+        methods.join()!=='GET' || !world || world.installation.role!=='spoke' ||
+        !world.teams.some(team=>team.id==='product-engineering' && team.role==='owner'))
+      throw Error('Wrong acquisition scope');
+    const {receipts,retained,mode,coverage}=world.editions;
+    const library=action.acquisition==='library';
+    const latest=library || action.acquisition==='private';
+    const id=latest?'field-023':'field-021';
+    const item=receipts.find(row=>row.id===id);
+    const copy=retained.get(id);
+    const record=coverage.get('product-engineering');
+    const release=latest?'0.2.3':'0.2.1';
+    const ids=receipts.map(row=>row.id);
+    if (!record || !item || !copy || item.teamId!=='product-engineering' || item.releaseId!==release ||
+        item.platformTitle!=='Field Notes' || item.version!==release || copy.receiptId!==item.id ||
+        copy.releaseId!==release || record.state!==(mode==='ended'?'expired':'active') ||
+        !record.coveredReleaseIds?.includes(release) ||
+        !isDeepStrictEqual(ids,[...(latest?['field-023']:['covered','update','pins'].includes(mode)?['field-022']:[]),
+          'field-021','identity-130','workbench-040'])) throw Error('Changed receipt inventory');
+    if (library) {
+      for (const receipt of receipts) {
+        const link=page.getByRole('link',{name:receipt.platformTitle+' '+receipt.version,exact:true});
+        if (await link.count()!==1 || await link.getAttribute('href')!==path+'/'+receipt.id)
+          throw Error('Lost receipt '+receipt.id);
+      }
+    } else {
+      const status=page.locator('main .receipt-readiness');
+      if (await status.getAttribute('data-ready')!==String(!latest) ||
+          copy.status!==(latest?'upstream_only':'verified_offline') ||
+          (!latest && (!copy.pin || copy.pin.digest!==item.pin.digest ||
+            !await status.getByText('Ready to deploy',{exact:true}).isVisible())) ||
+          await page.getByRole('link',{name:'Configure deployment',exact:true}).getAttribute('href')!==
+            '/dashboard/teams/product-engineering/apps/new?receipt='+id)
+        throw Error('Incorrect readiness for '+id+' '+await status.getAttribute('data-ready'));
+    }
     return {status:'ambiguous destination',path,requests,methods};
   }
   if (action.accountStep) {
@@ -2633,6 +2672,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
           !isDeepStrictEqual(visited,sandboxVisits(action.teamEvent)))
         throw Error('Missing Studio Sandbox history '+JSON.stringify([visited,destinationAudit]));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.acquisition==='retained' || action.acquisition==='ready') {
+      if (!world || !source || catalog.screens[source]?.scenario!==world.scenario ||
+          !retainedReceipt(action.acquisition,id,destinationAudit.matches) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics))
+        throw Error('Missing retained receipt evidence');
+      visited.push('receipt:'+world.editions.mode+':field-021');
       left.status=right.status='reached';
       reached=true;
     } else if (action.workspacePlan) {

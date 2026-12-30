@@ -3,6 +3,7 @@ import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
 import {sandboxMatches,sandboxVisits} from './sandbox.ts';
+import {retainedReceipt} from './workspace-plan.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
@@ -100,6 +101,25 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,Array(n).fill('GET')) ||
             !isDeepStrictEqual(side.requests,Array(n).fill(200))) return false;
       }
+    }
+  }
+  if (edge.action.acquisition) {
+    const step=edge.action.acquisition;
+    const id=edge.action.destination;
+    const result=edge.result;
+    const pinned=step==='ready' || step==='retained';
+    const read=['GET getReceipt 200  ','GET getRetainedRelease 200  '];
+    const list='GET listReceipts 200  limit';
+    if (!edge.contracts || !result?.destinationAudit ||
+        !(pinned?retainedReceipt(step,id,result.destinationAudit.matches):isDeepStrictEqual(result.destinationAudit.matches,[id]))) return false;
+    if (pinned) {
+      const modes=step==='ready'?['library']:['ended','update','pins','covered'];
+      if (!('visited' in result) || !modes.some(mode=>isDeepStrictEqual(result.visited,['receipt:'+mode+':field-021']))) return false;
+    }
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (trace.some(t=>!t.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(t=>/^GET (getReceipt|getRetainedRelease|listReceipts) /.test(t)),
+            step==='library'?[...read,list]:[list,...read])) return false;
     }
   }
   if (edge.action.addressMail) {
