@@ -391,6 +391,31 @@ for (const [id,s] of Object.entries(screens)) {
         {link:'Configuration',region:'content',route:'configuration',path:configuration},
         ...(services?[{link:'Configure deployment',region:'content',screen:'managed-app-install'}]:[]),
       ]);
+    } else if (action.via!==undefined && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup'].includes(action.label)) {
+      const resume={
+        'managed-app-provider-ready':'managed-app-configure-services',
+        'managed-app-hosting-repair':'managed-app-hosting-blocked',
+        'managed-app-hosting-restored':'managed-app-install',
+        'managed-app-identity-blocked':'managed-app-identity-setup',
+        'managed-app-identity-setup':'managed-app-identity-blocked',
+      };
+      assert.equal(s.scenario,'managed');
+      assert.equal(action.kind,'open');
+      assert.equal(action.destination,resume[id as keyof typeof resume]);
+      const identity=id==='managed-app-identity-blocked';
+      const services=['managed-app-provider-ready','managed-app-identity-setup'].includes(id);
+      const sub=identity?'dependencies':'configuration';
+      const path=(route:'app'|'environment'|'configuration'|'dependencies')=>contract.routes[route]!.path
+        .replace('{teamSlug}','product-engineering').replace('{appSlug}',identity?'team-keycloak':'research-library')
+        .replace('{environment}','production');
+      assert.deepEqual(action.via,[
+        {link:'Apps',screen:'dashboard-teams-product-engineering-apps-510aa6c7',region:'sidebar'},
+        {link:identity?'Team Keycloak':'Research Library',route:'app',path:path('app'),region:'content'},
+        {link:'Production',route:'environment',path:path('environment'),region:'content'},
+        {link:identity?'Dependencies':'Configuration',route:sub,path:path(sub),region:'content'},
+        ...(services?[{link:'Configure deployment',screen:'managed-app-install',region:'content'}]:[])
+      ]);
+      assert.deepEqual(action.control,{role:'link',region:'content',name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
     } else if (action.via!==undefined && s.scenario==='managed' && !action.previousDestination) {
       const path=(route:'deployment'|'configuration'|'environment')=>contract.routes[route]!.path
         .replace('{teamSlug}','product-engineering').replace('{appSlug}','research-library')

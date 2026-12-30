@@ -161,7 +161,7 @@ export function startManaged(w: World, screen: string) {
       availability: 'connect_running',
       publicationState: 'published',
     });
-  if (state !== 'identity-blocked')
+  if (state !== 'identity-blocked' && state !== 'identity-setup')
     w.services.catalog.push({
       id: 'team-keycloak',
       name: 'Team Keycloak',
@@ -185,6 +185,10 @@ export function startManaged(w: World, screen: string) {
       'configure-services',
       'review',
       'hosting-blocked',
+      'hosting-repair',
+      'hosting-restored',
+      'identity-setup',
+      'provider-ready',
       'storage-missing',
       'storage-choice',
       'storage-wait',

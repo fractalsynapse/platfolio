@@ -30121,6 +30121,13 @@ screens:
       - label: Resume TreeSeed install
         destination: managed-app-configure-services
         kind: open
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+          - {link: Configure deployment, screen: managed-app-install, region: content}
+        control: {role: link, name: Workspace services, region: content}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
@@ -30207,6 +30214,12 @@ screens:
       - label: Back to saved install
         destination: managed-app-hosting-blocked
         kind: open
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
     state: ready
     references:
       desktop-light: composed/managed-app-hosting-repair-desktop-light.webp
@@ -30231,6 +30244,12 @@ screens:
       - label: Resume TreeSeed install
         destination: managed-app-install
         kind: open
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+        control: {role: link, name: Configure deployment, region: content}
     state: verified
     references:
       desktop-light: composed/managed-app-hosting-restored-desktop-light.webp
@@ -30275,6 +30294,12 @@ screens:
       - label: Open Shared Identity setup
         destination: managed-app-identity-setup
         kind: open
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Team Keycloak, route: app, path: /dashboard/teams/product-engineering/apps/team-keycloak, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production, region: content}
+          - {link: Dependencies, route: dependencies, path: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production/dependencies, region: content}
+        control: {role: link, name: Set up Shared Identity, region: content}
       - label: Back to Platforms
         destination: managed-app-catalog
         kind: open
@@ -30310,6 +30335,13 @@ screens:
       - label: Back to saved install
         destination: managed-app-identity-blocked
         kind: open
+        via:
+          - {link: Apps, screen: dashboard-teams-product-engineering-apps-510aa6c7, region: sidebar}
+          - {link: Research Library, route: app, path: /dashboard/teams/product-engineering/apps/research-library, region: content}
+          - {link: Production, route: environment, path: /dashboard/teams/product-engineering/apps/research-library/environments/production, region: content}
+          - {link: Configuration, route: configuration, path: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration, region: content}
+          - {link: Configure deployment, screen: managed-app-install, region: content}
+        control: {role: link, name: Workspace services, region: content}
     state: ready
     references:
       desktop-light: composed/managed-app-identity-setup-desktop-light.webp

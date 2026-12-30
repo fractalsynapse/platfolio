@@ -1629,6 +1629,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           change.plan.scope.environment!=='production' || change.plan.action!=='deploy' ||
           change.plan.blockers.length || change.operation || change.approval)
         throw Error('Wrong configuration review for '+key);
+    } else if (world.scenario==='managed' && ['Resume TreeSeed install','Back to saved install','Open Shared Identity setup'].includes(action.label)) {
+      const library=team+'-research-library';
+      const acquisition=world.appRecords.sources.get(library);
+      const selected=world.deployments.environments.get(library)?.find(e=>e.name==='production');
+      const hosting=world.access.byTeam.get(team!)?.find(c=>c.id==='railway');
+      const provider=world.change?.operation;
+      if (team!=='product-engineering' || selected?.state!=='unconfigured' || selected.applied || selected.webUrl ||
+          acquisition?.kind!=='acquisition' || acquisition.releaseId!=='treeseed-0.1.0' ||
+          hosting?.status!==(source==='managed-app-hosting-repair'?'expired':'verified') ||
+          (source==='managed-app-provider-ready' && (provider?.state!=='succeeded' || provider.planId!=='managed-provide' ||
+            provider.scope.appId!==team+'-treedx' || provider.scope.environment!=='production')) ||
+          (source?.startsWith('managed-app-identity-') && world.services.catalog.some(c=>c.capability==='identity')))
+        throw Error('Unexpected saved TreeSeed installation');
     } else if (world.scenario==='managed' && !action.previousDestination) {
       const env='/dashboard/teams/'+team+'/apps/research-library/environments/production';
       const job=world.change?.operation;
