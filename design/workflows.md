@@ -604,6 +604,26 @@ Deliver Platfolio through the complete hub and spoke journey first. Use the main
 
 For hub delivery, the spoke worker copies only approved OCI content. For eligible upstream delivery, the hub verifies and records approved distribution references. One release can use both, with delivery shown beside each image. The buyer's spoke retains the released digests in its private registry and deploys with its own hosting settings and Vault values. Use the same workflow for each new tag. A changed package or expired, unused approval returns to review, and an interrupted transfer resumes the same approved release. **Done when** the hub resolves the exact approved recipe and images and a buyer can verify that release in their own registry. [Registry workflow](#sync-or-retain-an-acquired-release) · [Publication screens](mockups/README.md#compose-to-release-candidate)
 
+#### Publish an image-backed release from GitHub
+
+In the hub team’s **Publishing** area, choose **Platforms** and open the listing.
+An owner can select a public GitHub repository, its tag and the Compose file to
+use. Show the resolved commit, the service names and their exact registry
+digests in the existing **Review publication** screen. Use the same portable
+recipe, environment input inventory, approval and publication status as an
+image-backed release from a deployment. The hub checks the public Git tag, the
+exact recipe and anonymous pull for each digest. It checks them again before
+listing the release. A moved tag or changed artifact requires review again.
+This path needs no hosting connection or running instance.
+
+On a connected spoke, reuse the team’s GitHub integration for tag discovery.
+An automated release configuration binds the publisher team and listing to a
+specific repository and reviewed release policy. GitHub CI publishes the
+images and tags the Compose revision with the exact pins. A repository event
+can prepare the next candidate. Automatic publication requires an explicit
+publisher delegation scoped to that source and listing. Buyer deployments use
+the same catalog release and existing verification flow in either case.
+
 #### Source starter publication review candidate
 
 In **Publishing**, select the starter's existing Git tag. **Review source publication** shows the
@@ -637,7 +657,7 @@ This flow runs only where commerce is enabled for the approved scope. Start in t
 
 ### Renew coverage or resolve a payment problem
 
-Show the acquired version, access end date, and the difference between running the retained version and acquiring a successor. A buyer can buy another one-time window or stop automatic renewal through a reviewed change. Cancellation preserves access through the confirmed paid-through date. Failed renewal leaves coverage unchanged, and invoice recovery targets the outstanding invoice. If checkout expires or payment fails, show when the original attempt is definitively closed before a replacement is offered. For a refund, show the seller or platform support contact, current provider-confirmed refund state, and the effect on the paid benefit. A full refund after release delivery ends purchased coverage under the pilot rule and preserves the delivered receipt. A refund before fulfillment grants no release. **Done when** the buyer can tell which versions and services are still available and the order reconciles without duplicate fulfillment. [Expiry and refunds](reference/23-checkout-and-seller-settlement-phase-four.md)
+Show the acquired version and its receipt separately from the coverage end date. Ending coverage leaves the existing deployment, data, and exact acquisitions available. The buyer can keep running, redeploy, or restore an acquired version using its retained images and an appropriate restore point. A restore from a verified local copy works with the hub unavailable. After the paid-through date, acquiring a covered version the team has never acquired requires new coverage, even if that version was published during the subscription. A buyer can buy another one-time window or stop automatic renewal through a reviewed change. Cancellation preserves access through the confirmed paid-through date. Failed renewal leaves coverage unchanged, and invoice recovery targets the outstanding invoice. If checkout expires or payment fails, show when the original attempt is definitively closed before a replacement is offered. For a refund, show the seller or platform support contact, current provider-confirmed refund state, and the effect on the paid benefit. A full refund after release delivery ends purchased coverage under the pilot rule and preserves the delivered receipt. A refund before fulfillment grants no release. **Done when** the buyer can tell which versions and services are still available and the order reconciles without duplicate fulfillment. [Expiry and refunds](reference/23-checkout-and-seller-settlement-phase-four.md) · [Subscription design and contract changes](reference/24-production-commerce-rollout.md#subscription-design)
 
 ### Connect a seller and reconcile sales
 
@@ -663,9 +683,13 @@ The maintainer reviews the problem, evidence, outcome, acceptance criteria, open
 
 ### Subscribe to development, allocate credits, and publish contributor recognition
 
-**Proposed for review.** An eligible hub team receives 100 free credits for each opted-in project on first use in each UTC calendar month. A person can create a one-owner team through Create team and return to the original proposal or support review. The team owner chooses whole extra monthly credits or a budget in $0.50 USD increments. Fifty extra credits are $25.00 monthly and make 150 total in a paid cycle. For the sandbox draft, the positive quantity range is 1–1,000. The owner reviews the unit price, quantity, total, effective period and renewal date. A zero paid quantity stops renewal at period end. Changes to quantity or resuming a scheduled cancellation take effect on the next eligible invoice after confirmed review, using the existing month anchor and no mid-cycle proration.
+An eligible hub team receives 100 free credits for each enabled project and UTC calendar month, including its first partial month. A person can create a one-owner team and return to the original proposal or support review. Open **Priority credits** in the team and choose a whole monthly quantity at $0.50 USD per credit. The first checkout charges for the current UTC month so those credits can be used as soon as Platfolio verifies payment. Review the amount due now, purchased units, the date those credits expire, and the next renewal date and amount before continuing to Stripe. Fifty extra credits cost $25.00 and bring the current month's initial allowance to 150 credits. The credit quantity and per-credit price apply to the first partial month in full.
 
-A verified paid invoice contributes one grant to its exact team, project, and period. A failed renewal contributes zero units. Recover the same invoice while its cycle is open. A late payment for a closed cycle stays tied to that invoice and needs a recorded billing resolution. Cancellation preserves the current paid cycle. Full and partial refunds reduce the affected paid grant and read back the effect on the current balance, reservations and votes. Previously delivered support and the ranking recorded at an earlier release decision remain in history. Show scheduled changes, the provider-confirmed next terms, and any current recovery action separately.
+A zero paid quantity stops renewal at period end. Changes to the next monthly quantity or resuming a scheduled cancellation take effect on the next eligible invoice after confirmed review. The current funded month and UTC renewal anchor stay in place.
+
+After paying the first invoice on Stripe, the owner returns to the payment status and sees the existing balance until verification completes. Read verified payment against the exact invoice, team, project, quantity, amount, and credit month. One confirmed invoice makes one grant immediately available in **Proposal priorities** and in eligible support reviews for that month. An unpaid invoice contributes zero units and can be recovered while its month is open. A checkout quote that crosses the UTC boundary requires a new review. Payment on an existing invoice confirmed after its credit month ends stays tied to that invoice for reconciliation. It does not increase the new month's balance.
+
+Cancellation preserves the current paid cycle. Full and partial refunds reduce the affected paid grant and show the changes to available credits, reservations, and votes. Previously delivered support and recorded ranking decisions remain in history. Show the available balance, scheduled changes, provider-confirmed next terms, and invoice recovery separately. [Subscription design and contract changes](reference/24-production-commerce-rollout.md#subscription-design)
 
 Contributor recognition remains an independent owner opt-in. The four public tiers use the project’s fixed thresholds and trailing 12-month net paid units. Free credits and spending activity do not affect contributor recognition. The public view omits exact paid totals and numerical ranks. **Done when** the team can see an invoice-confirmed balance, spend from it through the UI, and control its public contributor profile. [Subscription review and mockups](history.md#proposed-team-priority-credits-and-support)
 

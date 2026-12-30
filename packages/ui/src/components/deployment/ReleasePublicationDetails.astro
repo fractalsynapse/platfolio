@@ -15,6 +15,9 @@ const provider = (item: NonNullable<typeof publication.images>[number]) => item.
     item.repository.startsWith('ghcr.io/') ? 'GitHub Container Registry' : delivery.public_upstream;
 const classification = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
 const materials = publication.sourceMaterials;
+const tagged = publication.taggedCompose;
+const taggedFile = tagged && 'https://github.com/' + tagged.repository + '/blob/' + tagged.commit + '/' +
+  tagged.compose.path.split('/').map(encodeURIComponent).join('/');
 const sourceUrl = materials && 'https://github.com/' + materials.repository + '/tree/refs/tags/' +
   publication.version.split('/').map(encodeURIComponent).join('/');
 const providers = [...new Set(publication.images?.map(provider))].join(', ') || delivery[publication.delivery];
@@ -37,6 +40,10 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
         <a href={sourceUrl}>{materials.repository} · {publication.version}</a>
         <p>Publication workflow <code class="workspace-wrap-code">{materials.publicationWorkflow}</code></p>
       </div>}
+      {tagged && taggedFile && <div class="review-image">
+        <a href={taggedFile}>{tagged.repository} · {tagged.compose.path}</a>
+        <span>Tagged commit · <code class="workspace-wrap-code">{tagged.commit}</code></span>
+      </div>}
       {publication.images?.map((item) => <div class="review-image">
         <strong>{item.service}</strong><span>Verified image · {provider(item)}</span>
         <code class="workspace-wrap-code">{item.repository}@{item.digest}</code>
@@ -49,6 +56,7 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
       <details class="review-checksum"><summary>Review digests</summary>
         <p>Approval <code class="workspace-wrap-code">{digest}</code></p>
         {publication.recipe && <p>Recipe <code class="workspace-wrap-code">{publication.recipe.digest}</code></p>}
+        {tagged && <p>Source Compose <code class="workspace-wrap-code">{tagged.compose.digest}</code></p>}
         {materials && [materials.compose, ...materials.overrides, ...(materials.inventory ? [materials.inventory] : []), ...materials.workflows]
           .map(({ path, digest: fileDigest }) => <p>{path} <code class="workspace-wrap-code">{fileDigest}</code></p>)}
       </details>
@@ -61,6 +69,10 @@ const providers = [...new Set(publication.images?.map(provider))].join(', ') || 
       <div><dt>Type</dt><dd>{classification[publication.listing.kind]}</dd></div>
       <div><dt>Visibility</dt><dd>{publication.visibility === 'published' ? 'Public after hub verification' : 'Unlisted after hub verification'}</dd></div>
       {publication.delivery !== 'source' && <div><dt>Release access</dt><dd>{publication.offer === 'maintenance' ? 'Maintenance offer required' : 'Free'}</dd></div>}
+      {publication.automation && <div><dt>Automatic publication</dt><dd>
+        Future tags starting with <code>{publication.automation.tagPrefix}</code> can publish through
+        <code class="workspace-wrap-code">{publication.automation.workflow}</code>.
+      </dd></div>}
       <div><dt>Images served by</dt><dd>{providers}</dd></div>
       <div><dt>Stays in your workspace</dt><dd>Source Compose files, images outside this release and private configuration values</dd></div>
     </dl>

@@ -520,7 +520,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       appId: current.appId, environment: current.environment };
     for (const grant of grants) {
       const fresh = await previewLocalDependencyReview(store, dependencyScope, current.actorId,
-        grant.approval.requestId, grant.capability, grant.approval.approvalId);
+        grant.approval.requestId, grant.capability, grant.approval.approvalId, Boolean(grant.credentials));
       if (!isDeepStrictEqual(fresh, grant)) {
         await write(applying, { state: 'failed', attempts: applying.attempts, reason: 'settings_changed' });
         return;

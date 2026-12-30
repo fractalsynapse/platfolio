@@ -4,6 +4,9 @@ inputs:
   comprehensive:
     description: Run the extended identity, support worker and assembled spoke checks
     default: 'false'
+  publish-support-worker:
+    description: Publish the verified optional support worker for a private staging spoke
+    default: 'false'
 outputs:
   artifact-id:
     description: Artifact ID of the verified image inventory
@@ -41,7 +44,7 @@ runs:
         echo "image=$SITE_IMAGE" >> "$GITHUB_OUTPUT"
 
     - name: Build and smoke-test the spoke support worker
-      if: inputs.comprehensive == 'true'
+      if: inputs.comprehensive == 'true' || inputs.publish-support-worker == 'true'
       shell: bash
       run: |
         docker build --file apps/control-plane/Dockerfile --target support-worker \
@@ -106,11 +109,11 @@ runs:
         cmp apps/identity/themes/platfolio/login/resources/css/tokens.css identity-tokens.css
         docker cp "identity-smoke:$resources/css/components-$(digest apps/identity/themes/platfolio/login/resources/css/components.css).css" identity-components.css
         cmp apps/identity/themes/platfolio/login/resources/css/components.css identity-components.css
-        wordmark=apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
+        wordmark=packages/ui/src/assets/platfolio-wordmark.png
         docker cp "identity-smoke:$resources/img/platfolio-wordmark-$(digest "$wordmark").png" identity-wordmark.png
         cmp "$wordmark" identity-wordmark.png
         docker cp "identity-smoke:$resources/img/favicon.ico" identity-favicon.ico
-        cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico identity-favicon.ico
+        cmp packages/ui/src/assets/favicon.ico identity-favicon.ico
         test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
         test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
         test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -243,9 +246,9 @@ runs:
           curl --fail --silent "$origin$brand_path" > admin-brand.css
           wordmark="$(grep -Eo 'platfolio-wordmark-[a-f0-9]{16}\.png' admin-brand.css | sort -u)"
           curl --fail --silent "$origin${brand_path%/css/*}/img/$wordmark" > admin-wordmark.png
-          cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
+          cmp packages/ui/src/assets/platfolio-wordmark.png admin-wordmark.png
           curl --fail --silent "$origin${css_path%/css/*}/img/favicon.ico" > admin-favicon.ico
-          cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico admin-favicon.ico
+          cmp packages/ui/src/assets/favicon.ico admin-favicon.ico
           count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
           test "$count" -eq "$((2 - attempt))"
         done
@@ -326,13 +329,14 @@ runs:
         CR_PAT: ${{ github.token }}
         SITE_IMAGE: ${{ steps.site.outputs.image }}
         IDENTITY_IMAGE: ${{ steps.identity.outputs.image }}
+        PUBLISH_SUPPORT_WORKER: ${{ inputs.publish-support-worker }}
       shell: bash
       run: |
         echo "$CR_PAT" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
         COMMIT_TAG="sha-$GITHUB_SHA"
         publish() {
           local service="$1" source="$2" repository="$3" pushed digest
-          local image="$repository:$COMMIT_TAG"
+          local image="$repository:${4:-$COMMIT_TAG}"
           docker tag "$source" "$image"
           pushed=$(docker push "$image")
           digest=$(printf '%s\n' "$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | head -1)
@@ -348,6 +352,9 @@ runs:
         publish api platfolio-control-plane:build "$namespace-control-plane"
         publish site "$SITE_IMAGE" "$namespace-site"
         publish identity "$IDENTITY_IMAGE" "$namespace-identity"
+        if [[ "$PUBLISH_SUPPORT_WORKER" == true ]]; then
+          publish support_worker platfolio-support-worker:build "$namespace-control-plane" "support-$COMMIT_TAG"
+        fi
 
     - name: Record the release candidate
       if: steps.publish.outcome == 'success'

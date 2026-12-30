@@ -17,13 +17,14 @@ import { bindCommerceOrders } from './commerce-orders.ts';
 import { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
 import { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
 import { stripeDevelopment } from '../../control-plane/src/stripe-development.ts';
-import { stripeCheckout } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeCheckout, stripeConnection } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeCatalog } from '../../control-plane/src/stripe-catalog.ts';
 import { stripeConnect } from '../../control-plane/src/stripe-connect.ts';
 import { scoped } from '../../control-plane/src/capabilities.ts';
 import { bindSupportPriority } from './support-priority.ts';
 import { bindTeamPriority } from './team-priority.ts';
 import { publicProposalReaders } from './public-proposals.ts';
-import { enrollStagingPriorityTeam } from './staging-platform-store.ts';
+import { enablePriorityCreditProgram, enrollStagingPriorityTeam } from './staging-platform-store.ts';
 import { isPlatformCatalogOperation, loadStagingPlatform, stagingCheckoutPublication, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
@@ -68,6 +69,7 @@ import { createProductMcp } from './product-mcp.ts';
 import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
 import { releasePublications } from '@platfolio/deployments/release-publications';
 import { bindHubPublishing, bindReleasePublications } from './release-publications.ts';
+import { bindTaggedPlatformAutomation, hubPlatformPublication } from './hub-platform-publication.ts';
 import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
@@ -392,6 +394,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
+      const hubPublishing = hostsMarketplace && installation.role === 'hub'
+        ? hubPlatformPublication(context.store, id, undefined, undefined, async (teamId, proof) =>
+          integrationRuntime?.use({ kind: 'team', teamId }, '@platfolio/github', 'api', 'workload-identity', async (binding, pin) => {
+            const provider = binding as { verifier?: () => {
+              verify(token: string, audience: string): Promise<Record<string, unknown> | undefined>;
+            } };
+            if (!provider.verifier) return;
+            const claims = proof && await provider.verifier().verify(proof.token, proof.audience);
+            if (proof && !claims) return;
+            return { revision: pin.revision, bundleDigest: pin.bundleDigest, ...(claims ? { claims } : {}) };
+          })) : undefined;
       const publishedPlatforms = hostsMarketplace ? bindHubPublishing(contract, context) : undefined;
       const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
         verifyPrivateImages,
@@ -419,7 +432,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker.call('registry-check-public-image', { image });
           return response.ok && response.body === true;
         },
-      }) : undefined;
+      }) : hubPublishing ? releasePublications(context.store, siteOrigin, id, hubPublishing) : undefined;
       const publications = releaseService && bindReleasePublications(contract, context, releaseService);
       const listingDecisions = listingClient && publications ? bindMarketplaceListingDecisions(contract, context, id,
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
@@ -691,10 +704,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
       const stripe = hostsMarketplace ? config.stripeCheckout : undefined;
       const sandboxStripe = stripe?.mode === 'sandbox' ? stripe : undefined;
-      const development = sandboxStripe?.development ? stripeDevelopment(sandboxStripe, fetchKeys) : undefined;
+      const development = stripe?.development ? stripeDevelopment(stripe, fetchKeys) : undefined;
       const creditCheckout = development ? {
         ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
-          ...(sandboxStripe?.checkout ? { marketplaceCheckoutPolicy: sandboxStripe.checkout } : {}) },
+          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
         async () => ({ ok: false, response: { status: 404, body: {} } })),
         projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
         testClockTime: development.testClockTime,
@@ -702,9 +715,32 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const supportDrafts = config.support?.role === 'private'
         ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
       const connect = sandboxStripe ? stripeConnect(sandboxStripe, fetchKeys) : undefined;
-      const coverage = sandboxStripe ? stripeCoverage(sandboxStripe, fetchKeys) : undefined;
+      const coverage = stripe ? stripeCoverage(stripe, fetchKeys) : undefined;
+      const catalogConnection = stripe?.checkout?.catalog ? stripeConnection(stripe, fetchKeys) : undefined;
+      const catalog = catalogConnection && stripe ? stripeCatalog(catalogConnection.call, stripe.mode === 'live') : undefined;
+      const syncCatalog = catalogConnection && catalog ? async (offer: Parameters<typeof catalog>[0]) => {
+        await catalogConnection.verifyAccount();
+        return catalog(offer);
+      } : undefined;
+      if (syncCatalog && config.marketplacePublisherTeam) {
+        const previous = await context.store.listSellerMarketplaceOffers(config.marketplacePublisherTeam);
+        for (const row of previous) {
+          if (row.offer.available && row.offer.kind === 'release' && !row.offer.connectedSeller) {
+            await syncCatalog(row).catch(() => context.logger.warn('The first-party Stripe catalog could not reconcile an active offer.'));
+          }
+        }
+      }
+      if (development?.immediateFunding) {
+        try {
+          const unit = await development.unitPrice();
+          if (unit) await development.initialPrice(unit);
+        } catch {
+          context.logger.warn('The first-party Stripe catalog could not reconcile priority credit prices.');
+        }
+      }
       const firstParty = hostsMarketplace && config.marketplacePublisherTeam
-        ? { teamId: config.marketplacePublisherTeam, ...(coverage ? { sandboxScope: coverage.scope } : {}) }
+        ? { teamId: config.marketplacePublisherTeam, ...(coverage ? { coverageScope: coverage.scope } : {}),
+          ...(syncCatalog ? { syncCatalog } : {}) }
         : undefined;
       const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
       const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
@@ -779,7 +815,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bind('workspace-setup', () => bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status));
-      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, readServerConnection);
+      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, readServerConnection, installation.role === 'hub' && hostsMarketplace);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);
@@ -796,6 +832,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const developmentPilot = development?.config.pilot;
       const database = context.store.config;
+      const creditCatalog = stripe?.checkout?.catalog?.priorityCredits;
+      if (creditCatalog) {
+        if (proposalProject !== creditCatalog.projectId || !database.connectionString) {
+          throw new Error('Priority credits require the enabled hub proposal project and persistent storage.');
+        }
+        await enablePriorityCreditProgram(database.connectionString, database.schema, creditCatalog.projectId,
+          creditCatalog.cutoverMonth + '-01T00:00:00Z');
+      }
       if (previewSpec && development && developmentPilot && proposalProject === development.config.projectId && database.connectionString) {
         await enrollStagingPriorityTeam(database.connectionString, database.schema, proposalProject,
           developmentPilot.teamId, developmentPilot.cutoverMonth + '-01T00:00:00Z').catch(() => {
@@ -809,7 +853,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const checkoutPolicy = stripe?.checkout ?? { paused: stripe?.mode !== 'sandbox' };
       const commerce = bindCommerceOrders(contract, context, stripe && commerceProvider
         ? marketplaceCheckout(scoped, true, commerceProvider, undefined, undefined,
-          connect, checkoutPolicy)
+          connect, checkoutPolicy, coverage)
         : undefined, checkoutPolicy.paused, creditCheckout,
         previewSpec ? async (teamId, quote) => stagingCheckoutPublication(await preview, teamId, quote) : undefined);
       const feedbackReporter = bindFeedbackReporter(contract, context, config.support, fetchKeys);
@@ -927,7 +971,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken, spokeRailway.prepareToken, spokeRailway.decideToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners || publications ? [applications.retry] : []),
         ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
         ...(deploymentExecutor ? [applications.confirmRailwayAppProjectRemoval] : []),
         ...(serverRunners?.routes ?? []), ...(managedServerRunners?.routes ?? []),
@@ -941,6 +985,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
       mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
+      if (hubPublishing) mountRoutes([bindTaggedPlatformAutomation(contract, hubPublishing, apiOrigin)], 2048);
       if (integrations?.stagingIntake) mountRoutes([integrations.stagingIntake], stagingCatalogs ? catalogImportBodyLimit : undefined);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);

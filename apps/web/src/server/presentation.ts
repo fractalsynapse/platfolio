@@ -1,3 +1,4 @@
+import {recentResult} from './receipt.ts';
 import type { APIContext } from 'astro';
 import type { WorkspaceProps } from '@platfolio/ui/layouts/page.ts';
 import { dock } from './dock.ts';
@@ -47,6 +48,11 @@ async function workspace(context: Page, props: WorkspaceProps) {
       ? client.GET('/system').catch(() => undefined)
       : undefined,
   ]);
+  if (identity.state==='authenticated' && client && identity.session.recentResult && context.request.method==='GET') {
+    const url = new URL(context.url.pathname + context.url.search, context.locals.browserOrigin);
+    const message = await recentResult(client,identity.session,team,url);
+    if (message) context.locals.workspaceOutcome=message;
+  }
   const backups = Boolean(system?.data?.capabilities.includes('continuous_backups'));
   return {
     runnerOutcome,

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.81
+  version: 0.1.83
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -4109,9 +4109,9 @@ paths:
     get:
       operationId: listGithubRepositoryTags
       summary: List tags in an authorized GitHub repository
-      description: Uses the private installation grant. Returns names for existing Git tags only.
+      description: Uses the GitHub connection on a spoke. On the hub, reads tags in a public repository for publication.
       tags: [ Connections ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: owner, scope: team, capability: connect:read, effect: read }
@@ -9358,7 +9358,7 @@ paths:
       operationId: listPublishingListings
       summary: Read drafts and published listings belonging to the publisher
       tags: [ Publishing ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: member, scope: team, capability: publisher:read, effect: read }
@@ -9383,9 +9383,9 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     post:
       operationId: createListing
-      summary: Draft listing metadata on the publishing spoke
+      summary: Draft listing metadata for the publishing team
       tags: [ Publishing ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: owner, scope: team, capability: publisher:write, effect: record }
@@ -9423,7 +9423,7 @@ paths:
       operationId: getPublishingListing
       summary: Read a publisher’s draft, publication status and versions
       tags: [ Publishing ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: member, scope: team, capability: publisher:read, effect: read }
@@ -9459,7 +9459,7 @@ paths:
       tags: [ Publishing ]
       description: Published visibility changes are applied through a publication decision. This never changes
         previously issued receipts or immutable release artifacts.
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: owner, scope: team, capability: publisher:write, effect: record }
@@ -9499,7 +9499,7 @@ paths:
       operationId: listPublishingReleases
       summary: Read this publisher’s releases and release drafts
       tags: [ Publishing ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: member, scope: team, capability: publisher:read, effect: read }
@@ -9534,9 +9534,10 @@ paths:
         verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft
         entirely on the spoke and return the resolved pin. For verified private images deployed to a Server
         fleet from a Compose file, supply a version and retain all images at the hub. Source starters
-        use their tagged source draft.
+        use their tagged source draft. On the hub, a hosted application or shared service
+        can use a verified public Git tag with an exact Compose recipe and image digest for each service.
       tags: [ Publishing ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: owner, scope: team, capability: publisher:write, effect: record }
@@ -9577,7 +9578,7 @@ paths:
       description: Compute the review and full release digest locally. Show the exact version, recipe, per-service
         images, visibility and delivery. Only the original reviewed projection can be sent after an authorized
         human approves and the plan is applied. A changed projection requires a fresh plan and approval.
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: owner, scope: team, capability: publisher:plan, effect: preview }
@@ -9681,6 +9682,37 @@ paths:
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /publishing/github/platform-releases:
+    post:
+      operationId: publishTaggedPlatformRelease
+      summary: Publish an exact tagged recipe under an approved automation policy
+      description: >-
+        A GitHub Actions workflow may publish for one delegated hub team and listing. Verify the current
+        Cordis GitHub integration, workflow token, repository, tag, commit, workflow file and exact
+        public images. Replay the same immutable release or report a conflict.
+      tags: [ Publishing ]
+      x-installation: hub
+      security:
+        - GithubPublishingIdentity: []
+      x-policy: { actor: worker, scope: worker_assignment, capability: publisher:write, effect: record }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaggedPlatformPublicationEvent" }
+      responses:
+        "200":
+          description: Exact marketplace release
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
@@ -10036,7 +10068,8 @@ paths:
       summary: Read the exact offer revision, eligibility, and price for the buyer team
       description: For platform update coverage, quote the current published release as the exact
         initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity
-        and return the exact monthly charge and first eligible billing period.
+        and return the exact monthly charge and first eligible credit period. For immediate funding,
+        return the current credit month's dates, the payment due now, and the next renewal date.
       tags: [ Commerce ]
       x-installation: hub
       security:
@@ -10241,6 +10274,8 @@ paths:
         open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before
         placing the order, require a new review. Store the reviewed release and terms on the order.
         For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period.
+        An immediate-funded offer uses a Stripe-hosted first invoice for the current period and returns
+        that same open invoice on retry. An outdated credit period requires a new review.
         Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments,
         by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
       x-installation: hub
@@ -10784,6 +10819,7 @@ paths:
     get:
       operationId: listHubPublishing
       summary: Read the hub projection of this team’s published platforms
+      description: Returns published catalog records with their public release identifiers. Drafts and unlisted platforms are excluded.
       tags: [ Catalog ]
       x-installation: hub
       security:
@@ -13943,6 +13979,11 @@ components:
         journal on every request. A repeated GET proof is rejected. A replay of the same authenticated
         mutation and request key returns the saved result, while reuse of the key with changed request
         intent conflicts. This credential is server-to-server only.
+    GithubPublishingIdentity:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived GitHub Actions identity for the exact hub publication endpoint, team and listing.
     WorkerGrant:
       {
         type: http,
@@ -14650,6 +14691,17 @@ components:
       additionalProperties: false
       required: [ installationId, subjectId, issuer ]
       properties:
+        activeTeamId:
+          description: Last team selected by this operator. Check membership and role before use.
+          $ref: "#/components/schemas/Id"
+        recentResult:
+          description: Reference to the operator's recent completed activity. The reference grants no access. Reauthorize activity and check its destination before display.
+          type: object
+          additionalProperties: false
+          required: [ eventId, teamId ]
+          properties:
+            eventId: { $ref: "#/components/schemas/Id" }
+            teamId: { $ref: "#/components/schemas/Id" }
         installationId: { $ref: "#/components/schemas/Id" }
         subjectId: { $ref: "#/components/schemas/Id" }
         issuer: { $ref: "#/components/schemas/WebUrl" }
@@ -14913,6 +14965,29 @@ components:
       additionalProperties: false
       required: [ required, currentStep, marketplace, vault, mail ]
       properties:
+        inspection:
+          description: Current owner-only installation diagnostic. An advisory step never authorizes a change.
+          type: object
+          additionalProperties: false
+          required: [ step, subject, status, blocked, detail, facts, recommendation ]
+          properties:
+            step: { type: string, maxLength: 64 }
+            subject: { type: string, maxLength: 256 }
+            status: { type: string, maxLength: 128 }
+            blocked: { type: boolean }
+            detail: { type: string, maxLength: 1024 }
+            facts:
+              type: array
+              maxItems: 50
+              items:
+                type: object
+                additionalProperties: false
+                required: [ name, value ]
+                properties:
+                  name: { type: string, maxLength: 128 }
+                  value: { type: string, maxLength: 512 }
+            recommendation: { type: string, maxLength: 256 }
+            confirmation: { type: string, maxLength: 512 }
         required: { type: boolean }
         currentStep:
           type: string
@@ -17515,6 +17590,19 @@ components:
       additionalProperties: false
       required: [ id, integrationId, teamId, status ]
       properties:
+        enrollment:
+          description: Owner-visible step in the host credential lifecycle. Excludes key material and registration tokens.
+          type: object
+          additionalProperties: false
+          required: [ step, instruction, detail, observation, expired ]
+          properties:
+            step: { type: string, maxLength: 64 }
+            instruction: { type: string, maxLength: 256 }
+            detail: { type: string, maxLength: 512 }
+            observation: { type: string, maxLength: 512 }
+            expired: { type: boolean }
+            next: { type: string, maxLength: 64 }
+            action: { type: string, maxLength: 128 }
         id: { $ref: "#/components/schemas/Id" }
         integrationId: { $ref: "#/components/schemas/Id" }
         teamId: { $ref: "#/components/schemas/Id" }
@@ -18583,6 +18671,19 @@ components:
       additionalProperties: false
       required: [ nonsecretValues, secrets ]
       properties:
+        resourceRequirement:
+          type: object
+          description: Resource the owner must authorize before continuing the scoped plan.
+          additionalProperties: false
+          required: [ task, subject, resource, reason, requirement, status, planId ]
+          properties:
+            task: { $ref: "#/components/schemas/Id" }
+            subject: { type: string, maxLength: 240 }
+            resource: { type: string, maxLength: 500 }
+            reason: { type: string, maxLength: 500 }
+            requirement: { type: string, maxLength: 500 }
+            status: { type: string, enum: [ needed, blocked, pending, verified ] }
+            planId: { $ref: "#/components/schemas/Id" }
         nonsecretValues:
           type: array
           maxItems: 100
@@ -19223,6 +19324,20 @@ components:
       additionalProperties: false
       required: [ id, digest, scope, action, approval, expiresAt, blockers, changes ]
       properties:
+        decision:
+          description: Scoped decision for a plan with an explicit approval intent. The API still enforces approval policy, digest, expiration and role.
+          type: object
+          additionalProperties: false
+          required: [ subject, target, intent, approved ]
+          properties:
+            subject: { type: string, minLength: 1, maxLength: 300 }
+            target: { type: string, minLength: 1, maxLength: 500 }
+            intent: { type: string, minLength: 1, maxLength: 160 }
+            approved: { type: boolean }
+            requester: { type: string, maxLength: 200 }
+            instruction: { type: string, maxLength: 1000 }
+            returnPath: { type: string, maxLength: 2048 }
+            operationId: { $ref: "#/components/schemas/Id" }
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverRunnerRollout: { $ref: "#/components/schemas/ServerRunnerRolloutPlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
@@ -19378,6 +19493,11 @@ components:
       additionalProperties: false
       required: [ id, scope, action, state, createdAt, evidence, blockers, link ]
       properties:
+        decisionSubject:
+          description: Current outcome of the linked decision. Read the authorized plan for the approved scope and changes.
+          type: string
+          minLength: 1
+          maxLength: 300
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
         integrationContribution: { $ref: "#/components/schemas/RuntimeProductPlan" }
@@ -19526,6 +19646,14 @@ components:
       additionalProperties: false
       required: [ id, slug, kind, title, publisher, status ]
       properties:
+        publishingSource:
+          description: Repository and Compose path saved by the publisher for the next tagged release. Only present in the publisher view.
+          type: object
+          required: [ repository, composePath ]
+          additionalProperties: false
+          properties:
+            repository: { type: string, maxLength: 256 }
+            composePath: { type: string, maxLength: 300 }
         id: { $ref: "#/components/schemas/Id" }
         slug: { $ref: "#/components/schemas/Slug" }
         kind: { $ref: "#/components/schemas/PlatformKind" }
@@ -19623,6 +19751,59 @@ components:
             publicationWorkflow:
               $ref: "#/components/schemas/SourceWorkflowPath"
               description: Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow.
+        - type: object
+          additionalProperties: false
+          required: [ listingId, taggedCompose, delivery, visibility ]
+          properties:
+            listingId: { $ref: "#/components/schemas/Id" }
+            taggedCompose: { $ref: "#/components/schemas/TaggedComposeSelection" }
+            automation: { $ref: "#/components/schemas/TaggedComposeAutomationSelection" }
+            delivery: { const: public_upstream }
+            visibility: { type: string, enum: [ published, unlisted ] }
+            changes: { type: string, minLength: 1, maxLength: 6000 }
+    TaggedPlatformPublicationEvent:
+      type: object
+      additionalProperties: false
+      required: [ teamId, platformId, tag ]
+      properties:
+        teamId: { $ref: "#/components/schemas/Id" }
+        platformId: { $ref: "#/components/schemas/Id" }
+        tag: { $ref: "#/components/schemas/GithubTagName" }
+    TaggedComposeAutomationSelection:
+      type: object
+      additionalProperties: false
+      required: [ workflow, tagPrefix ]
+      properties:
+        workflow: { $ref: "#/components/schemas/SourceWorkflowPath" }
+        tagPrefix: { type: string, maxLength: 50, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$' }
+    TaggedComposeAutomationPin:
+      type: object
+      additionalProperties: false
+      required: [ workflow, workflowDigest, tagPrefix, integrationRevision, integrationDigest ]
+      properties:
+        workflow: { $ref: "#/components/schemas/SourceWorkflowPath" }
+        workflowDigest: { $ref: "#/components/schemas/Digest" }
+        tagPrefix: { type: string, maxLength: 50, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$' }
+        integrationRevision: { type: integer, minimum: 1 }
+        integrationDigest: { $ref: "#/components/schemas/Digest" }
+    TaggedComposeSelection:
+      type: object
+      additionalProperties: false
+      required: [ repository, tag, composePath ]
+      properties:
+        repository: { type: string, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        tag: { $ref: "#/components/schemas/GithubTagName" }
+        composePath: { type: string, minLength: 1, maxLength: 300 }
+    TaggedComposePin:
+      type: object
+      additionalProperties: false
+      required: [ repository, repositoryId, tag, commit, compose ]
+      properties:
+        repository: { type: string, maxLength: 256, pattern: '^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$' }
+        repositoryId: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        tag: { $ref: "#/components/schemas/GithubTagName" }
+        commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+        compose: { $ref: "#/components/schemas/SourceReleaseFile" }
     ReleaseAccess:
       type: string
       enum: [ free, maintenance ]
@@ -19887,6 +20068,7 @@ components:
         amount: { $ref: "#/components/schemas/Price" }
         periodStartsAt: { $ref: "#/components/schemas/Timestamp" }
         periodEndsAt: { $ref: "#/components/schemas/Timestamp" }
+        creditFunding: { const: reconciliation_required }
         paymentRecovery: { $ref: "#/components/schemas/Link" }
     OrderInvoicePage:
       type: object
@@ -20148,6 +20330,8 @@ components:
         sourceMaterials:
           $ref: "#/components/schemas/SourceReleaseMaterials"
           description: Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag.
+        taggedCompose: { $ref: "#/components/schemas/TaggedComposePin" }
+        automation: { $ref: "#/components/schemas/TaggedComposeAutomationPin" }
         images:
           type: array
           minItems: 1
@@ -20671,6 +20855,14 @@ components:
         unitAmountMinor: { const: 50 }
         monthlyPrice: { $ref: "#/components/schemas/Price" }
         effectiveAt: { $ref: "#/components/schemas/Timestamp" }
+        initialPayment:
+          type: object
+          additionalProperties: false
+          required: [ amount, periodEndsAt, nextRenewalAt ]
+          properties:
+            amount: { $ref: "#/components/schemas/Price" }
+            periodEndsAt: { $ref: "#/components/schemas/Timestamp" }
+            nextRenewalAt: { $ref: "#/components/schemas/Timestamp" }
     Credits:
       type: object
       additionalProperties: false
@@ -20722,6 +20914,21 @@ components:
       additionalProperties: false
       required: [ budget, allocations, shortlistedCount ]
       properties:
+        draft:
+          description: Authorized review of proposed allocations in this period. Does not modify the accepted ballot.
+          type: object
+          additionalProperties: false
+          required: [ proposalId, stage, source, personalCredits, allocations ]
+          properties:
+            proposalId: { $ref: "#/components/schemas/Id" }
+            stage: { type: string, enum: [ edit, stale, saved, review ] }
+            source: { type: string, enum: [ personal, team ] }
+            personalCredits: { type: integer, minimum: 0 }
+            allocations:
+              type: array
+              minItems: 1
+              maxItems: 10
+              items: { $ref: "#/components/schemas/TeamBallotAllocation" }
         shortlistedCount: { type: integer, minimum: 0 }
         budget: { $ref: "#/components/schemas/Credits" }
         allocations:
@@ -21021,6 +21228,9 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        keyManagement:
+          description: The team owner can review grants and request fallback API keys. Each operation independently authorizes the caller.
+          type: boolean
         items:
           type: array
           maxItems: 100
@@ -21132,6 +21342,17 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        dnsChoice:
+          description: Owner's pending DNS verification for this environment.
+          type: object
+          additionalProperties: false
+          required: [ mode, hostname, provider ]
+          properties:
+            mode:
+              type: string
+              enum: [ wrong-zone, missing, managed, needed, failed, review, verified, manual, delegation, return, provider-review, choose, changed, switch, authorize ]
+            hostname: { type: string, maxLength: 253 }
+            provider: { type: string, maxLength: 128 }
         items:
           type: array
           maxItems: 100
@@ -21199,6 +21420,7 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        deploymentActivity: { type: boolean, description: Recent deployment activity available for this team. }
         items:
           type: array
           maxItems: 100
@@ -21333,6 +21555,7 @@ components:
       additionalProperties: false
       required: [ items ]
       properties:
+        checkoutPaused: { type: boolean }
         items:
           type: array
           maxItems: 100

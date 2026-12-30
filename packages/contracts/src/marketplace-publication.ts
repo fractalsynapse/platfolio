@@ -58,6 +58,24 @@ export type ApprovedMarketplaceSelection = {
   publicationDigest: string;
 };
 
+export type TaggedComposeAutomation = {
+  grant: { personId: string; planId: string; digest: string };
+  repository: string;
+  repositoryId: number;
+  composePath: string;
+  workflow: string;
+  workflowDigest: string;
+  tagPrefix: string;
+  integrationRevision: number;
+  integrationDigest: string;
+};
+export type ApprovedHubMarketplacePublication = Omit<ApprovedMarketplacePublication, 'spokeId' | 'registryDigest'> & {
+  hubApproval: TaggedComposeAutomation['grant'];
+  automation?: Omit<TaggedComposeAutomation, 'grant'>;
+  expectedAutomation?: TaggedComposeAutomation;
+};
+export type ApprovedHubMarketplaceSelection = Omit<ApprovedMarketplaceSelection, 'spokeId' | 'registryDigest'> & { hubPersonId: string };
+
 export type ApprovedMarketplaceResult = MarketplaceCatalogPublication | 'conflict' | undefined;
 
 export type MarketplaceListingScope = Pick<ApprovedMarketplaceSelection, 'publisherTeamId' | 'spokeId' | 'registryDigest' | 'platformId'>;

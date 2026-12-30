@@ -1,6 +1,6 @@
 import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
-import { entryOutcome } from './server/outcome.ts';
+import { entryOutcome } from '../../fixtures/entities/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
@@ -54,7 +54,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
-  const authenticated = path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
+  const authenticated = (path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
+    (path.startsWith('/proposals/') && url.searchParams.has('ballot')) ||
+    path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
   ctx.locals.presentation = presentation;

@@ -9,16 +9,21 @@ import { productGateway } from '../src/product.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 
-test('signed monthly coverage invoices renew only the buyer’s verified term and preserve the exact receipt after refund', { skip: !database }, async t => {
+test('published live monthly offers use a reusable catalog price and preserve the same receipt across signed renewals', { skip: !database }, async t => {
   const issuer = createIdentityFixture();
   const sellerTeam = randomUUID(), buyerTeam = randomUUID();
   const siteOrigin = 'https://hub.example.test';
   const account = 'acct_CoverageFixture';
   const stripeSecret = 'whsec_CoverageFixture';
-  const scope = 'stripe:sandbox:' + account;
-  const prices = { id: 'price_Coverage', livemode: false, currency: 'usd', billing_scheme: 'per_unit', unit_amount: 1000,
+  const scope = 'stripe:live:' + account;
+  const prices = { id: 'price_Coverage', livemode: true, currency: 'usd', billing_scheme: 'per_unit', unit_amount: 1000,
     recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } };
-  const sessionRef = 'cs_test_Coverage', subscriptionRef = 'sub_Coverage';
+  const sessionRef = 'cs_live_Coverage', subscriptionRef = 'sub_Coverage';
+  const listingId = 'coverage-fixture-platform';
+  const productId = 'prod_platfolio_' + listingId;
+  let catalogProduct: object | undefined;
+  let catalogPrice: object | undefined;
+  let creates = 0;
   const start = Math.floor(Date.now() / 1000) - 60;
   const period = 30 * 24 * 3600;
   let expires = start + period;
@@ -32,9 +37,11 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     PLATFOLIO_ALLOWED_ORIGINS: siteOrigin, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_API_ORIGIN: 'https://api.hub.example.test',
     PLATFOLIO_IDENTITY_ISSUER: issuer.issuer, PLATFOLIO_IDENTITY_AUDIENCE: issuer.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: issuer.issuer + '/certs',
-    PLATFOLIO_STRIPE_MODE: 'sandbox', PLATFOLIO_STRIPE_ACCOUNT: account,
-    PLATFOLIO_STRIPE_KEY: 'sk_test_CoverageFixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: stripeSecret,
-    PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: sellerTeam, HOST: '127.0.0.1', PORT: '0',
+    PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_ACCOUNT: account, PLATFOLIO_STRIPE_CHECKOUT: 'open',
+    PLATFOLIO_STRIPE_KEY: 'rk_live_CoverageFixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: stripeSecret,
+    PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: sellerTeam,
+    PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ kind: 'marketplace', sellerTeamId: sellerTeam }),
+    HOST: '127.0.0.1', PORT: '0',
   };
   const config = configFromEnv(env);
   const provider: typeof fetch = async (input, options) => {
@@ -44,11 +51,30 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     assert.equal(new Headers(options?.headers).get('Stripe-Account'), null);
     const { pathname } = url;
     if (pathname === '/v1/account') return Response.json({ id: account });
+    const form = options?.body instanceof URLSearchParams ? options.body : undefined;
+    if (pathname === '/v1/products/search') return Response.json({ has_more: false, data: [] });
+    if (pathname === '/v1/products/' + productId) return Response.json(catalogProduct);
+    if (pathname === '/v1/products') {
+      if (!form) return Response.json({ has_more: false, data: catalogProduct ? [catalogProduct] : [] });
+      assert.equal(form.get('metadata[platfolio_platform]'), listingId);
+      creates++;
+      catalogProduct = { id: productId, active: true, livemode: true, metadata: { platfolio_platform: listingId } };
+      return Response.json(catalogProduct);
+    }
+    if (pathname === '/v1/prices') {
+      if (!form) return Response.json({ has_more: false, data: catalogPrice ? [catalogPrice] : [] });
+      assert.equal(form.get('product'), productId);
+      assert.equal(form.get('recurring[interval]'), 'month');
+      assert.equal(form.get('unit_amount'), '1000');
+      creates++;
+      catalogPrice = { ...prices, lookup_key: form.get('lookup_key'), active: true, product: productId, type: 'recurring' };
+      return Response.json(catalogPrice);
+    }
     if (pathname === '/v1/checkout/sessions' && options?.body instanceof URLSearchParams) {
       const body = options.body;
       assert.equal(body.get('mode'), 'subscription');
-      assert.equal(body.get('line_items[0][price_data][recurring][interval]'), 'month');
-      assert.equal(body.get('line_items[0][price_data][unit_amount]'), '1000');
+      assert.equal(body.get('line_items[0][price]'), prices.id);
+      assert.equal(body.has('line_items[0][price_data][unit_amount]'), false);
       assert.equal(body.has('payment_intent_data[capture_method]'), false);
       metadata = Object.fromEntries([...body].flatMap(([key, value]) => {
         const name = /^subscription_data\[metadata\]\[([^\]]+)\]$/.exec(key)?.[1];
@@ -59,7 +85,7 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     }
     if (pathname.startsWith('/v1/checkout/sessions')) {
       const { platfolio_coverage: _purpose, ...checkout } = metadata!;
-      const result = { id: sessionRef, livemode: false, object: 'checkout.session', client_reference_id: checkout.platfolio_order,
+      const result = { id: sessionRef, livemode: true, object: 'checkout.session', client_reference_id: checkout.platfolio_order,
         subscription: sessionCompleted ? subscriptionRef : null, mode: 'subscription', payment_status: sessionCompleted ? 'paid' : 'unpaid',
         status: sessionCompleted ? 'complete' : 'open', url: 'https://checkout.stripe.com/fixture', amount_total: 1000, amount_subtotal: 1000,
         currency: 'usd', total_details: { amount_discount: 0, amount_tax: 0, amount_shipping: 0 }, metadata: checkout };
@@ -72,13 +98,13 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
         renews = false;
         writes++;
       }
-      return Response.json({ id: subscriptionRef, livemode: false, metadata, cancel_at_period_end: !renews, status: 'active',
+      return Response.json({ id: subscriptionRef, livemode: true, metadata, cancel_at_period_end: !renews, status: 'active',
         items: { has_more: false, data: [{ quantity: 1, price: prices, current_period_start: expires - period, current_period_end: expires }] } });
     }
     if (pathname.startsWith('/v1/invoices/')) {
       const id = pathname.split('/').at(-1)!;
       const row = invoices.get(id)!;
-      return Response.json({ id, livemode: false, collection_method: 'charge_automatically', total: 1000, currency: 'usd',
+      return Response.json({ id, livemode: true, collection_method: 'charge_automatically', total: 1000, currency: 'usd',
         status: row.paid ? 'paid' : 'open', amount_paid: row.paid ? 1000 : 0,
         status_transitions: { paid_at: row.paid ? row.start : null }, hosted_invoice_url: 'https://invoice.stripe.com/fixture',
         parent: { subscription_details: { subscription: subscriptionRef, metadata } },
@@ -88,12 +114,12 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     if (pathname === '/v1/invoice_payments') {
       const id = url.searchParams.get('invoice') ?? 'in_' + url.searchParams.get('payment[payment_intent]')!.slice(3);
       return Response.json({ has_more: false, data: [{ invoice: id, amount_paid: 1000, status: 'paid', currency: 'usd',
-        livemode: false, payment: { type: 'payment_intent', payment_intent: 'pi_' + id.slice(3) } }] });
+        livemode: true, payment: { type: 'payment_intent', payment_intent: 'pi_' + id.slice(3) } }] });
     }
     if (pathname.startsWith('/v1/payment_intents/')) {
       const id = pathname.split('/').at(-1)!;
-      return Response.json({ id, livemode: false, status: 'succeeded', currency: 'usd', amount_received: 1000, latest_charge:
-        { id: 'ch_' + id.slice(3), livemode: false, paid: true, captured: true, status: 'succeeded',
+      return Response.json({ id, livemode: true, status: 'succeeded', currency: 'usd', amount_received: 1000, latest_charge:
+        { id: 'ch_' + id.slice(3), livemode: true, paid: true, captured: true, status: 'succeeded',
           currency: 'usd', amount_captured: 1000, payment_intent: id } });
     }
     if (pathname === '/v1/refunds') {
@@ -128,7 +154,6 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
   };
   const seller = await auth(sellerTeam, 'seller-fixture');
   const buyer = await auth(buyerTeam, 'buyer-fixture');
-  const listingId = 'coverage-fixture-platform';
   const image = 'registry.fixture.test/releases/coverage-fixture-platform/0.1.0/web:release@sha256:' + 'a'.repeat(64);
   const release = { platformId: listingId, version: '0.1.0', installer: 'compose-bundle@1', images: [image],
     bundle: { compose: 'services: {}', inventory: 'variables: []', offer: 'maintenance' as const,
@@ -156,6 +181,7 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
   const active = await api.POST('/plans/{planId}/applications', { headers: seller, params: activate,
     body: { digest: digestOffer, approvalId: approval.data!.id } });
   assert.equal(active.response.status, 202, JSON.stringify(active.error));
+  assert.equal(creates, 2);
   const quote = await api.GET('/teams/{teamId}/offers/{offerId}/quote', { headers: buyer, params: { path: { teamId: buyerTeam, offerId } } });
   assert.equal(quote.response.status, 200, JSON.stringify(quote.error));
   const selected = await api.POST('/teams/{teamId}/orders', {
@@ -164,6 +190,7 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     },
   });
   assert.equal(selected.response.status, 200, JSON.stringify(selected.error));
+  assert.equal(creates, 2);
   const orderId = selected.data!.id;
   const path = { teamId: buyerTeam, orderId };
   const read = () => api.GET('/teams/{teamId}/orders/{orderId}', { headers: buyer, params: { path } });
@@ -178,7 +205,7 @@ test('signed monthly coverage invoices renew only the buyer’s verified term an
     return result.data!;
   }
   const deliver = (id: string, type: string, object: object, wrongAccount = false, tamper = false) => {
-    const body = JSON.stringify({ id: 'evt_' + id, object: 'event', type, livemode: false,
+    const body = JSON.stringify({ id: 'evt_' + id, object: 'event', type, livemode: true,
       ...(wrongAccount ? { account: 'acct_WrongAccount' } : {}), data: { object } }, null, 2);
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = createHmac('sha256', stripeSecret).update(timestamp + '.' + body).digest('hex');

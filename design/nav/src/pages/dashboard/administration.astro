@@ -1,4 +1,5 @@
 ---
+import { readInspection } from '../../../../../apps/web/src/server/inspection.ts';
 import AdministrationPage from '@platfolio/ui/views/pages/AdministrationPage.astro';
 import { productClient } from '../../../../../apps/web/src/server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../apps/web/src/server/session.ts';
@@ -72,6 +73,6 @@ const pageProps = {
   recovery,
   relay,
 } as const;
-const view = Astro.locals.pageInputs?.administration ?? { settings: pageProps };
+const view = Astro.locals.pageInputs?.administration ?? await readInspection(client, Astro.url) ?? { settings: pageProps };
 ---
 <AdministrationPage {...view} />

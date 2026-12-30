@@ -4075,6 +4075,10 @@ workflows:
       - integration-reviews
     entry: dashboard-teams-product-engineering-publishing-d39e0da2
     screens:
+      - publishing-tagged-compose
+      - publishing-tagged-compose-blocked
+      - publishing-tagged-compose-review
+      - publishing-tagged-compose-verified
       - dashboard-teams-product-engineering-publishing-d39e0da2
       - dashboard-teams-product-engineering-publishing-from-app-9a7793ca
       - dashboard-teams-product-engineering-publishing-new-from-deployment-eb29b8c6
@@ -4170,6 +4174,7 @@ workflows:
       - draftRelease
       - planPublication
       - acceptPublication
+      - publishTaggedPlatformRelease
       - getPlatformRelease
       - getPlan
       - approvePlan
@@ -5065,7 +5070,7 @@ workflows:
       - getContributorPreference
     tools:
       - platfolio_list_contributors
-    acceptance: One eligible team gets 100 free credits per project and cycle. A verified $25 invoice for 50 extra units yields 150 total. Contributor recognition uses net paid units and confirmed opt-in.
+    acceptance: One eligible team gets 100 free credits per project and UTC month. A verified $25 first payment funds 50 extra credits in the same open month, yielding 150 before spending. Contributor recognition uses net paid units and confirmed opt-in.
     handoffs:
       - dashboard-changes-change-development-capacity-4e79f756
       - dashboard-changes-resume-development-renewal-1e39be99
@@ -6975,6 +6980,7 @@ screens:
       desktop-dark: dashboard/administration/apps-block-removal/dark.webp
       desktop-light: dashboard/administration/apps-block-removal/light.webp
   dashboard-administration-9a0e9874:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Private workspace administration
     review: historical
@@ -6994,6 +7000,7 @@ screens:
       desktop-dark: dashboard/administration/dark.webp
       desktop-light: dashboard/administration/light.webp
   dashboard-administration-hub-ed3ec7f5:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Hub administration
     review: historical
@@ -7013,6 +7020,7 @@ screens:
       desktop-dark: dashboard/administration/hub/dark.webp
       desktop-light: dashboard/administration/hub/light.webp
   dashboard-administration-hub-mail-ec6aeac2:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Hub SMTP status
     review: historical
@@ -7127,6 +7135,7 @@ screens:
       desktop-dark: dashboard/administration/integration-reviews/store-community-blocked/dark.webp
       desktop-light: dashboard/administration/integration-reviews/store-community-blocked/light.webp
   dashboard-administration-integration-reviews-store-community-verified-40477f79:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: integration-reviews
     title: Community artifact · Exact tag verified and ready for decision
     review: historical
@@ -7165,6 +7174,7 @@ screens:
       desktop-dark: dashboard/administration/integration-reviews/store-decision-history/dark.webp
       desktop-light: dashboard/administration/integration-reviews/store-decision-history/light.webp
   dashboard-administration-integration-reviews-store-official-review-0f2333f8:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: integration-reviews
     title: Official artifact · Trusted release attestation review
     review: historical
@@ -7203,6 +7213,7 @@ screens:
       desktop-dark: dashboard/administration/integration-reviews/store-pending/dark.webp
       desktop-light: dashboard/administration/integration-reviews/store-pending/light.webp
   dashboard-administration-integration-reviews-store-stale-review-331072fe:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: integration-reviews
     title: Stale decision · Reload immutable release evidence
     review: historical
@@ -7222,6 +7233,7 @@ screens:
       desktop-dark: dashboard/administration/integration-reviews/store-stale-review/dark.webp
       desktop-light: dashboard/administration/integration-reviews/store-stale-review/light.webp
   dashboard-administration-integration-reviews-store-withdraw-review-a4c4d144:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: integration-reviews
     title: Published artifact · Review withdrawal impact
     review: historical
@@ -7281,6 +7293,7 @@ screens:
       desktop-dark: dashboard/administration/integrations/github-sign-in/spoke-verified/dark.webp
       desktop-light: dashboard/administration/integrations/github-sign-in/spoke-verified/light.webp
   dashboard-administration-mail-edit-480634fd:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Replace private relay settings
     review: historical
@@ -7300,6 +7313,7 @@ screens:
       desktop-dark: dashboard/administration/mail-edit/dark.webp
       desktop-light: dashboard/administration/mail-edit/light.webp
   dashboard-administration-mail-saved-15268d68:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Replacement relay verified and saved
     review: historical
@@ -7319,6 +7333,7 @@ screens:
       desktop-dark: dashboard/administration/mail-saved/dark.webp
       desktop-light: dashboard/administration/mail-saved/light.webp
   dashboard-administration-mail-unavailable-24f47b39:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Existing relay unreachable
     review: historical
@@ -7338,6 +7353,7 @@ screens:
       desktop-dark: dashboard/administration/mail-unavailable/dark.webp
       desktop-light: dashboard/administration/mail-unavailable/light.webp
   dashboard-administration-mail-bd5eac5d:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Private SMTP status and settings
     review: historical
@@ -7357,6 +7373,7 @@ screens:
       desktop-dark: dashboard/administration/mail/dark.webp
       desktop-light: dashboard/administration/mail/light.webp
   dashboard-administration-menu-03ddea05:
+    parity: { journey: account, exception: synthetic-password, region: header, reason: Open the account menu }
     page: installation-admin
     title: Administration entry in the global menu
     review: historical
@@ -7415,6 +7432,7 @@ screens:
       desktop-dark: dashboard/administration/recovery/backup-overdue/dark.webp
       desktop-light: dashboard/administration/recovery/backup-overdue/light.webp
   dashboard-administration-recovery-backup-saved-d40f6439:
+    resultActivityTeam: product-engineering
     page: installation-recovery
     title: Backup policy verified
     review: historical
@@ -7807,6 +7825,7 @@ screens:
       desktop-dark: dashboard/administration/verify-workspace-update/dark.webp
       desktop-light: dashboard/administration/verify-workspace-update/light.webp
   dashboard-administration-workspace-updates-available-befa5098:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Update available
     review: historical
@@ -7826,6 +7845,7 @@ screens:
       desktop-dark: dashboard/administration/workspace-updates/available/dark.webp
       desktop-light: dashboard/administration/workspace-updates/available/light.webp
   dashboard-administration-workspace-updates-binding-required-0400f991:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Hub update connection required
     review: historical
@@ -7845,6 +7865,7 @@ screens:
       desktop-dark: dashboard/administration/workspace-updates/binding-required/dark.webp
       desktop-light: dashboard/administration/workspace-updates/binding-required/light.webp
   dashboard-administration-workspace-updates-hub-unavailable-f8fbcf45:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Hub unavailable
     review: historical
@@ -7864,6 +7885,7 @@ screens:
       desktop-dark: dashboard/administration/workspace-updates/hub-unavailable/dark.webp
       desktop-light: dashboard/administration/workspace-updates/hub-unavailable/light.webp
   dashboard-administration-workspace-updates-repository-ci-67fb1514:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Repository CI in control
     review: historical
@@ -7883,6 +7905,7 @@ screens:
       desktop-dark: dashboard/administration/workspace-updates/repository-ci/dark.webp
       desktop-light: dashboard/administration/workspace-updates/repository-ci/light.webp
   dashboard-administration-workspace-updates-unverified-2ba15c59:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: installation-admin
     title: Deployment control unverified
     review: historical
@@ -7902,6 +7925,8 @@ screens:
       desktop-dark: dashboard/administration/workspace-updates/unverified/dark.webp
       desktop-light: dashboard/administration/workspace-updates/unverified/light.webp
   dashboard-administration-workspace-updates-up-to-date-ffd56201:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
+    resultActivityTeam: product-engineering
     page: installation-admin
     title: Up to date
     review: historical
@@ -13161,6 +13186,7 @@ screens:
     evidence:
       - Returning to a private workspace
   dashboard-search-48042b69:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: Open Search or go to
     review: historical
@@ -13180,6 +13206,7 @@ screens:
     evidence:
       - Open Search or go to
   dashboard-search-current-team-8662d5a1:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: Results within the current team
     review: historical
@@ -13199,6 +13226,7 @@ screens:
     evidence:
       - Results within the current team
   dashboard-search-installation-0f7acce2:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: Results across accessible teams in Studio Sandbox
     review: historical
@@ -13218,6 +13246,7 @@ screens:
     evidence:
       - Results across accessible teams in Studio Sandbox
   dashboard-search-marketplace-dd0893f0:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: Results from the hub marketplace
     review: historical
@@ -13237,6 +13266,7 @@ screens:
     evidence:
       - Results from the hub marketplace
   dashboard-search-no-results-428e1fb1:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: No matches in the selected scope
     review: historical
@@ -13256,6 +13286,7 @@ screens:
     evidence:
       - No matches in the selected scope
   dashboard-search-unavailable-59f02d1d:
+    parity: { journey: search, region: header, reason: Open search with the selected scope and query }
     page: global-search
     title: Search unavailable with the query and scope preserved
     review: historical
@@ -13275,6 +13306,7 @@ screens:
     evidence:
       - Search unavailable with the query and scope preserved
   dashboard-setup-7a5facda:
+    parity: { journey: mail, exception: synthetic-password, region: content, reason: Protect the synthetic SMTP password while reviewing settings }
     page: owner-setup
     title: Verify and save SMTP
     review: historical
@@ -13446,6 +13478,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/activity/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/activity/light.webp
   dashboard-teams-fractalsynapse-apps-new-compose-to-release-33051856:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Select a tagged source and open Compose options
     review: historical
@@ -13465,6 +13498,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/apps/new/compose-to-release/dark.png
       desktop-light: dashboard/teams/fractalsynapse/apps/new/compose-to-release/light.png
   dashboard-teams-fractalsynapse-apps-new-hosting-defaults-71483fb8:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Detected in the selected tag
     review: historical
@@ -13484,6 +13518,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/dark.png
       desktop-light: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/light.png
   dashboard-teams-fractalsynapse-apps-new-hosting-defaults-invalid-3ca899a7:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Invalid service mapping
     review: historical
@@ -13503,6 +13538,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/dark.png
       desktop-light: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/light.png
   dashboard-teams-fractalsynapse-apps-new-hosting-defaults-upload-023cccaf:
+    parity: { journey: upload, region: content, reason: Select the hosting defaults file }
     page: app-new
     title: Optional file alongside a Compose upload
     review: historical
@@ -13598,6 +13634,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/light.webp
   dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233:
+    parity: { journey: disclosure, region: content, reason: Expand the saved pins }
     page: deployment
     title: GitHub reconnected, same build review
     review: historical
@@ -13734,6 +13771,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/connections/integration-enable-needed/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/integration-enable-needed/light.webp
   dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f:
+    resultActivityTeam: fractalsynapse
     page: connection
     title: Hub Connections · Workspace exists while consent is missing
     review: historical
@@ -13924,6 +13962,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/connections/registry/ready/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/registry/ready/light.webp
   dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: registry
     title: Copy the one-time replacement before revocation
     review: historical
@@ -14097,6 +14136,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/connections/server-runners/ready/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/server-runners/ready/light.webp
   dashboard-teams-fractalsynapse-connections-server-runners-reject-ae9787c0:
+    parity: { journey: rejection, region: content, reason: Focus the rejection reason }
     page: server-runner-registration
     title: Reject a pending runner
     review: historical
@@ -14154,6 +14194,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/connections/spoke/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/spoke/light.webp
   dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db:
+    parity: { journey: capacity, region: content, reason: Edit the next capacity quantity }
     page: subscriptions
     title: Select next month’s capacity
     review: historical
@@ -14249,6 +14290,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/development/contributor-published/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/contributor-published/light.webp
   dashboard-teams-fractalsynapse-development-contributor-020eba3b:
+    parity: { journey: scroll, region: content, reason: Scroll to the selected section }
     page: subscriptions
     title: Preview public contributor profile
     review: historical
@@ -14435,7 +14477,7 @@ screens:
     url: "/dashboard/teams/fractalsynapse/development"
     state: development-scheduled
     evidence:
-      - "Pending credits are excluded from the current period."
+      - "Superseded first-invoice timing. New subscriptions fund the reviewed open month after verified payment."
     actions:
       - label: "Continue to Stripe"
         destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
@@ -14446,6 +14488,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/development/scheduled/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/scheduled/light.webp
   dashboard-teams-fractalsynapse-feedback-hub-9045b96c:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Feedback on the signed-in hub
     review: historical
@@ -14465,6 +14508,7 @@ screens:
     evidence:
       - Feedback on the signed-in hub
   dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a:
+    parity: { journey: scroll, region: content, reason: Scroll to the selected section }
     page: feedback-dock
     title: Domains with record details open before Feedback
     review: historical
@@ -14484,6 +14528,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/closed/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/closed/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Follow the counted credits to the hub proposal
     review: historical
@@ -14503,6 +14548,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-credits-reserved-e1ffce18:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Track the reserved credits without leaving Domains
     review: historical
@@ -14522,6 +14568,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-credits-returned-b2ba93d5:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: See returned credits inside the existing report
     review: historical
@@ -14541,6 +14588,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-delivered-607aefe0:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: See how the feedback was delivered
     review: historical
@@ -14560,6 +14608,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/delivered/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/delivered/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-linked-proposal-99b60b5c:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Follow feedback linked to a public proposal
     review: historical
@@ -14579,6 +14628,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Reply recorded in the private thread
     review: historical
@@ -14598,6 +14648,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-report-context-6b09f1b6:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Inspect the metadata before sending
     review: historical
@@ -14617,6 +14668,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/report-context/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/report-context/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-reserve-credits-02525a55:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Reserve from the docked feedback iframe
     review: historical
@@ -14636,6 +14688,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Submission failed and the draft is preserved
     review: historical
@@ -14655,6 +14708,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/retry/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/retry/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-screenshot-expanded-b1190e56:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Expand the redacted preview inside Feedback
     review: historical
@@ -14674,6 +14728,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-screenshot-unavailable-407e82d6:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Capture unavailable, keep reporting
     review: historical
@@ -14693,6 +14748,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-screenshot-4e22419e:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Review a redacted screenshot and an attachment
     review: historical
@@ -14712,6 +14768,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Receipt after sending feedback
     review: historical
@@ -14731,6 +14788,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/sent/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/sent/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Feedback open with the same host menu
     review: historical
@@ -14750,6 +14808,7 @@ screens:
     evidence:
       - Feedback open with the same host menu
   dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Read a clarification request
     review: historical
@@ -14769,6 +14828,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/thread/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/thread/light.webp
   dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-dock
     title: Track your own feedback
     review: historical
@@ -15214,6 +15274,7 @@ screens:
     evidence:
       - Show members without owner controls.
   dashboard-teams-fractalsynapse-members-review-role-18837206:
+    parity: { journey: role, region: content, reason: Select the owner role }
     page: members
     title: Review an owner role change
     review: historical
@@ -15251,6 +15312,66 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/orders/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/orders/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/orders/light.webp
+  publishing-tagged-compose:
+    page: listing-editor
+    title: Choose TreeDX source and tag
+    review: draft
+    implementation: interactive
+    scenario: edition-hub-tagged
+    url: /dashboard/teams/fractalsynapse/publishing/treedx?repository=fractalsynapse%2Ftreedx
+    state: tagged-compose
+    evidence:
+      - The hub owner selects a public Git tag and Compose path for the existing TreeDX listing.
+    actions:
+      - label: Review exact release
+        destination: publishing-tagged-compose-review
+        kind: submit
+    references: {}
+  publishing-tagged-compose-blocked:
+    page: listing-editor
+    title: Public image verification needs attention
+    review: draft
+    implementation: interactive
+    scenario: edition-hub-tagged-blocked
+    url: /dashboard/teams/fractalsynapse/publishing/treedx?repository=fractalsynapse%2Ftreedx
+    state: tagged-compose-blocked
+    evidence:
+      - An unavailable image prevents the release review and keeps the listing on the previous release.
+    actions:
+      - label: Review exact release
+        destination: publishing-tagged-compose-blocked
+        kind: recovery
+    references: {}
+  publishing-tagged-compose-review:
+    page: review-plan
+    title: Review TreeDX recipe and exact GHCR pin
+    review: draft
+    implementation: interactive
+    scenario: review-publish-treedx-tagged
+    url: /dashboard/changes/publish-treedx-tagged
+    state: review
+    evidence:
+      - Inspect the source commit, compiled Compose recipe and GHCR digest in the standard review.
+    actions:
+      - label: Approve and publish
+        destination: publishing-tagged-compose-verified
+        kind: submit
+    references: {}
+  publishing-tagged-compose-verified:
+    page: operation
+    title: TreeDX release published
+    review: draft
+    implementation: interactive
+    scenario: job-publish-treedx-tagged-verified
+    url: /dashboard/operations/publish-treedx-tagged
+    state: succeeded
+    evidence:
+      - The publication finishes without an application or workspace deployment.
+    actions:
+      - label: Back to Publishing
+        destination: dashboard-teams-fractalsynapse-publishing-2044df54
+        kind: open
+    references: {}
   dashboard-teams-fractalsynapse-publishing-2044df54:
     page: hub-publishing
     title: Publishing
@@ -15423,6 +15544,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-submit/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/publishing/integrations/store-submit/light.webp
   dashboard-teams-fractalsynapse-publishing-integrations-store-validated-3ac13323:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Ready to submit · Exact artifact and capabilities verified
     review: historical
@@ -15442,6 +15564,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-validated/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/publishing/integrations/store-validated/light.webp
   dashboard-teams-fractalsynapse-publishing-integrations-store-validation-blocked-dc656f8f:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Validation blocked · Official release requires attestation
     review: historical
@@ -15480,6 +15603,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-withdrawn/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/publishing/integrations/store-withdrawn/light.webp
   dashboard-teams-fractalsynapse-publishing-integrations-submit-a0b1b656:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Validate the exact npm release and publisher proof
     review: historical
@@ -15632,6 +15756,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/disputed-sale/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/disputed-sale/light.webp
   dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Saved offer draft
     review: reviewed
@@ -15777,6 +15902,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/not-connected/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/not-connected/light.webp
   dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Both Field Notes plans paused
     review: historical
@@ -15834,6 +15960,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/partial-pending/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/partial-pending/light.webp
   dashboard-teams-fractalsynapse-seller-payouts-231-580cb40d:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Payout 231 with included orders
     review: historical
@@ -15932,6 +16059,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/restricted/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/restricted/light.webp
   dashboard-teams-fractalsynapse-seller-reverified-53c02012:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Stripe verification resolved
     review: historical
@@ -15970,6 +16098,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/sales/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/sales/light.webp
   dashboard-teams-fractalsynapse-seller-sales-pf-1042-af4e7cf8:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Harbor Studio order PF-1042 and fee breakdown
     review: historical
@@ -15989,6 +16118,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1042/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/seller/sales/pf-1042/light.webp
   dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797:
+    resultActivityTeam: fractalsynapse
     page: seller
     title: Cedar Studio order PF-1048 before refund
     review: historical
@@ -16069,6 +16199,7 @@ screens:
     evidence:
       - Settings
   dashboard-teams-fractalsynapse-spokes-new-03e5ec0c:
+    parity: { journey: workspace, region: content, reason: Prepare the workspace or open its first sign-in document }
     page: new-spoke
     title: Configure the workspace
     review: historical
@@ -16278,6 +16409,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/light.webp
   dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47:
+    parity: { journey: workspace, region: content, reason: Prepare the workspace or open its first sign-in document }
     page: spoke
     title: Owner credential awaiting verification
     review: historical
@@ -16316,6 +16448,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp
   dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-disclosure-3f92f6eb:
+    parity: { journey: workspace, region: content, reason: Prepare the workspace or open its first sign-in document }
     page: spoke
     title: Server temporary owner password
     review: historical
@@ -16411,6 +16544,7 @@ screens:
     evidence:
       - Workspace ready for first sign-in
   dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4:
+    parity: { journey: hostname, region: content, reason: Enter the workspace hostname }
     page: spoke-domains
     title: Add a custom domain
     review: historical
@@ -16487,6 +16621,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/light.webp
   dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256:
+    parity: { journey: workspace, region: content, reason: Prepare the workspace or open its first sign-in document }
     page: spoke
     title: Reveal the temporary owner credential
     review: historical
@@ -16639,6 +16774,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Reconnect after authorization expires
     review: historical
@@ -16658,6 +16794,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/auth-expired/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/auth-expired/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e:
+    parity: { journey: authorize, exception: provider-handoff, region: content, reason: Request support authorization }
     page: support-agent
     title: Authorize the Codex App Server worker
     review: historical
@@ -16696,6 +16833,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-configure-9aeed1a2:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Set agent scope, schedule, and allowed actions
     review: historical
@@ -16715,6 +16853,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/configure/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/configure/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-issue-template-35a30529:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Inspect an issue template draft
     review: historical
@@ -16734,6 +16873,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/issue-template/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/issue-template/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-pr-template-2450cce7:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Inspect a pull request template draft
     review: historical
@@ -16753,6 +16893,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/pr-template/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/pr-template/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-team-credits-draft-bea689dc:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Support agent and run evidence
     review: reviewed
@@ -16775,6 +16916,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-agent-templates-849427a7:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Reviewable issue and PR template drafts
     review: historical
@@ -16857,6 +16999,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-compare-f482a0c3:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-draft
     title: Compare draft with the existing proposal
     review: reviewed
@@ -16879,6 +17022,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compare/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compare/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-draft
     title: Edit the private proposal draft
     review: reviewed
@@ -17043,6 +17187,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/log/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/log/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-report
     title: Review and answer a boosted case
     review: reviewed
@@ -17084,6 +17229,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/waiting/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/waiting/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-acknowledged-7a934b83:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-report
     title: Feedback acknowledged without opening work
     review: historical
@@ -17103,6 +17249,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-report
     title: General feedback ready to acknowledge
     review: historical
@@ -17141,6 +17288,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accept-8a57c7ce:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-review
     title: Review the decision and public update
     review: historical
@@ -17179,6 +17327,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-de93f0f2:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-review
     title: Record feasibility, risks, and the vote snapshot
     review: historical
@@ -17198,6 +17347,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-delivered-d5fb8476:
+    resultActivityTeam: fractalsynapse
     page: proposal-review
     title: Published release and delivery notifications
     review: historical
@@ -17236,6 +17386,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-link-implementation-c7fa5afd:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-review
     title: Link the implementation pull request
     review: historical
@@ -17274,6 +17425,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-return-for-revisions-7e5f20ac:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-review
     title: Review why the staging candidate is returned
     review: historical
@@ -17312,6 +17464,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-revisions-d245470a:
+    resultActivityTeam: fractalsynapse
     page: proposal-review
     title: Stage candidate returned with history retained
     review: historical
@@ -17350,6 +17503,7 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-candidate-e21f9cd1:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: proposal-review
     title: Review the exact release candidate
     review: reviewed
@@ -17589,6 +17743,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/development/team-credits-draft/payment-due/dark.webp
       desktop-light: dashboard/teams/harbor-studio/development/team-credits-draft/payment-due/light.webp
   dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a:
+    resultActivityTeam: harbor-studio
     page: subscriptions
     title: Invoice recovered and credits granted
     review: reviewed
@@ -17622,7 +17777,8 @@ screens:
     url: "/dashboard/teams/harbor-studio/development?quantity=50"
     state: development-credits-purchase
     evidence:
-      - "The quote matches the paid quantity and effective period."
+      - "Revised design requires the amount due now, credits available after verified payment, UTC credit expiry, and the next renewal date and charge."
+      - "Historical artwork shows the earlier billing timing."
     actions:
       - label: "Continue to Stripe"
         destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
@@ -17704,7 +17860,7 @@ screens:
     url: "/dashboard/teams/harbor-studio/orders/development-inv-1042"
     state: orders-development-inv-1042-credits-pending
     evidence:
-      - "The pending invoice adds no paid credits."
+      - "The pending invoice adds no paid credits. Once verified, the first invoice funds its reviewed open month immediately."
     actions:
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
@@ -17723,7 +17879,7 @@ screens:
     url: "/dashboard/teams/harbor-studio/orders/pf-1042"
     state: orders-pf-1042-coverage-ended
     evidence:
-      - "The original release remains accessible after coverage expires."
+      - "The same exact acquisitions remain available to run, redeploy, and restore after coverage ends. New covered acquisitions require active coverage."
     actions:
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
@@ -17917,6 +18073,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/orders/pf-1051/payment-due/dark.webp
       desktop-light: dashboard/teams/harbor-studio/orders/pf-1051/payment-due/light.webp
   dashboard-teams-harbor-studio-orders-pf-1051-payment-recovered-24a57436:
+    resultActivityTeam: harbor-studio
     page: order
     title: Payment recovered and update access restored
     review: historical
@@ -18273,6 +18430,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/dark.webp
       desktop-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/light.webp
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-remove-361407b9:
+    parity: { journey: shortlist, region: content, reason: Edit the team ballot or collapse the shortlist }
     page: team-proposal-priorities
     title: Review removing a funded proposal
     review: reviewed
@@ -18295,6 +18453,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/dark.webp
       desktop-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/light.webp
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f:
+    parity: { journey: shortlist, region: content, reason: Edit the team ballot or collapse the shortlist }
     page: team-proposal-priorities
     title: Review reallocated team credits
     review: reviewed
@@ -18339,6 +18498,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/dark.webp
       desktop-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/light.webp
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-shortlist-collapsed-eaba0dab:
+    parity: { journey: shortlist, region: content, reason: Edit the team ballot or collapse the shortlist }
     page: team-proposal-priorities
     title: Team priorities with the shortlist collapsed
     review: reviewed
@@ -18361,6 +18521,7 @@ screens:
       desktop-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/dark.webp
       desktop-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/light.webp
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-stale-ece064ca:
+    parity: { journey: shortlist, region: content, reason: Edit the team ballot or collapse the shortlist }
     page: team-proposal-priorities
     title: Team ballot changed elsewhere
     review: reviewed
@@ -18537,6 +18698,7 @@ screens:
       desktop-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/consumers-moved/dark.webp
       desktop-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/consumers-moved/light.webp
   dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-draft-contract-0767bab1:
+    parity: { journey: service, region: content, reason: Enter the proposed service contract }
     page: dependencies
     title: Draft the scoped service contract
     review: reviewed
@@ -19306,6 +19468,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/new/market/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/new/market/light.webp
   dashboard-teams-product-engineering-apps-new-paid-release-a59e1791:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Configure the purchased app
     review: historical
@@ -19325,6 +19488,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/new/paid-release/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/new/paid-release/light.webp
   dashboard-teams-product-engineering-apps-new-starter-e0391fbd:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Choose the destination repository for the starter
     review: historical
@@ -19479,6 +19643,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/light.webp
   dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-edit-label-4645460e:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: configuration
     title: Edit the label and preview it in staging
     review: historical
@@ -19745,6 +19910,7 @@ screens:
     evidence:
       - Open the verified marketplace app
   dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63:
+    parity: { journey: hostname, region: content, reason: Enter the preview hostname }
     page: app-domains
     title: Enter a hostname
     review: historical
@@ -20120,6 +20286,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/light.webp
   dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-add-variable-daa0c39f:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: configuration
     title: Add a nonsensitive variable
     review: historical
@@ -20215,6 +20382,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/edit-variable/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/edit-variable/light.webp
   dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-invite-app-user-dc775662:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: configuration
     title: Invite a user to the staging app role
     review: historical
@@ -20424,6 +20592,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/light.webp
   dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-connected-c9390677:
+    resultActivityTeam: product-engineering
     page: dependencies
     title: Consumer bound and sign-in verified
     review: historical
@@ -20500,6 +20669,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/light.webp
   dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-requested-1dd5c4bc:
+    resultActivityTeam: product-engineering
     page: dependencies
     title: Wait for the provider to approve access
     review: historical
@@ -21070,6 +21240,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/acquisitions/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/acquisitions/light.webp
   dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad:
+    resultActivityTeam: product-engineering
     page: receipt
     title: Buyer sees coverage ended and opens an acquired version
     review: historical
@@ -21078,7 +21249,7 @@ screens:
     url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
     state: ended
     evidence:
-      - "Buyer sees coverage ended and opens an acquired version. Confirm the team, release and applicable next action."
+      - "Buyer opens the original team receipt after coverage ends. The exact retained release remains available for redeploy or restore."
     actions:
       - label: "Open receipt"
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
@@ -21431,6 +21602,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disabled-4deae90d:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Disabled · Connection and release evidence retained
     review: historical
@@ -21469,6 +21641,8 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-cloudflare-enabled-cf8e7188:
+    parity: { journey: marketplace, region: content, reason: Expand the changed integration after the completed action }
+    resultActivityTeam: product-engineering
     page: team-marketplace
     title: Cloudflare enabled with a scoped next action
     review: historical
@@ -21507,6 +21681,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/installed/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/installed/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-npm-blocked-1b294afb:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: First blocker · Incompatible npm release
     review: historical
@@ -21526,6 +21701,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/dark.webp
       desktop-light: dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/light.webp
   dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Validated unlisted npm package ready to review
     review: historical
@@ -21602,6 +21778,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-artifact-unverified-9c7ccbd3:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Image unavailable in the private registry
     review: historical
@@ -21697,6 +21874,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/edit-listing/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/edit-listing/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-grant-active-44181262:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Active publisher grant and eligible versions
     review: historical
@@ -21735,6 +21913,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/grant-buyer-coverage/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/grant-buyer-coverage/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-grant-ended-c41667de:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Grant ended, existing coverage contributions remain visible
     review: historical
@@ -21792,6 +21971,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/manage-listing/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/manage-listing/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-oci-delivery-b691efc2:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Choose how an OCI release will be delivered
     review: historical
@@ -21811,6 +21991,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-delivery/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/oci-delivery/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-oci-hub-registry-27e2b286:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Select the OCI package for Platfolio registry upload
     review: historical
@@ -21830,6 +22011,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-hub-registry/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/oci-hub-registry/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-oci-private-upstream-7f2ba9b8:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Select the private upstream and exact OCI bundle
     review: historical
@@ -21868,6 +22050,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/preview/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/preview/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-public-delivery-unavailable-7d36661f:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Public pull is ineligible for a private image
     review: historical
@@ -21925,6 +22108,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/release-delivery-record/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/release-delivery-record/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-release-draft-2c34ac15:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Draft the version and public release notes
     review: reviewed
@@ -22061,6 +22245,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/new-from-deployment/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/new-from-deployment/light.webp
   dashboard-teams-product-engineering-publishing-shared-identity-oci-public-upstream-4a733176:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Select a verified public upstream for Shared Identity
     review: historical
@@ -22080,6 +22265,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/shared-identity/oci-public-upstream/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/shared-identity/oci-public-upstream/light.webp
   dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69:
+    parity: { journey: edition, region: content, reason: Prepare the release or review form and submit validation cases }
     page: listing-editor
     title: Draft the pinned Starter Web source project
     review: reviewed
@@ -22108,6 +22294,7 @@ screens:
     implementation: interactive
     proposed: true
     scenario: admin-key-issued
+    parity: { journey: agent-key, region: content, reason: Issue a fallback key through the owner form }
     url: "/dashboard/teams/product-engineering/settings?agent=key-issued"
     state: key-issued
     evidence:
@@ -22168,6 +22355,7 @@ screens:
     implementation: interactive
     proposed: true
     scenario: admin-granted
+    resultActivityTeam: product-engineering
     url: "/dashboard/teams/product-engineering/settings?agent=granted"
     state: granted
     evidence:
@@ -23242,6 +23430,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/dark.webp
       desktop-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/light.webp
   dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: connection
     title: Confirm the Railway workspace name
     review: reviewed
@@ -23288,6 +23477,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/connections/railway/token-discovery/connected/dark.webp
       desktop-light: dashboard/teams/workspace/connections/railway/token-discovery/connected/light.webp
   dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: connection
     title: Paste a workspace token
     review: reviewed
@@ -23311,6 +23501,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/connections/railway/token-discovery/entry/dark.webp
       desktop-light: dashboard/teams/workspace/connections/railway/token-discovery/entry/light.webp
   dashboard-teams-workspace-connections-railway-token-discovery-replace-90b61fb5:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: connection
     title: Replace the workspace token
     review: reviewed
@@ -23334,6 +23525,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/connections/railway/token-discovery/replace/dark.webp
       desktop-light: dashboard/teams/workspace/connections/railway/token-discovery/replace/light.webp
   dashboard-teams-workspace-connections-railway-token-discovery-wrong-workspace-2d14502b:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: connection
     title: Replacement belongs to another workspace
     review: reviewed
@@ -23497,6 +23689,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/connections/server/ssh-keys/dark.webp
       desktop-light: dashboard/teams/workspace/connections/server/ssh-keys/light.webp
   dashboard-teams-workspace-marketplace-integrations-cloudflare-activation-review-5863cb20:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Cloudflare · Review exact version and activation scope
     review: historical
@@ -23573,6 +23766,8 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/light.webp
   dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30:
+    parity: { journey: marketplace, region: content, reason: Expand the changed integration after the completed action }
+    resultActivityTeam: product-engineering
     page: team-marketplace
     title: Cloudflare · An explicit app disable masks the workspace default
     review: historical
@@ -23630,6 +23825,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/update-review/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/update-review/light.webp
   dashboard-teams-workspace-marketplace-integrations-codex-activation-review-be17c9f1:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Codex · Review exact version and activation scope
     review: historical
@@ -23706,6 +23902,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/codex/update-review/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/codex/update-review/light.webp
   dashboard-teams-workspace-marketplace-integrations-github-activation-review-368ac453:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: GitHub · Review exact version and activation scope
     review: historical
@@ -23782,6 +23979,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/github/update-review/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/github/update-review/light.webp
   dashboard-teams-workspace-marketplace-integrations-railway-spoke-activation-990a8231:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Railway spoke · Review app or workspace approval
     review: historical
@@ -23801,6 +23999,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/light.webp
   dashboard-teams-workspace-marketplace-integrations-railway-spoke-inherited-5d14f359:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Railway spoke · Manage the inherited workspace pin
     review: historical
@@ -23820,6 +24019,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-inherited/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/railway/spoke-inherited/light.webp
   dashboard-teams-workspace-marketplace-integrations-server-activation-review-d2d7dd7a:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Server · Review exact version and activation scope
     review: historical
@@ -23896,6 +24096,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/server/update-review/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/server/update-review/light.webp
   dashboard-teams-workspace-marketplace-integrations-storefront-import-incompatible-b2689598:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Spoke npm import · Incompatible SDK
     review: historical
@@ -23915,6 +24116,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/light.webp
   dashboard-teams-workspace-marketplace-integrations-storefront-import-validated-6b371c5a:
+    parity: { journey: marketplace, region: content, reason: Select the target platform or review a package pin }
     page: team-marketplace
     title: Spoke npm import · Validated local release
     review: historical
@@ -23991,6 +24193,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-codex-complete-6eaeb396:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex support agent · Run evidence and draft
     review: historical
@@ -24010,6 +24213,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-enable-first-6dd731b2:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex · Enable from the blocked support task
     review: historical
@@ -24029,6 +24233,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-enable-first/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-enable-first/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-declined-80093f0d:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex scoped tool approval · Tool request declined
     review: historical
@@ -24048,6 +24253,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-declined/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-declined/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-review-4e2bbc74:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex scoped tool approval · Review
     review: historical
@@ -24067,6 +24273,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-verified-c185cec7:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex scoped tool approval · Verified result
     review: historical
@@ -24086,6 +24293,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-verified/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-verified/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-worker-run-review-736fd89e:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex support worker account and run · Review
     review: historical
@@ -24105,6 +24313,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/light.webp
   dashboard-teams-workspace-support-platfolio-agent-integration-worker-run-verified-e1f21b3a:
+    parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
     title: Codex support worker account and run · Verified result
     review: historical
@@ -24124,6 +24333,7 @@ screens:
       desktop-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-verified/dark.webp
       desktop-light: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-verified/light.webp
   dashboard-workspace-switcher-0ff5f0a5:
+    parity: { journey: switcher, region: header, reason: Expand the workspace selector }
     page: workspace
     title: Workspace navigation open
     review: historical
@@ -24184,6 +24394,7 @@ screens:
     evidence:
       - Launch private Platfolio guide /docs/launch-private-platfolio
   embed-support-platfolio-feedback-4ef6cd44:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-list
     title: Track my feedback iframe
     review: historical
@@ -24203,6 +24414,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/dark.webp
       desktop-light: embed/support/platfolio/feedback/light.webp
   embed-support-platfolio-feedback-credit-status-62b8d160:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Track reservations and conversions alongside report status
     review: historical
@@ -24222,6 +24434,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/credit-status/dark.webp
       desktop-light: embed/support/platfolio/feedback/credit-status/light.webp
   embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Available credits changed before saving
     review: historical
@@ -24241,6 +24454,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/budget-changed/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/budget-changed/light.webp
   embed-support-platfolio-feedback-pf-1047-4e13caa5:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Private feedback response thread
     review: historical
@@ -24260,6 +24474,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/light.webp
   embed-support-platfolio-feedback-pf-1047-converted-d9057dd0:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Linked report shows the credits counted toward a proposal
     review: historical
@@ -24279,6 +24494,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/converted/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/converted/light.webp
   embed-support-platfolio-feedback-pf-1047-expired-c1c1cc27:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: The reservation expires at the monthly boundary
     review: historical
@@ -24298,6 +24514,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/expired/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/expired/light.webp
   embed-support-platfolio-feedback-pf-1047-merged-thread-2a5ba83f:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: The linked report still opens the surviving proposal
     review: historical
@@ -24317,6 +24534,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/merged-thread/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/merged-thread/light.webp
   embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Personal reservation saved
     review: historical
@@ -24337,6 +24555,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/personal-reserved/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/personal-reserved/light.webp
   embed-support-platfolio-feedback-pf-1047-received-e7d48f61:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: After sending, reserve from the private report
     review: historical
@@ -24356,6 +24575,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/received/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/received/light.webp
   embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Choose the team budget and see the projected balance
     review: historical
@@ -24375,6 +24595,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/reserve-team/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/reserve-team/light.webp
   embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Reserve the free personal credit
     review: historical
@@ -24395,6 +24616,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/reserve/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/reserve/light.webp
   embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Team reservation saved on the report
     review: historical
@@ -24414,6 +24636,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/reserved/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/reserved/light.webp
   embed-support-platfolio-feedback-pf-1047-returned-d0949f80:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Credits returned when support resolves the report locally
     review: historical
@@ -24433,6 +24656,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/returned/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/returned/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Private report with screenshot and files
     review: reviewed
@@ -24455,6 +24679,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Choose a support allocation
     review: reviewed
@@ -24477,6 +24702,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-converted-0379ff85:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Credits counted on a proposal
     review: reviewed
@@ -24499,6 +24725,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Reservation expired
     review: reviewed
@@ -24521,6 +24748,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-funding-reversed-ac80ba59:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Paid funding reversed
     review: reviewed
@@ -24543,6 +24771,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Credits reserved
     review: reviewed
@@ -24565,6 +24794,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Unused credits returned
     review: reviewed
@@ -24587,6 +24817,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/light.webp
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
     title: Credits used for support
     review: reviewed
@@ -24609,6 +24840,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/dark.webp
       desktop-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/light.webp
   embed-support-platfolio-feedback-team-credits-draft-8dbed454:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-list
     title: Track my feedback
     review: reviewed
@@ -24631,6 +24863,7 @@ screens:
       desktop-dark: embed/support/platfolio/feedback/team-credits-draft/dark.webp
       desktop-light: embed/support/platfolio/feedback/team-credits-draft/light.webp
   embed-support-platfolio-submit-e8edb3d0:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Submit feedback iframe
     review: historical
@@ -24650,6 +24883,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/dark.webp
       desktop-light: embed/support/platfolio/submit/light.webp
   embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Files ready to send
     review: reviewed
@@ -24672,6 +24906,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/attachments/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/attachments/light.webp
   embed-support-platfolio-submit-team-credits-draft-capture-unavailable-5a078aed:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Screenshot unavailable with upload fallback
     review: reviewed
@@ -24694,6 +24929,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/light.webp
   embed-support-platfolio-submit-team-credits-draft-a9159a18:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Open Feedback in the Platfolio workspace
     review: reviewed
@@ -24716,6 +24952,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/light.webp
   embed-support-platfolio-submit-team-credits-draft-origin-blocked-39a4ae58:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Embed origin rejected
     review: reviewed
@@ -24738,6 +24975,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/origin-blocked/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/origin-blocked/light.webp
   embed-support-platfolio-submit-team-credits-draft-screenshot-attached-3b813588:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Redacted screenshot ready to send
     review: reviewed
@@ -24760,6 +24998,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/light.webp
   embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Inspect redactions at full size
     review: reviewed
@@ -24782,6 +25021,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/light.webp
   embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Review a redacted screenshot in the dock
     review: reviewed
@@ -24804,6 +25044,7 @@ screens:
       desktop-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-review/dark.webp
       desktop-light: embed/support/platfolio/submit/team-credits-draft/screenshot-review/light.webp
   embed-support-platfolio-submit-team-credits-draft-upload-interrupted-7f880350:
+    parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-submit
     title: Retry an interrupted file upload
     review: reviewed
@@ -25817,6 +26058,7 @@ screens:
     implementation: interactive
     proposed: true
     scenario: priorities-edit
+    parity: { journey: allocation, region: page, reason: Edit the proposal allocation without saving it }
     url: "/proposals/guided-custom-domains?ballot=edit"
     state: edit
     evidence:
@@ -26618,6 +26860,7 @@ screens:
       desktop-dark: walkthrough-dark.webp
       desktop-light: walkthrough-light.webp
   starter-organization-repository:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Choose a repository name in the team organization
     review: reviewed
@@ -26641,6 +26884,7 @@ screens:
       compact-light: composed/starter-organization-repository-compact-light.webp
       compact-dark: composed/starter-organization-repository-compact-dark.webp
   starter-organization-repository-taken:
+    parity: { journey: app, region: content, reason: Prepare the application form and validate submitted values }
     page: app-new
     title: Choose another repository name
     review: reviewed
@@ -26895,6 +27139,7 @@ screens:
       compact-light: composed/managed-app-treeseed-previous-release-compact-light.webp
       compact-dark: composed/managed-app-treeseed-previous-release-compact-dark.webp
   managed-app-treeseed-release-verification:
+    parity: { journey: disclosure, region: page, reason: Expand release verification }
     page: marketplace-release
     title: TreeSeed · Release verification
     review: reviewed
@@ -27089,6 +27334,7 @@ screens:
       compact-light: composed/managed-app-treedx-previous-release-compact-light.webp
       compact-dark: composed/managed-app-treedx-previous-release-compact-dark.webp
   managed-app-treedx-release-verification:
+    parity: { journey: disclosure, region: page, reason: Expand release verification }
     page: marketplace-release
     title: TreeDX · Release verification
     review: reviewed
@@ -27453,6 +27699,7 @@ screens:
       compact-light: composed/managed-app-hosting-blocked-compact-light.webp
       compact-dark: composed/managed-app-hosting-blocked-compact-dark.webp
   managed-app-hosting-repair:
+    parity: { journey: credential, region: content, reason: Exercise the credential form using synthetic values }
     page: connection
     title: Railway · Internal Platfolio · Repair Railway connection
     review: reviewed

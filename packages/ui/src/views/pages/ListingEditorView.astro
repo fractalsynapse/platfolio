@@ -9,6 +9,11 @@ import { randomUUID } from 'node:crypto';
 import ListingFields from '@platfolio/ui/components/publishing/ListingFields.astro';
 
 interface Props {
+  hub?: boolean;
+  repository?: string;
+  composePath?: string;
+  connectedRepositories?: string[];
+  tags?: string[];
   listing: Success<Model['Listing']>;
   team: Model['Team'];
   teams: Array<Model['Team']>;
@@ -30,6 +35,11 @@ interface Props {
 }
 const {
   listing,
+  hub,
+  repository,
+  composePath = "compose.platfolio.yaml",
+  connectedRepositories = [],
+  tags = [],
   team,
   teams,
   base,
@@ -64,7 +74,7 @@ const {
     {canEdit && !edit && <a class="button secondary" href={editUrl}>Edit listing</a>}
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  {listing.data.status !== 'draft' && <nav class="workspace-actions" aria-label="Publishing sections">
+  {!hub && listing.data.status !== 'draft' && <nav class="workspace-actions" aria-label="Publishing sections">
     <a href={releaseList}>Listing</a>
     <a href={listingHref({ view: 'visibility' })} aria-current={decision === 'visibility' ? 'page' : undefined}>Listing visibility</a>
     <a href={listingHref({ view: 'coverage' })} aria-current={decision === 'coverage' ? 'page' : undefined}>Buyer coverage</a>
@@ -79,6 +89,43 @@ const {
       <ListingFields title={listing.data.title} slug={listing.data.slug} kind={listing.data.kind} summary={listing.data.summary} fixedSlug />
       <div class="workspace-actions"><button class="button primary" type="submit">Save listing</button></div>
     </form>
+  </section>}
+  {!edit && hub && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
+    <h2>New release from GitHub</h2>
+    <form class="workspace-form" method="get" action={releaseList}>
+      <label>Public repository<input name="repository" value={repository} placeholder="owner/repository" required maxlength="256" /></label>
+      <div class="workspace-actions"><button class="button secondary" type="submit">Find Git tags</button></div>
+    </form>
+    {repository && tags.length > 0 && <form class="workspace-form" method="post">
+      <input type="hidden" name="action" value="review-tagged-compose" />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Git tag<input name="tag" value={tags[0]} list="platform-release-tags" required maxlength="80" /></label>
+      <datalist id="platform-release-tags">{tags.map(tag => <option value={tag} />)}</datalist>
+      <label>Compose file<input name="composePath" value={composePath} required maxlength="300" /></label>
+      {listing.data.status === 'draft' && <label>Marketplace visibility<select name="visibility">
+        <option value="published">Public listing</option><option value="unlisted">Unlisted</option>
+      </select></label>}
+      <details>
+        <summary>Automatic publication</summary>
+        <p>Authorize one GitHub Actions workflow to publish future matching tags. Leave both fields empty to require review for each release.</p>
+        <label>Workflow file<input name="workflow" placeholder=".github/workflows/marketplace.yml" maxlength="300" /></label>
+        <label>Tag prefix<input name="tagPrefix" placeholder="v" maxlength="50" /></label>
+      </details>
+      <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
+      <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
+    </form>}
+  </section>}
+  {!edit && !hub && !deploymentId && connectedRepositories.length > 0 && <section class="workspace-block panel">
+    <h2>GitHub release tags</h2>
+    <form method="get" class="workspace-form" action={releaseList}>
+      <label>Connected repository<select name="repository">
+        {connectedRepositories.map(repo => <option value={repo} selected={repo === repository}>{repo}</option>)}
+      </select></label>
+      <div class="workspace-actions"><button class="button secondary" type="submit">Find Git tags</button></div>
+    </form>
+    {repository && tags.length > 0 && <ul class="workspace-list">
+      {tags.map(tag => <li><a href={'https://github.com/' + repository + '/tree/refs/tags/' + tag.split('/').map(encodeURIComponent).join('/')}>{tag}</a></li>)}
+    </ul>}
   </section>}
   {!edit && deploymentId && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
     <h2>New release</h2>
@@ -123,7 +170,7 @@ const {
       {release.status === 'draft' && <form method="post"><input type="hidden" name="draftReleaseId" value={release.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
         <button class="button secondary" type="submit">Review release</button></form>}
     </li>)}
-  </ul> : <p>{deploymentId ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
+  </ul> : <p>{(deploymentId || hub) ? 'No release drafts yet.' : 'Open a verified deployment and choose Create release to prepare the first release.'}</p>}
   {releases.data.nextCursor && <a href={listingHref({ cursor: releases.data.nextCursor })}>Next page</a>}
   </>}
   </>}

@@ -1,4 +1,5 @@
 import { expect,type Page } from '@playwright/test';
+import { attachScreenshot } from './ui-parity/ready.ts';
 
 export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   const product=page.frameLocator('#product');
@@ -24,6 +25,10 @@ export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   await expect(product.locator('.capture-image canvas')).toBeVisible();
   await zoom.click();
   await expect(zoom).toHaveAttribute('aria-pressed','false');
-  await product.getByRole('button',{name:'Attach screenshot'}).click();
-  await expect(widget.locator('[data-feedback-screenshot]')).toBeVisible();
+  // Reproduce a stalled main-thread encoder without introducing a timer.
+  // Only this disposable preview is affected. The dock must send a real PNG.
+  await product.locator('.capture-image canvas').evaluate(canvas => {
+    Object.defineProperty(canvas, 'toBlob', { value() {} });
+  });
+  await attachScreenshot(page, product);
 }

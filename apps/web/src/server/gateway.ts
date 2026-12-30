@@ -6,6 +6,7 @@ import { marketplaceDeploymentHref, type marketplaceSelection } from './marketpl
 type MarketplaceSelection = NonNullable<ReturnType<typeof marketplaceSelection>>;
 
 const team = '/dashboard/teams/[^/]+';
+const teamPublishing = new RegExp('^' + team + '/publishing(?:/[^/]+)?/?$');
 const routes: readonly [GatewayPlugin, RegExp][] = [
   ['notifications', /^\/dashboard\/(?:account\/)?notifications(?:\/|$)/],
   ['marketplace-hub', /^\/(marketplace|run-private)(\/|$)/],
@@ -36,7 +37,6 @@ export function composeWebGateway(env: NodeJS.ProcessEnv = process.env) {
   const hostApps = has('app-hosting');
   const requireSetup = has('workspace-setup');
   const runtimeIntegrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on';
-  const publishingEntry = new RegExp('^' + team + '/publishing/?$');
   const integrationEntry = new RegExp('^' + team + '/marketplace$');
   return {
     role,
@@ -45,7 +45,7 @@ export function composeWebGateway(env: NodeJS.ProcessEnv = process.env) {
     stagingCatalogCandidates: role === 'hub' && runtimeIntegrations && Boolean(env.PLATFOLIO_STAGING_CATALOG_POLICY),
     has,
     allows(path: string) {
-      if (publicMarketplace && publishingEntry.test(path)) return true;
+      if (teamPublishing.test(path)) return publicMarketplace || has('marketplace-spoke');
       if (runtimeIntegrations && role === 'hub' && integrationEntry.test(path)) return true;
       return routes.every(([plugin, pattern]) => !pattern.test(path) || has(plugin));
     },

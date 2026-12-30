@@ -24,6 +24,7 @@ export async function releasePage(Astro: AstroGlobal, checkoutPaused = false) {
       .GET('/platforms/{listingId}/releases', { params: { path: { listingId }, query: {} } })
       .catch(() => undefined),
   ]);
+  checkoutPaused ||= directory?.data?.checkoutPaused === true;
   const offers =
     directory?.data?.items.filter(
       (offer) => offer.releaseId === release.id || (checkoutPaused && !offer.releaseId),

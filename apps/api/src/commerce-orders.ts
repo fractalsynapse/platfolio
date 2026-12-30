@@ -45,7 +45,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 }
 
 type Schemas = components['schemas'];
-type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
+type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'canQuoteQuantity' | 'immediateFunding'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
 type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile' | 'canStartQuote'>;
 
 function checkoutRequestId(teamId: string, key: string) {
@@ -80,10 +80,15 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
   };
 
   const creditOfferId = development && 'development-' + development.projectId;
-  function creditQuote(quantity: number, at: Date): Schemas['DevelopmentCreditQuote'] | undefined {
-    if (!development?.quantityFor(quantity)) return;
-    return { paidCreditQuantity: quantity, unitAmountMinor: 50,
-      monthlyPrice: { amountMinor: 50 * quantity, currency: 'usd' }, effectiveAt: developmentCycle(at).cycleEnd };
+  function creditQuote(quantity: number, at: Date, firstPurchase = false): Schemas['DevelopmentCreditQuote'] | undefined {
+    if (!development?.canQuoteQuantity(quantity)) return;
+    const { cycleStart, cycleEnd } = developmentCycle(at);
+    const monthlyPrice = { amountMinor: 50 * quantity, currency: 'usd' };
+    const immediate = firstPurchase && development.immediateFunding;
+    return { paidCreditQuantity: quantity, unitAmountMinor: 50, monthlyPrice,
+      effectiveAt: immediate ? cycleStart : cycleEnd,
+      ...(immediate ? { initialPayment: { amount: monthlyPrice, periodEndsAt: cycleEnd, nextRenewalAt: cycleEnd } } : {}),
+    };
   }
 
   async function scopedSubscription(teamId: string, id: string) {
@@ -93,11 +98,14 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
   }
 
   async function projectInvoice(record: NonNullable<Awaited<ReturnType<typeof scopedSubscription>>>, invoice: DevelopmentPeriod): Promise<Schemas['OrderInvoice']> {
-    const recovery = await development?.recoverInvoice(record, invoice).catch(() => undefined);
+    const at = await development?.testClockTime(record).catch(() => undefined) ?? new Date();
+    const recovery = at.getTime() < Date.parse(invoice.cycleEnd)
+      ? await development?.recoverInvoice(record, invoice).catch(() => undefined) : undefined;
     return {
       id: invoice.invoiceRef, state: invoice.payment === 'unpaid' ? 'open' : invoice.payment,
       amount: { amountMinor: invoice.price.plan.amountMinor, currency: 'usd' },
       periodStartsAt: invoice.cycleStart, periodEndsAt: invoice.cycleEnd,
+      ...(invoice.late ? { creditFunding: 'reconciliation_required' as const } : {}),
       ...(recovery ? { paymentRecovery: { rel: 'pay_invoice', href: recovery } } : {}),
     };
   }
@@ -109,9 +117,9 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
     const at = await development.testClockTime(record) ?? new Date();
     const cycle = developmentCycle(at);
     const invoice = await context.store.getDevelopmentPeriod(teamId, record.projectId, cycle.cycleStart);
-    const paid = invoice?.subscriptionId === record.id && invoice.payment === 'paid';
+    const paid = invoice?.subscriptionId === record.id && invoice.payment === 'paid' && !invoice.late;
     const state = invoice?.subscriptionId === record.id && invoice.payment === 'refunded' ? 'refunded'
-      : paid ? 'fulfilled' : record.status === 'checkout' && record.sessionRef ? 'checkout_open'
+      : paid ? 'fulfilled' : record.status === 'checkout' && (record.sessionRef || record.initialInvoice?.invoiceRef) ? 'checkout_open'
         : record.status === 'past-due' ? 'failed' : record.status === 'canceled' ? 'expired' : 'pending';
     const price = { amountMinor: record.next.plan.amountMinor, currency: 'usd' };
     return { id: record.id, teamId, offerId: creditOfferId, offerRevision: 1, price, state,
@@ -134,7 +142,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       if (!await owner(teamId, personId)) return { status: 404 };
       if (creditOfferId && path.offerId === creditOfferId && development) {
         const at = new Date();
-        const quote = typeof query.paidCreditQuantity === 'number' && creditQuote(query.paidCreditQuantity, at);
+        const quote = typeof query.paidCreditQuantity === 'number' && creditQuote(query.paidCreditQuantity, at, true);
         if (!quote) return { status: 400 };
         const admitted = await context.store.readTeamPriority({ projectId: development.projectId, teamId, personId, now: at.toISOString() });
         if (!admitted) return { status: 404 };
@@ -188,7 +196,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const at = await development.testClockTime(record) ?? new Date();
       const cycle = developmentCycle(at);
       const current = await context.store.getDevelopmentPeriod(teamId, development.projectId, cycle.cycleStart);
-      const active = current?.subscriptionId === record.id && current.payment === 'paid';
+      const active = current?.subscriptionId === record.id && current.payment === 'paid' && !current.late;
       const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
         : !record.renews ? 'ending' : active || record.status === 'active' ? 'active' : 'pending';
       const renewal = record.next.unitQuantity ? await development.renewalTerms(record).catch(() => undefined) : undefined;
@@ -234,20 +242,22 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       if (input.paidCreditQuantity !== undefined || input.expectedCreditPeriodStart !== undefined) {
         const quantity = input.paidCreditQuantity;
         if (!development || !quantity || input.offerId !== creditOfferId || input.initialReleaseId || input.renewOrderId) return { status: 422 };
-        const quote = creditQuote(quantity, new Date());
+        const quote = creditQuote(quantity, new Date(), true);
         if (!quote || input.offerRevision !== 1 || quote.monthlyPrice.amountMinor !== input.expectedPrice.amountMinor ||
             quote.monthlyPrice.currency !== input.expectedPrice.currency || quote.effectiveAt !== input.expectedCreditPeriodStart) {
           return { status: 409, reason: 'Review the current credit quantity, price and effective period.' };
         }
         const requestId = checkoutRequestId(teamId, headers.get('Idempotency-Key')!);
-        const result = await development.begin(context.store, teamId, operator.person.id, { paidCreditQuantity: quantity, requestId });
+        const result = await development.begin(context.store, teamId, operator.person.id,
+          { paidCreditQuantity: quantity, requestId }, input.expectedCreditPeriodStart);
         if (result.status !== 200) return reject(result);
         const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
         const order = record?.scope === development.scope && await developmentOrder(teamId, record.id);
         if (!order || record?.next.unitQuantity !== quantity) return { status: 409, reason: 'Review the current development subscription.' };
         const value = result.body as { checkoutUrl?: string };
         const url = value.checkoutUrl ? URL.parse(value.checkoutUrl) : undefined;
-        if (url && (url.origin !== 'https://checkout.stripe.com' || url.username || url.password)) return { status: 503 };
+        const origin = record.initialInvoice ? 'https://invoice.stripe.com' : 'https://checkout.stripe.com';
+        if (url && (url.origin !== origin || url.username || url.password)) return { status: 503 };
         return { status: 200, body: { ...order, ...(url ? { checkout: { rel: 'checkout', href: url.href } } : {}) } };
       }
       const current = await offer(teamId, input.offerId);

@@ -129,9 +129,10 @@ function mountDock(panel: HTMLElement) {
     } else if (event.data?.type === 'platfolio-feedback-connected') {
       connected = true;
       connecting = false;
-      if (panel.dataset.captureIssue === 'unsupported')
+      const issue = panel.dataset.captureIssue ?? (supported ? undefined : navigator.mediaDevices ? 'unsupported' : 'unavailable');
+      if (issue === 'unsupported')
         notify('This browser cannot capture the page. Attach a file or continue with text.');
-      if (panel.dataset.captureIssue === 'unavailable')
+      if (issue === 'unavailable')
         notify('Capture is unavailable. Attach a file or continue with text.');
       sendScreenshot();
     } else if (event.data?.type === 'platfolio-feedback-retry') {

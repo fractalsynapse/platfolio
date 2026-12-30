@@ -7,12 +7,14 @@ import type { bindPrivateSetup } from './private-setup.ts';
 import type { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import type { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 import { bindOperatorReader } from './operator-reader.ts';
+import { listPublicPlatformTags } from '../../../packages/deployments/src/tagged-platform-release.ts';
 
 type Connection = components['schemas']['Connection'];
 
 export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, installationId: string,
   workspace: { connections: ReturnType<typeof workspaceConnections> | undefined } | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
-  railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>, server?: (teamId: string) => Promise<Connection | undefined>) {
+  railway: ReturnType<typeof bindSpokeRailwayConnection>, github: ReturnType<typeof bindSpokeGithubConnection>, server?: (teamId: string) => Promise<Connection | undefined>,
+  publicTags = false) {
   const { store } = context;
 
   async function visible(teamId: string, personId: string, id?: string): Promise<Connection[] | undefined> {
@@ -74,7 +76,7 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
     }),
     bindOperatorReader(contract, context, 'listGithubRepositoryTags', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
-      if (github?.teamId !== teamId) return { status: 404 };
+      if (!publicTags && github?.teamId !== teamId) return { status: 404 };
       const member = await store.getTeamMember(teamId, personId);
       if (!member.ok) return { status: 404 };
       if (member.value.role !== 'owner') return { status: 403 };
@@ -83,7 +85,9 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
       const cursor = scopedCursor(['github-tags', teamId, personId, repository.toLowerCase(), limit]);
       const page = typeof query.cursor === 'string' ? Number(cursor.decode(query.cursor)) : 1;
       if (!Number.isInteger(page) || page < 1 || page > 1000) throw new InvalidCursor();
-      const result = await github.listTags(repository, page, limit);
+      const publicPage = publicTags ? await listPublicPlatformTags(repository, page, limit).catch(() => undefined) : undefined;
+      const result = publicTags ? (publicPage ? { status: 200 as const, body: publicPage } : { status: 404 as const })
+        : await github!.listTags(repository, page, limit);
       if (result.status !== 200) return result;
       return { status: 200, body: { items: result.body.items,
         ...(result.body.hasNext ? { nextCursor: cursor.encode(String(page + 1)) } : {}) } };

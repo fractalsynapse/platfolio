@@ -1,5 +1,57 @@
 import { expect, type Page, type FrameLocator } from '@playwright/test';
 
+// The dock has just reopened and the embedded document can still be laying
+// out its attachments. Confirm focus before Enter and verify both sides of
+// the asynchronous handoff before recording an approval.
+export async function attachScreenshot(page: Page, product: Page | FrameLocator = page) {
+  // Observe the real postMessage transfer without replacing either endpoint.
+  // Keep only a digest of the synthetic preview outside the browser.
+  const approved = await product.locator('[data-capture-preview] canvas').evaluate(async (element) => {
+    const canvas = element as HTMLCanvasElement;
+    const { width, height } = canvas;
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+    const hash = await crypto.subtle.digest('SHA-256', pixels);
+    return { width, height, hash: Array.from(new Uint8Array(hash)) };
+  });
+  const widget = product.frameLocator('[data-dock-app=feedback]');
+  const received = await widget.locator('body').evaluateHandle(() => {
+    const packet: { image?: Blob } = {};
+    window.addEventListener('message', (event) => {
+      if (event.source === window.parent && event.data?.type === 'platfolio-feedback-screenshot')
+        packet.image = event.data.image;
+    });
+    return packet;
+  });
+  const attach = product.getByRole('button', { name: 'Attach screenshot', exact: true });
+  await attach.scrollIntoViewIfNeeded();
+  await expect(attach).toBeInViewport();
+  await attach.focus();
+  await expect(attach).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    product.locator('[data-feedback-dock] > [role=status]'),
+    'The dock must finish encoding the approved capture',
+  ).toHaveText('Redacted screenshot ready for your report.');
+  await expect(product.locator('[data-capture-preview]')).toBeHidden();
+  await expect(
+    widget.locator('[data-feedback-screenshot]'),
+    'The feedback document must confirm the screenshot attachment',
+  ).toBeVisible();
+  const attached = await received.evaluate(async ({ image }) => {
+    if (!(image instanceof Blob) || image.type !== 'image/png') throw Error('Missing screenshot PNG');
+    const bitmap = await createImageBitmap(image);
+    const { width, height } = bitmap;
+    const context = new OffscreenCanvas(width, height).getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const hash = await crypto.subtle.digest('SHA-256', pixels);
+    return { width, height, hash: Array.from(new Uint8Array(hash)) };
+  });
+  await received.dispose();
+  expect(attached, 'The attached PNG must preserve every reviewed pixel').toEqual(approved);
+}
+
 // Await user-visible outcomes, including secondary documents and asynchronous
 // operations. Equal blank frames or two spinners must not count as a match.
 export async function feedbackReady(page: Page, scenario: string) {
@@ -30,6 +82,14 @@ export async function feedbackReady(page: Page, scenario: string) {
 }
 
 export async function settledInputs(page: Page, scenario: string) {
+  if (scenario === 'priorities-edit') {
+    const allocation = page.locator('input[name=guided-custom-domains]');
+    await expect(allocation).toHaveValue('7');
+    await expect(allocation).toBeFocused();
+    await expect(allocation).toBeInViewport();
+  }
+  if (scenario === 'admin-key-issued') await page.locator('#new-key').waitFor();
+  if (scenario === 'commerce-development-contributor') await expect(page.locator('#contributor')).toBeInViewport();
   if (scenario.startsWith('search-')) {
     const target =
       scenario === 'search-unavailable' || scenario === 'search-no-results'

@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.52
+version: 0.1.54
 governance:
   state: versioned
   initialApproval:
@@ -809,9 +809,9 @@ routes:
     parent: team
     role: hub
     access: team_member
-    operations: [ listHubPublishing, listIntegrationSubmissions, submitIntegrationPackage, getIntegrationSubmission ]
-    description: The hub shows what the team has published. Repository authorizations, drafts, and workflows
-      live on the publisher spoke.
+    operations: [ listHubPublishing, listPublishingListings, createListing, listIntegrationSubmissions, submitIntegrationPackage, getIntegrationSubmission ]
+    description: Team owners manage listings and review portable recipes from a public Git tag.
+      Team members open the published Platforms releases. The Integrations tab is available when enabled.
   orders:
     label: Orders
     path: /dashboard/teams/{teamSlug}/orders
@@ -830,16 +830,18 @@ routes:
     feature: commerce
     continuation: The provider return resolves the buyer team and order on the hub. Fulfillment uses provider-confirmed evidence.
     description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
-      the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
+      the next charge separately. Ending coverage preserves acquired versions for running and recovery.
+      Cancelling renewal is a reviewed change. An eligible unpaid invoice
       opens its own payment recovery across a verified provider handoff.
   subscriptions:
-    label: Development subscriptions
+    label: Priority credits
     path: /dashboard/teams/{teamSlug}/development
     parent: team
     role: hub
     access: team_owner
-    description: Show free and invoice-funded credits, current and next paid quantity, invoice status,
-      and scoped recovery. Quote recurring additions at the approved per-credit price.
+    description: Show free and invoice-funded priority credits, available balance, current and next paid
+      quantity, and scoped invoice recovery. An immediate first-payment quote shows the charge due now,
+      the credit period end, and the next renewal. Confirmed payment funds the current period.
     operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
     feature: commerce
   seller:
@@ -1092,7 +1094,7 @@ routes:
     label: Listing and releases
     path: /dashboard/teams/{teamSlug}/publishing/{listingId}
     parent: publishing
-    role: spoke
+    role: both
     access: team_owner
     operations:
       [
@@ -1105,7 +1107,8 @@ routes:
         planListingVisibility,
         planCoverage
       ]
-    description: For hosted releases, derive the package from the verified deployment. A file-based Server
+    description: On the hub, derive hosted releases from the exact public Git tag, Compose and verified images.
+      On the spoke, derive the package from the verified deployment. A file-based Server
       fleet deployment requires a version and hub registry delivery. Review the
       release access, copied or upstream image delivery, and generated Compose before publication. The hub
       checks the enrolled publisher before it accepts a maintenance release. New Git tags can

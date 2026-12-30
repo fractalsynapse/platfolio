@@ -12,6 +12,13 @@ h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px}
 small{display:block;color:#475f69;margin-top:3px}
 header small{color:#c4dadf}
+#review{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+#review button{flex:1 1 160px;min-height:75px;text-align:left;padding:10px 16px}
+#review b{display:block;font-size:22px}
+#review button:last-child:not(:hover){background:#fff5eb;color:#80391a;border-color:#deb595}
+#review:empty{display:none}
+.audit{padding:10px 14px;background:#eef5f6;border-radius:6px}
+.audit p{margin:6px 0}
 main{margin:auto;width:92%;max-width:1580px}
 a{color:#096174}
 nav,form,.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
@@ -22,7 +29,7 @@ button:hover,button[aria-pressed=true]{background:var(--ink);color:white}
 details{background:white;border:1px solid var(--edge);border-radius:6px;margin:6px 0;padding:12px;overflow-wrap:anywhere}
 summary{font-weight:600}
 code,pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
-mark{border-radius:4px;padding:3px 6px;margin-right:7px;background:#fff1d4;color:#753400;font-size:13px}
+mark{display:inline-block;margin-bottom:4px;border-radius:4px;padding:3px 6px;margin-right:7px;background:#fff1d4;color:#753400;font-size:13px}
 .good{background:#d8f4e9;color:#25493d}
 table{width:100%;text-align:left;table-layout:fixed;border-collapse:collapse;background:white}
 td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -39,6 +46,7 @@ td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-s
 </style>
 <header><h1>Platfolio · UI parity</h1><div id="overview"></div><small id="revision"></small></header>
 <main>
+<section id="review" aria-label="Review outcomes"></section>
 <nav id="tabs"></nav>
 <form id="filters">
 <select aria-label="Workflow" id="flow"><option value="">All workflows</option></select>
@@ -50,7 +58,7 @@ td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-s
 </form>
 <p id="note"></p>
 <div class="row"><strong id="count" aria-live="polite"></strong> ·
-<a href="screens.csv">Screens CSV</a> · <a href="comparisons.csv">Comparisons CSV</a> · <a href="source.csv">Source CSV</a> · <a href="report.json">JSON</a></div>
+<a href="fixture-review.csv">Declared tasks CSV</a> · <a href="screens.csv">Screens CSV</a> · <a href="comparisons.csv">Comparisons CSV</a> · <a href="source.csv">Source CSV</a> · <a href="report.json">JSON</a></div>
 <div id="rows"></div><button id="more">Show more</button>
 </main>
 <dialog id="compare" aria-labelledby="caption" class="fit">
@@ -66,7 +74,7 @@ const mark=(value,good)=>'<mark class="'+(good?'good':'')+'">'+esc(value)+'</mar
 const {screens,pairs,findings,summary}=data;
 const added=new Set(data.debt.added);
 const byId=new Map(screens.map(s=>[s.id,s]));
-const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[])].map(v=>[v.label,v])));
+const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[]),...(s.journey?.results??[])].map(v=>[v.label,v])));
 const options=(id,values)=>values.forEach(v=>el(id).add(new Option(v,v)));
 const distinct=values=>[...new Set(values)].sort();
 for(const [key,value] of Object.entries(data.workflows))el('flow').add(new Option(key+' · '+value,key));
@@ -77,11 +85,16 @@ for(const p of pairs){
 }
 options('component',distinct(pairs.flatMap(p=>p.deps).filter(f=>/\.(astro|tsx|css)$/.test(f))).map(f=>f));
 el('revision').textContent=summary.revision+' · '+data.revisions.label;
-el('overview').textContent=summary.peers+' file pairs · '+summary.treeErrors+' tree differences · '+summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
-if(summary.comparisons)el('overview').textContent+=' · State parity '+Object.entries(summary.parity).map(([name,n])=>n+' '+name).join(', ');
+el('overview').textContent=summary.peers+' file pairs · '+summary.localTreeErrors+' local file differences · '+summary.revisionErrors+' blocking revision findings · '+summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
+if(summary.browser){
+  el('overview').textContent+=' · Equivalent inputs '+Object.entries(summary.parity).map(([name,n])=>n+' '+name).join(', ');
+  const totals=summary.disposition;
+  const categories=[['Initial matches','Initial matches',totals.entry],['Declared tasks','Declared tasks',Object.values(summary.declared).reduce((a,b)=>a+b,0)],['Verified fixtures','Verified fixtures',totals.fixture],['Needs resolution','Needs resolution',summary.unresolved]];
+  el('review').innerHTML=categories.map(([filter,label,n])=>'<button data-filter="'+filter+'"><b>'+Number(n||0).toLocaleString('en-US')+'</b>'+label+'</button>').join('');
+}
 const tabs=['Screens','Page files','Handlers','Source','Assets'];
 const hints=[
-  'Direct matches use ordinary entry. Controls indicate browser replay. Inputs indicate the same web pages in an isolated build with simulated data or display capture. These checks do not establish live availability. The original comparisons remain below. Initializer rows matched without the preview setup script. Different rows still differed in that second run. Seeded screens include simulated decisions or a notification on arrival. Differences include fixture effects. Open a screen for all six comparisons and any additional interaction.',
+  'A fixture passes when the base pages match and independent actions in the ordinary web build reproduce the preview. Named exceptions require a separate comparison. Controls and inputs describe rendering tests only. Open any screen to inspect the original observations.',
   'The entire page tree is checked for missing, extra and misplaced paths. Astro handlers must match after rebasing relative imports. Endpoints must export the same HTTP methods. Service behavior is simulated in design.',
   'Equivalent handlers have matching presentation trees. Keycloak compares a real theme rendering with its offline example. External application documents are tracked separately from their operator routes.',
   'Existing debt remains visible. Review items are candidates for inspection. A source location shared by both builds can violate ownership without changing any pixels.',
@@ -93,7 +106,7 @@ function choose(name){
   el('tabs').innerHTML=tabs.map(t=>'<button aria-pressed="'+(t===name)+'" data-tab="'+t+'">'+t+'</button>').join('');
   el('note').textContent=hints[tabs.indexOf(tab)];
   el('rule').innerHTML='<option value="">All outcomes</option>';
-  options('rule',tab==='Screens'?['Has differences','Pixel difference',...distinct(screens.map(s=>'Parity · '+s.parity)),...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
+  options('rule',tab==='Screens'?['Has differences','Declared tasks','Additional cases','Initial matches','Verified fixtures','Needs resolution','Pixel difference',...distinct(screens.map(s=>'Verdict · '+s.assessment.verdict)),...distinct(screens.filter(s=>s.policy).map(s=>'Task · '+s.policy.journey)),...distinct(screens.map(s=>'Rendering · '+s.parity)),...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
     tab==='Handlers'?distinct(pairs.map(p=>p.mode)):tab==='Source'?['New','error','review',...distinct(findings.map(f=>f.rule))]:[]);
   render();
 }
@@ -101,9 +114,16 @@ function expand(title,body){return '<details><summary>'+title+'</summary>'+body+
 function screen(s){
   const route=s.probe?'Parent fixture':'Viewer';
   const example=s.example?'<p><code>'+esc(s.example.path)+' · '+esc(s.example.field)+'</code><br>'+esc(s.example.web)+' → '+esc(s.example.design)+'</p>':'';
-  return expand(mark('Parity · '+s.parity,['direct','controls','inputs'].includes(s.parity))+mark('Entry · '+s.status,s.status==='match')+(s.proposed?mark('proposal'):'')+esc(s.title)+'<small>'+esc(s.workflows.join(', ')+' · '+s.id+' · '+s.changed+'/'+s.variants.length+' changed')+'</small>',
-    '<p><a href="http://127.0.0.1:4328/viewer#'+esc(s.hash)+'">'+route+'</a> · '+esc(s.url)+' · '+esc(s.scenario)+'</p><code>'+esc(s.web)+'<br>'+esc(s.design)+'</code><p>'+esc([...s.notes,...(s.replay?.notes??[]),...s.errors].join(' · '))+'</p>'+example+[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[])].map(v=>
-    '<details><summary>'+esc((v.label.startsWith(s.id+'-state-')?'Matched inputs · ':v.label.startsWith(s.id+'-control-')?'Control · ':'')+v.width+' · '+v.theme+' · '+v.state+' · '+v.changed+' changed pixels · '+v.examples.length+' example fields')+'</summary>'+
+  const task=s.policy;
+  const repeat=s.repeats?'<p>Entry repeats · '+s.repeats.map((r,i)=>'<a href="repeat-'+(i+1)+'/screens/'+esc(s.id)+'.json">'+esc(r.status)+'</a>').join(' · ')+'</p>':'';
+  const remaining=s.journey&&s.remaining?'<p>Remaining difference · '+esc(s.remaining.field)+' · <code>'+esc(s.remaining.path)+'</code></p><table><tr><th>Web</th><th>Design</th></tr><tr><td>'+esc(s.remaining.web)+'</td><td>'+esc(s.remaining.design)+'</td></tr></table>':'';
+  const review=repeat+remaining+'<div class="audit"><b>'+esc(s.assessment.explanation)+'</b>'+
+    (s.resultTeam?'<p>Saved result · '+esc(s.resultTeam)+' · '+esc(s.resultSteps?.join(' → ') || 'No return evidence')+'</p><p>The originating transaction is a fixture. This check verifies authenticated readback.</p>':'')+
+    (task?'<p>Declared task · '+esc(task.journey+' in '+task.region+' · '+task.reason)+(task.exception?' · '+esc(task.exception):'')+'</p>':'')+
+    (s.journey?'<p>Journey evidence · '+esc(s.journey.steps?.join(' → '))+'</p><p>'+esc(s.journey.notes.join(' · '))+'</p><pre>'+esc(s.journey.errors.join(' · '))+'</pre>':'')+'</div>';
+  return expand(mark(s.assessment.verdict,['fixture','entry'].includes(s.assessment.disposition))+mark('Rendering · '+s.parity,s.parity==='direct')+mark('Entry · '+s.status,s.status==='match')+(s.proposed?mark('proposal'):'')+esc(s.title)+'<small>'+esc(s.workflows.join(', ')+' · '+s.id+' · '+s.changed+'/'+s.variants.length+' changed')+'</small>',
+    review+'<p><a href="http://127.0.0.1:4328/viewer#'+esc(s.hash)+'">'+route+'</a> · '+esc(s.url)+' · '+esc(s.scenario)+'</p><code>'+esc(s.web)+'<br>'+esc(s.design)+'</code><p>'+esc([...s.notes,...(s.replay?.notes??[]),...s.errors].join(' · '))+'</p>'+example+[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[]),...(s.journey?.results??[])].map(v=>
+    '<details><summary>'+esc((v.label.startsWith(s.id+'-journey-')?(v.state==='isolated'?'Exception isolated · ':'Independent web journey · '):v.label.startsWith(s.id+'-state-')?'Matched inputs · ':v.label.startsWith(s.id+'-control-')?'Control · ':'')+v.width+' · '+v.theme+' · '+v.state+' · '+v.changed+' changed pixels · '+v.examples.length+' example fields')+'</summary>'+
     (v.changed?'<button data-compare="'+esc(v.label)+'">Compare images</button> ':'')+
     (v.examples.length?'<a href="details/'+esc(v.label)+'.json">All node differences</a><p>'+esc(JSON.stringify(v.counts))+'</p><table><tr><th>Path and field</th><th>Web</th><th>Design</th></tr>'+
     v.examples.map(x=>'<tr><td>'+esc(x.path+' · '+x.field)+'</td><td>'+esc(x.web)+'</td><td>'+esc(x.design)+'</td></tr>').join('')+'</table>':'')+'</details>').join(''));
@@ -131,8 +151,8 @@ function render(more=false){
   const relevant=file=>!page&&!flow&&!component||files.has(file);
   let list,format;
   if(tab==='Screens'){
-    list=subset.filter(s=>(!rule||rule==='Parity · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
-      match([s.id,s.title,s.url,s.scenario,s.web,s.design,...s.fields,...s.notes,...(s.replay?.notes??[]),...s.errors].join(' ')));
+    list=subset.filter(s=>(!rule||rule==='Declared tasks'&&!s.probe&&s.policy||rule==='Additional cases'&&!s.probe&&!s.policy&&s.assessment.disposition==='resolve'||rule==='Initial matches'&&!s.probe&&s.assessment.disposition==='entry'||rule==='Needs resolution'&&s.assessment.disposition==='resolve'||rule==='Verified fixtures'&&!s.probe&&s.assessment.disposition==='fixture'||rule==='Verdict · '+s.assessment.verdict||rule==='Task · '+s.policy?.journey||rule==='Rendering · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&!s.probe&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
+      match([s.id,s.title,s.url,s.scenario,s.web,s.design,s.policy?.reason,s.policy?.exception,s.assessment.verdict,s.assessment.explanation,...(s.journey?.errors??[]),...s.fields,...s.notes,...(s.replay?.notes??[]),...s.errors].join(' ')));
     format=screen;
   }else if(tab==='Page files'){
     const entries=data.tree.pairs.map(p=>({...p,issue:data.tree.issues.find(i=>i.file===p.design)}));
@@ -154,7 +174,7 @@ function render(more=false){
     list=Object.entries(data.assets).filter(([file])=>relevant(file)&&match(file));format=([file,hash])=>'<p>'+esc(file)+'<br><code>'+esc(hash)+'</code></p>';
   }
   el('rows').innerHTML=list.slice(0,limit).map(format).join('');
-  el('count').textContent=list.length+' results';
+  el('count').textContent=list.length+(list.length===1?' result':' results');
   el('more').hidden=list.length<=limit;
 }
 el('tabs').onclick=e=>{if(e.target.dataset.tab)choose(e.target.dataset.tab)};
@@ -177,6 +197,21 @@ el('rows').onclick=e=>{
 for(const [from,to] of [['left','right'],['right','left']]){
   el(from).onscroll=()=>{if(el(from).matches(':hover, :focus-within'))el(to).scrollTo(el(from).scrollLeft,el(from).scrollTop)};
 }
-choose(summary.comparisons?'Screens':'Source');
+function review(filter){
+  el('filters').reset();
+  choose('Screens');
+  el('rule').value=filter;
+  render();
+}
+el('review').onclick=e=>{
+  const button=e.target.closest('[data-filter]');
+  if(button)review(button.dataset.filter);
+};
+choose(summary.browser?'Screens':'Source');
+if(summary.browser&&location.hash==='#differences')review('Has differences');
+if(summary.browser&&location.hash==='#declared')review('Declared tasks');
+if(summary.browser&&location.hash==='#resolve')review('Needs resolution');
+const verdict=location.hash.match(/^#verdict-([a-z-]+)$/)?.[1];
+if(summary.browser&&verdict&&Object.hasOwn(summary.assessment,verdict))review('Verdict · '+verdict);
 </script>
 </html>

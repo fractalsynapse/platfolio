@@ -1,5 +1,5 @@
-import { outcomes } from '@platfolio/ui/content/outcomes.ts';
-import type { World } from '../../../fixtures/entities/world.ts';
+import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
+import type { World } from './world.ts';
 
 // The entry point can represent the return from an earlier action. Read the
 // affected record, and do not replay that result on later writes or other pages.

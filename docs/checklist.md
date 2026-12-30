@@ -2213,6 +2213,45 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
   - [x] Accept Stripe’s scheduled or pending automatic payout as provider evidence. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
   - [x] Verify Platfolio’s Connect event handling, exact sale matching and replay through the local product gateway with PostgreSQL and fixture provider responses. [Payout integration evidence](#platfolio-payout-integration)
 
+### Subscription behavior acceptance
+
+The rollout remains pending staging and production acceptance. Prior staging and
+live pilot results remain recorded below. [Subscription design](../design/reference/24-production-commerce-rollout.md#subscription-design)
+
+The local PostgreSQL gateway tests verified the current UTC quote, buyer scope,
+lost Stripe response recovery, one signed invoice grant, stale ballot rejection,
+and a 125-credit ballot saved against the resulting 150-credit budget. The platform
+test created one reusable Stripe product and recurring price through offer approval
+and used that price at checkout. A failed renewal preserved the paid-through date.
+Recovery and refund replay preserved the same receipt. The gateway tests simulated
+provider responses. Separately, the existing Stripe sandbox produced an open $1
+invoice for two current-month units with the subscription anchored at the next UTC
+month. That provider request verified the payment handoff and dates, and its
+disposable customer was removed without a charge.
+
+- [ ] **Immediate priority-credit funding.** From the team menu, purchase 50 credits
+  mid-month in the existing Stripe sandbox. Verify $25 due now, the UTC expiry, and
+  the next charge and date in the review. Pending or failed payment leaves the
+  100-credit free allowance. Verified first payment yields 150 total in the same
+  month. Allocate a vote and reserve support credits from the paid units through the
+  normal UI and confirm one shared balance. Replay the signed event and retry the
+  checkout after a lost return. Confirm one invoice, one grant, and no duplicate charge.
+- [ ] **Credit rollover and renewal.** Requote a current-month review after UTC
+  rollover. A late payment for the old month stays in reconciliation. Use the same
+  invoice to recover a failure while the period is open. Verify a single next-month
+  renewal at the reviewed quantity, cancellation through the funded period, and
+  invoice-specific refund reversals that leave free units and unrelated invoices intact.
+- [ ] **Platform subscription and retained recovery.** Publish and activate a reviewed
+  recurring offer through Platfolio. Verify a reusable Stripe product and price and
+  a single exact first receipt after signed payment and read-back. Acquire a successor
+  while covered. Stop renewal and advance beyond the paid-through date. Confirm the
+  running deployment, both acquired version receipts, and their exact digests remain.
+  Restore an acquired version with representative data from the buyer's verified
+  retained copy while the hub is unavailable. Deny an eligible paid version the team
+  never acquired after coverage expires. Verify invoice failure and replay preserve
+  the same receipt and deployment pin, and that the one-time pilot receipt keeps its
+  original terms.
+
 ### Team priority credits acceptance
 
 **Local implementation evidence.** A disposable PostgreSQL schema advanced from version 084 with an
@@ -2287,7 +2326,7 @@ source filter independently.
 - [ ] **TC.2 · Dock and evidence** Exercise Platfolio and the approved Starter Web target on desktop and compact. Open Feedback with an active modal, nested popover, scrolled host viewport and unsaved edit. Verify the dock never covers the host, the host viewport dimensions and instance stay stable, and focus, keyboard shortcuts, uploads and navigation stay scoped. Close and reopen with the host intact. Capture the viewport as it appeared before focus moved. Compare unmasked pixels to the reference, inspect the flattened mandatory and optional masks at full size, and verify the original pixels and mask-underlying values never reach the feedback frame or network. Test discard, unsupported capture, multi-file selection, policy rejection, upload retry and removal, attachment ID scope, retry without duplicates and a text-only report.
 - [ ] **TC.2 · Native integration** Enter proposals, priorities, subscriptions, invoice review and publisher support through existing Platfolio navigation on desktop and compact. Verify shared shells, authentication, team/project context and return paths on direct entry and linked detail. Verify Feedback, Drafts, Technical review and Agent stay under the publisher's existing Support navigation. Disable the worker and verify humans can still triage and review inside Platfolio. Verify the one feedback iframe mounts in Platfolio and Starter Web without moving the native Platfolio site into the iframe.
 - [ ] **TC.3** Verify severity, bounded boost, stable age order and worker claim/retry. Check disabled or unavailable worker and hub, response evidence, concurrent refund, conversion and merged targets. Verify one reporter can follow the issue, PR and approved release or a local resolution. Repeat with approved Starter Web.
-- [ ] **TC.4** Use Stripe sandbox evidence and its test clock for 50 credits at $25, next-cycle quantity changes, stop/resume, failed-invoice recovery, late payment and partial/full refund. Show exactly one grant and an actual UI spend. Check duplicate and out-of-order events, wrong mode/account, free-funding isolation and contributor recognition from net paid units.
+- [ ] **TC.4** Use Stripe sandbox evidence to prove immediate first funding, next-cycle quantity changes, stop/resume, failed-invoice recovery, late payment, and partial/full refund. Show exactly one grant and an actual UI spend. Check duplicate and out-of-order events, wrong mode/account, free-funding isolation, and contributor recognition from net paid units. [Subscription behavior acceptance](#subscription-behavior-acceptance)
 - [ ] **TC.5** Verify the exact candidate in isolated Compose and on existing approved staging targets. Record review reference, build, ledger and provider read-back, report-to-release evidence, and production payments off. Keep prototype results separate from local and hosted acceptance.
 
 #### Hosted feedback and commerce evidence

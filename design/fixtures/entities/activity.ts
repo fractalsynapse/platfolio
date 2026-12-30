@@ -1,3 +1,4 @@
+import {receipt} from './receipt.ts';
 import type { World } from './world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { history } from './deployments.ts';
@@ -5,6 +6,8 @@ import { history } from './deployments.ts';
 // Filter by event category here. The shared web adapter applies the app and environment filters.
 export function activity(w: World, team: Model['Team'], type: string | null) {
   const events: Model['Event'][] = [];
+  const event=receipt(w);
+  if (event?.target.teamId===team.id) events.push(event);
   const origin = w.installation.origin;
   const teamPath = origin + '/dashboard/teams/' + team.slug;
   const change = w.change;

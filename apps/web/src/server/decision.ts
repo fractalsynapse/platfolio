@@ -1,0 +1,63 @@
+import type { components } from '@platfolio/api-contract/product-types';
+import { randomUUID } from 'node:crypto';
+import { safeDestination } from './session.ts';
+import type { PageInputs } from './page-inputs.d.ts';
+
+type Model = components['schemas'];
+type Decision = NonNullable<PageInputs['review']>['decision'];
+
+// Only join records returned by the authenticated client for this exact plan.
+export function decisionRecord(
+  plan: Model['Plan'],
+  job: Model['Operation'] | undefined,
+  team: Model['Team'],
+  teams: Model['Team'][],
+  progress: boolean,
+  error?: string,
+): Decision | undefined {
+  const decision = plan.decision;
+  if (!decision || plan.scope.teamId !== team.id || (progress && !job?.decisionSubject)) return;
+  if (
+    job &&
+    (job.planId !== plan.id ||
+      job.id !== decision.operationId ||
+      job.action !== plan.action ||
+      job.scope.teamId !== team.id ||
+      job.scope.installationId !== plan.scope.installationId ||
+      job.scope.appId !== plan.scope.appId ||
+      job.scope.environment !== plan.scope.environment ||
+      job.scope.spokeId !== plan.scope.spokeId)
+  )
+    return;
+  const title = progress ? job!.decisionSubject! : decision.subject;
+  const retry = decision.requester
+    ? 'Retry readiness check'
+    : plan.action === 'retain_release'
+      ? 'Resume registry copy'
+      : job?.state === 'waiting'
+        ? 'Check again'
+        : 'Retry verification';
+  return {
+    team,
+    teams,
+    record: {
+      title,
+      description: decision.target,
+      plan,
+      operation: job,
+      progress,
+      error,
+      requestKey: randomUUID(),
+      agent: decision.requester,
+      approved: decision.approved,
+      note: decision.instruction,
+      submit: decision.intent,
+      retry,
+      readOnly: team.role !== 'owner' ? 'Only a team owner can approve this request.' : undefined,
+      cancel: safeDestination(
+        decision.returnPath ?? null,
+        '/dashboard/teams/' + encodeURIComponent(team.slug),
+      ),
+    },
+  };
+}

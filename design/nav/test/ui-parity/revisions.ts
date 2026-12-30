@@ -38,8 +38,8 @@ export function comparePaths(
     if (!designMode) problems.push('Missing from committed design pages');
     if (!refMode) problems.push('Absent from reference web pages');
     if (!working.has(path)) problems.push('No local file pair');
-    for (const file of [web + path, nav + path])
-      if (changed.has(file)) problems.push('Uncommitted handler ' + file);
+    const pending = [web + path, nav + path].filter((file) => changed.has(file));
+    for (const file of pending) problems.push('Uncommitted handler ' + file);
     if ([webMode, designMode, refMode].some((mode) => mode && !/^100(644|755)$/.test(mode)))
       problems.push('Expected a regular file');
     if (webMode && designMode && refMode && (webMode !== designMode || webMode !== refMode))
@@ -50,9 +50,19 @@ export function comparePaths(
       design: designMode,
       reference: refMode,
       working: working.has(path),
+      pending,
+      inventoryMismatch: problems.length > pending.length,
       problems,
     };
   });
+}
+
+export function revisionCounts(rows: ReturnType<typeof comparePaths>) {
+  return {
+    inventoryMismatches: rows.filter((row) => row.inventoryMismatch).length,
+    uncommittedPaths: rows.filter((row) => row.pending.length).length,
+    uncommittedFiles: rows.reduce((total, row) => total + row.pending.length, 0),
+  };
 }
 
 export function pageRevisions(pairs: { web: string }[], against?: string) {
@@ -64,7 +74,10 @@ export function pageRevisions(pairs: { web: string }[], against?: string) {
   const expected = against ? inventory(reference, web) : product;
   if (!expected.size) throw Error('No web page tree at ' + (against ?? 'HEAD'));
   const changed = new Set(
-    against ? git('diff', '--name-only', '-z', head, '--', web, nav).split('\0').filter(Boolean) : [],
+    [
+      git('diff', '--name-only', '-z', head, '--', web, nav),
+      git('ls-files', '--others', '--exclude-standard', '-z', '--', web, nav),
+    ].flatMap((paths) => paths.split('\0').filter(Boolean)),
   );
   const rows = comparePaths(
     product,
@@ -74,6 +87,7 @@ export function pageRevisions(pairs: { web: string }[], against?: string) {
     changed,
   );
   const differences = rows.filter((row) => row.problems.length);
+  const counts = revisionCounts(rows);
   const label =
     branch +
     '@' +
@@ -89,7 +103,22 @@ export function pageRevisions(pairs: { web: string }[], against?: string) {
     ' · ' +
     expected.size +
     ' reference web files · ' +
-    differences.length +
-    ' page file differences';
-  return { head, branch, against: against ?? 'HEAD', reference, label, rows, differences };
+    counts.inventoryMismatches +
+    ' path or mode discrepancies · ' +
+    counts.uncommittedPaths +
+    ' paths with uncommitted edits (' +
+    counts.uncommittedFiles +
+    ' files) · ' +
+    (against ? 'strict revision gate' : 'local check, revision findings advisory');
+  return {
+    head,
+    branch,
+    against: against ?? 'HEAD',
+    reference,
+    label,
+    rows,
+    differences,
+    counts,
+    strict: !!against,
+  };
 }

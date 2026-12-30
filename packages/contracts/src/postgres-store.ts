@@ -9,8 +9,8 @@ import { postgresMarketplacePairing } from './postgres-marketplace-pairing.ts';
 import { nextCoverageGrant, publisherCoverage, type CoverageChange, type CoverageResult, type CoverageScope } from './marketplace-coverage.ts';
 import { readMarketplaceBuyerCoverage, readMarketplaceCoverageGrant, saveMarketplaceCoverageGrant } from './postgres-marketplace-coverage.ts';
 import { marketplaceListingAvailability, changeMarketplaceListingAvailability, lockMarketplaceListingVisibility } from './postgres-listing-availability.ts';
-import { recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
-import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
+import { recordApprovedHubMarketplacePublication, recordApprovedMarketplacePublication } from './postgres-approved-publication.ts';
+import type { ApprovedHubMarketplacePublication, ApprovedHubMarketplaceSelection, TaggedComposeAutomation, ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, mergeAppEnvironmentWrite, type AppEnvironmentCreate,
@@ -604,25 +604,26 @@ export class PostgresStore implements Store {
     const { rows: [row] } = await client.query<{ revision: number | null; allocations: ProposalBallotInput['allocations'] | null; shortlist: string[]; reserved: number; consumed: number;
       converted: number; convertedAllocations: ProposalBallotInput['allocations']; paidCapacity: number; supportPaid: number; paidAllocations: FundedVote[] | null }>(`
       SELECT b.revision, b.allocations, b.paid_allocations AS "paidAllocations",
-        COALESCE((d.record ->> 'netPaidCredits')::integer, 0) AS "paidCapacity", ARRAY(
+        CASE WHEN d.record ->> 'late' = 'true' THEN 0
+          ELSE COALESCE((d.record ->> 'netPaidCredits')::integer, 0) END AS "paidCapacity", ARRAY(
         SELECT proposal_id::text FROM ${this.q('team_priority_shortlists')} s
-        WHERE s.project_id=e.project_id AND s.team_id=e.team_id ORDER BY proposal_id
+        WHERE s.project_id=p.project_id AND s.team_id=$2 ORDER BY proposal_id
       ) AS shortlist, (
         SELECT coalesce(jsonb_agg(jsonb_build_object('proposalId', proposal_id, 'credits', units) ORDER BY proposal_id), '[]'::jsonb)
         FROM (
           SELECT proposal_id, sum(credits-reversed_units) units
           FROM ${this.q('priority_credit_support')} r
-          WHERE r.project_id=e.project_id AND r.team_id=e.team_id AND r.cycle_start=$5
+          WHERE r.project_id=p.project_id AND r.team_id=$2 AND r.cycle_start=$5
             AND r.state='converted' AND r.reversed_units < r.credits
           GROUP BY proposal_id
         ) converted
       ) AS "convertedAllocations", support.reserved, support.consumed, support.converted, support.paid AS "supportPaid"
-      FROM ${this.q('team_priority_enrollments')} e
-      JOIN ${this.q('priority_credit_programs')} p USING (project_id)
-      JOIN ${this.q('team_members')} m ON m.team_id=e.team_id AND m.person_id=$3 AND m.role='owner'
-      LEFT JOIN ${this.q('team_priority_periods')} b ON b.project_id=e.project_id
-        AND b.team_id=e.team_id AND b.cycle_start=$5
-      LEFT JOIN ${this.q('development_periods')} d ON d.team_id=e.team_id AND d.project_id=e.project_id
+      FROM ${this.q('priority_credit_programs')} p
+      JOIN ${this.q('team_members')} m ON m.team_id=$2 AND m.person_id=$3 AND m.role='owner'
+      LEFT JOIN ${this.q('team_priority_enrollments')} e ON e.project_id=p.project_id AND e.team_id=$2
+      LEFT JOIN ${this.q('team_priority_periods')} b ON b.project_id=p.project_id
+        AND b.team_id=$2 AND b.cycle_start=$5
+      LEFT JOIN ${this.q('development_periods')} d ON d.team_id=$2 AND d.project_id=p.project_id
         AND d.cycle_start=$5 AND d.payment='paid'
       CROSS JOIN LATERAL (
         SELECT
@@ -631,13 +632,18 @@ export class PostgresStore implements Store {
           coalesce(sum(credits-reversed_units) FILTER (WHERE state='converted'),0)::int AS converted,
           coalesce(sum(paid_units) FILTER (WHERE state <> 'released'),0)::int AS paid
         FROM ${this.q('priority_credit_support')} r
-        WHERE r.project_id=e.project_id AND r.team_id=e.team_id AND r.cycle_start=$5
+        WHERE r.project_id=p.project_id AND r.team_id=$2 AND r.cycle_start=$5
       ) support
-      WHERE e.project_id=$1 AND e.team_id=$2 AND e.admitted_at <= $4 AND p.cutover_at <= $5
+      WHERE p.project_id=$1 AND p.cutover_at <= $5 AND (e.admitted_at <= $4 OR p.open_enrollment)
     `, [projectId, teamId, personId, now, cycle.cycleStart]);
     if (row) return { ...fundedTeamPriorityState(projectId, cycle, row.revision ?? 0, row.allocations ?? [], row.shortlist,
       { reserved: row.reserved, supportUsed: row.consumed, converted: row.converted }, row.paidCapacity),
       convertedAllocations: row.convertedAllocations, paidAllocations: row.paidAllocations ?? [], supportPaid: row.supportPaid };
+  }
+
+  private async materializePriorityEnrollment(client: PoolClient, projectId: string, teamId: string, now: string) {
+    await client.query(`INSERT INTO ${this.q('team_priority_enrollments')} (project_id,team_id,admitted_at)
+      VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [projectId, teamId, now]);
   }
 
   async readTeamPriority(scope: Parameters<TeamPriorityStore['readTeamPriority']>[0]): Promise<import("./team-priority.ts").TeamPriorityState | undefined> {
@@ -665,6 +671,7 @@ export class PostgresStore implements Store {
 
       const next = planTeamPriority(state, write, await this.proposalRanking(client, projectId, state.ballot.budget.startsAt, 'team'), teamId);
       if ('status' in next) return ok(next);
+      await this.materializePriorityEnrollment(client, projectId, teamId, scope.now);
       const table = this.q('team_priority_periods');
       const { budget } = state.ballot;
       const direct = state.ballot.allocations.reduce((sum, allocation) => sum + allocation.credits, 0);
@@ -788,6 +795,7 @@ export class PostgresStore implements Store {
       const existing = await client.query(`SELECT id FROM ${table} WHERE project_id=$1 AND publisher_id=$2 AND report_alias=$3
         AND cycle_start=$4 AND state <> 'released'`, [projectId, intent.publisherId, intent.reportAlias, budget.startsAt]);
       if (existing.rowCount && !prior) return ok({ status: 409, reason: 'This report already has an active reservation.' });
+      await this.materializePriorityEnrollment(client, projectId, teamId, this.supportCreditCycle(teamId, now, clock));
       await client.query(`INSERT INTO ${this.q('team_priority_periods')} AS p (project_id,team_id,cycle_start,cast_by,revision,allocations)
         VALUES ($1,$2,$3,$4,1,'[]'::jsonb) ON CONFLICT (project_id,team_id,cycle_start)
         DO UPDATE SET revision=p.revision+1`, [...period, reporterId]);
@@ -1527,6 +1535,25 @@ export class PostgresStore implements Store {
     });
   }
 
+  async readTaggedComposeAutomation(publisherTeamId: string, platformId: string): Promise<TaggedComposeAutomation | undefined> {
+    const { rows: [result] } = await this.pool.query<{ automation: TaggedComposeAutomation | null }>(
+      `SELECT listing.tagged_compose_automation AS automation FROM ${this.q('marketplace_listing_metadata')} listing
+       JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
+       WHERE platform.id = $1 AND platform.publisher_team_id = $2 AND listing.visibility IN ('published', 'unlisted')`,
+      [platformId, publisherTeamId]);
+    return result?.automation ?? undefined;
+  }
+
+  async recordApprovedHubMarketplacePublication(input: ApprovedHubMarketplacePublication) {
+    return recordApprovedHubMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
+    });
+  }
+  async findApprovedHubMarketplacePublication(selection: ApprovedHubMarketplaceSelection): Promise<ApprovedMarketplaceResult> {
+    const [row] = await this.marketplaceCatalogRows(selection);
+    return row && (row.matchesApproval ? row.publication : 'conflict');
+  }
+
   async recordApprovedMarketplacePublication(input: ApprovedMarketplacePublication) {
     return recordApprovedMarketplacePublication(this.pool, this.q.bind(this), input, async (client, entry) => {
       if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace publication');
@@ -1553,11 +1580,15 @@ export class PostgresStore implements Store {
     return row && (row.matchesApproval ? row.publication : 'conflict');
   }
 
-  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection) {
+  private async marketplaceCatalogRows(selection?: ApprovedMarketplaceSelection | ApprovedHubMarketplaceSelection) {
     const match = selection ? 'meta.approved_projection_digest = $4' : 'FALSE';
-    const filter = selection ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3
-      AND EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
-        WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)` : '';
+    const authority = selection && ('hubPersonId' in selection
+      ? { filter: `EXISTS (SELECT 1 FROM ${this.q('team_members')} AS member
+          WHERE member.team_id = $1 AND member.person_id = $5 AND member.role = 'owner')`, values: [selection.hubPersonId] }
+      : { filter: `EXISTS (SELECT 1 FROM ${this.q('marketplace_links')} AS link
+          WHERE link.team_id = $1 AND link.installation_id = $5 AND link.registry_digest = $6 AND NOT link.disconnected)`,
+        values: [selection.spokeId, selection.registryDigest] });
+    const filter = authority ? `AND platform.publisher_team_id = $1 AND platform.id = $2 AND release.version = $3 AND ${authority.filter}` : '';
     const result = await this.pool.query(
       `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
               publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
@@ -1571,8 +1602,8 @@ export class PostgresStore implements Store {
        JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
        WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL AND meta.preview_spoke_id IS NULL
          AND listing.published_at <= now() AND meta.published_at <= now() ${filter}`,
-      selection ? [selection.publisherTeamId, selection.platformId, selection.version, selection.publicationDigest,
-        selection.spokeId, selection.registryDigest] : [],
+      selection && authority ? [selection.publisherTeamId, selection.platformId, selection.version,
+        selection.publicationDigest, ...authority.values] : [],
     );
     return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }): {
       matchesApproval: boolean; publication: MarketplaceCatalogPublication;
@@ -2618,14 +2649,16 @@ export class PostgresStore implements Store {
              THEN existing.payment ELSE EXCLUDED.payment END,
            record = CASE WHEN existing.payment = 'refunded' OR (existing.payment = 'paid' AND EXCLUDED.payment = 'unpaid')
                OR (existing.payment = 'paid' AND EXCLUDED.payment = 'paid'
-                 AND (existing.record ->> 'netPaidCredits')::integer < (EXCLUDED.record ->> 'netPaidCredits')::integer)
-             THEN existing.record ELSE EXCLUDED.record END
-         WHERE (existing.record - 'payment' - 'netPaidCredits') = (EXCLUDED.record - 'payment' - 'netPaidCredits')
+                 AND (existing.record ->> 'netPaidCredits')::integer <= (EXCLUDED.record ->> 'netPaidCredits')::integer)
+             THEN existing.record
+             WHEN existing.record ->> 'late' = 'true' THEN EXCLUDED.record || '{"late":true}'::jsonb
+             ELSE EXCLUDED.record END
+         WHERE (existing.record - 'payment' - 'netPaidCredits' - 'late') = (EXCLUDED.record - 'payment' - 'netPaidCredits' - 'late')
          RETURNING record`,
         [period.subscriptionId, period.scope, period.invoiceRef, period.cycleStart, period.payment, JSON.stringify(period)]);
       if (result.rowCount !== 1) throw new Error('The development invoice does not match the stored billing period.');
       const verified = DevelopmentPeriodSchema.parse(result.rows[0]!.record);
-      if (verified.netPaidCredits !== undefined) {
+      if (verified.netPaidCredits !== undefined && !verified.late) {
         await this.reconcileTeamCreditRefund(client, subscription.teamId, subscription.projectId, verified);
       }
       return ok(undefined);

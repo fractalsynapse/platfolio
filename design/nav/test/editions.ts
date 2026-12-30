@@ -24,4 +24,16 @@ export async function editions(page:Page,go:(id:string)=>Promise<void>) {
   await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:16000});
   await main.getByRole('link',{name:'Acquisition receipt'}).first().click();
   await expect(main).toContainText('Ready to deploy');
+  await go('publishing-tagged-compose-blocked');
+  await click('Review exact release');
+  await expect(main.getByRole('alert')).toContainText('public registry');
+  await go('publishing-tagged-compose');
+  await expect(main.getByLabel('Git tag')).toHaveValue('0.0.0-platfolio.63db8d5.ghcr');
+  await click('Review exact release');
+  await expect(main.getByRole('heading',{name:'Review publication'})).toBeVisible();
+  await expect(main).toContainText('63db8d56eeaf6587d6a2e9164cc7e45f3633ed87');
+  await expect(main).toContainText('ghcr.io/fractalsynapse/treedx@sha256:b283b839');
+  await click('Approve and publish');
+  await expect(main.getByRole('heading',{name:'Release published'})).toBeVisible({timeout:16000});
+
 }

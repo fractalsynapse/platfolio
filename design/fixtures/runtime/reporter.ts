@@ -28,21 +28,18 @@ export function prepareReport(mode:string) {
       }
       if (['failed','upload-retry','sent'].includes(mode)) click('button[type=submit]');
       if (['capture','redacted','expand','preview','dock-preview','dock-attachment'].includes(mode)) {
-        if (mode==='expand') {
+        if (['expand','redacted','dock-attachment'].includes(mode)) {
           const preview=document.querySelector<HTMLElement>('[data-capture-preview]')!;
           const expanded=new MutationObserver(()=>{
             if (!preview.hidden) {
               expanded.disconnect();
-              preview.querySelector<HTMLButtonElement>('[data-zoom-capture]')?.click();
+              preview.querySelector<HTMLButtonElement>(mode==='expand' ? '[data-zoom-capture]' : '[data-approve-capture]')?.click();
             }
           });
           expanded.observe(preview,{attributes:true,attributeFilter:['hidden']});
           window.addEventListener('pagehide',()=>expanded.disconnect(),{once:true});
         }
         document.querySelector<HTMLButtonElement>('[data-capture-host]')?.click();
-        if (['redacted','dock-attachment'].includes(mode)) {
-          requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-approve-capture]')?.click());
-        }
       }
       return;
     }

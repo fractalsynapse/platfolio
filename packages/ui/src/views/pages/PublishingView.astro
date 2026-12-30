@@ -10,6 +10,9 @@ import { listingHref, releaseHref } from '@platfolio/ui/components/catalog.ts';
 
 interface Props {
   hub?: boolean;
+  publishedOnly?: boolean;
+  integrationTab?: boolean;
+  hasIntegrations?: boolean;
   team: Model['Team'];
   teams: Array<Model['Team']>;
   sellerAvailable: boolean;
@@ -34,14 +37,19 @@ interface Props {
   deploymentQuery: string;
   nextCursor: undefined | string;
 }
-const { team, teams, hub, sellerAvailable, integrations, create, base, error, app, items, kinds, deploymentQuery, nextCursor } =
+const { team, teams, hub, publishedOnly, integrationTab, hasIntegrations, sellerAvailable, integrations, create, base, error, app, items, kinds, deploymentQuery, nextCursor } =
   Astro.props;
 ---
 <Workspace title="Publishing" team={team} teams={teams}>
-  <WorkspaceHeading title="Publishing" description={hub ? 'View this team’s published releases. Manage release drafts from your private workspace.' : 'Manage listings and releases from your private workspace.'}>
+  <WorkspaceHeading title="Publishing" description={publishedOnly ? 'View this team’s published releases.' : hub
+    ? 'Manage your team’s marketplace listings and releases.' : 'Manage listings and releases from your private workspace.'}>
     {sellerAvailable && <a class="button secondary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/seller'}>Seller and offers</a>}
-    {!hub && !integrations && team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
+    {!integrations && team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
   </WorkspaceHeading>
+  {hasIntegrations && <nav class="workspace-actions" aria-label="Publishing categories">
+    <a href={base} aria-current={!integrationTab ? 'page' : undefined}>Platforms</a>
+    <a href={base + '?view=integrations'} aria-current={integrationTab ? 'page' : undefined}>Integrations</a>
+  </nav>}
   {integrations ? <PublishingIntegrations data={integrations} {base} owner={team.role === 'owner'} /> : <>
   {create && <section class="workspace-block panel">
     <h2>Create listing</h2>
@@ -56,11 +64,12 @@ const { team, teams, hub, sellerAvailable, integrations, create, base, error, ap
   {items.length ? <ul class="panel workspace-list">
     {items.map((item) => <li><div><strong>{item.title}</strong><span>{kinds[item.kind]}</span></div>
       <StatusChip tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status === 'published' ? 'Published' : item.status === 'unlisted' ? 'Unlisted' : 'Draft'}</StatusChip>
-      {hub && <a class="button secondary" href={item.latestReleaseId ? releaseHref(item.id, item.latestReleaseId) : listingHref(item.id)}>View release</a>}
-      {!hub && team.role === 'owner' && <a class="button secondary" href={base + '/' + encodeURIComponent(item.id) +
+      {publishedOnly && <a class="button secondary" href={item.latestReleaseId
+        ? releaseHref(item.id, item.latestReleaseId) : listingHref(item.id)}>View release</a>}
+      {team.role === 'owner' && <a class="button secondary" href={base + '/' + encodeURIComponent(item.id) +
         deploymentQuery}>Manage listing</a>}
     </li>)}
-  </ul> : <p>{hub ? 'This team has no published listings yet.' : 'This workspace has no listings yet.'}</p>}
+  </ul> : <p>{publishedOnly ? 'This team has no published listings yet.' : 'This workspace has no listings yet.'}</p>}
   {nextCursor && <a href={base + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}
   </>}
 </Workspace>

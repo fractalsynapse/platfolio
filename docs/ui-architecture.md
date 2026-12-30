@@ -20,7 +20,7 @@ documents. The validator compares the operator handler against the same route
 and checks the separate application handoff without granting operator access.
 An app-user document cannot establish visual parity with the operator dashboard.
 
-Compare the assembled web and design gateways against separate copies of the same synthetic records. The browser audit fixes the clock, holds operation polling at entry and blocks external requests. It disables partial rasterization on both sides to avoid differences in rounded borders from reusing painted tiles. Pixel comparison remains exact. It compares the document title, accessible snapshot, visible geometry and computed styles, controls, text, resolved artwork and exact full-page pixels. It strips local origin and preview prefixes, omits hidden inputs and excludes the fixture-only Chat tab and its two-tab selector. A second comparison for differences removes only the preview initialization scripts from the design response. Keep the primary observation visible. A matching capture says nothing about unexercised branches or live services.
+Compare the assembled web and design gateways against separate copies of the same synthetic records. The browser audit fixes the clock, holds operation polling at entry and blocks external requests. It disables partial rasterization on both sides to avoid differences in rounded borders from reusing painted tiles. Pixel comparison remains exact. It compares the document title, accessible snapshot, visible geometry and computed styles, controls, text, resolved artwork and exact full-page pixels. It strips local origin and preview prefixes, omits hidden inputs and excludes the fixture-only Chat tab and its two-tab selector. A second comparison for differences removes only the preview initialization scripts from the design response. Keep the primary observation visible. The validator preserves rendering with equivalent inputs separately from fixture approval. For a declared browser task, reproduce the state on the ordinary web bundle without the preview initializer. Keep named fixture exceptions narrow and compare the complete documents again after isolating the exception in the preview. A matching capture says nothing about unexercised branches or live services. See [fixture review and reachability](MAINTAINING.md#investigate-ui-parity).
 
 Compose the signed-in shell from a global header, scope, contextual sidebar, page context, content, optional aside, footer and independent application dock. Use the same ordered destinations for wide and compact navigation. Let regions wrap or collapse as their container narrows. Preserve the site document and each mounted application when selecting another dock tab. Only the design fixture registers Chat. Never give fixture code a production import path.
 
@@ -64,13 +64,30 @@ For [maintainer hosting defaults](../design/history.md#proposed-maintainer-hosti
 
 Preserve direct entry evidence for every paired route. When entry differs, replay
 the intended form, disclosure, search, or dock interaction against the web
-gateway. For decisions, outcomes and proposed variants, render the same web
-page with request-scoped, typed presentation inputs in a separate local build.
-Only the audit adapter supplies these inputs. It cannot grant a permission,
-replace a page handler, or enable an action on the deployed site. Keep the
-normal web build independent of the adapter. Compare the fully initialized
-design page, including its controls, at all six theme and width combinations.
-Keep proposal labels and direct entry differences visible even on a match.
+gateway. Test the ordinary web route with its authenticated SDK and the same
+synthetic records first. The separate local replay build can reproduce a
+screen with request-scoped presentation inputs to locate a difference. That
+replay alone never proves reachability. Compare all six theme and width
+combinations and retain the original observations and proposal labels.
+
+The [HTTP contract](../design/openapi.yaml) carries optional domain data for
+decision records, resource requirements, DNS verification, checkout status,
+deployment activity, owner diagnostics, host enrollment, ballots and grant
+management. Absence of a capability leaves its proposed view unavailable.
+An active team in the session identifies a selection. The gateway checks
+membership and role again. Plan and operation IDs, action and scope must agree.
+No query parameter can supply the decision, set an authorization bit, or
+issue a credential. Issuing a fallback API key requires an explicit owner
+submission, an active API-key grant and a fresh operation authorized by the
+service. Keep the returned secret out of the session and mark the response
+private and uncached.
+
+A saved result can be shown again when the session references a verified
+activity record. The gateway rereads that record under the current identity
+and checks the actor, installation, team, freshness and precise destination.
+The viewer seeds the prior transaction as a linked fixture. Use the
+[return checks](MAINTAINING.md#investigate-ui-parity) for the visible result
+and separate workflow tests for the underlying operation.
 
 ## Reuse decisions
 

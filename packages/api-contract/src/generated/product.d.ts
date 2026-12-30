@@ -1767,7 +1767,7 @@ export interface paths {
         };
         /**
          * List tags in an authorized GitHub repository
-         * @description Uses the private installation grant. Returns names for existing Git tags only.
+         * @description Uses the GitHub connection on a spoke. On the hub, reads tags in a public repository for publication.
          */
         get: operations["listGithubRepositoryTags"];
         put?: never;
@@ -4110,7 +4110,7 @@ export interface paths {
         /** Read drafts and published listings belonging to the publisher */
         get: operations["listPublishingListings"];
         put?: never;
-        /** Draft listing metadata on the publishing spoke */
+        /** Draft listing metadata for the publishing team */
         post: operations["createListing"];
         delete?: never;
         options?: never;
@@ -4167,7 +4167,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare the exact reviewed source revision or OCI digest set
-         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft.
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft. On the hub, a hosted application or shared service can use a verified public Git tag with an exact Compose recipe and image digest for each service.
          */
         post: operations["draftRelease"];
         delete?: never;
@@ -4224,6 +4224,26 @@ export interface paths {
         put?: never;
         /** Review a maintenance grant or revocation for a specific buyer team */
         post: operations["planCoverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/publishing/github/platform-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish an exact tagged recipe under an approved automation policy
+         * @description A GitHub Actions workflow may publish for one delegated hub team and listing. Verify the current Cordis GitHub integration, workflow token, repository, tag, commit, workflow file and exact public images. Replay the same immutable release or report a conflict.
+         */
+        post: operations["publishTaggedPlatformRelease"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4424,7 +4444,7 @@ export interface paths {
         };
         /**
          * Read the exact offer revision, eligibility, and price for the buyer team
-         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity and return the exact monthly charge and first eligible billing period.
+         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity and return the exact monthly charge and first eligible credit period. For immediate funding, return the current credit month's dates, the payment due now, and the next renewal date.
          */
         get: operations["quoteOffer"];
         put?: never;
@@ -4488,7 +4508,7 @@ export interface paths {
         put?: never;
         /**
          * Start or resume Checkout for the exact approved offer terms
-         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
+         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period. An immediate-funded offer uses a Stripe-hosted first invoice for the current period and returns that same open invoice on retry. An outdated credit period requires a new review. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
          */
         post: operations["startCheckout"];
         delete?: never;
@@ -4743,7 +4763,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the hub projection of this team’s published platforms */
+        /**
+         * Read the hub projection of this team’s published platforms
+         * @description Returns published catalog records with their public release identifiers. Drafts and unlisted platforms are excluded.
+         */
         get: operations["listHubPublishing"];
         put?: never;
         post?: never;
@@ -6275,6 +6298,13 @@ export interface components {
             commerceMode?: "off" | "sandbox" | "live";
         };
         Session: {
+            /** @description Last team selected by this operator. Check membership and role before use. */
+            activeTeamId?: components["schemas"]["Id"];
+            /** @description Reference to the operator's recent completed activity. The reference grants no access. Reauthorize activity and check its destination before display. */
+            recentResult?: {
+                eventId: components["schemas"]["Id"];
+                teamId: components["schemas"]["Id"];
+            };
             installationId: components["schemas"]["Id"];
             subjectId: components["schemas"]["Id"];
             issuer: components["schemas"]["WebUrl"];
@@ -6444,6 +6474,20 @@ export interface components {
             environment?: components["schemas"]["Slug"];
         };
         Setup: {
+            /** @description Current owner-only installation diagnostic. An advisory step never authorizes a change. */
+            inspection?: {
+                step: string;
+                subject: string;
+                status: string;
+                blocked: boolean;
+                detail: string;
+                facts: {
+                    name: string;
+                    value: string;
+                }[];
+                recommendation: string;
+                confirmation?: string;
+            };
             required: boolean;
             /** @enum {string} */
             currentStep: "change_password" | "verify_mail" | "prepare_vault" | "connect_services" | "ready";
@@ -8098,6 +8142,16 @@ export interface components {
             maintainer?: string;
         };
         Connection: {
+            /** @description Owner-visible step in the host credential lifecycle. Excludes key material and registration tokens. */
+            enrollment?: {
+                step: string;
+                instruction: string;
+                detail: string;
+                observation: string;
+                expired: boolean;
+                next?: string;
+                action?: string;
+            };
             id: components["schemas"]["Id"];
             integrationId: components["schemas"]["Id"];
             teamId: components["schemas"]["Id"];
@@ -8658,6 +8712,17 @@ export interface components {
             value: string;
         };
         Configuration: {
+            /** @description Resource the owner must authorize before continuing the scoped plan. */
+            resourceRequirement?: {
+                task: components["schemas"]["Id"];
+                subject: string;
+                resource: string;
+                reason: string;
+                requirement: string;
+                /** @enum {string} */
+                status: "needed" | "blocked" | "pending" | "verified";
+                planId: components["schemas"]["Id"];
+            };
             nonsecretValues: components["schemas"]["ConfigValue"][];
             secrets: components["schemas"]["SecretPresence"][];
             identityBindingId?: components["schemas"]["Id"];
@@ -9008,6 +9073,17 @@ export interface components {
             appPinsRetained: true;
         };
         Plan: {
+            /** @description Scoped decision for a plan with an explicit approval intent. The API still enforces approval policy, digest, expiration and role. */
+            decision?: {
+                subject: string;
+                target: string;
+                intent: string;
+                approved: boolean;
+                requester?: string;
+                instruction?: string;
+                returnPath?: string;
+                operationId?: components["schemas"]["Id"];
+            };
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverRunnerRollout?: components["schemas"]["ServerRunnerRolloutPlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementPlan"];
@@ -9066,6 +9142,8 @@ export interface components {
             approvalId: components["schemas"]["Id"];
         };
         Operation: {
+            /** @description Current outcome of the linked decision. Read the authorized plan for the approved scope and changes. */
+            decisionSubject?: string;
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementProgress"];
             integrationContribution?: components["schemas"]["RuntimeProductPlan"];
@@ -9135,6 +9213,11 @@ export interface components {
             technologies?: components["schemas"]["Slug"][];
         };
         Listing: {
+            /** @description Repository and Compose path saved by the publisher for the next tagged release. Only present in the publisher view. */
+            publishingSource?: {
+                repository: string;
+                composePath: string;
+            };
             id: components["schemas"]["Id"];
             slug: components["schemas"]["Slug"];
             kind: components["schemas"]["PlatformKind"];
@@ -9201,6 +9284,43 @@ export interface components {
             sourceConnectionId?: components["schemas"]["Id"];
             /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
             publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
+        } | {
+            listingId: components["schemas"]["Id"];
+            taggedCompose: components["schemas"]["TaggedComposeSelection"];
+            automation?: components["schemas"]["TaggedComposeAutomationSelection"];
+            /** @constant */
+            delivery: "public_upstream";
+            /** @enum {string} */
+            visibility: "published" | "unlisted";
+            changes?: string;
+        };
+        TaggedPlatformPublicationEvent: {
+            teamId: components["schemas"]["Id"];
+            platformId: components["schemas"]["Id"];
+            tag: components["schemas"]["GithubTagName"];
+        };
+        TaggedComposeAutomationSelection: {
+            workflow: components["schemas"]["SourceWorkflowPath"];
+            tagPrefix: string;
+        };
+        TaggedComposeAutomationPin: {
+            workflow: components["schemas"]["SourceWorkflowPath"];
+            workflowDigest: components["schemas"]["Digest"];
+            tagPrefix: string;
+            integrationRevision: number;
+            integrationDigest: components["schemas"]["Digest"];
+        };
+        TaggedComposeSelection: {
+            repository: string;
+            tag: components["schemas"]["GithubTagName"];
+            composePath: string;
+        };
+        TaggedComposePin: {
+            repository: string;
+            repositoryId: number;
+            tag: components["schemas"]["GithubTagName"];
+            commit: string;
+            compose: components["schemas"]["SourceReleaseFile"];
         };
         /**
          * @description Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
@@ -9370,6 +9490,8 @@ export interface components {
             amount: components["schemas"]["Price"];
             periodStartsAt?: components["schemas"]["Timestamp"];
             periodEndsAt?: components["schemas"]["Timestamp"];
+            /** @constant */
+            creditFunding?: "reconciliation_required";
             paymentRecovery?: components["schemas"]["Link"];
         };
         OrderInvoicePage: {
@@ -9529,6 +9651,8 @@ export interface components {
             offer?: components["schemas"]["ReleaseAccess"];
             /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
             sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
+            taggedCompose?: components["schemas"]["TaggedComposePin"];
+            automation?: components["schemas"]["TaggedComposeAutomationPin"];
             /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
             images?: components["schemas"]["ReleaseImage"][];
             recipe?: components["schemas"]["InstallRecipe"];
@@ -9820,6 +9944,11 @@ export interface components {
             unitAmountMinor: 50;
             monthlyPrice: components["schemas"]["Price"];
             effectiveAt: components["schemas"]["Timestamp"];
+            initialPayment?: {
+                amount: components["schemas"]["Price"];
+                periodEndsAt: components["schemas"]["Timestamp"];
+                nextRenewalAt: components["schemas"]["Timestamp"];
+            };
         };
         Credits: {
             periodId: components["schemas"]["Id"];
@@ -9851,6 +9980,16 @@ export interface components {
             shortlistChanges?: components["schemas"]["TeamShortlistChange"][];
         };
         TeamBallot: {
+            /** @description Authorized review of proposed allocations in this period. Does not modify the accepted ballot. */
+            draft?: {
+                proposalId: components["schemas"]["Id"];
+                /** @enum {string} */
+                stage: "edit" | "stale" | "saved" | "review";
+                /** @enum {string} */
+                source: "personal" | "team";
+                personalCredits: number;
+                allocations: components["schemas"]["TeamBallotAllocation"][];
+            };
             shortlistedCount: number;
             budget: components["schemas"]["Credits"];
             allocations: components["schemas"]["TeamBallotAllocation"][];
@@ -10038,6 +10177,8 @@ export interface components {
             developmentCredits?: components["schemas"]["DevelopmentCreditQuote"];
         };
         AgentGrantPage: {
+            /** @description The team owner can review grants and request fallback API keys. Each operation independently authorizes the caller. */
+            keyManagement?: boolean;
             items: components["schemas"]["AgentGrant"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
@@ -10083,6 +10224,13 @@ export interface components {
             nextCursor?: components["schemas"]["Cursor"];
         };
         DomainPage: {
+            /** @description Owner's pending DNS verification for this environment. */
+            dnsChoice?: {
+                /** @enum {string} */
+                mode: "wrong-zone" | "missing" | "managed" | "needed" | "failed" | "review" | "verified" | "manual" | "delegation" | "return" | "provider-review" | "choose" | "changed" | "switch" | "authorize";
+                hostname: string;
+                provider: string;
+            };
             items: components["schemas"]["Domain"][];
             nextCursor?: components["schemas"]["Cursor"];
             readonly providerAddresses?: {
@@ -10113,6 +10261,8 @@ export interface components {
             nextCursor?: components["schemas"]["Cursor"];
         };
         AppPage: {
+            /** @description Recent deployment activity available for this team. */
+            deploymentActivity?: boolean;
             items: components["schemas"]["App"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
@@ -10172,6 +10322,7 @@ export interface components {
             state: "unlisted" | "retired" | "published";
         };
         OfferPage: {
+            checkoutPaused?: boolean;
             items: components["schemas"]["Offer"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
@@ -19296,6 +19447,37 @@ export interface operations {
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    publishTaggedPlatformRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaggedPlatformPublicationEvent"];
+            };
+        };
+        responses: {
+            /** @description Exact marketplace release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];

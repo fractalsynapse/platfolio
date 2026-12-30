@@ -5,13 +5,30 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Keep tagged platform publishing and seller tools together on the hub. Team members can open published releases directly from Publishing (#288).
+
+- Buy team priority credits for the current UTC month and use them for proposal voting or priority support after verified payment (#288).
+- Create the Stripe catalog for approved first-party subscription offers automatically and retain acquired platform versions after coverage ends (#288).
+
+- Allow an attended first-party release purchase for one approved buyer and offer after the original Stripe pilot (#288).
+
+- Use Demogen 0.1.7 and its matching pinned image for demo acceptance (#752).
+
 - Serve the Hub Publishing entry with its published release list and wire the product checkout and signed webhook to the same scoped live Stripe provider (#288).
+
+- Use the published Demogen 0.1.5 package and matching pinned container by default for local and manual acceptance runs (#752).
 
 - Let the configured first-party publisher review one-time paid release offers while Stripe is off or checkout is paused (#288).
 
+- Run fresh browser comparisons across every indexed screen and supplemental route during `pnpm run verify`. Unresolved differences fail the gate without retries (#288).
+
 - Let the approving Hub team owner finish an already-applied Railway workspace update from its operation after verifying the private workspace.
 
+- Encode approved Feedback screenshots in a worker so busy pages can finish attaching them. Browser checks compare the received PNG with the reviewed pixels (#288).
+
 - Reconnect an existing Railway project when Railway supplies an unsolicited refresh token. The built-in installer keeps only the short-lived project access grant and still verifies the original project and production environment (#288).
+
+- Verify design fixtures through the web application's controls and saved results. The parity report separates initial differences, proven fixture states and unresolved discrepancies, and tracks changes between runs (#288).
 
 - Add local Demogen acceptance scenes for marketplace discovery and signed-in feedback (#752).
 

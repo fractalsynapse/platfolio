@@ -70,7 +70,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let buildDispatches = 0;
   let starterBuildCompleted = false;
   const verifyBuildRegistry = fixtureBuildRegistry();
-  const sourceProvider = sourcePromotionProvider();
+  const sourceProvider = sourcePromotionProvider('starter');
   const publicationWorker = composePublicationWorker(teamId);
   let productionBuild = false;
   let confirmPush = false;

@@ -1,3 +1,4 @@
+import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { productClient } from '../../../fixtures/operations/product.ts';
@@ -21,6 +22,6 @@ export async function invoiceInputs(Astro: Pick<AstroGlobal, 'url' | 'request' |
   const selected = invoices?.find((row) => row.id === id);
   if (!invoices || !credits.data || (id !== 'all' && !selected)) return new Response(null, { status: 404 });
   const base = '/dashboard/teams/' + team.slug + '/development';
-  const view = { teams: state.teams, history: { team, invoices, selected, budget: credits.data, base } };
+  const view = { teams: orderedTeams(state.teams), history: { team, invoices, selected, budget: credits.data, base } };
   return view;
 }

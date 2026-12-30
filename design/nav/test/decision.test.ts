@@ -4,7 +4,7 @@ import { world } from '../../fixtures/entities/world.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
-import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
+import { decisions, decisionScenarios, gatewayDecision } from '../../fixtures/scenarios/decisions.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
 function example(key:keyof typeof decisionScenarios) {
@@ -22,10 +22,22 @@ test('each indexed review and operation resolves through the product contract an
   for (const key of Object.keys(decisionScenarios) as (keyof typeof decisionScenarios)[]) {
     const {client,state,change,approve,params,digest,planId} = example(key);
     const plan = await client.GET('/plans/{planId}',{params:{path:{planId}}});
-    assert.deepEqual(plan.data,change.plan,key);
+    const seed=change.decision!;
+    const record='record' in seed ? seed.record : decisions[seed.id];
+    const projected=!gatewayDecision(key) && !(change.plan.action==='redeploy' && change.plan.expected);
+    const decision={
+      subject:change.summary?record.submit:'Review change',
+      intent:record.submit,target:change.summary??record.target,approved:Boolean(change.approval),
+      ...('back' in seed && {returnPath:seed.back}),
+      ...(seed.id.startsWith('mcp-') && {requester:'Deployment assistant · GR-061'}),
+      ...(!change.summary && ['ready','entered','confirm','approved'].includes(seed.phase) && seed.note && {instruction:seed.note}),
+      ...(change.operation && {operationId:change.operation.id}),
+    };
+    assert.deepEqual(plan.data,{...change.plan,...(projected && {decision})},key);
     if (change.operation) {
       const job = await client.GET('/operations/{operationId}',{params:{path:{operationId:planId}}});
-      assert.deepEqual(job.data,change.operation,key);
+      assert.deepEqual(job.data,{...change.operation,
+        ...(projected && {decisionSubject:change.summary??record.target})},key);
     } else if (change.plan.blockers.length || change.decision?.phase==='member') {
       assert.equal((await approve()).response.status,change.plan.blockers.length?409:403,key);
       assert.equal(change.approval,undefined);

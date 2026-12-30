@@ -1,3 +1,4 @@
+import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { stages } from '../../../fixtures/scenarios/ssh.ts';
 import { current } from '../../../fixtures/runtime/session.ts';
@@ -33,7 +34,7 @@ export async function providerInputs(Astro: Pick<AstroGlobal, 'url' | 'request' 
   const view = {
     access: {
       team,
-      teams: state.teams,
+      teams: orderedTeams(state.teams),
       review: { title, description, evidence, next, label, back, error: step === 'expired' },
     },
   };

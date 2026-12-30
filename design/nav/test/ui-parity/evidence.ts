@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import type { Audit } from './audit.ts';
 import { digest } from './source.ts';
@@ -18,7 +19,10 @@ export interface Result {
   status: string;
   control?: Result;
   replay?: Result;
-  mode?: 'entry' | 'controls' | 'inputs';
+  journey?: Result;
+  repeats?: Result[];
+  steps?: string[];
+  mode?: 'entry' | 'controls' | 'inputs' | 'journey';
   errors: string[];
   notes: string[];
   results: Variant[];
@@ -34,30 +38,62 @@ export function missingMatrix(row: Result) {
 
 export const changed = (v: Variant) => !!v.changed || !!Object.keys(v.counts).length;
 
-export function evidence(root: string, id: string, control = false, replay = false): Result {
-  const file = join(root, replay ? 'states' : control ? 'controls' : 'screens', id + '.json');
+function matchesDetails(file: string, v: Variant) {
+  const counts: Record<string, number> = {};
+  const examples: Difference[] = [];
+  try {
+    const details: Difference[] = JSON.parse(readFileSync(file, 'utf8'));
+    if (!Array.isArray(details)) return false;
+    for (const item of details) {
+      if (![item.path, item.field, item.web, item.design].every((s) => typeof s === 'string')) return false;
+      if (!counts[item.field] && examples.length < 12) examples.push(item);
+      counts[item.field] = (counts[item.field] ?? 0) + 1;
+    }
+  } catch {
+    return false;
+  }
+  return isDeepStrictEqual(counts, v.counts) && isDeepStrictEqual(examples, v.examples);
+}
+
+export function evidence(
+  root: string,
+  id: string,
+  phase: 'screens' | 'controls' | 'states' | 'journeys' = 'screens',
+): Result {
+  const file = join(root, phase, id + '.json');
   if (!existsSync(file))
     return { id, status: 'missing', errors: ['No comparison result'], notes: [], results: [] };
   const row: Result = JSON.parse(readFileSync(file, 'utf8'));
   if (row.id !== id) throw Error('Wrong screen record ' + file);
   const gaps = missingMatrix(row);
   if (gaps.length) row.errors.push('Missing comparisons · ' + gaps.join(', '));
+  const labels = new Set<string>();
   for (const v of row.results) {
     if (!/^[a-z0-9-]+$/.test(v.label)) throw Error('Invalid comparison label');
-    const files = Object.keys(v.counts).length ? ['details/' + v.label + '.json'] : [];
+    if (labels.has(v.label)) row.errors.push('Duplicate comparison · ' + v.label);
+    labels.add(v.label);
+    if (!Number.isSafeInteger(v.changed) || v.changed < 0 || v.changed > 50_000_000)
+      row.errors.push('Invalid changed pixel count · ' + v.label);
+    const files: string[] = [];
+    if (Object.keys(v.counts).length || v.examples.length) {
+      const details = join(root, 'details', v.label + '.json');
+      if (!matchesDetails(details, v)) row.errors.push('Missing or inconsistent node evidence · ' + details);
+    }
     if (v.changed)
       for (const suffix of ['design', 'web', 'diff']) files.push('images/' + v.label + '-' + suffix + '.png');
-    for (const asset of files)
-      if (!existsSync(join(root, asset))) row.errors.push('Missing evidence · ' + asset);
+    for (const asset of files) {
+      const stat = statSync(join(root, asset), { throwIfNoEntry: false });
+      if (!stat?.isFile() || !stat.size) row.errors.push('Missing or empty evidence · ' + asset);
+    }
   }
   if (row.errors.length) row.status = 'unverified';
-  if (!control && !replay && row.status === 'different') {
-    const test = evidence(root, id, true);
+  if (phase === 'screens' && row.status === 'different') {
+    const test = evidence(root, id, 'controls');
     row.control = test;
     if (test.status === 'match') {
       row.status = 'initializer';
       row.notes.push(
-        'Match without the preview initializer. Inspect the original differences before accepting this fixture state.',
+        'Matched without the preview initializer. See the independent verdict for fixture approval.',
       );
     } else if (test.status === 'different') {
       row.notes.push('Differences persist without preview initialization.');
@@ -71,10 +107,14 @@ export function evidence(root: string, id: string, control = false, replay = fal
 
 // Direct observations remain immutable. A successful control run with setup
 // removed cannot prove a match for a screen with an open dialog or a draft.
-export function withState(root: string, id: string) {
+export function withState(root: string, id: string, journey?: string) {
   const entry = evidence(root, id);
   if (entry.results.some(changed)) {
-    const state = evidence(root, id, false, true);
+    if (journey && !['route', 'outcome'].includes(journey)) {
+      entry.control ??= evidence(root, id, 'controls');
+      entry.journey = evidence(root, id, 'journeys');
+    }
+    const state = evidence(root, id, 'states');
     entry.replay = state;
     const cells = state.results.filter((v) => v.state === 'entry');
     if (
@@ -92,7 +132,23 @@ export function withState(root: string, id: string) {
       entry.errors.push('Matched state · ' + state.status, ...state.errors);
     }
   }
+  const repeats = ['repeat-1', 'repeat-2'].map((dir) => join(root, dir));
+  if (repeats.some((dir) => existsSync(join(dir, 'screens', id + '.json'))))
+    entry.repeats = repeats.map((dir) => evidence(dir, id));
   return entry;
+}
+
+export function cleanRepeats(entry: Result) {
+  return (
+    entry.repeats?.length === 2 &&
+    entry.repeats.every(
+      (r) =>
+        r.id === entry.id &&
+        ['match', 'proposed', 'handoff'].includes(r.status) &&
+        complete(r) &&
+        !r.results.some(changed),
+    )
+  );
 }
 
 // Identical error documents on both sides are not a successful comparison.
@@ -103,7 +159,7 @@ const expectedStatus = new Map([
   ['dashboard-account-password-relay-unavailable-2f75a763', 503],
   ['priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb', 409],
 ]);
-function complete(row: Result, replay = false) {
+export function complete(row: Result, suffix = '') {
   const expected = expectedStatus.get(row.id) ?? 200;
   return (
     row.statuses?.length === 2 &&
@@ -111,9 +167,7 @@ function complete(row: Result, replay = false) {
     !row.errors.length &&
     !missingMatrix(row).length &&
     row.results.filter((v) => v.state === 'entry').length === 6 &&
-    row.results.every(
-      (v) => v.label === [row.id + (replay ? '-state' : ''), v.width, v.theme, v.state].join('-'),
-    )
+    row.results.every((v) => v.label === [row.id + suffix, v.width, v.theme, v.state].join('-'))
   );
 }
 
@@ -123,10 +177,9 @@ export function parity(entry: Result): 'direct' | 'controls' | 'inputs' | 'faile
   if (!entry.results.some(changed)) return 'direct';
   return entry.replay?.status === 'match' &&
     entry.replay.id === entry.id &&
-    complete(entry.replay, true) &&
+    complete(entry.replay, '-state') &&
     !entry.replay.results.some(changed) &&
-    entry.replay.mode &&
-    entry.replay.mode !== 'entry'
+    (entry.replay.mode === 'controls' || entry.replay.mode === 'inputs')
     ? entry.replay.mode
     : 'failed';
 }

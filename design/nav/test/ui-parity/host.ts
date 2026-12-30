@@ -1,3 +1,4 @@
+import { catalog } from '../../../viewer/catalog/index.ts';
 import { serverInputs } from './inputs.ts';
 import { createServer } from 'node:http';
 import { listen, start } from '../server.ts';
@@ -5,13 +6,15 @@ import { dispatch } from '../../../fixtures/operations/product.ts';
 import { gatewayDecision } from '../../../fixtures/scenarios/decisions.ts';
 import { integrationMarketplace, scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
 import { context, reset, session } from '../../../fixtures/runtime/session.ts';
-import { entryOutcome } from '../../src/server/outcome.ts';
+import { entryOutcome } from '../../../fixtures/entities/outcome.ts';
 
 // A lane has one outstanding case and its own loopback transport. Different credentials,
 // identities or teams must never share a mutable API server across parallel comparisons.
 export const handle = '4'.repeat(43);
 export async function lane() {
   let simulated = false;
+  let injected = false;
+  let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
   let prepared = false;
   let handoff: string | undefined;
   let run: ReturnType<typeof session> | undefined;
@@ -23,7 +26,7 @@ export async function lane() {
     if (!row) return json(null, 503);
     const { origin } = row.state.installation;
     try {
-      if (request.url === '/inputs' && request.method === 'POST' && simulated) {
+      if (request.url === '/inputs' && request.method === 'POST' && injected) {
         let path = '';
         for await (const chunk of request) path += chunk;
         const inputs = await context.run(row, () => serverInputs(path));
@@ -52,6 +55,13 @@ export async function lane() {
           intakeOrigin: origin,
         });
       }
+      if (support && request.url?.startsWith('/api/v2/support/projects/platfolio/')) {
+        const result = await support(request);
+        response
+          .writeHead(result.status, Object.fromEntries(result.headers))
+          .end(Buffer.from(await result.arrayBuffer()));
+        return;
+      }
       if (request.url === '/api/v2/setup' && !row.state.owner)
         return json({ title: 'Owner access required' }, 403);
       if (!request.url?.startsWith('/api/v2/')) return json({}, 404);
@@ -63,7 +73,7 @@ export async function lane() {
             : row.state.scenario === 'relay-unavailable'
               ? '/api/v2/account/password-reset'
               : undefined;
-        // Only the state replay can submit the catalog's local forms. The API
+        // Only the state replay and independent journey can submit the catalog's local forms. The API
         // is the in-memory operation dispatcher, with no forwarding transport.
         if (request.method !== 'POST' || (!simulated && request.url !== write)) return json({}, 405);
         let body = '';
@@ -92,11 +102,11 @@ export async function lane() {
       id: string,
       scenario: Scenario,
       path: string,
-      mode: 'entry' | 'controls' | 'inputs' = 'entry',
+      mode: 'entry' | 'controls' | 'inputs' | 'journey' = 'entry',
     ) {
       simulated = mode !== 'entry';
       prepared = false;
-      const injected = mode === 'inputs';
+      injected = mode === 'inputs';
       if (run) reset(run.id);
       const role = path.startsWith('/priority-credits/')
         ? 'hub'
@@ -124,20 +134,30 @@ export async function lane() {
         scenario === 'report-confirmed' ? 'report-review' : scenario,
         origin,
       );
+      support =
+        mode === 'journey' && /^(report-|feedback)/.test(scenario)
+          ? (await import('./reach-feedback.ts')).reporterApi(run.state)
+          : undefined;
       const notes: string[] = [];
-      if (entryOutcome(run.state)) notes.push('Design supplies a post-action notification on direct entry.');
+      const expectedOutcome = entryOutcome(run.state);
+      if (expectedOutcome)
+        notes.push('Persisted result checked at entry and through authenticated team activity.');
       if (run.state.mode === 'unsupported' || run.state.mode === 'unavailable')
         notes.push('Capture capability supplied by the feedback fixture: ' + run.state.mode);
       if (run.state.change?.decision && !run.state.change.plan.expected && !gatewayDecision(scenario))
         notes.push('Design decision record');
-      const signedIn =
-        path.startsWith('/priority-credits/') ||
-        path === '/feedback-connect' ||
-        path.endsWith('/deploy') ||
-        path.startsWith('/dashboard') ||
-        path.startsWith('/embed/');
+      const signedIn = needsOperator(path, catalog.screens[id]?.url);
       handoff = undefined;
-      return { origin, signedIn, role, notes, run, prepared: () => prepared, destination: () => handoff };
+      return {
+        origin,
+        signedIn,
+        role,
+        notes,
+        run,
+        expectedOutcome,
+        prepared: () => prepared,
+        destination: () => handoff,
+      };
     },
     stop() {
       if (run) reset(run.id);
@@ -146,4 +166,19 @@ export async function lane() {
       api.close();
     },
   };
+}
+
+// Public detail pages and their authenticated continuations share the same
+// pathname. Selecting a priority fixture does not sign in a public visitor.
+export function needsOperator(path: string, entry?: string) {
+  const url = new URL(entry ?? path, 'http://127.0.0.1');
+  return (
+    (url.pathname === path && path.startsWith('/integrations/') && url.searchParams.has('choose')) ||
+    (url.pathname === path && path.startsWith('/proposals/') && url.searchParams.has('ballot')) ||
+    path.startsWith('/priority-credits/') ||
+    path === '/feedback-connect' ||
+    path.endsWith('/deploy') ||
+    path.startsWith('/dashboard') ||
+    path.startsWith('/embed/')
+  );
 }

@@ -15,7 +15,11 @@ export async function readWorkspaceTeams(client: ReturnType<typeof productClient
   const teams = await readProductCollection((cursor) => client.GET('/teams', {
     params: { query: { limit: 100, ...(cursor ? { cursor } : {}) } },
   }));
-  return teams?.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeCompare(b.slug));
+  return teams && orderedTeams(teams);
+}
+
+export function orderedTeams<T extends {displayName:string;slug:string}>(teams:readonly T[]) {
+  return [...teams].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeCompare(b.slug));
 }
 
 export async function readTeamPage({ locals, request, params }: Pick<APIContext, 'locals' | 'request' | 'params'>, timeout?: number) {
