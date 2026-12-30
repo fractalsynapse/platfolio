@@ -181,6 +181,17 @@ for (const [id,s] of Object.entries(screens)) {
       if (action.reviewDraft==='decision') assert.equal(action.control?.name,'Guide custom domain setup',id);
       else assert.ok(!action.control && s.url===screens[action.destination]?.url,id);
     }
+    if (action.grantTask) {
+      const [target,name]={
+        invite:['invited','Send invitation'],recover:['reset-review','Review sign-in recovery'],
+        remove:['remove-review','Review removal'],send:['reset-sent','Send recovery email']
+      }[action.grantTask];
+      assert.equal(s.scenario,'managed',id);
+      assert.equal(action.destination,'managed-app-'+target,id);
+      assert.deepEqual(action.control,{role:'button',name},id);
+      assert.ok(action.grantTask==='invite' ? id==='managed-app-invite' : action.grantTask==='send' ?
+        id==='managed-app-reset-review' : ['access','invite','invited','reset-sent'].includes(id.slice(12)),id);
+    }
     if(action.setupReturn!==undefined) {
       assert.equal(s.scenario,'managed',id);
       assert.equal(s.page,'configuration',id);

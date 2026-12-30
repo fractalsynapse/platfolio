@@ -223,7 +223,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong release selector'};
     if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
   }
-  const group = action.control?.verifiedRelease
+  const grantReview=action.grantTask==='recover'||action.grantTask==='remove';
+  const grant=container.locator('.grant-list li').filter({has:page.getByText('alex@example.test',{exact:true})});
+  if(grantReview && (await grant.count()!==1 || !await grant.getByText('Active',{exact:true}).isVisible()))
+    throw Error('Expected one active Alex grant');
+  if(action.grantTask==='invite') {
+    const address=page.locator('main input[name=address]');
+    const role=page.locator('main form').filter({has:page.locator('input[name=address]')}).locator('select[name=role]');
+    if(await address.inputValue() || await role.inputValue()) throw Error('Expected a blank invitation');
+    await address.fill('jordan@example.test');
+    await role.selectOption('member');
+  }
+  if(action.grantTask==='send' && !(await page.locator('main').innerText()).includes('alex@example.test'))
+    throw Error('Wrong recovery recipient');
+  const group = grantReview ? grant : action.control?.verifiedRelease
     ? container.locator('ul.deployment-history > li')
       .filter({has:page.getByText(action.control.verifiedRelease,{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]').and(page.getByText('Verified',{exact:true}))})
@@ -786,6 +799,27 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  if (action.grantTask && source==='managed-app-reset-sent') {
+    const views=await Promise.all([web,nav].map(async(page,i)=>{
+      const link=page.getByRole('link',{name:'Back to app access',exact:true});
+      const url=catalog.screens['managed-app-access']!.url!;
+      const expected=new URL(page.url()).origin+(i?prefix:'')+url;
+      if(await link.getAttribute('href')!==url) throw Error('Wrong grant list');
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click()]);
+      if(response?.status()!==200 || page.url()!==expected) throw Error('Missing grant list');
+      await page.mouse.move(0,0);
+      await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+      await page.evaluate(async()=>{
+        document.documentElement.getBoundingClientRect();
+        await document.fonts.ready;
+      });
+      await page.clock.runFor(32);
+      return inspect(page,i?prefix:'');
+    }));
+    const differences=compare(views[0]!,views[1]!);
+    if(differences.length) throw Error('Grant list mismatch '+JSON.stringify(differences[0]));
+    visited.push('managed-app-access');
+  }
   if(action.setupReturn) {
     const catalogUrl=catalog.screens[action.destination]!.url!;
     const views=await Promise.all([web,nav].map(async(page,i)=>{
@@ -891,6 +925,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (action.grantTask) {
+    for(const [page,result] of [[web,left],[nav,right]] as const) {
+      if(result.status!=='reached' || !('requests' in result) || result.requests?.join(',')!=='303,200')
+        throw Error('Grant submission mismatch '+JSON.stringify(result));
+      if(action.grantTask==='invite') {
+        const grant=page.locator('.grant-list li').filter({has:page.getByText('jordan@example.test',{exact:true})});
+        if(!await grant.isVisible() || !await grant.getByText('member',{exact:true}).isVisible() ||
+           !await page.getByText('Invitation created',{exact:true}).isVisible()) throw Error('Invitation missing');
+      } else if (action.grantTask==='recover' && !(await page.locator('main').innerText()).includes('alex@example.test'))
+        throw Error('Expected grant recovery for Alex');
+    }
+  }
   if (task==='save') {
     if (!world || world.priorities.personal!==0 || world.priorities.allocations.get('guided-custom-domains')!==7 ||
         world.priorities.allocations.get('dns-alert')!==2 || world.commerce.budget.usable!==141 ||

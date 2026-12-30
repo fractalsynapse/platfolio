@@ -30095,9 +30095,13 @@ screens:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
         kind: open
+        grantTask: recover
+        control: {role: button, name: "Review sign-in recovery"}
       - label: Review removal
         destination: managed-app-remove-review
         kind: open
+        grantTask: remove
+        control: {role: button, name: "Review removal"}
       - label: View storage connection
         destination: managed-app-dependencies
         kind: open
@@ -30118,13 +30122,15 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?view=app-access&invite=1
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?view=app-access&invite
     evidence:
       - "The invitation form identifies the recipient and role for this application."
     actions:
       - label: Send invitation
         destination: managed-app-invited
         kind: open
+        grantTask: invite
+        control: {role: button, name: "Send invitation"}
       - label: Cancel
         destination: managed-app-access
         kind: open
@@ -30132,9 +30138,13 @@ screens:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
         kind: open
+        grantTask: recover
+        control: {role: button, name: "Review sign-in recovery"}
       - label: Review removal
         destination: managed-app-remove-review
         kind: open
+        grantTask: remove
+        control: {role: button, name: "Review removal"}
     state: ready
     references:
       desktop-light: composed/managed-app-invite-desktop-light.webp
@@ -30158,9 +30168,13 @@ screens:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
         kind: open
+        grantTask: recover
+        control: {role: button, name: "Review sign-in recovery"}
       - label: Review removal
         destination: managed-app-remove-review
         kind: open
+        grantTask: remove
+        control: {role: button, name: "Review removal"}
       - label: Back to app access
         destination: managed-app-access
         kind: open
@@ -30188,6 +30202,8 @@ screens:
       - label: Send reset link
         destination: managed-app-reset-sent
         kind: open
+        grantTask: send
+        control: {role: button, name: "Send recovery email"}
       - label: Cancel
         destination: managed-app-access
         kind: open
@@ -30215,9 +30231,12 @@ screens:
       - label: Review sign-in recovery
         destination: managed-app-reset-review
         kind: open
+        control: {role: link, name: "View plan", region: content}
       - label: Review removal
         destination: managed-app-remove-review
         kind: open
+        grantTask: remove
+        control: {role: button, name: "Review removal"}
       - label: Back to app access
         destination: managed-app-access
         kind: open

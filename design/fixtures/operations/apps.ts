@@ -209,7 +209,9 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
         const conflict=problem(409,'Invitation already exists');
         return {...conflict,data:{...conflict.data,detail:'This person already has access or a pending invitation.'}};
       }
-      const guest:Model['AppAccessGrant']={id:'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
+      const jordan=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
+        body.address==='jordan@example.test' && !grants.some(g=>g.id==='jordan');
+      const guest:Model['AppAccessGrant']={id:jordan?'jordan':'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
       grants.unshift(guest);
       return ok(guest,201);
     }
@@ -225,7 +227,13 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   if (action==='redeploy' && body.expectedAppliedDigest && body.expectedAppliedDigest!==environment?.applied?.digest) {
     return problem(409,'The applied release changed. Review the new pin.');
   }
-  const id=restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
+  // Match the stable first plan ID used by a direct entry for this grant.
+  // Subsequent reviews must not overwrite an existing approval.
+  const firstReview=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
+    op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
+    (action==='recover_app_account' || action==='revoke_app_grant')
+      ? action==='recover_app_account'?'managed-recover':'managed-remove' : undefined;
+  const id=firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
     record:{target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
       changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
