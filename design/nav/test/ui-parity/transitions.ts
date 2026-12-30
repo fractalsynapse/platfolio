@@ -505,6 +505,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong workspace dependencies',storage};
     await form.locator('input[name=firstAdministrator]').fill(action.firstAdministrator,{timeout:3000});
   }
+  if (action.ownerEntry==='bootstrap') {
+    if (before.hostname!=='127.0.0.1' || before.pathname!==prefix+'/setup/server-owner') throw Error('Expected isolated owner form');
+    for (const name of ['password','confirm']) {
+      const field=page.locator('main input[type=password][name='+name+']');
+      if (await field.inputValue() || await field.getAttribute('minlength')!=='12') throw Error('Incorrect password requirement');
+      await field.fill('sample-owner-only');
+    }
+  }
   if (action.memoryChange) {
     const form=control.locator('xpath=ancestor::form');
     await form.locator('select[name=service]').selectOption(action.memoryChange.service,{timeout:3000});
@@ -696,6 +704,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.ownerEntry) {
+    const bootstrap=action.ownerEntry==='bootstrap';
+    if (heading!==action.expectedHeading || path!=='/dashboard/setup' ||
+        requests.join()!==(bootstrap?'303,200':'200') || methods.join()!==(bootstrap?'POST,GET':'GET'))
+      throw Error('Unexpected setup entry '+JSON.stringify([path,heading,requests,methods]));
+    return {status:'owner setup',heading,path,requests,methods};
+  }
   if (action.vaultStep) {
     // Navigation here is triggered by the island's 202 response.
     const expected=action.vaultStep==='initialize'?'Recovery file ready':'Secret storage verified';
@@ -1683,7 +1698,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         });
       }),
     );
-  if (action.inspectRelay || action.adminMenu==='return') {
+  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return') {
     if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
         await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
       throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
@@ -1691,15 +1706,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const target=catalog.screens[id]!;
     const hub=world?.installation.role==='hub';
     if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
+        (action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
+          target.scenario!=='setup-mail' || target.url!=='/dashboard/setup' ||
+          ![left,right].every(r=>r.status==='owner setup') :
         target.scenario!==(hub?'admin-hub':'admin-private') || target.url!=='/dashboard/administration' ||
         ![left,right].every(result=>result.status===(action.adminMenu?'no proven change':'ambiguous destination') &&
-          result.heading==='Administration' && result.path===target.url && result.requests?.join()==='200'))
+          result.heading==='Administration' && result.path===target.url && result.requests?.join()==='200')))
       throw Error('Unexpected Administration destination or installation');
     // Retain the untouched observation. Exercise the same protected-password
     // policy as the direct capture, with an exact approved destination tree.
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const raw=compare(...initial);
-    const controlPath='@content/div:1/section:'+(hub?1:2)+'/form:1/label:3/input:1';
+    const controlPath=action.ownerEntry?'@content/div:1/div:1/div:1/div:1/form:1/label:3/input:1':
+      '@content/div:1/section:'+(hub?1:2)+'/form:1/label:3/input:1';
     const readonly={path:controlPath,field:'controls',web:'type=password name=password required=',
       design:'type=password name=password readonly= required='};
     const field=(p:Page)=>p.locator('[data-region=content] [data-smtp-settings] input[name=password][type=password]');

@@ -18,6 +18,7 @@ export async function lane() {
   let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
   let revoked = false;
   let prepared = false;
+  const redeemed=new WeakSet<object>();
   let handoff: string | undefined;
   let run: ReturnType<typeof session> | undefined;
   const servers = new Map<string, Awaited<ReturnType<typeof start>>>();
@@ -59,6 +60,18 @@ export async function lane() {
         const inputs = await context.run(row, () => serverInputs(path));
         prepared = true;
         return json(inputs);
+      }
+      if (request.url==='/internal/server-owner-setup/password') {
+        if (!interaction || request.method!=='POST' || row.screen!=='server-spoke-owner-setup-preview' ||
+            row.state.owner?.setup.currentStep!=='verify_mail' || redeemed.has(row) ||
+            request.headers.authorization!=='Bearer '+'e'.repeat(64)) return json(null,403);
+        let body='';
+        for await (const chunk of request) body+=chunk;
+        const sample=JSON.parse(body);
+        if (sample.handle!==handle || sample.password!=='sample-owner-only') return json(null,422);
+        redeemed.add(row);
+        response.writeHead(204).end();
+        return;
       }
       if (request.url === '/internal/web-session') {
         let body = '';

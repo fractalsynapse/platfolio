@@ -735,6 +735,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:first?'Initialize vault':'Verify secret storage'});
     }
+    if (action.ownerEntry!==undefined) {
+      const first=action.ownerEntry==='required';
+      assert.ok(first || action.ownerEntry==='bootstrap');
+      assert.equal(s.url,first?'/identity/update-password?step=required':'/setup/server-owner');
+      assert.equal(s.scenario,first?'identity-owner':'setup-mail');
+      assert.equal(action.destination,'dashboard-setup-7a5facda');
+      assert.equal(action.expectedHeading,'Set up email');
+      assert.deepEqual(action.control,{role:'button',name:first?'Save new password':'Set password'});
+    }
     if (action.verifyRelay!==undefined) {
       assert.equal(action.verifyRelay,true);
       assert.equal(s.scenario,'setup-mail');

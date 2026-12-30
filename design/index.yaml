@@ -6416,6 +6416,8 @@ screens:
         destination: dashboard-setup-7a5facda
         kind: submit
         expectedHeading: "Set up email"
+        ownerEntry: bootstrap
+        control: {role: button, name: Set password}
     references: {}
   server-runner-rollout-target-preview:
     page: server-runner-rollout-target
@@ -28427,6 +28429,8 @@ screens:
         destination: dashboard-setup-7a5facda
         kind: open
         expectedHeading: "Set up email"
+        ownerEntry: required
+        control: {role: button, name: Save new password}
     references:
       compact-dark: realms/platfolio/login-actions/required-action/update-password/first-owner/compact-dark.webp
       compact-light: realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp

@@ -20,6 +20,7 @@ const forms = new Map([
   ['resume', 'kc-form-login'],
   ['register', 'kc-register-form'],
   ['update', 'kc-passwd-update-form'],
+  ['required', 'kc-passwd-update-form'],
   ['recovery', 'kc-reset-password-form'],
 ]);
 function bindSubmission(path: string, html: string) {
@@ -40,7 +41,7 @@ function bindSubmission(path: string, html: string) {
     for (const form of document.forms) form.noValidate = true;
   </script></body>`);
 }
-export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string) {
+export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string, owner?: {origin:string;handle:string}) {
   const server = createServer(async (req, res) => {
     try {
       // Reuse the standalone provider simulation for the external decision.
@@ -61,7 +62,10 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;
       let upstream = issuer;
-      if (consentPreview && path==='/identity/provider') {
+      if (owner && (path==='/dashboard/setup' || path.startsWith('/assets/') || path.startsWith('/_astro/'))) {
+        if (new URL(owner.origin).hostname!=='127.0.0.1') throw Error('Nonlocal owner session');
+        upstream=owner.origin;
+      } else if (consentPreview && path==='/identity/provider') {
         upstream=consentPreview;
       } else if (consentPreview && (path.startsWith('/_astro/') || path.startsWith('/assets/'))) {
         // Hashed consent assets belong to the same build as the local provider.
@@ -82,7 +86,10 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
         !url.pathname.startsWith('/resources/')
       )
         return void res.writeHead(404).end();
-      const response = await fetch(upstream + path, { redirect: 'error' });
+      const response = await fetch(upstream + path, { redirect: 'error',
+        ...(owner && upstream===owner.origin && path==='/dashboard/setup' &&
+          {headers:{cookie:'platfolio-session='+owner.handle}}),
+      });
       const type = response.headers.get('content-type') ?? 'application/octet-stream';
       const body = type.startsWith('text/html')
         ? bindSubmission(path, (await response.text()).replaceAll(upstream, origin))

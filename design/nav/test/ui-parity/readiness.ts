@@ -178,7 +178,13 @@ export function accepted(edge: Edge) {
           (choice!=='defer' && !reads.some(line=>line.startsWith('GET getOperation 202 ')))) return false;
     }
   }
-  if (edge.action.inspectRelay) {
+  if (edge.action.ownerEntry) {
+    if (!edge.contracts) return false;
+    const setupReads=['GET getSetup 200  ','GET getMail 200  ','GET getProfile 200  '];
+    if (!isDeepStrictEqual(edge.contracts.web,['GET getSession 200  ',...setupReads]) ||
+        !isDeepStrictEqual(edge.contracts.design,setupReads)) return false;
+  }
+  if (edge.action.ownerEntry || edge.action.inspectRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (!proof || proof.raw?.length!==2 || proof.typed?.length!==1 || proof.isolated?.length!==0 ||
         proof.raw[0]?.field!=='aria' || proof.raw[0].path!=='document' ||

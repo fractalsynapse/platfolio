@@ -347,12 +347,14 @@ async function runCase(
       url.searchParams.get('step') ?? '',
     );
     const prefix = '/preview/' + crypto.randomUUID() + '/' + id;
+    const owner=action && step==='required' ? await service.prepare(id,'identity-owner','/dashboard/setup') : undefined;
     let site: Promise<string> | undefined;
     const broker = action
       ? await issuerNavigation(
           keycloak.origin,
           () => (site ??= service.prepare(id, 'public', '/').then((p) => p.origin)),
           step==='github' || step==='retry' ? design+prefix : undefined,
+          owner ? {origin:owner.origin,handle} : undefined,
         )
       : undefined;
     const challenge = new URL('/realms/platfolio/design/' + step, broker?.origin ?? keycloak.origin);
@@ -408,7 +410,13 @@ async function runCase(
         return record;
       }
       if (action) {
-        record.transition = await transition(pages[0]!, pages[1]!, prefix, action);
+        record.transition = await transition(pages[0]!, pages[1]!, prefix, action,undefined,undefined,owner?.run.state);
+        if (owner) {
+          const trace=await fetch(design+prefix+'/trace');
+          if (!trace.ok) throw Error('Missing owner session trace');
+          record.contracts.web=signatures(owner.run.state.traces);
+          record.contracts.design=signatures((await trace.json()).http);
+        }
         return record;
       }
       for (const theme of themes)
@@ -584,8 +592,22 @@ async function runCase(
           if (ctx === live && url.origin === origin && url.pathname === '/setup/server-owner') {
             const response = await route.fetch({
               maxRedirects: 0,
-              headers: { cookie: '__Host-platfolio-server-owner=' + handle },
+              headers: { ...route.request().headers(), cookie: '__Host-platfolio-server-owner=' + handle },
+              maxRetries:0,
             });
+            if (action?.ownerEntry==='bootstrap' && route.request().method()==='POST') {
+              if (response.status()!==303 || response.headers().location!=='/dashboard/setup' ||
+                  !response.headers()['set-cookie']?.includes('__Host-platfolio-server-owner='))
+                observations.add('Invalid one-use owner completion '+JSON.stringify({
+                  status:response.status(),setup:response.headers().location==='/dashboard/setup',
+                  origin:route.request().headers().origin===origin, cleared:response.headers()['set-cookie']?.includes('__Host-platfolio-server-owner='),
+                }));
+              else {
+                // Model the authenticated owner session only after successful
+                // completion of the isolated password handoff.
+                await live.addCookies([{name:'platfolio-session',value:handle,url:origin}]);
+              }
+            }
             return route.fulfill({ response });
           }
           if ((ctx === live ? origin : design) === url.origin) return route.continue();

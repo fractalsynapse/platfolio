@@ -49,6 +49,7 @@ test('issuer form simulations are bound to the rendered step and never accept a 
   try {
     for (const [step,form,continuation] of [
       ['register','kc-register-form','/identity/verify-email?step=verify'],
+      ['required','kc-passwd-update-form','/dashboard/setup'],
       ['update','kc-passwd-update-form','/identity/action-result?step=updated'],
       ['recovery','kc-reset-password-form','/identity/action-result?step=sent'],
       ['first','kc-form-login','/identity/update-password?step=required'],
@@ -61,7 +62,7 @@ test('issuer form simulations are bound to the rendered step and never accept a 
     }
     assert.equal(await (await fetch(broker.origin+'/sign-in')).text(),'<body></body>');
     assert.equal((await fetch(broker.origin+'/identity/continue',{method:'POST',body:'synthetic'})).status,405);
-    assert.equal(requests.length,7);
+    assert.equal(requests.length,8);
   } finally {
     broker.stop();
     renderer.closeAllConnections();
@@ -97,5 +98,28 @@ test('consent uses local assets and accepts only the exact anonymous allow or ca
     broker.stop();
     preview.closeAllConnections();
     preview.close();
+  }
+});
+
+test('the synthetic owner session is restricted to the local setup document',async()=>{
+  const requests:string[]=[];
+  const site=createServer((req,res)=>{
+    requests.push(req.url+' '+(req.headers.cookie??''));
+    res.end('fixture');
+  });
+  const origin=await listen(site);
+  const broker=await issuerNavigation(origin,async()=>{throw Error('unexpected public page')},undefined,
+    {origin,handle:'sample'});
+  try{
+    for(const path of ['/dashboard/setup','/_astro/local.js','/resources/example']){
+      assert.equal((await fetch(broker.origin+path)).status,200);
+    }
+    assert.equal((await fetch(broker.origin+'/dashboard/setup?next=foo')).status,404);
+    assert.equal((await fetch(broker.origin+'/dashboard')).status,404);
+    assert.deepEqual(requests,['/dashboard/setup platfolio-session=sample','/_astro/local.js ','/resources/example ']);
+  }finally{
+    broker.stop();
+    site.closeAllConnections();
+    site.close();
   }
 });
