@@ -1,3 +1,5 @@
+import {enrollmentHistory} from './workbench.ts';
+import {enrollmentStep,operator} from '../../../viewer/catalog/enrollment.ts';
 import { dockSteps } from '../../../viewer/catalog/dock.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
@@ -158,6 +160,25 @@ export function accepted(edge: Edge) {
       if (trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listIntegrations|getIntegration|listIntegrationPackageReleases) /.test(t)),
         ['GET listIntegrationPackageReleases 200  limit','GET getIntegration 200  ','GET listIntegrations 200  limit',
         'GET listIntegrationPackageReleases 200  limit','GET getIntegration 200  '])) return false;
+    }
+  }
+  if (edge.action.enrollment) {
+    const phase=edge.action.enrollment;
+    const [,,,target,event]=enrollmentStep(phase,edge.action.label);
+    const statuses=!event?[200]:['login','verify','email','create','register'].includes(phase)?[303,200,200]:[303,200];
+    const result=edge.result;
+    if (!edge.contracts || !result || !('handoff' in result) || result.handoff.kind!=='simulated-workbench' ||
+        !isDeepStrictEqual(result.handoff.responses,statuses) || !isDeepStrictEqual(result.visited,enrollmentHistory(phase,edge.action.label)) ||
+        catalog.screens[edge.action.destination]?.scenario!=='enroll-'+target) return false;
+    for(const side of ['web','design'] as const) {
+      const row=result[side],trace=edge.contracts[side];
+      if (row.path!==operator+'/configuration?view=app-access' || !isDeepStrictEqual(row.requests,[200,200,200]) ||
+          !isDeepStrictEqual(row.methods,['GET','GET','GET']) || trace.some(t=>!t.startsWith('GET ')) ||
+          row.heading!=='Configuration') return false;
+      const grants='GET listAppAccessGrants 200  ';
+      const operatorRead=['GET getAppAccess 200  ',grants];
+      if (!isDeepStrictEqual(trace.filter(t=>t.includes('AppAccess')),side==='web'?[...operatorRead,...operatorRead]:
+          [grants,...operatorRead,...statuses.map(()=>grants),...operatorRead])) return false;
     }
   }
   if (edge.action.integrationBrowse) {

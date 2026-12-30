@@ -21995,9 +21995,11 @@ screens:
       - label: "Create invited account"
         destination: realms-workbench-staging-login-actions-registration-invited-31284a2c
         kind: open
+        enrollment: invitation
       - label: "Sign in with an existing account"
         destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
         kind: open
+        enrollment: invitation
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/first-time-invite/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/first-time-invite/compact-light.webp
@@ -22018,6 +22020,7 @@ screens:
       - label: "Back to Workbench"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invite-only-d9864c9e
         kind: recovery
+        enrollment: denied
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation-required/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation-required/compact-light.webp
@@ -22038,6 +22041,7 @@ screens:
       - label: "Accept invitation and open Workbench"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-projects-15b4c3aa
         kind: submit
+        enrollment: accept
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation/compact-light.webp
@@ -22058,6 +22062,7 @@ screens:
       - label: "Sign in"
         destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
         kind: open
+        enrollment: entry
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invite-only/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invite-only/compact-light.webp
@@ -22078,6 +22083,7 @@ screens:
       - label: "Sign out"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invite-only-d9864c9e
         kind: submit
+        enrollment: projects
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/projects/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/projects/compact-light.webp
@@ -22098,9 +22104,11 @@ screens:
       - label: "Create Workbench account"
         destination: realms-workbench-staging-login-actions-registration-0360e240
         kind: open
+        enrollment: registration
       - label: "Sign in"
         destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
         kind: open
+        enrollment: registration
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/public-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/public-access/compact-light.webp
@@ -22121,6 +22129,7 @@ screens:
       - label: "Verify email"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-projects-15b4c3aa
         kind: submit
+        enrollment: email
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-email/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-email/compact-light.webp
@@ -22141,6 +22150,7 @@ screens:
       - label: "Verify email"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invitation-4b0c2e1c
         kind: submit
+        enrollment: verify
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-invite-email/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-invite-email/compact-light.webp
@@ -29463,6 +29473,7 @@ screens:
       - label: "Create an account"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-verify-email-ea73a924
         kind: submit
+        enrollment: register
     references:
       compact-dark: realms/workbench-staging/login-actions/registration/compact-dark.webp
       compact-light: realms/workbench-staging/login-actions/registration/compact-light.webp
@@ -29483,6 +29494,7 @@ screens:
       - label: "Create an account"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-verify-invite-email-7f45e0a7
         kind: submit
+        enrollment: create
     references:
       compact-dark: realms/workbench-staging/login-actions/registration/invited/compact-dark.webp
       compact-light: realms/workbench-staging/login-actions/registration/invited/compact-light.webp
@@ -29503,6 +29515,7 @@ screens:
       - label: "Sign in"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invitation-4b0c2e1c
         kind: submit
+        enrollment: login
     references:
       compact-dark: realms/workbench-staging/protocol/openid-connect/auth/compact-dark.webp
       compact-light: realms/workbench-staging/protocol/openid-connect/auth/compact-light.webp

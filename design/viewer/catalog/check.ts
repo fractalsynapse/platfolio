@@ -1,3 +1,4 @@
+import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
 import {dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
@@ -369,6 +370,16 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(action.destination,'dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-115658c7');
       } else assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement);
       assert.equal(action.kind,'open');
+    }
+    if (action.enrollment || s.scenario?.startsWith('enroll-')) {
+      assert.ok(action.enrollment,id);
+      const [from,,kind,to]=enrollmentStep(action.enrollment,action.label);
+      assert.equal(action.kind,kind,id);
+      for (const [screen,phase] of [[s,from],[screens[action.destination]!,to]] as const) {
+        assert.equal(screen.scenario,'enroll-'+phase,id);
+        assert.equal(screen.gateway,workbenchGateway,id);
+        assert.equal(screen.url,'/external/workbench?enroll='+phase,id);
+      }
     }
     if (action.integrationBrowse!==undefined) {
       const step=action.integrationBrowse;

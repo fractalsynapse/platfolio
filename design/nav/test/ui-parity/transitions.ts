@@ -1,3 +1,4 @@
+import {exerciseEnrollment} from './workbench.ts';
 import {exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
@@ -1889,10 +1890,15 @@ const semanticHash = (tree: Awaited<ReturnType<typeof inspect>>) =>
   createHash('sha256').update(JSON.stringify(tree)).digest('hex');
 
 let baseline: Record<string, { semantics: string }> | undefined;
-export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string, anonymousChecks:string[] = []) {
+export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string, anonymousChecks:string[] = [], enrollmentPage?:Page) {
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  if(action.enrollment) {
+    if (!enrollmentPage || !world || !source || catalog.screens[source]?.scenario!=='enroll-'+action.enrollment)
+      throw Error('Missing independent Workbench document');
+    return exerciseEnrollment(web,nav,prefix,enrollmentPage,world,action.enrollment,action.label);
+  }
   if (action.integrationBrowse) {
     const step=action.integrationBrowse;
     const scope=step==='private'||step==='hub'?step:'catalog';

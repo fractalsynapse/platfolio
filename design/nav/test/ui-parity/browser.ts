@@ -715,11 +715,13 @@ async function runCase(
     const reserve = s.scenario === 'report-confirmed';
     const handoff = !!s.gateway || s.scenario === 'edition-sign-in';
     const addresses = [origin + s.url + query, design + prefix + s.url];
+    let enrollmentPage:Page|undefined;
     if (handoff) {
       const owner = await preview.newPage();
       owner.on('pageerror', (e) => observations.add('Handoff script: ' + e.message.slice(0, 200)));
       await verifyHandoff(owner, s.scenario!, addresses[1]!, origin + path, destination);
-      await owner.close();
+      if (action?.enrollment) enrollmentPage=owner;
+      else await owner.close();
       addresses[0] = origin + path;
       addresses[1] = design + prefix + path;
       record.notes.push(
@@ -1142,7 +1144,7 @@ async function runCase(
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
-        explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id, anonymousChecks);
+        explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id, anonymousChecks, enrollmentPage);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;
