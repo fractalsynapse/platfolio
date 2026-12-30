@@ -30745,7 +30745,8 @@ screens:
       - Use a neutral reset-request confirmation. Show verified or updated outcomes when confirmed. If verification opened in a separate browser session, offer a direct sign-in that resumes the task.
     actions:
       - label: "Back to sign in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: open
     references: {}
   keycloak-session-expired:
@@ -30763,7 +30764,8 @@ screens:
       - Restart sign-in directly and recover the original destination when its continuation is valid.
     actions:
       - label: "Resume sign-in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: open
     references: {}
   keycloak-auth-error:
@@ -30781,7 +30783,8 @@ screens:
       - Explain the next valid step, such as requesting a fresh link or returning to the intended installation. Keep credentials and token details out of the message. Validation and expired-link recovery must be usable on compact screens with the primary recovery action visible.
     actions:
       - label: "Back to sign in"
-        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        destination: keycloak-sign-in
+        previousDestination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
         kind: open
     references: {}
 previews:

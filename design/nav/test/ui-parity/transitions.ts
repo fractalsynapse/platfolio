@@ -605,6 +605,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.previousDestination && action.destination==='keycloak-sign-in') {
+    const restart=action.label==='Resume sign-in' && !prefix;
+    if (path!=='/sign-in' || after.hash || requests.join()!==(restart?'303,200':'200') ||
+        methods.join()!==(restart?'GET,GET':'GET') ||
+        !(await page.getByRole('heading',{name:'Sign in to Platfolio',exact:true}).isVisible()) ||
+        !(await page.getByRole('link',{name:'Forgot password?',exact:true}).isVisible()) ||
+        !(await page.getByRole('link',{name:'Create an account',exact:true}).isVisible()))
+      return {status:'wrong issuer restart',path,methods,requests};
+  }
   if (action.revokeMembership) {
     const main=page.locator('main');
     if (!world || world.teams.some(t=>t.slug===action.revokeMembership) || path!=='/dashboard/teams/'+action.revokeMembership ||

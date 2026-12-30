@@ -1,3 +1,4 @@
+import {identityMoves} from './identity-migrations.ts';
 import { workspaceMoves } from './workspace-migrations.ts';
 import { marketMoves } from './marketplace-migrations.ts';
 import { reviewObservations } from '../../fixtures/operations/decisions.ts';
@@ -147,6 +148,16 @@ for (const [id,action] of ballotMigrations) {
   assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
   assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
 }
+for (const [key,{previous,destination}] of identityMoves) {
+  const id=key.split('/')[0]!;
+  const screen=screens[id]!;
+  assert.equal(screen.scenario,'identity');
+  assert.equal(screen.page,id);
+  assert.equal(screens[destination]?.url,'/sign-in');
+  assert.equal(screens[previous.destination]?.url,'/sign-in?step=resume');
+  assert.deepEqual(screen.actions?.find(action=>action.label===previous.label),
+    {...previous,destination,previousDestination:previous.destination},key);
+}
 for (const [key,{previous,destination}] of workspaceMoves) {
   const id=key.split('/')[0]!;
   const screen=screens[id]!;
@@ -216,7 +227,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
