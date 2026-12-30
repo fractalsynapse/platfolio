@@ -212,7 +212,9 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       }
       const jordan=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
         body.address==='jordan@example.test' && !grants.some(g=>g.id==='jordan');
-      const guest:Model['AppAccessGrant']={id:jordan?'jordan':'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
+      const firstGuest=w.scenario==='app-invite' && app.id==='product-engineering-workbench' && name==='staging' &&
+        body.address==='guest@studio.example' && body.role==='member' && !grants.some(g=>g.id==='guest');
+      const guest:Model['AppAccessGrant']={id:jordan?'jordan':firstGuest?'guest':'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
       grants.unshift(guest);
       return ok(guest,201);
     }

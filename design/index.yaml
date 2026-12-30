@@ -10454,6 +10454,8 @@ screens:
       - label: "Stop workloads"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
         kind: submit
+        control: {role: button, name: Stop workloads and keep data}
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/changes/stop-workbench-staging/compact-dark.webp
       compact-light: dashboard/changes/stop-workbench-staging/compact-light.webp
@@ -14802,6 +14804,7 @@ screens:
       - label: "Create replacement"
         destination: dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0
         kind: submit
+        control: {role: button, name: Create replacement key}
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/rotate-key/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/rotate-key/compact-light.webp
@@ -18970,6 +18973,7 @@ screens:
       - label: "Open order"
         destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
         kind: open
+        control: {role: link, name: Fulfilled, region: content, record: purchase}
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/compact-light.webp
@@ -21779,6 +21783,7 @@ screens:
       - label: "Send invitation"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-invite-sent-5b1a31c9
         kind: submit
+        control: {role: button, name: Send invitation}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/invite-app-user/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/invite-app-user/compact-light.webp

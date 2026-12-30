@@ -442,6 +442,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.control?.record!==undefined) {
       const [name,target]={
+        purchase:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358'],
         identity:['Review access request','dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770'],
         provider:['View access requests','dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38'],
         listing:['Manage listing','dashboard-teams-product-engineering-publishing-field-notes-04e05502'],
@@ -726,6 +727,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,'succeeded',id);
       assert.equal(screens[action.destination]?.scenario,'launch-updated',id);
       assert.equal(screens[action.destination]?.url,'/dashboard/operations/update-studio-sandbox',id);
+    } else if (action.observeThrough!==undefined && s.scenario==='stop-workloads') {
+      assert.equal(s.url,'/dashboard/changes/stop-workbench-staging');
+      assert.equal(screens[action.destination]?.scenario,'stop-verified');
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Stop workloads and keep data'});
     } else if (action.observeThrough !== undefined && id==='managed-app-provider-review') {
       assert.equal(s.scenario,'managed');
       assert.equal(s.url,'/dashboard/changes/managed-provide?setup=platform');

@@ -439,6 +439,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.getByRole('row')
       .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]')})
+    : action.control?.record==='purchase'
+    ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
     : action.control?.record==='listing'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Field Notes',{exact:true})})
     : action.control?.record==='identity'
@@ -677,6 +679,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (action.control?.name==='Stop workloads and keep data') {
+      const change=world?.change;
+      if (change?.plan.id!=='stop-workbench-staging' || change.plan.action!=='stop_keep_data' ||
+          change.operation?.state!=='succeeded' || change.environment.state!=='stopped' ||
+          change.approval?.digest!==change.plan.digest || !change.operation.evidence.some(e=>
+            e.result==='verified' && e.link?.rel==='retained-volume' && e.reference==='PostgreSQL · workbench-staging'))
+        throw Error('Missing retained staging storage');
+      const back=page.getByRole('link',{name:'Back to Lifecycle',exact:true});
+      const target='/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle';
+      if (await back.getAttribute('href')!==target) throw Error('Wrong lifecycle return');
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),back.click({timeout:3000})]);
+      if (response?.status()!==200 || page.url()!==before.origin+prefix+target) throw Error('Did not return to lifecycle');
+    }
   }
   if (action.label === 'Continue to Stripe') {
     const handoff = new URL(page.url());
@@ -1008,6 +1023,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if ((action.expectedHeading && heading!==action.expectedHeading) || before.href !== after.href || methods.join(',')!=='GET' || requests.join(',')!=='200' ||
         path!==catalog.screens[action.destination]?.url) return {status:'invalid progress refresh'};
     return {status:'progress read',path,requests,heading};
+  }
+  if (action.control?.name==='Create replacement key') {
+    const keys=world?.access.keys.get('product-engineering');
+    if (world?.scenario!=='access-rotate-key' || before.href!==after.href || methods.join()!=='POST' || requests.join()!=='200' ||
+        path!=='/dashboard/teams/product-engineering/connections/registry?rotate=build-key' ||
+        keys?.length!==2 || keys[0]?.id!=='workspace-key-1' || keys[1]?.id!=='build-key' ||
+        keys.some(key=>key.revokedAt || key.access!=='pull' || key.repository!=='workbench/web') ||
+        await page.locator('#oci-key-username').textContent()!=='workspace-key-1' ||
+        await page.locator('#oci-key-token').textContent()!=='example-only-workspace-key-1' ||
+        !await page.getByRole('link',{name:'Review revoking the previous key',exact:true}).isVisible())
+      throw Error('Unexpected registry replacement or original key revoked');
+    return {status:'replacement issued',heading,path,methods,requests};
+  }
+  if (catalog.screens[action.destination]?.scenario==='app-invited') {
+    const grant=page.locator('.grant-list li').filter({has:page.getByText('guest@studio.example',{exact:true})});
+    if (world?.scenario!=='app-invite' || methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        !await grant.getByText('member',{exact:true}).isVisible() ||
+        !await page.getByText('Invitation created',{exact:true}).isVisible())
+      throw Error('Missing guest invitation');
   }
   if (before.href === after.href && beforeHeading?.trim() === heading && !started)
     return { status: 'no proven change', requests, methods, path, heading, click: await clicked.jsonValue().catch(() => undefined) };
@@ -1778,6 +1812,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
   const refreshed = !!(beforeHashes && (
+    action.control?.name==='Create replacement key' && left.status==='replacement issued' && right.status==='replacement issued' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||

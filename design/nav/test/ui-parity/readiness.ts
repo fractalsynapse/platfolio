@@ -116,6 +116,29 @@ export function accepted(edge: Edge) {
           !trace.slice(trace.indexOf(request)+1).includes('GET listBindings 200  limit')) return false;
     }
   }
+  const stop=edge.action.control?.name==='Stop workloads and keep data';
+  const rotate=edge.action.control?.name==='Create replacement key';
+  const order=edge.action.control?.record==='purchase';
+  const invite=catalog.screens[edge.action.destination]?.scenario==='app-invited';
+  if (stop || rotate || order || invite) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.contracts || !edge.result || !edge.result.passed ||
+        (!invite && (!proof || !isDeepStrictEqual(proof.matches,[edge.action.destination]))) ||
+        (rotate && (!proof || proof.beforeHashes?.length!==2))) return false;
+    const writes=stop?['POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ']:
+      rotate?['POST issueRegistryKey 200 access,expiresAt,repository ']:
+      invite?['POST inviteAppUser 201 address,role ']:[];
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const trace=edge.contracts[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,stop?[303,200,200,200,200,200]:invite?[303,200]:[200]) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),writes)) return false;
+      const after=trace.slice(trace.indexOf(writes.at(-1)!)+1);
+      if (stop && (after.filter(t=>t==='GET getOperation 202  ').length!==7 || !after.includes('GET getEnvironment 200  '))) return false;
+      if (order && !isDeepStrictEqual(trace.filter(t=>/^GET (listOrders|getOrder) /.test(t)),['GET listOrders 200  ','GET getOrder 200  '])) return false;
+      if (invite && !after.includes('GET listAppAccessGrants 200  ')) return false;
+    }
+  }
   if (edge.action.dnsProbe) {
     const result=edge.result;
     const proof=result && 'destinationAudit' in result && result.destinationAudit;
