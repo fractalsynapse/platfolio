@@ -1,3 +1,4 @@
+import {deliverVerification,readVerification,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
 import { createServer } from 'node:http';
 import { listen } from '../server.ts';
 import { identityExample, initialIdentity, formContext } from '../../../fixtures/scenarios/identity.ts';
@@ -42,6 +43,7 @@ function bindSubmission(path: string, html: string) {
   </script></body>`);
 }
 export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string, owner?: {origin:string;handle:string}) {
+  const mailbox:IdentityMailbox={};
   const server = createServer(async (req, res) => {
     try {
       // Reuse the standalone provider simulation for the external decision.
@@ -58,6 +60,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (req.method !== 'GET' || !req.url?.startsWith('/')) return void res.writeHead(405).end();
       const url = new URL(req.url, origin);
       if (url.origin !== origin) return void res.writeHead(403).end();
+      const mail=!url.search && readVerification(mailbox,url.pathname,'');
+      if (mail) return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
       const destination = continuations.get(url.pathname);
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;
@@ -94,6 +98,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       const body = type.startsWith('text/html')
         ? bindSubmission(path, (await response.text()).replaceAll(upstream, origin))
         : Buffer.from(await response.arrayBuffer());
+      if (path==='/realms/platfolio/design/verify' && response.ok && typeof body==='string' &&
+          body.includes('reviewer@example.test') && body.includes('Verify your email')) deliverVerification(mailbox);
       res.writeHead(response.status, { 'content-type': type }).end(body);
     } catch {
       res.writeHead(502).end();

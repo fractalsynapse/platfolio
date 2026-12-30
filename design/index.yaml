@@ -28951,6 +28951,8 @@ screens:
       - label: "Email verified · same session"
         destination: realms-platfolio-login-actions-action-token-email-verified-b83dcbd1
         kind: open
+        verificationMail: true
+        control: {role: link, name: Verify email}
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/verify-email/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/verify-email/light.webp
@@ -31430,6 +31432,8 @@ screens:
       - label: "Verify email"
         destination: realms-platfolio-login-actions-action-token-email-verified-b83dcbd1
         kind: open
+        verificationMail: true
+        control: {role: link, name: Verify email}
     references: {}
   keycloak-forgot-password:
     page: keycloak-forgot-password

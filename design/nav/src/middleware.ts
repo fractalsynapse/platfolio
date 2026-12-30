@@ -1,3 +1,4 @@
+import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
 import {observeTeam} from '../../fixtures/operations/team-events.ts';
 import {observeService} from '../../fixtures/managed/events.ts';
@@ -56,6 +57,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   }
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
+  if (ctx.request.method==='GET' && !query) {
+    const mail=readVerification(run,path,base);
+    if (mail) return mail;
+  }
   const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
   if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
@@ -285,6 +290,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);
+    if (path==='/identity/verify-email' && response.ok && ctx.request.method==='GET' &&
+        isolated.includes('reviewer@example.test') && isolated.includes('Verify your email')) deliverVerification(run);
     headers.delete('content-length');
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');

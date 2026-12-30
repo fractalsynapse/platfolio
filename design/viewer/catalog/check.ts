@@ -323,6 +323,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.verificationMail) {
+      assert.ok(['keycloak-verify-email','realms-platfolio-login-actions-required-action-verify-email-f3683cf5'].includes(id));
+      assert.equal(action.destination,'realms-platfolio-login-actions-action-token-email-verified-b83dcbd1');
+      assert.deepEqual(action.control,{role:'link',name:'Verify email'});
+    }
     if (action.identityForm) {
       const [source,button,target]={
         register:['keycloak-register','Create an account','/identity/verify-email?step=verify'],

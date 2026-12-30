@@ -368,6 +368,32 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!(await panel.getByRole('button',{name:'Review disable',exact:true}).isVisible()))
       return {status:'unavailable pin controls'};
   }
+  if (action.verificationMail) {
+    const address=new URL(page.url());
+    const base=address.origin+prefix;
+    const inbox=base+'/fixtures/mail';
+    if (!await page.getByRole('heading',{name:'Verify your email',exact:true}).isVisible() ||
+        !(await page.locator('#kc-content').innerText()).includes('reviewer@example.test'))
+      throw Error('Missing email challenge or recipient');
+    // Only open the external mailbox. The browser must obtain the real
+    // destination from a link delivered by this session's issuer.
+    const mail=await page.goto(inbox,{waitUntil:'load',timeout:5000});
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    if (mail?.status()!==200 || mail.request().redirectedFrom() || page.url()!==inbox ||
+        !await page.getByText('To reviewer@example.test',{exact:true}).isVisible() ||
+        await link.count()!==1 || new URL((await link.getAttribute('href'))!,inbox).href!==inbox+'/verify')
+      throw Error('Missing session verification message');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    const token=response?.request().redirectedFrom();
+    const path=new URL(page.url()).pathname.slice(prefix.length)+new URL(page.url()).search;
+    if (response?.status()!==200 || response.request().method()!=='GET' || token?.method()!=='GET' ||
+        token.url()!==inbox+'/verify' || token.redirectedFrom() || (await token.response())?.status()!==303 ||
+        page.url()!==base+catalog.screens[action.destination]?.url ||
+        !await page.getByRole('heading',{name:'Your email address has been verified.',exact:true}).isVisible() ||
+        (await page.request.get(token.url(),{maxRedirects:0})).status()!==410)
+      throw Error('Invalid verification result or reusable link');
+    return {status:'ambiguous destination',path,mailConsumed:true};
+  }
   if (action.destination==='realms-platfolio-login-actions-reset-credentials-3c9de481' && action.label==='Forgot password') {
     const start=new URL(page.url());
     if (start.pathname!==(prefix?prefix+'/identity/auth-error':'/realms/platfolio/design/expired') ||
