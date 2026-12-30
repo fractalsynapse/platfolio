@@ -4763,7 +4763,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the hub projection of this team’s published platforms */
+        /**
+         * Read the hub projection of this team’s published platforms
+         * @description Returns published catalog records with their public release identifiers. Drafts and unlisted platforms are excluded.
+         */
         get: operations["listHubPublishing"];
         put?: never;
         post?: never;

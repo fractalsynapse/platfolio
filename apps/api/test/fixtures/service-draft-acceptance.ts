@@ -112,11 +112,12 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
     assert.equal(localRequests.response.status, 200, JSON.stringify(localRequests.error));
     assert.equal(localRequests.data?.items.length, 1);
     const requestId = localRequests.data!.items[0]!.id;
-    const approvedLocal = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
-      params: { path: { ...scope, serviceId, requestId }, header: { 'Idempotency-Key': randomUUID() } },
-      headers: auth('draft-owner'), body: { decision: 'approve' },
-    });
-    return { requested, approvedLocal };
+    const decide = (decision: 'approve' | 'deny') => client.POST(
+      '/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
+        params: { path: { ...scope, serviceId, requestId }, header: { 'Idempotency-Key': randomUUID() } },
+        headers: auth('draft-owner'), body: { decision },
+      });
+    return { requested, decide };
   }
   // The generic web and queue deployment has no Keycloak provider. Publishing
   // an identity offer must not allow the provider to approve that binding.
@@ -124,8 +125,16 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
     params: { path: scope }, headers: auth('draft-owner'),
   });
   assert.equal(setup.data?.state, 'needs_deployment', JSON.stringify(setup.error));
+  const localBindings = () => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
+    params: { path: consumer }, headers: auth('draft-owner'),
+  });
   const identity = await requestApproval(serviceId);
-  assert.equal(identity.approvedLocal.response.status, 409, JSON.stringify(identity.approvedLocal.data));
+  assert.equal((await identity.decide('approve')).response.status, 409);
+  assert.deepEqual((await localBindings()).data?.items.find(({ id }) => id === identity.requested.data?.id), identity.requested.data);
+  const denied = await identity.decide('deny');
+  assert.equal(denied.response.status, 200, JSON.stringify(denied.error));
+  assert.equal(denied.data?.state, 'denied');
+  assert.deepEqual((await identity.decide('deny')).data, denied.data);
 
   // Verify the same approval and readback with an eligible workspace service.
   const storage = await client.POST(route, { params: { path: scope, header: { 'Idempotency-Key': randomUUID() } },
@@ -133,14 +142,13 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
       availability: 'connect_running', publicDescription: 'Storage for workspace apps.' } });
   assert.ok(storage.data, JSON.stringify(storage.error));
   await publishLocal(storage.data.id);
-  const { requested, approvedLocal } = await requestApproval(storage.data.id);
-  assert.equal(approvedLocal.response.status, 200, JSON.stringify(approvedLocal.error));
-  assert.equal(approvedLocal.data?.state, 'approved');
-  const localBindings = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
-    params: { path: consumer }, headers: auth('draft-owner'),
-  });
-  assert.equal(localBindings.data?.items.find(({ id }) => id === identity.requested.data?.id)?.state, 'requested');
-  assert.equal(localBindings.data?.items.find(({ id }) => id === requested.data?.id)?.state, 'approved');
+  const storageApproval = await requestApproval(storage.data.id);
+  const approved = await storageApproval.decide('approve');
+  assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
+  assert.equal(approved.data?.state, 'approved');
+  const bindings = await localBindings();
+  assert.equal(bindings.data?.items.find(({ id }) => id === identity.requested.data?.id)?.state, 'failed');
+  assert.equal(bindings.data?.items.find(({ id }) => id === storageApproval.requested.data?.id)?.state, 'approved');
   assert.deepEqual(submissions, []);
 
   const advertised: components['schemas']['ServiceContract'] = { id: 'advertised-identity', name: 'Advertised Identity',

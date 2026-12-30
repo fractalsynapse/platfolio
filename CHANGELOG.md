@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Keep tagged platform publishing and seller tools together on the hub. Team members can open published releases directly from Publishing (#288).
+
 - Buy team priority credits for the current UTC month and use them for proposal voting or priority support after verified payment (#288).
 - Create the Stripe catalog for approved first-party subscription offers automatically and retain acquired platform versions after coverage ends (#288).
 

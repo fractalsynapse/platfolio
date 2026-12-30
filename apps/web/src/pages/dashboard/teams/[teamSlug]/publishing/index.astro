@@ -44,7 +44,9 @@ if (!integrations && Astro.request.method === 'POST' && create) {
   }
   error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
 }
-const result = integrations ? undefined : await client.GET('/teams/{teamId}/listings', { params: {
+const publishedOnly = hub && team.role !== 'owner';
+const result = integrations ? undefined : await client.GET(
+  publishedOnly ? '/teams/{teamId}/published-platforms' : '/teams/{teamId}/listings', { params: {
   path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
 } }).catch(() => null);
 if (!integrations && !result?.data) return sessionUnavailable();
@@ -63,6 +65,7 @@ const pageProps = {
   team,
   teams,
   hub,
+  publishedOnly,
   integrationTab: Boolean(integrationTab),
   hasIntegrations: Boolean(hub && Astro.locals.gateway.runtimeIntegrations),
   sellerAvailable: Boolean(seller?.data || offers?.data),
