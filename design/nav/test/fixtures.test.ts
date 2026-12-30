@@ -644,3 +644,28 @@ test('production browser recovery handoffs are bound to the disposable worker, a
   assert.equal(validRecovery(left,'unlock',await encryptVaultHandoff(key,'unlock','synthetic-local-recovery')),true);
   assert.throws(()=>registerRecovery(left,'another-owner','another-file'),/Invalid local vault session/);
 });
+
+test('server enrollment is owner scoped, idempotent and advances only the current step', async () => {
+  const {client,state}=fixture('access-generate');
+  const team=state.teams.find(t=>t.id==='product-engineering')!;
+  const path={teamId:team.id,connectionId:'server'};
+  const read=async()=> (await client.GET('/teams/{teamId}/connections/{connectionId}',{params:{path}})).data!;
+  const advance=(step:string,key=crypto.randomUUID().toString())=>client.POST(
+    '/teams/{teamId}/connections/{connectionId}/reauthorization',
+    {params:{path,header:{'Idempotency-Key':key}},body:{continuation:'enrollment-'+step}});
+  assert.equal((await read()).enrollment?.step,'generate');
+  team.role='member';
+  assert.equal((await advance('generate')).response.status,403);
+  team.role='owner';
+  assert.equal((await advance('install')).response.status,409);
+  const key=crypto.randomUUID();
+  const first=await advance('generate',key);
+  assert.equal(first.response.status,200);
+  assert.deepEqual((await advance('generate',key)).data,first.data);
+  assert.equal((await advance('generate')).response.status,409);
+  assert.equal((await read()).enrollment?.step,'install');
+  assert.equal((await read()).status,'pending');
+  assert.equal((await advance('install')).response.status,200);
+  assert.equal((await read()).status,'verified');
+  assert.equal((await read()).enrollment?.step,'key-verified');
+});

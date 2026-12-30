@@ -14842,6 +14842,8 @@ screens:
       - label: "Reset setup code"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-install-65ac8ee0
         kind: recovery
+        enrollmentStep: expired
+        control: {role: button, name: "Reset setup code"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-light.webp
@@ -25185,6 +25187,8 @@ screens:
       - label: "Verify access"
         destination: dashboard-teams-workspace-connections-server-ssh-key-verified-54368c40
         kind: submit
+        enrollmentStep: install
+        control: {role: button, name: "Verify access"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-authorize/compact-light.webp
@@ -25205,6 +25209,8 @@ screens:
       - label: "Create key"
         destination: dashboard-teams-workspace-connections-server-ssh-key-authorize-c7d0a3db
         kind: submit
+        enrollmentStep: generate
+        control: {role: button, name: "Create key"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-create/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-create/compact-light.webp
@@ -25225,6 +25231,8 @@ screens:
       - label: "Use example key"
         destination: dashboard-teams-workspace-connections-server-ssh-key-authorize-c7d0a3db
         kind: submit
+        enrollmentStep: import
+        control: {role: button, name: "Use example key"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-import/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-import/compact-light.webp
@@ -25245,6 +25253,8 @@ screens:
       - label: "Retire previous key"
         destination: dashboard-teams-workspace-connections-server-ssh-key-verified-54368c40
         kind: submit
+        enrollmentStep: retire
+        control: {role: button, name: "Retire previous key"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-retire/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-retire/compact-light.webp
@@ -25265,6 +25275,8 @@ screens:
       - label: "Prepare replacement"
         destination: dashboard-teams-workspace-connections-server-ssh-key-create-9ec57e95
         kind: submit
+        enrollmentStep: rotate
+        control: {role: button, name: "Prepare replacement"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-rotate/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-rotate/compact-light.webp
@@ -25285,6 +25297,8 @@ screens:
       - label: "Review rotation"
         destination: dashboard-teams-workspace-connections-server-ssh-key-rotate-57de9186
         kind: open
+        enrollmentStep: key-verified
+        control: {role: button, name: "Review rotation"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-verified/compact-light.webp
@@ -25305,6 +25319,8 @@ screens:
       - label: "Create SSH key"
         destination: dashboard-teams-workspace-connections-server-ssh-key-create-9ec57e95
         kind: open
+        enrollmentStep: placement
+        control: {role: button, name: "Create SSH key"}
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-keys/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-keys/compact-light.webp

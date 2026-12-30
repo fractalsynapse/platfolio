@@ -29,10 +29,6 @@ export interface PageInputs {
     ComponentProps<typeof import('@platfolio/ui/views/pages/DevelopmentPage.astro').default>,
     'history'
   >;
-  connection?: Variant<
-    ComponentProps<typeof import('@platfolio/ui/views/pages/ConnectionPage.astro').default>,
-    'access'
-  >;
   configuration?: Variant<
     ComponentProps<typeof import('@platfolio/ui/views/pages/EnvironmentConfigurationPage.astro').default>,
     'grant'

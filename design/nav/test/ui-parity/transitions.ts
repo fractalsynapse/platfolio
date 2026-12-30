@@ -680,6 +680,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     .locator('astro-island[client="load"][ssr]')
     .first()
     .waitFor({ state: 'detached', timeout: 5000 });
+  if (action.enrollmentStep) {
+    const expected=catalog.screens[action.destination]!;
+    const team=before.pathname.split('/teams/')[1]?.split('/')[0];
+    const step=new URL(expected.url!,before.origin).searchParams.get('step');
+    if (!world || !team || !step || !world.teams.some(t=>t.slug===team && t.role==='owner') ||
+        before.search!=='?step='+action.enrollmentStep || methods.join()!=='POST,GET' ||
+        requests.join()!=='303,200' || page.url()!==before.origin+prefix+expected.url ||
+        !await page.getByRole('heading',{name:(await import('../../../fixtures/scenarios/ssh.ts')).stages[step]![0],exact:true}).isVisible())
+      throw Error('Wrong enrollment continuation for '+action.enrollmentStep);
+  }
   if (archives) {
     const binding=world!.services.bindings.filter(b=>b.serviceId==='archives');
     const check=page.getByRole('link',{name:'Check Archives approval',exact:true});

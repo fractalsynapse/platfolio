@@ -115,6 +115,17 @@ export function accepted(edge: Edge) {
           !trace.slice(trace.indexOf(request)+1).includes('GET listBindings 200  limit')) return false;
     }
   }
+  if (edge.action.enrollmentStep) {
+    if (!edge.contracts || !edge.result || !edge.result.passed) return false;
+    const read='GET getConnection 200  ';
+    const submit='POST reauthorizeConnection 200 continuation ';
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[303,200]) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(line=>line===read || !line.startsWith('GET ')),
+            [read,read,submit,read])) return false;
+    }
+  }
   if (edge.action.diskHold) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!proof || proof.beforeHashes?.length!==2 || !edge.contracts ||

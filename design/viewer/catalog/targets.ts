@@ -60,5 +60,4 @@ export function alternatePage(screen: Screen) {
   if (query.has('agent')) return 'agents';
   if (query.has('inspect')) return url.pathname.endsWith('/recovery') ? 'recovery-check' : 'inspection';
   if (query.has('choose') && scenario.startsWith('store-')) return 'integration-destination';
-  if (query.has('step') && url.pathname.endsWith('/connections/server')) return 'provider';
 }

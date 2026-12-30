@@ -20,6 +20,25 @@ const result = await client.GET('/teams/{teamId}/connections/{connectionId}', { 
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const item = result.data;
+// Only a scoped, owner-visible enrollment can offer this continuation.
+// The service owns verification. A form submission never asserts success.
+if (path.connectionId === 'server' && item.id === path.connectionId && item.integrationId === 'server' &&
+    item.teamId === team.id && item.enrollment && Astro.request.method === 'POST') {
+  const { step, next, action } = item.enrollment;
+  const form = await Astro.request.formData().catch(() => null);
+  if (!next || !action || !/^[a-z0-9-]{1,64}$/.test(next) || !/^[a-z0-9-]{1,64}$/.test(step) ||
+      Astro.url.searchParams.get('step') !== step || !form || form.get('next') !== next ||
+      Array.from(form.keys()).length !== 1) return new Response(null, { status: 409 });
+  const flow = await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+    params: { path, header: { 'Idempotency-Key': crypto.randomUUID() } },
+    body: { continuation: 'enrollment-' + step },
+  }).catch(() => null);
+  const target = base + '/connections/server?step=' + next;
+  if (!flow?.data || !URL.canParse(flow.data.href)) return sessionUnavailable();
+  const resume = new URL(flow.data.href);
+  if (resume.pathname + resume.search !== target || resume.hash) return sessionUnavailable();
+  return redirect(target);
+}
 const name = item.label ?? item.integrationId;
 const railway = item.integrationId === 'railway';
 const localConnections = Astro.locals.gateway.has('local-connections');
@@ -167,6 +186,6 @@ const access = step && item.teamId === team.id && item.id === path.connectionId 
       label: step.action, back: base + '/connections', error: step.expired,
     } } }
   : undefined;
-const view = Astro.locals.pageInputs?.connection ?? access ?? { connection: pageProps };
+const view = access ?? { connection: pageProps };
 ---
 <ConnectionPage {...view} />

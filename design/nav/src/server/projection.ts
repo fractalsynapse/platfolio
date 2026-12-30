@@ -11,7 +11,6 @@ import { decisionPage } from './decision.ts';
 import { grantInputs } from './grant.ts';
 import { inspectionPage } from './inspection.ts';
 import { selectionInputs } from './integration-destination.ts';
-import { providerInputs } from './provider.ts';
 
 // A proposed state supplies data to the same route. Never replace the
 // product page with an alternate review document to display these inputs.
@@ -120,11 +119,5 @@ export async function projection(
   if (path === providerPath && query.has('grant') && w.scenario.startsWith('provider-')) {
     const configuration = await grantInputs(entry);
     return configuration instanceof Response ? configuration : { configuration };
-  }
-  const provider = /^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
-  if (provider && query.has('step')) {
-    query.set('team', provider[1]!);
-    const connection = await providerInputs(entry);
-    return connection instanceof Response ? connection : { connection };
   }
 }

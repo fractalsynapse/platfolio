@@ -11,7 +11,6 @@ import { decisionPage } from '../../src/server/decision.ts';
 import { grantInputs } from '../../src/server/grant.ts';
 import { selectionInputs } from '../../src/server/integration-destination.ts';
 import { proposalInputs } from '../../src/server/proposal.ts';
-import { providerInputs } from '../../src/server/provider.ts';
 
 // Render independently from the web lane's own records. Never use the design
 // response, the browser DOM or a screenshot to select or supply a view.
@@ -69,9 +68,6 @@ async function project(screen: Screen, url: URL): Promise<PageInputs> {
     case 'integration-destination':
       url.searchParams.set('id', segments[2]!);
       return { integration: required(await selectionInputs(entry)) };
-    case 'provider':
-      url.searchParams.set('team', segments[3]!);
-      return { connection: required(await providerInputs(entry)) };
   }
   if (url.searchParams.has('ballot')) return { allocation: required(await proposalInputs(entry)).allocation };
   if (state.scenario === 'checkout-paused') return { checkoutPaused: true };

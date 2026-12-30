@@ -43,7 +43,10 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
     keys.set(teamId,mode==='registry'?[]:[{id:'build-key',repository:'workbench/web',access:'pull',expiresAt,
       ...(mode==='revoked'&&{revokedAt:time})}]);
   }
-  return {byTeam,registries,keys,mode,reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
+  const enrollment=new Map<string,string>();
+  if (scenario.startsWith('access-') && Object.hasOwn(stages,mode))
+    enrollment.set(privateSite?'product-engineering':'fractalsynapse',mode);
+  return {byTeam,registries,keys,mode,enrollment,reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
     pending:undefined as undefined|{digest:string;connection:Model['Connection']}};
 }
 export function settleConnection(w:World) {
@@ -69,14 +72,29 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
   switch(op) {
     case 'getConnection': {
       if (!owner) return denied;
-      const step=Object.hasOwn(stages,mode) ? stages[mode] : undefined;
+      const current=w.access.enrollment.get(teamId);
+      const step=current ? stages[current] : undefined;
       if (!step || connection?.id!=='server') return ok(connection);
       const [instruction,detail,observation,next,action]=step;
-      return ok({...connection,enrollment:{step:mode,instruction,detail,observation,next,action,expired:mode==='expired'}});
+      return ok({...connection,enrollment:{step:current,instruction,detail,observation,next,action,expired:current==='expired'}});
     }
     case 'listConnections':return owner?ok({items:query?.has("integrationId")?rows.filter(row=>row.integrationId===query.get("integrationId")):rows}):denied;
     case 'beginConnection':case 'reauthorizeConnection':
       if (!owner || !connection) return denied;
+      if (op==='reauthorizeConnection' && body.continuation?.startsWith('enrollment-')) {
+        const current=w.access.enrollment.get(teamId);
+        const next=current && stages[current]?.[3];
+        const team=w.teams.find(t=>t.id===teamId);
+        if (!team || connection.id!=='server' || !next || !Object.hasOwn(stages,next) ||
+            body.continuation!=='enrollment-'+current || !request?.headers.has('Idempotency-Key')) return conflict;
+        w.access.enrollment.set(teamId,next);
+        if (next==='key-verified') {
+          connection.status='verified';
+          if (connection.evidence) connection.evidence.result='verified';
+        }
+        return ok({id:connection.id,href:w.installation.origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+
+          '/connections/server?step='+next,expiresAt});
+      }
       return ok({id:connection.id,href:'https://provider.example/authorize/'+teamId+'/'+connection.id,expiresAt});
     case 'planConnectionChange':case 'planMarketplaceDisconnection': {
       if (!owner) return denied;

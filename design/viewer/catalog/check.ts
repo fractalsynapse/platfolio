@@ -260,6 +260,20 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,screens[action.destination]?.url,id);
       }
     }
+    const enrollment:Record<string,string>={expired:'installer',generate:'install',import:'install',
+      install:'key-verified',retire:'key-verified','key-verified':'rotate',rotate:'generate',placement:'generate'};
+    if (action.enrollmentStep!==undefined || (s.scenario?.startsWith('access-') &&
+        Object.hasOwn(enrollment,s.scenario.slice(7)))) {
+      const step=action.enrollmentStep!;
+      assert.ok(Object.hasOwn(enrollment,step),id);
+      const path='/dashboard/teams/'+(step==='expired'?'fractalsynapse':'product-engineering')+'/connections/server?step=';
+      assert.equal(s.scenario,'access-'+step,id);
+      assert.equal(s.url,path+step,id);
+      assert.equal(screens[action.destination]?.url,path+enrollment[step],id);
+      assert.equal(screens[action.destination]?.scenario,'access-'+enrollment[step],id);
+      assert.deepEqual(action.control,{role:'button',name:action.label},id);
+      assert.ok(s.proposed && screens[action.destination]?.proposed,id);
+    }
     if (action.adminMenu!==undefined) {
       const opening=action.adminMenu==='open';
       assert.ok(opening || action.adminMenu==='return',id);
