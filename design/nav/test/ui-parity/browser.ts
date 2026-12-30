@@ -599,6 +599,19 @@ async function runCase(
             const response=await route.fetch({url:service.apiOrigin+url.pathname,maxRedirects:0});
             return route.fulfill({response});
           }
+          if (ctx===live && action?.launchConsent && route.request().isNavigationRequest()) {
+            const consent='/authorize/fractalsynapse/railway';
+            if (url.href===service.apiOrigin+consent) return route.continue();
+            if (url.href===origin+'/dashboard/teams/fractalsynapse/spokes/new' && route.request().method()==='POST') {
+              const response=await route.fetch({maxRedirects:0});
+              const headers=response.headers();
+              if (response.status()!==303 || headers.location!=='https://provider.example'+consent) {
+                observations.add('Unexpected Railway consent redirect '+response.status());
+                return route.abort();
+              }
+              return route.fulfill({response,headers:{...headers,location:service.apiOrigin+consent}});
+            }
+          }
           if (ctx === live && action?.label === 'Continue to Stripe' && route.request().isNavigationRequest()) {
             const payment = '/pay/development-inv-1042';
             if (url.href === service.apiOrigin + payment) return route.continue();

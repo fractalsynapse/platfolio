@@ -842,6 +842,23 @@ export function accepted(edge: Edge) {
           ])) return false;
     }
   }
+  if (edge.action.launchConsent) {
+    const result=edge.result;
+    const proof=result && 'destinationAudit' in result && result.destinationAudit;
+    if (!edge.contracts || !result || !proof || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        !('visited' in result) || result.visited?.length!==2 ||
+        !['launch-grant','launch-connect'].includes(catalog.screens[result.visited[0]!]?.scenario!) ||
+        result.visited[1]!=='railway:authorized:readback') return false;
+    const read='GET listConnections 200  integrationId,limit';
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('requests' in trip) || !isDeepStrictEqual(trip.requests,[303,200,303,200]) ||
+          !('methods' in trip) || !isDeepStrictEqual(trip.methods,['POST','GET','POST','GET']) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===read),
+            [read,read,'POST beginConnection 200 continuation,integrationId,label ',read])) return false;
+    }
+  }
   if (edge.action.dnsProbe) {
     const result=edge.result;
     const proof=result && 'destinationAudit' in result && result.destinationAudit;

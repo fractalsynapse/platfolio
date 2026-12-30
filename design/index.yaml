@@ -17725,7 +17725,8 @@ screens:
       - label: "Configure workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
-        control: {"role":"link","name":"Railway"}
+        control: {"role":"button","name":"Connect Railway"}
+        launchConsent: true
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/connect-railway/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/connect-railway/compact-light.webp
@@ -17787,7 +17788,8 @@ screens:
       - label: "Configure workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
-        control: {"role":"link","name":"Railway"}
+        control: {"role":"button","name":"Connect Railway"}
+        launchConsent: true
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-light.webp

@@ -967,6 +967,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         : !await page.getByRole('heading',{name:'GitHub account verified',exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Continue to Platfolio',exact:true}).getAttribute('href')!=='/integrations'))
       throw Error('Unexpected local GitHub return '+JSON.stringify([methods,requests,page.url()]));
+  } else if (action.launchConsent) {
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const allow=page.getByRole('button',{name:'Allow access',exact:true});
+    const provider=new URL(page.url());
+    if (methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
+        (prefix ? provider.href!==before.origin+prefix+'/provider?team=fractalsynapse&step=railway' :
+          provider.hostname!=='127.0.0.1' || provider.origin===before.origin || provider.pathname!=='/authorize/fractalsynapse/railway') ||
+        !await page.getByRole('heading',{name:'Authorize Railway',exact:true}).isVisible() ||
+        !await allow.isVisible() || await allow.getAttribute('name')!=='next' || await allow.getAttribute('value')!=='authorize')
+      throw Error('Missing Railway consent '+JSON.stringify([methods,requests,page.url(),await page.locator('h1').allTextContents()]));
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),allow.click({timeout:3000})]);
+    const input=page.locator('input[name=name]');
+    if (page.url()!==before.href || requests.join()!=='303,200,303,200' || methods.join()!=='POST,GET,POST,GET' ||
+        !await input.isVisible() || await input.inputValue()!=='' || await page.locator('select[name=connection]').inputValue()!=='railway')
+      throw Error('Missing launch return '+JSON.stringify([methods,requests,page.url()]));
+    await input.fill('studio-sandbox');
+    await input.blur();
+    return {status:'launch authorized',path:before.pathname.slice(prefix.length),methods,requests};
   } else if (action.dnsProbe) {
     const [read]=await Promise.all([
       page.waitForResponse(r=>r.url()===before.href && r.request().method()==='GET' &&
@@ -2704,7 +2722,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2919,6 +2937,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
     action.control?.name==='Retry cold redeploy' && left.status==='renewal recovered' && right.status==='renewal recovered' ||
     action.serviceEvent==='storage-connected' && left.status==='service refreshed' && right.status==='service refreshed' ||
+    action.launchConsent && left.status==='launch authorized' && right.status==='launch authorized' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||
     action.setupChoice && left.status==='setup saved' && right.status==='setup saved' ||
     action.returnAfterRedeploy && left.status==='redeployment verified' && right.status==='redeployment verified' ||
@@ -3107,7 +3126,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.dnsProbe) {
+    if (action.launchConsent) {
+      const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
+      const row=world?.access.byTeam.get('fractalsynapse')?.find(r=>r.id==='railway');
+      if (!source || !world || !refreshed || beforeHashes?.length!==2 || beforeHashes.some(hash=>hashes.includes(hash)) ||
+          !origins.includes(source) || origins.length!==2 || !origins.every(key=>['launch-grant','launch-connect'].includes(catalog.screens[key]!.scenario!)) ||
+          world.scenario!==catalog.screens[source]?.scenario || destinationAudit.matches.join()!==id ||
+          row?.status!=='verified' || row.evidence?.result!=='verified' || world.access.launchConsent!==undefined ||
+          world.spokes.some(s=>s.id==='studio-sandbox'))
+        throw Error('Incorrect launch readback '+JSON.stringify([origins,destinationAudit.matches,world?.scenario,row?.status,destinationAudit.explanation]));
+      visited.push(source,'railway:authorized:readback');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.dnsProbe) {
       const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
       if (!source || !world || !refreshed || beforeHashes?.length!==2 || beforeHashes.some(hash=>hashes.includes(hash)) ||
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||

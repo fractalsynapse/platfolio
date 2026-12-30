@@ -296,6 +296,14 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,screens[action.destination]?.url,id);
       }
     }
+    if (action.launchConsent!==undefined || action.label==='Configure workspace' && ['launch-connect','launch-grant'].includes(s.scenario!)) {
+      assert.equal(action.launchConsent,true);
+      assert.ok(['launch-connect','launch-grant'].includes(s.scenario!));
+      assert.equal(action.label,'Configure workspace');
+      assert.equal(action.kind,'open');
+      assert.equal(screens[action.destination]?.scenario,'launch-configure');
+      assert.deepEqual(action.control,{role:'button',name:'Connect Railway'});
+    }
     if (action.dnsProbe!==undefined || action.label==='Check DNS now') {
       const workspace=s.url?.includes('/spokes/');
       const base=workspace?'domains-workspace-':'domains-';

@@ -10,6 +10,35 @@ const time='2026-12-26T15:24:00Z';
 const expiresAt='2099-01-01T00:00:00Z';
 const digest='sha256:'+'5'.repeat(64);
 const conflict=problem(409,'Review the current connection before continuing.');
+export function launchAuthorization(w:World) {
+  if (!['launch-connect','launch-grant'].includes(w.scenario) || w.installation.role!=='hub' ||
+      w.session.installationId!==w.installation.id || !w.session.subjectId ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.slug===t.id && t.role==='owner') ||
+      w.spokes.some(s=>s.id==='studio-sandbox')) return;
+  const row=w.access.byTeam.get('fractalsynapse')?.find(r=>r.id==='railway');
+  if (row?.teamId!=='fractalsynapse' || row.integrationId!=='railway' || row.status!=='expired' ||
+      !row.evidence || row.allowedResources?.join()!=='internal-platfolio') return;
+  const subject=JSON.stringify([w.installation.id,w.session.subjectId,w.scenario]);
+  const pending=()=>w.access.launchConsent===subject;
+  return {
+    begin() {
+      if (w.access.launchConsent!==undefined) return false;
+      w.access.launchConsent=subject;
+      return true;
+    },
+    pending,
+    finish(allow:boolean) {
+      if (!pending() || !launchAuthorization(w)?.pending()) return;
+      w.access.launchConsent=undefined;
+      if (allow) {
+        row.status='verified';
+        row.evidence!.result='verified';
+      }
+      return '/dashboard/teams/fractalsynapse/spokes/new';
+    }
+  };
+}
+
 export function providerAccounts(scenario:string,teams:Model['Team'][],privateSite:boolean) {
   const mode=scenario.replace(/^access-/,'');
   const byTeam=new Map<string,Model['Connection'][]>();
@@ -46,7 +75,7 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
   const enrollment=new Map<string,string>();
   if (scenario.startsWith('access-') && Object.hasOwn(stages,mode))
     enrollment.set(privateSite?'product-engineering':'fractalsynapse',mode);
-  return {byTeam,registries,keys,mode,enrollment,replacementDraft:'initial' as 'initial'|'rejected'|'cancelled',reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
+  return {launchConsent:undefined as undefined|string,byTeam,registries,keys,mode,enrollment,replacementDraft:'initial' as 'initial'|'rejected'|'cancelled',reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
     pending:undefined as undefined|{digest:string;connection:Model['Connection']}};
 }
 export function settleConnection(w:World) {
@@ -95,6 +124,9 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
         return ok({id:connection.id,href:w.installation.origin+'/dashboard/teams/'+encodeURIComponent(team.slug)+
           '/connections/server?step='+next,expiresAt});
       }
+      if (body.continuation==='new-spoke' && ['launch-connect','launch-grant'].includes(w.scenario) &&
+          (op!=='beginConnection' || teamId!=='fractalsynapse' || connection!==railway || body.label!=='Railway' ||
+           !request?.headers.get('Idempotency-Key') || !launchAuthorization(w)?.begin())) return conflict;
       return ok({id:connection.id,href:'https://provider.example/authorize/'+teamId+'/'+connection.id,expiresAt});
     case 'planConnectionChange':case 'planMarketplaceDisconnection': {
       if (!owner) return denied;

@@ -387,6 +387,32 @@ test('only the recipient can verify the exact scoped handover package, and a ref
   }
 });
 
+test('Railway launch consent belongs to one owner and can only be consumed once',async()=>{
+  const {startLaunch}=await import('../../fixtures/operations/launch.ts');
+  const {launchAuthorization}=await import('../../fixtures/operations/connections.ts');
+  for (const scenario of ['launch-connect','launch-grant'] as const) {
+    const {state,client}=fixture(scenario);
+    startLaunch(state);
+    const teamId='fractalsynapse';
+    const railway=state.access.byTeam.get(teamId)!.find(row=>row.id==='railway')!;
+    const auth=launchAuthorization(state)!;
+    assert.equal(auth.finish(true),undefined);
+    const result=await client.POST('/teams/{teamId}/connections',{params:{...params,path:{teamId}},
+      body:{integrationId:'railway',label:'Railway',continuation:'new-spoke'}});
+    assert.equal(result.data?.href,'https://provider.example/authorize/fractalsynapse/railway');
+    assert.equal(auth.pending(),true);
+    const actor=state.session.subjectId;
+    state.session.subjectId='other';
+    assert.equal(auth.finish(true),undefined);
+    state.session.subjectId=actor;
+    assert.equal(railway.status,'expired');
+    assert.equal(auth.finish(scenario==='launch-grant'),'/dashboard/teams/fractalsynapse/spokes/new');
+    assert.equal(auth.finish(true),undefined);
+    assert.equal(railway.status,scenario==='launch-grant'?'verified':'expired');
+    assert.equal(state.spokes.some(s=>s.id==='studio-sandbox'),false);
+  }
+});
+
 test('launch reserves exactly one workspace on apply and exposes its address only after verification', async () => {
   const { startLaunch } = await import('../../fixtures/operations/launch.ts');
   for (const cancel of [false, true]) {

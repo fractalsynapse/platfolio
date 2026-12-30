@@ -1,3 +1,4 @@
+import { launchAuthorization } from '../../../fixtures/operations/connections.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import { serverInputs } from './inputs.ts';
 import { createServer } from 'node:http';
@@ -29,6 +30,23 @@ export async function lane() {
     if (!row) return json(null, 503);
     const { origin } = row.state.installation;
     try {
+      if (interaction && request.url==='/authorize/fractalsynapse/railway') {
+        const auth=launchAuthorization(row.state);
+        if (!auth?.pending()) return json(null,409);
+        if (request.method==='GET') {
+          response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(
+            '<h1>Authorize Railway</h1><form method="post"><button name="next" value="authorize">Allow access</button></form>');
+          return;
+        }
+        if (request.method!=='POST' || request.headers.origin!==url) return json(null,403);
+        let body='';
+        for await (const part of request) body+=part;
+        if (body!=='next=authorize') return json(null,400);
+        const target=auth.finish(true);
+        if (!target) return json(null,409);
+        response.writeHead(303,{location:origin+target}).end();
+        return;
+      }
       // The synthetic recovery URL is a provider entry, outside the web
       // gateway. Only the active January renewal can be settled here.
       if (interaction && request.url==='/payments/development') {
