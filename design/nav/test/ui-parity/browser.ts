@@ -351,7 +351,8 @@ async function runCase(
       url.searchParams.get('step') ?? '',
     );
     const prefix = '/preview/' + crypto.randomUUID() + '/' + id;
-    const owner=action && step==='required' ? await service.prepare(id,'identity-owner','/dashboard/setup') : undefined;
+    const owner=action && step==='required' ? await service.prepare(id,'identity-owner','/dashboard/setup') :
+      action?.privateLogin ? await service.prepare(id,'identity-private','/dashboard') : undefined;
     let site: Promise<string> | undefined;
     const broker = action
       ? await issuerNavigation(

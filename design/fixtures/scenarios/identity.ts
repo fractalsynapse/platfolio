@@ -21,9 +21,9 @@ export const identityStudies = {
   retry: { path: '/sign-in' },
   github: { path: '/sign-in' },
   linked: { path: '/identity/action-result', next: '/integrations' },
-  private: { path: '/sign-in' },
-  provider: { path: '/sign-in' },
-  hub: { path: '/sign-in', hub: true },
+  private: { path: '/sign-in', next: '/dashboard' },
+  provider: { path: '/sign-in', next: '/dashboard' },
+  hub: { path: '/sign-in', next: '/dashboard', hub: true },
 } as const;
 
 export interface Example {

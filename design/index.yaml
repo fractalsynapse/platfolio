@@ -29107,9 +29107,12 @@ screens:
     evidence:
       - "Local sign-in does not advertise public registration."
     actions:
-      - label: "Returning to the hub"
-        destination: dashboard-ee4d911e
+      - label: Sign in to the private workspace
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
+        privateLogin: private
+        control: {role: button, name: Sign in}
     references:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/light.webp
@@ -29124,9 +29127,12 @@ screens:
     evidence:
       - "The private workspace offers GitHub alongside the local form."
     actions:
-      - label: "Returning to the hub"
-        destination: dashboard-ee4d911e
+      - label: Sign in to the private workspace
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
+        privateLogin: provider
+        control: {role: button, name: Sign in}
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/compact-light.webp
@@ -29143,9 +29149,12 @@ screens:
     evidence:
       - "Hub sign-in is optional and the local form remains available."
     actions:
-      - label: "Returning to the hub"
-        destination: dashboard-ee4d911e
+      - label: Sign in to the private workspace
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
+        privateLogin: hub
+        control: {role: button, name: Sign in}
     references:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/linked-hub-option/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/linked-hub-option/light.webp

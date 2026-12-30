@@ -123,3 +123,26 @@ test('the synthetic owner session is restricted to the local setup document',asy
     site.close();
   }
 });
+
+test('private issuer return uses only the signed-in local dashboard and keeps recovery private',async()=>{
+  const requests:string[]=[];
+  const site=createServer((req,res)=>{
+    requests.push(req.url+' '+(req.headers.cookie??''));
+    res.end('fixture');
+  });
+  const origin=await listen(site);
+  const broker=await issuerNavigation(origin,async()=>{throw Error('unexpected public page')},undefined,
+    {origin,handle:'local'},true);
+  try {
+    const login=await fetch(broker.origin+'/sign-in',{redirect:'manual'});
+    assert.equal(login.status,303);
+    assert.equal(login.headers.get('location'),'/sign-in?step=private');
+    for(const path of ['/dashboard/setup','/dashboard/account']) assert.equal((await fetch(broker.origin+path)).status,404);
+    for(const path of ['/dashboard','/_astro/app.js']) assert.equal((await fetch(broker.origin+path)).status,200);
+    assert.deepEqual(requests,['/dashboard platfolio-session=local','/_astro/app.js ']);
+  } finally {
+    broker.stop();
+    site.closeAllConnections();
+    site.close();
+  }
+});

@@ -9,6 +9,14 @@ function migrate(source:string,previous:Action,next:Action,original?:Action) {
   localMoves.set(source+'/'+next.label,{previous,destination:next.destination,replacement,...(original&&{original})});
 }
 const dashboard='dashboard-private-workspace-d07e59d2';
+for (const [suffix,privateLogin] of [
+  ['07343792','private'],['github-sign-in-2846b076','provider'],['linked-hub-option-3306ee21','hub'],
+] as const) {
+  migrate('realms-platfolio-protocol-openid-connect-auth-spoke-'+suffix,
+    {label:'Returning to the hub',kind:'open',destination:'dashboard-ee4d911e'},
+    {label:'Sign in to the private workspace',kind:'open',destination:dashboard,privateLogin,
+      control:{role:'button',name:'Sign in'}});
+}
 migrate(dashboard,{label:'Home',kind:'open',destination:'home-c14cecec',expectedState:'home'},
   {label:'Home',kind:'open',destination:dashboard,localJourney:'team-home',expectedState:'privateDashboard',
    control:{role:'link',name:'Platfolio home'}});

@@ -690,6 +690,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.vaultStep) {
     const {submitVault}=await import('./vault.ts');
     await submitVault(page,control,action.vaultStep);
+  } else if (action.privateLogin) {
+    const variant=action.privateLogin;
+    const form=page.locator('#kc-form-login');
+    if (!world || world.installation.role!=='spoke' || world.scenario!=='identity-private' ||
+        !await form.locator('#kc-login').and(control).isVisible() || await page.locator('#kc-register').count() ||
+        await page.locator('#social-github').isVisible()!==(variant==='provider') ||
+        await page.locator('#platfolio-hub-link').isVisible()!==(variant==='hub') ||
+        await form.locator('input[type=password]').inputValue()!=='') throw Error('Unexpected private options '+variant);
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET')
+      throw Error('Unexpected local sign-in response');
+    await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
   } else if (action.identityForm) {
     const step=action.identityForm;
     const form={register:'kc-register-form',update:'kc-passwd-update-form',recovery:'kc-reset-password-form'}[step];
@@ -950,6 +962,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.privateLogin) {
+    const issue=world?await privateDashboard(page,world):'missing installation';
+    if (issue || after.hash || path!=='/dashboard' || heading!=='Your workspaces' ||
+        methods.join()!=='GET' || requests.join()!=='200') throw Error('Wrong private dashboard '+JSON.stringify({issue,heading,path}));
+    return {status:'ambiguous destination',path,heading,requests,methods,privateLogin:action.privateLogin};
+  }
   if (action.label==='Private spoke sign-in') {
     if (path!=='/sign-in?step=private' || path!==catalog.screens[action.destination]?.url ||
         methods.join()!=='GET,GET' || requests.join()!=='303,200' ||

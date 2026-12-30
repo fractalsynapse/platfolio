@@ -178,6 +178,12 @@ for (const [event,[source,target,link]] of Object.entries(serviceEvents)) {
 for (const [key,{replacement}] of localMoves) {
   const source=screens[key.split('/')[0]!]!;
   assert.deepEqual(source.actions?.find(a=>a.label===replacement.label),replacement,key);
+  if (replacement.privateLogin) {
+    assert.equal(source.scenario,'identity-private');
+    assert.equal(source.url,'/sign-in?step='+replacement.privateLogin);
+    assert.equal(screens[replacement.destination]!.scenario,'spoke');
+    assert.equal(screens[replacement.destination]!.url,'/dashboard');
+  }
   if (replacement.configurationApp) {
     const slug=replacement.configurationApp;
     const env=slug==='shared-identity'?'production':'staging';

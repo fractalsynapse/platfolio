@@ -16,6 +16,9 @@ const continuations = new Map([
 // Only known form contexts can simulate a successful submit. Never forward
 // field values, even to the loopback broker. The form itself must still match.
 const forms = new Map([
+  ['private', 'kc-form-login'],
+  ['provider', 'kc-form-login'],
+  ['hub', 'kc-form-login'],
   ['first', 'kc-form-login'],
   ['invalid', 'kc-form-login'],
   ['resume', 'kc-form-login'],
@@ -68,7 +71,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (destination) return void res.writeHead(303, { location: destination }).end();
       let path = url.pathname + url.search;
       let upstream = issuer;
-      if (owner && (path==='/dashboard/setup' || path.startsWith('/assets/') || path.startsWith('/_astro/'))) {
+      const operatorPage=privateRealm?'/dashboard':'/dashboard/setup';
+      if (owner && (path===operatorPage || path.startsWith('/assets/') || path.startsWith('/_astro/'))) {
         if (new URL(owner.origin).hostname!=='127.0.0.1') throw Error('Nonlocal owner session');
         upstream=owner.origin;
       } else if (consentPreview && path==='/identity/provider') {
@@ -93,12 +97,12 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       )
         return void res.writeHead(404).end();
       const response = await fetch(upstream + path, { redirect: 'error',
-        ...(owner && upstream===owner.origin && path==='/dashboard/setup' &&
+        ...(owner && upstream===owner.origin && path===operatorPage &&
           {headers:{cookie:'platfolio-session='+owner.handle}}),
       });
       const type = response.headers.get('content-type') ?? 'application/octet-stream';
       const body = type.startsWith('text/html')
-        ? bindSubmission(path, (await response.text()).replaceAll(upstream, origin))
+        ? bindSubmission(path.split('?')[0]!, (await response.text()).replaceAll(upstream, origin))
         : Buffer.from(await response.arrayBuffer());
       if (path==='/realms/platfolio/design/verify' && response.ok && typeof body==='string' &&
           body.includes('reviewer@example.test') && body.includes('Verify your email')) deliverVerification(mailbox);

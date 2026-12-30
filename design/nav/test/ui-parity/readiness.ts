@@ -71,6 +71,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(result.requests,[303,200,200,200,200])) return false;
     }
   }
+  if (edge.action.privateLogin) {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,['dashboard-private-workspace-d07e59d2'])) return false;
+    for (const side of ['web','design'] as const) {
+      const response=result[side];
+      const trace=edge.contracts[side];
+      const reads=['GET listTeams 200  limit','GET listInvitations 200  ','GET listNotifications 200  limit',
+        'GET listNotifications 200  limit,view','GET getInstallation 200  ','GET getProfile 200  ','GET getMail 403  '];
+      if (side==='web') reads.push('GET getSession 200  ');
+      if (!('privateLogin' in response) || response.privateLogin!==edge.action.privateLogin ||
+          response.path!=='/dashboard' || !isDeepStrictEqual(response.requests,[200]) ||
+          !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual([...trace].sort(),reads.sort())) return false;
+    }
+  }
   if (edge.action.verificationMail || edge.action.identityForm) {
     const result=edge.result;
     const id=edge.action.destination;
