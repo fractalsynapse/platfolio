@@ -77,9 +77,34 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
     if (mode!=='package-empty') for (const [id,status] of Object.entries(statuses)) {
       submissions.push(submission(id,id==='official'?'@platfolio/github':'@northline/zone-tools','1.0.'+submissions.length,status));
     }
-    if (mode==='review-official') submissions.find(s=>s.id==='official')!.status='in_review';
+    if (mode==='review-official') {
+      const official=submissions.find(s=>s.id==='official')!;
+      official.status='in_review';
+      delete official.releaseId;
+    }
   }
-  return {refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+  const historyAvailable=mode!=='review-queue';
+  return {historyAvailable,refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+}
+// External facts arrive independently of the reviewer's GET. Never publish by
+// navigating back to the queue or consume the current reviewer's draft.
+export function receiveReview(w:World,event:'official-published'|'history-synced') {
+  const {submissions,mode}=w.editions;
+  if (w.installation.role!=='hub' || w.scenario!=='edition-'+mode) return false;
+  if (event==='history-synced') {
+    if (mode!=='review-queue' || w.editions.historyAvailable ||
+        submissions.filter(s=>s.status==='in_review').map(s=>s.id).join()!=='pending' ||
+        !['changes_requested','withdrawn','published'].every(status=>submissions.some(s=>s.status===status))) return false;
+    w.editions.historyAvailable=true;
+    return true;
+  }
+  const record=submissions.find(s=>s.id==='official');
+  if (event!=='official-published' || mode!=='review-official' || !record || record.status!=='in_review' ||
+      record.package!=='@platfolio/github' || record.version!=='1.0.4' || record.proofStatus!=='verified' ||
+      record.releaseId || record.bundleDigest!==digest('@platfolio/github1.0.4')) return false;
+  record.status='published';
+  record.releaseId='integration-official';
+  return true;
 }
 const handled=new Set(['listReceipts','getReceipt','getRetainedRelease','retainRelease','acquireRelease','getCoverage',
   'listPublishingListings','createListing','getPublishingListing','updateListing','listPublishingReleases','draftRelease',
@@ -88,7 +113,7 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
   if (['listIntegrationReviews','getIntegrationReview','decideIntegrationReview'].includes(op)) {
     if (!w.scenario.startsWith('admin-') && !w.editions.mode.startsWith('review-')||w.installation.role!=='hub') return denied;
     const {submissions,mode}=w.editions;
-    if (op==='listIntegrationReviews') return ok({items:mode==='review-queue'?submissions.filter(item=>item.status==='in_review'):submissions});
+    if (op==='listIntegrationReviews') return ok({items:!w.editions.historyAvailable?submissions.filter(item=>item.status==='in_review'):submissions});
     const item=submissions.find(entry=>entry.id===path.submissionId);
     if (!item) return missing;
     if (op==='getIntegrationReview') return ok(item);

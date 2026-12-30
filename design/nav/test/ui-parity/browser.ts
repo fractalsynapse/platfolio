@@ -1,3 +1,4 @@
+import { receiveReview } from '../../../fixtures/operations/editions.ts';
 import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-events.ts';
 import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
@@ -1053,6 +1054,14 @@ async function runCase(
         });
         if (response.status!==204 || !workbenchHealth(run.state,event))
           throw Error('Production observation failed');
+      }
+      if (action.integrationReview && action.integrationReview!=='reason') {
+        const event=action.integrationReview;
+        const response=await fetch(design+prefix+'/events/integration-review',{
+          method:'POST',headers:{origin:design},body:event,
+        });
+        if (response.status!==204 || !receiveReview(run.state,event)) throw Error('Unexpected integration review event');
+        anonymousChecks.push('review:'+event);
       }
       if (action.publisherEvent) {
         const event = action.publisherEvent;

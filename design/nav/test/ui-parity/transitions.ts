@@ -998,6 +998,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.integrationReview) {
+    if (path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200')
+      throw Error('Wrong review navigation');
+    if (action.integrationReview==='reason') {
+      const reason=page.locator('main textarea[name=reason]');
+      if (await reason.inputValue()!=='' || await page.locator('#integration-submission').innerText()!=='@northline/zone-tools@1.0.6' ||
+          await page.locator('input[name=expectedStatus]').inputValue()!=='in_review' ||
+          await page.locator('input[name=expectedDigest]').inputValue()!=='sha256:'+createHash('sha256').update('@northline/zone-tools1.0.6').digest('hex'))
+        throw Error('Wrong artifact for decision');
+      await reason.fill('The release matches the declared capabilities and verified digest.');
+      await reason.blur();
+    } else {
+      const records=page.locator('main .integration-submissions > li');
+      if (await records.count()!==7 || !(await records.filter({hasText:'@platfolio/github@1.0.4'}).getByText('Published',{exact:true}).isVisible()))
+        throw Error('Missing synchronized decision history');
+    }
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.providerGrant) {
     const task=action.providerGrant;
     const pending=catalog.screens[action.destination]?.state==='authorize';
@@ -1839,6 +1857,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  if (action.integrationReview) {
+    if (!source || world?.installation.role!=='hub') throw Error('Missing hub review');
+    const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
+    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
+        uniqueState(source,siblings,reference,semanticHash(tree)))) throw Error('Unexpected integration review entry');
+    visited.push(source);
+  }
   if (action.serviceEvent==='realm-unconfigured') {
     if (source!=='managed-app-identity-setup' || !world || world.services.realm?.state!=='unconfigured')
       throw Error('Expected an unconfigured provider');

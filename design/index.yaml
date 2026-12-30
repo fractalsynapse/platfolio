@@ -7462,6 +7462,7 @@ screens:
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-community-verified-40477f79
         kind: open
+        integrationReview: reason
         control: {"role":"link","name":"@northline/zone-tools@1.0.6"}
     references:
       compact-dark: dashboard/administration/integration-reviews/store-decision-history/compact-dark.webp
@@ -7483,6 +7484,7 @@ screens:
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
         kind: open
+        integrationReview: official-published
         control: {"role":"link","name":"Back to review queue"}
     references:
       compact-dark: dashboard/administration/integration-reviews/store-official-review/compact-dark.webp
@@ -7503,6 +7505,7 @@ screens:
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
         kind: open
+        integrationReview: history-synced
         control: {"role":"link","name":"Integration reviews","menu":"Account menu"}
     references:
       compact-dark: dashboard/administration/integration-reviews/store-pending/compact-dark.webp
