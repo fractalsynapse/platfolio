@@ -1001,6 +1001,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (catalog.screens[action.destination]?.scenario==='app-invite') {
+    const form=page.locator('form[method=post]').filter({has:page.getByRole('heading',{name:'Invite app user',exact:true})});
+    const email=form.getByRole('textbox',{name:'Email address (required)',exact:true});
+    const role=form.getByRole('combobox',{name:'App role (required)',exact:true});
+    if (world?.scenario!=='app-access' ||
+        path!=='/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?view=app-access&invite' ||
+        path+'=1'!==catalog.screens[action.destination]?.url || requests.join()!=='200' || methods.join()!=='GET' ||
+        !await form.isVisible() || await email.inputValue() || await role.inputValue())
+      throw Error('Expected an empty Workbench Staging invitation');
+    await email.fill('guest@studio.example');
+    await role.selectOption('member');
+    await email.blur();
+    await role.blur();
+    if (await email.inputValue()!=='guest@studio.example' || await role.inputValue()!=='member' ||
+        !await form.getByRole('button',{name:'Send invitation',exact:true}).isEnabled())
+      throw Error('Invitation draft missing');
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   if (action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941') {
     if (world?.installation.role!=='hub' || path!==catalog.screens[action.destination]?.url ||
         requests.join()!=='200' || methods.join()!=='GET' ||

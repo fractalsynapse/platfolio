@@ -22223,6 +22223,7 @@ screens:
       - label: "Invite a user"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-invite-app-user-dc775662
         kind: open
+        control: {role: link, name: Invite app user}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-access/compact-light.webp

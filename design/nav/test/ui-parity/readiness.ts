@@ -589,6 +589,22 @@ export function accepted(edge: Edge) {
   const stop=edge.action.control?.name==='Stop workloads and keep data';
   const rotate=edge.action.control?.name==='Create replacement key';
   const order=edge.action.control?.record==='purchase';
+  if (catalog.screens[edge.action.destination]?.scenario==='app-invite') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        edge.action.control?.name!=='Invite app user' || edge.action.control.role!=='link') return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const reads=[...(side==='web'?['GET getSession 200  ']:[]),'GET resolveTeam 200  ','GET listTeams 200  limit',
+        'GET resolveApp 200  ','GET getHostingMappings 200  ','GET getAppDeploymentDefinition 200  ',
+        'GET getAppComposeSource 200  ','GET listConnections 200  integrationId','GET listConnections 200  integrationId',
+        'GET getEnvironment 200  ','GET getConfiguration 200  ','GET getAppAccess 200  ','GET listAppAccessGrants 200  ',
+        'GET getAppRecoveryDelegation 200  ','GET getProfile 200  ','GET getInstallation 200  ','GET getMail 403  '];
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[side],[...reads,...reads])) return false;
+    }
+  }
   const invite=catalog.screens[edge.action.destination]?.scenario==='app-invited';
   if (stop || rotate || order || invite) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
