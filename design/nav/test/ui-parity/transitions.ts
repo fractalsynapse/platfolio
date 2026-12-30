@@ -121,7 +121,7 @@ export async function paymentDocument(page:Page,control:import('@playwright/test
       submission.redirectedFrom() || (await submission.response())?.status()!==303)
     throw Error('Expected one checkout POST, 303 and successful GET');
 }
-async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World) {
+async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>) {
   async function watch(operation:string, before:URL): Promise<{
     status:string; stage?:string; actual?:unknown;
     heading?:never; path?:never; requests?:never; candidates?:never;
@@ -165,6 +165,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         }};
       if (stage===action.observeThrough) break;
     }
+    if (webResult) await webResult;
     return undefined;
   }
   if (action.deploymentFilters) {
@@ -896,7 +897,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Incorrect setup submission '+JSON.stringify([path,heading,methods,requests]));
     return {status:'setup saved',path,heading,methods,requests};
   }
-  if (action.label==='Launch another workspace') {
+  if (action.destination==='dashboard-teams-fractalsynapse-spokes-new-03e5ec0c' &&
+      before.pathname+before.search!==prefix+'/dashboard/teams/fractalsynapse/spokes/new') {
     const input=page.locator('main input[name=name]');
     if (path!=='/dashboard/teams/fractalsynapse/spokes/new' || methods.join()!=='GET' || requests.join()!=='200' ||
         heading!=='Launch private workspace' || !await input.isEditable() || await input.inputValue()!=='' ||
@@ -1803,9 +1805,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected initial vault step');
     await prepareVault(web,nav,action.vaultStep,world);
   }
+  // Both browser journeys start together. Only the web lane drives the World
+  // passed to follow. Its worker must commit before either lane checks the
+  // shared postconditions, even if the design server completes first.
+  const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
-    follow(web, '', action, receipt, reports, world),
-    follow(nav, prefix, action, receipt, reports, world),
+    webResult,
+    follow(nav, prefix, action, receipt, reports, world, action.observeThrough ? webResult : undefined),
   ]);
   if (action.vaultStep) {
     const first=action.vaultStep==='initialize';

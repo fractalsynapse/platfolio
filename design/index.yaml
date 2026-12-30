@@ -6455,6 +6455,18 @@ screens:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
         kind: open
+        control: {role: link, name: Server runners, region: content}
+        via:
+          - {link: Server fabric, region: content, screen: server-runner-fabric-preview}
+          - {link: Server fabrics, region: content, screen: server-runner-fabrics-preview}
+      - label: Server fabric
+        destination: server-runner-fabric-preview
+        kind: open
+        control: {role: link, name: Server fabric, region: content}
+      - label: View studio-node-01
+        destination: server-runner-rollout-target-preview
+        kind: open
+        control: {role: link, name: View studio-node-01, region: content}
     references: {}
   server-runner-fabric-preview:
     page: server-runner-fabric
@@ -6473,6 +6485,13 @@ screens:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
         kind: open
+        control: {role: link, name: Server runners, region: content}
+        via:
+          - {link: Server fabrics, region: content, screen: server-runner-fabrics-preview}
+      - label: Server fabrics
+        destination: server-runner-fabrics-preview
+        kind: open
+        control: {role: link, name: Server fabrics, region: content}
     references: {}
   server-runner-fabrics-preview:
     page: server-runner-fabrics
@@ -6492,6 +6511,10 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
         kind: open
         control: {"role":"link","name":"Server runners"}
+      - label: Studio network
+        destination: server-runner-fabric-preview
+        kind: open
+        control: {role: link, name: Studio network, region: content}
     references: {}
   server-runner-tls-policy-preview:
     page: server-runner-tls-policy
@@ -14462,6 +14485,14 @@ screens:
         destination: dashboard-teams-fractalsynapse-activity-8b11f014
         kind: open
         control: {"role":"link","name":"Activity"}
+      - label: Connections
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
+        control: {role: link, name: Connections, region: sidebar}
+      - label: Launch private workspace
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
+        control: {role: link, name: Launch private workspace, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/compact-light.webp
@@ -14489,6 +14520,10 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-github-expired-ef34c392
         kind: open
         control: {"role":"link","name":"Review GitHub access"}
+      - label: Manage server runners
+        destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
+        kind: open
+        control: {role: link, name: Manage server runners, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/compact-light.webp
@@ -14888,6 +14923,14 @@ screens:
         destination: dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805
         kind: open
         control: {"role":"link","name":"Review studio-node-02"}
+      - label: Server fabrics
+        destination: server-runner-fabrics-preview
+        kind: open
+        control: {role: link, name: Server fabrics, region: content}
+      - label: TLS settings
+        destination: server-runner-tls-policy-preview
+        kind: open
+        control: {role: link, name: TLS settings, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-light.webp
@@ -17195,6 +17238,10 @@ screens:
         destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-review-71db9876
         workspacePlan: create
         kind: submit
+      - label: Server
+        destination: dashboard-teams-fractalsynapse-spokes-new-server-runner-needed-02a124f5
+        kind: open
+        control: {role: link, name: Server, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/compact-light.webp
@@ -17297,6 +17344,14 @@ screens:
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
         control: {"role":"link","name":"Railway"}
+      - label: Manage private ingress
+        destination: server-fleet-access-preview
+        kind: open
+        control: {role: link, name: Manage private ingress, region: content}
+      - label: Manage server runners
+        destination: server-runner-fabrics-preview
+        kind: open
+        control: {role: link, name: Manage server runners, region: content}
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-light.webp

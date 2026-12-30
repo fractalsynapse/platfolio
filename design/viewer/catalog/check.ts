@@ -422,6 +422,17 @@ for (const [id,s] of Object.entries(screens)) {
       const step=action.via[0]!;
       assert.ok('screen' in step && screens[step.screen]?.url===env);
       assert.deepEqual(action.via,[{link:'Staging',region:'content',screen:step.screen}]);
+    } else if (action.via!==undefined && s.scenario==='fleet') {
+      const rollout=id==='server-runner-rollout-preview';
+      assert.ok(rollout || id==='server-runner-fabric-preview');
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,'Server runners');
+      assert.equal(action.destination,'dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc');
+      assert.deepEqual(action.control,{role:'link',name:'Server runners',region:'content'});
+      assert.deepEqual(action.via,[
+        ...(rollout?[{link:'Server fabric',region:'content',screen:'server-runner-fabric-preview'}]:[]),
+        {link:'Server fabrics',region:'content',screen:'server-runner-fabrics-preview'}
+      ]);
     } else if (action.via!==undefined && action.label==='Launch another workspace') {
       assert.ok(['launch-blocked','launch-retired','launch-removing'].includes(s.scenario!));
       assert.equal(action.kind,'open');
