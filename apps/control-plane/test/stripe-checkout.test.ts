@@ -197,6 +197,8 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
   const firstParty = { ...env, PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: approval.sellerTeamId,
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(firstPartyRelease) };
   assert.deepEqual(stripeCheckoutConfig(firstParty, site)?.checkout, { paused: true, firstPartyRelease });
+  assert.deepEqual(stripeCheckoutConfig({ ...firstParty, PLATFOLIO_STRIPE_MODE: 'sandbox',
+    PLATFOLIO_STRIPE_KEY: config.apiKey }, site)?.checkout, { paused: true, firstPartyRelease });
   assert.deepEqual(stripeCheckoutConfig({ ...firstParty, PLATFOLIO_STRIPE_CHECKOUT: 'open' }, site)?.checkout,
     { paused: false, firstPartyRelease });
   assert.throws(() => stripeCheckoutConfig({ ...firstParty, PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: 'other-seller' }, site),

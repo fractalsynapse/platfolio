@@ -84,7 +84,8 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
     throw new Error('Opening live Stripe checkout requires an approved release pilot or first-party release.');
   }
   const checkout: MarketplaceCheckoutPolicy = {
-    paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot || approved?.connectPilot ? 'paused' : 'open')) === 'paused',
+    paused: (checkoutSetting ?? (mode === 'live' || approved?.firstPartyRelease || approved?.coveragePilot || approved?.connectPilot
+      ? 'paused' : 'open')) === 'paused',
     ...approved,
   };
   const origin = new URL(siteOrigin);
