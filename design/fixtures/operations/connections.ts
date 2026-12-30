@@ -46,7 +46,7 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
   const enrollment=new Map<string,string>();
   if (scenario.startsWith('access-') && Object.hasOwn(stages,mode))
     enrollment.set(privateSite?'product-engineering':'fractalsynapse',mode);
-  return {byTeam,registries,keys,mode,enrollment,reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
+  return {byTeam,registries,keys,mode,enrollment,mismatchShown:false,reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
     pending:undefined as undefined|{digest:string;connection:Model['Connection']}};
 }
 export function settleConnection(w:World) {
@@ -113,7 +113,10 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
     case 'prepareRailwayWorkspaceTokenReview': {
       if (!owner || w.installation.role!=='spoke') return denied;
       if (!exampleReview(w,teamId,request?.headers.get('Idempotency-Key') ?? '',body.action!,body.encryptedHandoff!)) return problem(400,'Use the offline workspace example.');
-      if (mode==='mismatch') return problem(409,'This token belongs to a different Railway workspace.');
+      if (mode==='mismatch') {
+        w.access.mismatchShown=true;
+        return problem(409,'This token belongs to a different Railway workspace.');
+      }
       const id='token-review-'+w.revision;
       const review:Model['RailwayWorkspaceTokenReview']={id,digest,expiresAt,workspaceName:'Internal Platfolio',action:body.action==='replace'?'replace':'connect'};
       reviews.set(id,{teamId,review});

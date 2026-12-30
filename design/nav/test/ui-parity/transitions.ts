@@ -294,6 +294,35 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (at!==page.url()) throw Error('Review draft left the page');
     return {status:'review draft edited',draft:action.reviewDraft};
   }
+  if (action.restartReplacement) {
+    const path='/dashboard/teams/product-engineering/connections/railway';
+    const form=page.locator('form[aria-label="Railway workspace token"]');
+    const before=new URL(page.url());
+    const grant=()=>world?.access.byTeam.get('product-engineering')?.find(c=>c.id==='railway');
+    const original=grant();
+    const previous=JSON.stringify(original);
+    if (before.pathname!==prefix+path || before.search!=='?replace=1' ||
+        !world?.access.mismatchShown || world.access.reviews.size || original?.status!=='verified' ||
+        original.railwayAccess?.workspaceName!=='Internal Platfolio' ||
+        !(await page.locator('main').innerText()).includes('different Railway workspace'))
+      throw Error('Expected rejected Railway replacement with previous access intact');
+    const requests:number[]=[];
+    for (const [link,to] of [[form.getByRole('link',{name:'Cancel',exact:true}),path],
+        [page.getByRole('link',{name:'Replace token',exact:true}),path+'?replace=1']] as const) {
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+      if (!response || response.request().method()!=='GET' || response.status()!==200 ||
+          page.url()!==before.origin+prefix+to || await page.locator('.workspace-error,[data-preview-error]').count())
+        throw Error('Invalid replacement recovery');
+      requests.push(response.status());
+    }
+    const input=form.locator('input[type=password]');
+    await form.locator('button[type=submit]:enabled').waitFor({timeout:3000});
+    if (!prefix) await input.fill('example-only-workspace');
+    await input.blur();
+    if (await input.inputValue()!=='example-only-workspace' || world.access.reviews.size ||
+        previous!==JSON.stringify(grant())) throw Error('Replacement modified the prior grant');
+    return {status:'replacement reopened',path:path+'?replace=1',requests};
+  }
   if (action.reviewObservation) {
     const address=page.url();
     const url=new URL(address);
@@ -2599,7 +2628,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.removalStep || action.ballotStep || action.openSwitcher || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -2823,6 +2852,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.watchRemoval && left.status==='removal checked' && right.status==='removal checked' ||
     action.watchDeployment && left.status==='deployment verified' && right.status==='deployment verified' ||
     action.progressEvent && left.status==='progress read' && right.status==='progress read' ||
+    action.restartReplacement && left.status==='replacement reopened' && right.status==='replacement reopened' ||
     action.reviewObservation && left.status==='plan reread' && right.status==='plan reread'));
   const drafted=!!(beforeHashes && action.ballotStep && left.status==='ballot changed' && right.status==='ballot changed');
   const partial=!!(beforeHashes && action.removalStep && left.status==='confirmation edited' && right.status==='confirmation edited');

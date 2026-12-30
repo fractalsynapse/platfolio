@@ -923,6 +923,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
     }
+    if (action.restartReplacement!==undefined || s.scenario==='access-mismatch' && action.label==='Replace token') {
+      assert.equal(s.scenario,'access-mismatch');
+      assert.equal(screens[action.destination]?.scenario,'access-replace');
+      assert.equal(s.url,screens[action.destination]?.url);
+      assert.equal(action.label,'Replace token');
+      assert.equal(action.kind,'recovery');
+      assert.equal(action.restartReplacement,true);
+      assert.ok(!action.control && !action.expectedState && !action.expectedHeading);
+    }
     if (action.reviewRailway!==undefined || screens[action.destination]?.railwayReceipt) {
       const replacement=id==='managed-app-hosting-repair';
       if (!replacement) assert.equal(id,'dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a');

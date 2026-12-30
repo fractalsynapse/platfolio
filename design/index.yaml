@@ -25976,6 +25976,7 @@ screens:
       - label: "Replace token"
         destination: dashboard-teams-workspace-connections-railway-token-discovery-replace-90b61fb5
         kind: recovery
+        restartReplacement: true
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-light.webp
