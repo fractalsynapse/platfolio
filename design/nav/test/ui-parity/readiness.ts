@@ -551,6 +551,21 @@ export function accepted(edge: Edge) {
             'GET getEnvironment 200  ','GET listRestorePoints 200  ','GET getBackupStatus 200  '])) return false;
     }
   }
+  if (edge.action.removalScope) {
+    const workspace=edge.action.removalScope==='workspace';
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const expected=[...(workspace?['GET getOperation 404  ']:[]),
+      'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+      ...Array(workspace?3:7).fill('GET getOperation 202  ')];
+    for(const side of ['web','design'] as const) {
+      const row=edge.result[side];
+      const trace=edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.startsWith('GET getOperation '));
+      if (!('requests' in row) || !isDeepStrictEqual(row.requests,workspace?[303,200,200]:[303,200,200,200,200]) ||
+          !isDeepStrictEqual(trace,expected) || row.heading!==edge.action.expectedHeading) return false;
+    }
+  }
   if (edge.action.checkpointStep) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof ||

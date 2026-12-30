@@ -9,6 +9,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {sandboxMatches,sandboxVisits} from './sandbox.ts';
 import {retainedReceipt} from './workspace-plan.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
+import { confirmRemoval, removalResult } from './removal.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
 import { leaveSearch, searchResults, searchStep } from './search.ts';
@@ -785,6 +786,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await display.fill('Harbor Studio');
     if (await address.inputValue()!=='harbor-studio') throw Error('Missing suggested address');
   }
+  if (action.removalScope) await confirmRemoval(page,prefix,world,action.removalScope);
   const reservation=action.destination==='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5';
   if (reservation) {
     const form=page.locator('main form[method=post]');
@@ -1299,6 +1301,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   const h = page.locator('main h1, #kc-page-title').first();
   if (!(await h.isVisible())) return { status: 'missing destination heading' };
   const heading = (await h.innerText()).trim();
+  if (action.removalScope) {
+    const workspace=action.removalScope==='workspace';
+    if (heading!==action.expectedHeading || path!==catalog.screens[action.destination]?.url ||
+        requests.join()!==(workspace?'303,200,200':'303,200,200,200,200') ||
+        methods.join()!==(workspace?'POST,GET,GET':'POST,GET,GET,GET,GET'))
+      throw Error('Wrong removal result '+JSON.stringify([heading,path,methods,requests]));
+    if (!prefix) removalResult(world,action.removalScope);
+    return {status:'ambiguous destination',path,heading,methods,requests};
+  }
   if (action.privateLogin) {
     const issue=world?await privateDashboard(page,world):'missing installation';
     if (issue || after.hash || path!=='/dashboard' || heading!=='Your workspaces' ||

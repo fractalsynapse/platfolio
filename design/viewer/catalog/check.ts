@@ -959,6 +959,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.observeThrough,action.workspacePlan==='apply'?'succeeded':undefined,id);
       assert.ok(!action.expectedHeading && !action.expectedState,id);
     }
+    const workspaceRemoval=action.destination==='dashboard-operations-remove-studio-sandbox-cf1dc0a6';
+    if (workspaceRemoval || action.destination==='dashboard-operations-remove-workbench-staging-verified-3dcce4b0' ||
+        action.removalScope!==undefined) {
+      assert.equal(action.removalScope,workspaceRemoval?'workspace':'staging');
+      assert.equal(action.observeThrough,workspaceRemoval?'applying':'succeeded');
+      assert.equal(action.expectedHeading,workspaceRemoval?'Removing private workspace':'Staging removed');
+      assert.equal(action.label,workspaceRemoval?'Permanently remove Studio Sandbox':'Permanently remove staging');
+      assert.ok(workspaceRemoval?['review-remove-studio-sandbox','review-remove-studio-sandbox-confirm',
+        'review-remove-studio-sandbox-project-name-entered'].includes(s.scenario!):s.scenario==='review-remove-workbench-staging');
+    }
     const checkpointJob='dashboard-operations-checkpoint-workbench-staging-a044b5a1';
     const checkpointBase='dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-';
     if (action.destination===checkpointJob || id===checkpointJob && action.label==='Back to Lifecycle' ||

@@ -9971,6 +9971,8 @@ screens:
         destination: dashboard-operations-remove-studio-sandbox-cf1dc0a6
         kind: submit
         expectedHeading: "Removing private workspace"
+        removalScope: workspace
+        observeThrough: applying
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -9998,6 +10000,8 @@ screens:
         destination: dashboard-operations-remove-studio-sandbox-cf1dc0a6
         kind: submit
         expectedHeading: "Removing private workspace"
+        removalScope: workspace
+        observeThrough: applying
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -10025,6 +10029,8 @@ screens:
         destination: dashboard-operations-remove-studio-sandbox-cf1dc0a6
         kind: submit
         expectedHeading: "Removing private workspace"
+        removalScope: workspace
+        observeThrough: applying
       - label: "Back to team"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -10107,6 +10113,8 @@ screens:
         destination: dashboard-operations-remove-workbench-staging-verified-3dcce4b0
         kind: submit
         expectedHeading: "Staging removed"
+        removalScope: staging
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
