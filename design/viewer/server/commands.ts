@@ -120,6 +120,7 @@ export async function runReview(store: ReviewStore, args: string[], output?: (va
     const screens = new Set(rows.map((r) => r.screen));
     const coverage = { measuredScreens: 0, cells: 0, tagged: 0, duplicates: 0, fallback: 0, ambiguous: 0 };
     const unresolved: Record<string, string[]> = {};
+    const repeatedControls: Record<string, Record<string, number[][]>> = {};
     if (signature)
       for (const id of screens) {
         const capture = readCapture(id, signature);
@@ -128,6 +129,7 @@ export async function runReview(store: ReviewStore, args: string[], output?: (va
         for (const [cell, t] of Object.entries(capture.targets)) {
           coverage.cells++;
           for (const k of ['tagged', 'duplicates', 'fallback', 'ambiguous'] as const) coverage[k] += t[k];
+          if (t.repeated?.length) (repeatedControls[id] ??= {})[cell] = t.repeated;
           if (t.ambiguous || t.duplicates)
             (unresolved[id] ??= []).push(
               cell + ' · ' + t.duplicates + ' duplicate IDs, ' + t.ambiguous + ' repeated fallbacks',
@@ -135,7 +137,8 @@ export async function runReview(store: ReviewStore, args: string[], output?: (va
         }
       }
     const summary = { screens: screens.size, memberships: rows.length, stats, coverage };
-    if (command === 'impact') print({ ...summary, changed: rows.filter((r) => r.impact.length), unresolved });
+    if (command === 'impact')
+      print({ ...summary, changed: rows.filter((r) => r.impact.length), unresolved, repeatedControls });
     else print({ ...summary, ...(v.all || v.screen || v.workflow ? { rows } : {}) });
     if (
       v.strict &&

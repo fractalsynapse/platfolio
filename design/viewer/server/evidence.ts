@@ -11,7 +11,10 @@ import { fingerprint, type Evidence, type Review } from './contracts.ts';
 
 const cache = join(root, 'test-results/design/reviews');
 type Capture = {
-  targets: Record<string, { tagged: number; duplicates: number; fallback: number; ambiguous: number }>;
+  targets: Record<
+    string,
+    { repeated: number[][]; tagged: number; duplicates: number; fallback: number; ambiguous: number }
+  >;
   evidence: Evidence;
   tags: string[];
 };
@@ -47,7 +50,11 @@ export function recordEvidence(output: string, ids: string[]) {
     const screen = catalog.screens[id];
     if (!screen || !measured.includes(id)) continue;
     const row = JSON.parse(readFileSync(join(output, 'screens', id + '.json'), 'utf8'));
-    if (row.id !== id || row.errors.length) continue;
+    const file = join(dir, id + '.json');
+    if (row.id !== id || row.errors.length) {
+      rmSync(file, { force: true });
+      continue;
+    }
     const evidence: Evidence = {};
     const tags = new Set<string>();
     const targets: Record<string, unknown> = {};
@@ -69,10 +76,9 @@ export function recordEvidence(output: string, ids: string[]) {
       for (const name of audit.design.reviewComponents ?? []) tags.add('component:' + name);
     }
     if (cells.every((c) => evidence[c])) {
-      const file = join(dir, id + '.json');
       writeFileSync(file + '.' + process.pid, JSON.stringify({ evidence, targets, tags: [...tags] }));
       renameSync(file + '.' + process.pid, file);
-    }
+    } else rmSync(file, { force: true });
   }
 }
 export function readCapture(id: string, signature: string): Capture | undefined {

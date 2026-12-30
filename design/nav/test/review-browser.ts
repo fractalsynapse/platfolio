@@ -57,6 +57,12 @@ try {
     if (process.argv.includes('--with-evidence')) {
       await dock.getByLabel('Review status').selectOption('accepted');
       await expect(page.locator('#review-dialog')).toContainText('Fixture reviewer');
+      await page.getByLabel('Apply to').selectOption('current theme');
+      await page.locator('#review-submit').click();
+      await expect(dock.getByLabel('Review status')).toHaveValue('in-review', { timeout: 15000 });
+      await expect(dock).toContainText('3 of 6 previously approved');
+      await dock.getByLabel('Review status').selectOption('accepted');
+      await expect(page.getByLabel('Apply to')).toHaveValue('all six combinations');
       await page.locator('#review-submit').click();
       await expect(dock.getByLabel('Review status')).toHaveValue('accepted', { timeout: 15000 });
       await expect(dock).toContainText('6 of 6 previously approved');

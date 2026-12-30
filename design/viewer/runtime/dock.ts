@@ -252,21 +252,27 @@ export function mountReview(
         );
       modal('Accept this presentation?', 'Confirm acceptance', async () => {
         if (!snapshot.reviewer) throw Error('Configure git user.name first');
-        const fresh = await fetch('/viewer-reviews', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'x-viewer': 'review',
-            'x-review-token': snapshot.nonce,
-          },
-          body: JSON.stringify({ prepare: row.screen }),
-        });
-        const result = await fresh.json();
-        if (!fresh.ok) throw Error(result.error);
-        await save(
-          { ...op, cells: selected(), confirmation: snapshot.reviewer, signature: result.signature },
-          snapshot,
-        );
+        const confirmed = selected();
+        range.disabled = true;
+        try {
+          const fresh = await fetch('/viewer-reviews', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-viewer': 'review',
+              'x-review-token': snapshot.nonce,
+            },
+            body: JSON.stringify({ prepare: row.screen }),
+          });
+          const result = await fresh.json();
+          if (!fresh.ok) throw Error(result.error);
+          await save(
+            { ...op, cells: confirmed, confirmation: snapshot.reviewer, signature: result.signature },
+            snapshot,
+          );
+        } finally {
+          range.disabled = false;
+        }
       });
       const summary = node('p');
       range.onchange = () => (summary.textContent = selected().join(' · '));
