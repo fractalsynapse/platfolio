@@ -302,7 +302,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const original=grant();
     const previous=JSON.stringify(original);
     if (before.pathname!==prefix+path || before.search!=='?replace=1' ||
-        !world?.access.mismatchShown || world.access.reviews.size || original?.status!=='verified' ||
+        world?.access.replacementDraft!=='rejected' || world.access.reviews.size || original?.status!=='verified' ||
         original.railwayAccess?.workspaceName!=='Internal Platfolio' ||
         !(await page.locator('main').innerText()).includes('different Railway workspace'))
       throw Error('Expected rejected Railway replacement with previous access intact');

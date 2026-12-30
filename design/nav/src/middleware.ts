@@ -324,6 +324,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';
     });
+    // Reopening the same rejected bookmark (including a viewer reload)
+    // must reproduce the mismatch. Only Cancel returns to the connection
+    // without ?replace=1 and allows a fresh replacement draft.
+    if (w.scenario==='access-mismatch' && w.access.replacementDraft==='rejected' &&
+        ctx.request.method==='GET' && response.ok && !url.search &&
+        path==='/dashboard/teams/product-engineering/connections/railway')
+      w.access.replacementDraft='cancelled';
     const isolated=html.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
@@ -334,7 +341,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
-    return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.mismatchShown)).replace('</body>',notice + '</body>'),
+    return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.replacementDraft==='cancelled')).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });
 });
