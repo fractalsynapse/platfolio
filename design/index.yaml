@@ -18568,6 +18568,7 @@ screens:
       - label: "Edit draft"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66
         kind: open
+        focusDraftTitle: true
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-light.webp

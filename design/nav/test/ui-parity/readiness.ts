@@ -140,6 +140,18 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.focusDraftTitle) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('focus' in trip) || !trip.focus?.clicked || !trip.focus.focused ||
+          trip.path+'?edit=1'!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('getProposalDraft')),
+            ['GET getProposalDraft 200  '])) return false;
+    }
+  }
   if (edge.action.control?.name==='Save private draft') {
     const result=edge.result;
     const read='GET getProposalDraft 200  ';

@@ -341,6 +341,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await prepare(page,target,[],async()=>{throw Error('Unexpected ballot mutation')});
     if (new URL(page.url()).pathname!==prefix+target.url) throw Error('Wrong review address');
   }
+  if (action.focusDraftTitle) {
+    const path='/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014';
+    const address=new URL(page.url());
+    const field=page.getByRole('textbox',{name:'Title',exact:true});
+    const save=page.getByRole('button',{name:'Save private draft',exact:true});
+    if (address.pathname!==prefix+path || address.search || address.hash || !await field.isEditable() ||
+        await field.evaluate(el=>el===document.activeElement) || !await save.isEnabled() ||
+        await field.inputValue()!=='Keep verified DNS status when reopening Domains' ||
+        !await page.getByText('draft · Revision 1',{exact:true}).isVisible()) throw Error('Invalid draft entry');
+    const click=await field.evaluateHandle(el=>{
+      const proof={clicked:false,focused:false};
+      el.addEventListener('focus',e=>proof.focused=e.isTrusted,{once:true});
+      el.addEventListener('click',e=>proof.clicked=e.isTrusted,{once:true});
+      return proof;
+    });
+    await field.click({timeout:3000});
+    const evidence=await click.jsonValue();
+    if (!evidence.clicked || !evidence.focused || page.url()!==address.href ||
+        !await field.evaluate(el=>el===document.activeElement) || !await field.isEditable() ||
+        await field.inputValue()!=='Keep verified DNS status when reopening Domains') throw Error('Missing trusted draft focus');
+    return {status:'ambiguous destination',path,focus:evidence};
+  }
   if (action.reviewDraft && action.reviewDraft!=='decision') {
     const at=page.url();
     await draftReview();
