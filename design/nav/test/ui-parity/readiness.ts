@@ -589,6 +589,18 @@ export function accepted(edge: Edge) {
   const stop=edge.action.control?.name==='Stop workloads and keep data';
   const rotate=edge.action.control?.name==='Create replacement key';
   const order=edge.action.control?.record==='purchase';
+  if (edge.action.destination==='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!proof || !edge.result?.passed || !edge.contracts || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for(const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const trace=edge.contracts[side].filter(v=>!v.startsWith('GET ') || v.includes('FeedbackCredit'));
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[200]) ||
+          !isDeepStrictEqual(trace,['GET getFeedbackCreditReview 200  ','POST approveFeedbackCredit 200 reviewDigest,teamId ']))
+        return false;
+    }
+  }
   if (edge.action.destination==='field-notes-optional-vault-saved' ||
       edge.action.destination.endsWith('-applied-plan-4eb21110') && edge.action.label==='Cancel') {
     const save=edge.action.label==='Save secret';

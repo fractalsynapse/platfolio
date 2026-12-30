@@ -765,6 +765,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       before.search!=='?setup=services' || world.services.bindings.some(b=>b.serviceId==='archives') ||
       !world.teams.some(team=>team.id==='product-engineering' && team.role==='owner')))
     throw Error('Expected a new Archives request from Research Library');
+  const reservation=action.destination==='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5';
+  if (reservation) {
+    const form=page.locator('main form[method=post]');
+    if (before.pathname!==prefix+'/priority-credits/feedback/review-dns' || before.search ||
+        name!=='Reserve from Fractal Synapse' || !await form.getByRole('button',{name,exact:true}).and(control).isVisible() ||
+        await form.locator('[name=teamId]').inputValue()!=='fractalsynapse' ||
+        !await form.getByText('150 credits available · december-2026 UTC',{exact:true}).isVisible() ||
+        !await page.getByText('Reserve 3 credits for this feedback.',{exact:true}).isVisible())
+      throw Error('Incorrect funding review');
+  }
   const optionalSecret=world?.scenario==='app-applied' && before.search==='?secret=EXCHANGE_SECRET';
   if (optionalSecret) {
     const form=page.getByRole('form',{name:'Set EXCHANGE_SECRET',exact:true});
@@ -1011,6 +1021,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (reservation) {
+    if (before.href!==after.href || requests.join()!=='200' || methods.join()!=='POST' ||
+        await page.locator('main form').count() ||
+        !await page.getByText('Credit review complete. Return to the feedback panel to continue.',{exact:true}).isVisible())
+      throw Error('Missing credit confirmation');
+    return {status:'reservation confirmed',path,requests,methods};
+  }
   if (optionalSecret) {
     const saved=name==='Save secret';
     const anchor=page.locator('#environment-secrets');
@@ -2671,8 +2688,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     await Promise.all([readSavedTeam(web,''),readSavedTeam(nav,prefix)]);
     visited.push('team-ballot-readback');
   }
+  const reserved=left.status==='reservation confirmed' && right.status==='reservation confirmed';
+  if (reserved) {
+    const intent=world?.intents.get('review-dns');
+    const record=world?.reports.get('pf-1047')?.priorityCredits;
+    const budget=world?.commerce.budget;
+    if (!beforeHashes || world?.scenario!=='report-review' || world.commerce.teamId!=='fractalsynapse' ||
+        !intent?.confirmed || intent.reportId!=='pf-1047' || intent.credits!==3 || record?.state!=='reserved' ||
+        record.activeCredits!==3 || record.revision!==1 || budget?.usable!==147 || budget.reserved!==3 ||
+        budget.periodId!==record.periodId || budget.revision!==2) throw Error('Incorrect funding allocation');
+  }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));
-  const refreshed = !!(beforeHashes && (
+  const refreshed = !!(beforeHashes && (reserved ||
     action.control?.name==='Create replacement key' && left.status==='replacement issued' && right.status==='replacement issued' ||
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
     action.control?.name==='Retry cold redeploy' && left.status==='renewal recovered' && right.status==='renewal recovered' ||
