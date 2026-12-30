@@ -46,7 +46,8 @@ export type Note = {
   at: string;
 };
 export const key = (c: Context) => c.workflow + '/' + c.screen;
-export const activeNote = (f: Pick<Note, 'status'>) => !['resolved', 'accepted', 'withdrawn'].includes(f.status);
+export const activeNote = (f: Pick<Note, 'status'>) =>
+  !['resolved', 'accepted', 'withdrawn'].includes(f.status);
 export function contexts(catalog: Catalog) {
   const all = Object.entries(catalog.workflows).flatMap(([workflow, w]) =>
     w.screens.map((screen) => ({ workflow, screen })),
@@ -89,7 +90,8 @@ export function affected(
 export function status(decision: { status: string; at: string } | undefined, notes: Note[], changed = false) {
   const blockers = notes.filter((f) => f.blocking);
   if (blockers.some(activeNote)) return 'changes-requested';
-  if (blockers.some((f) => f.at > (decision?.at ?? '') && f.status === 'resolved')) return 'ready-for-review';
+  if (blockers.some((f) => f.at > (decision?.at ?? '') && ['resolved', 'accepted'].includes(f.status)))
+    return 'ready-for-review';
   if (changed) return 're-review-required';
   return decision?.status ?? 'unreviewed';
 }

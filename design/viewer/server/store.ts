@@ -73,6 +73,11 @@ export class ReviewStore {
           const value = parse(source, { maxAliasCount: 0 });
           const row = group === 'feedback' ? feedback.parse(value) : review.parse(value);
           requireValid(row);
+          for (const [i, event] of row.history.entries()) {
+            if (i && event.at <= row.history[i - 1]!.at) throw Error('Out-of-order review history ' + path);
+            if (event.status === 'accepted' && event.by === 'agent')
+              throw Error('Agent cannot accept ' + path);
+          }
           if (flow !== row.workflow || file !== ('id' in row ? row.id : row.screen) + '.yaml')
             throw Error('Review path mismatch ' + path);
           if ('id' in row) {
@@ -80,6 +85,7 @@ export class ReviewStore {
             if (ids.has(row.id) || s.page !== row.page || s.scenario !== row.scenario)
               throw Error('Duplicate or outdated feedback ' + path);
             ids.add(row.id);
+            if (row.history[0]?.status !== 'open') throw Error('Invalid feedback origin ' + path);
             for (const event of row.history) {
               if (!event.affected.includes(key(row)) || event.affected.some((k) => !valid.has(k)))
                 throw Error('Invalid affected inventory ' + path);
@@ -110,10 +116,15 @@ export class ReviewStore {
     try {
       const data = this.read();
       if (version !== data.version) throw Error('Stale review. Refresh before saving.');
+      // The review server can run under the same controlled clock as the product.
+      const at = [...data.items, ...data.reviews].reduce(
+        (now, row) => Math.max(now, Date.parse(row.history.at(-1)!.at) + 1),
+        Date.now(),
+      );
       const stamp = {
         by: access.human ? reviewer() : 'agent',
         revision: git('rev-parse', 'HEAD'),
-        at: new Date().toISOString(),
+        at: new Date(at).toISOString(),
       };
       if (!stamp.by) throw Error('Configure git user.name before saving');
       let row: Review | Feedback;
@@ -159,7 +170,11 @@ export class ReviewStore {
           const { scope, target } = op.details;
           if (scope === 'component' || scope === 'region') {
             const tag = scope === 'component' ? target?.component : target?.region;
-            if (!tag || !access.inventory?.[op.screen]?.includes(scope + ':' + tag))
+            if (
+              !tag ||
+              Object.keys(access.inventory ?? {}).length !== Object.keys(catalog.screens).length ||
+              !access.inventory?.[op.screen]?.includes(scope + ':' + tag)
+            )
               throw Error('Refresh target inventory before sharing feedback');
           }
           const recipients = affected(catalog, all, op, scope, target, access.inventory ?? {});

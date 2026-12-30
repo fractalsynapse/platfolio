@@ -10,22 +10,32 @@ import { inputs, digest } from './signature.ts';
 import { fingerprint, type Evidence, type Review } from './contracts.ts';
 
 const cache = join(root, 'test-results/design/reviews');
-type Capture = { targets:Record<string,{tagged:number;duplicates:number;fallback:number;ambiguous:number}>; evidence: Evidence; tags: string[] };
+type Capture = {
+  targets: Record<string, { tagged: number; duplicates: number; fallback: number; ambiguous: number }>;
+  evidence: Evidence;
+  tags: string[];
+};
 export function recordEvidence(output: string, ids: string[]) {
   const { signature, ids: measured } = JSON.parse(readFileSync(join(output, 'run.json'), 'utf8'));
   if (signature !== inputs(root)) throw Error('Review capture inputs changed');
   const dir = join(cache, signature);
   mkdirSync(dir, { recursive: true });
-  const report=JSON.parse(readFileSync(join(output,'report.json'),'utf8'))
-  if(report.viewer){
-    const progress:Record<string,string>={}
-    const ok=new Set(ids)
-    for(const c of all){
-      const screen=report.viewer.screens[c.screen], graph=report.viewer.workflows[c.workflow]
-      progress[key(c)]=['Visual '+(ok.has(c.screen)?'matched':'unresolved'),'Actions '+screen.passed+'/'+screen.actions.length,
-        graph?'Graph '+(graph.disconnected.length?graph.disconnected.length+' gaps':'connected'):'Independent'].join(' · ')
+  const report = JSON.parse(readFileSync(join(output, 'report.json'), 'utf8'));
+  if (report.viewer) {
+    const progress: Record<string, string> = {};
+    const ok = new Set(ids);
+    for (const c of all) {
+      const screen = report.viewer.screens[c.screen],
+        graph = report.viewer.workflows[c.workflow];
+      progress[key(c)] = [
+        'Visual ' + (ok.has(c.screen) ? 'matched' : 'unresolved'),
+        'Actions ' + screen.passed + '/' + screen.actions.length,
+        graph
+          ? 'Graph ' + (graph.disconnected.length ? graph.disconnected.length + ' gaps' : 'connected')
+          : 'Independent',
+      ].join(' · ');
     }
-    writeFileSync(join(dir,'progress.json'),JSON.stringify(progress))
+    writeFileSync(join(dir, 'progress.json'), JSON.stringify(progress));
   }
   for (const id of ids) {
     const screen = catalog.screens[id];
@@ -34,13 +44,13 @@ export function recordEvidence(output: string, ids: string[]) {
     if (row.id !== id || row.errors.length) continue;
     const evidence: Evidence = {};
     const tags = new Set<string>();
-    const targets:Record<string,unknown>={}
+    const targets: Record<string, unknown> = {};
     for (const result of row.results) {
       if (result.state !== 'entry' || !result.audit) continue;
       const { audit } = result;
       if (audit.design.problems.length || audit.web.problems.length) continue;
       const cell = result.width + '/' + result.theme;
-      targets[cell]=audit.design.reviewTargets
+      targets[cell] = audit.design.reviewTargets;
       if (evidence[cell]) throw Error('Duplicate review cell ' + cell);
       evidence[cell] = fingerprint.parse({
         pixels: audit.pixels,
@@ -101,15 +111,15 @@ export function compare(row: Review, current?: Evidence) {
 export function evidenceState(reviews: Review[]) {
   const impact: Record<string, string[]> = {};
   const inventory: Targets = {};
-  if (!existsSync(cache) && !reviews.length) return { impact, inventory,signature:undefined };
+  if (!existsSync(cache) && !reviews.length) return { impact, inventory, signature: undefined };
   const signature = inputs(root);
   for (const id of Object.keys(catalog.screens)) {
     const row = readCapture(id, signature);
     if (row) inventory[id] = row.tags;
   }
   for (const row of reviews) impact[key(row)] = compare(row, readCapture(row.screen, signature)?.evidence);
-  const technical:Record<string,string>={}
-  const summary=join(cache,signature,'progress.json')
-  if(existsSync(summary))Object.assign(technical,JSON.parse(readFileSync(summary,'utf8')))
-  return { signature, impact, inventory,technical };
+  const technical: Record<string, string> = {};
+  const summary = join(cache, signature, 'progress.json');
+  if (existsSync(summary)) Object.assign(technical, JSON.parse(readFileSync(summary, 'utf8')));
+  return { signature, impact, inventory, technical };
 }
