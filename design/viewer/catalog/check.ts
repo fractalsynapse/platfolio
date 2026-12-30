@@ -357,6 +357,11 @@ for (const [id,s] of Object.entries(screens)) {
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
+    if (action.backupReturn) {
+      assert.equal(action.destination,id);
+      assert.equal(s.url,'/dashboard/administration/recovery');
+      assert.deepEqual(action,localMoves.get(id+'/'+action.label)?.replacement);
+    }
     if (action.acquisition) {
       if (action.acquisition==='private') {
         assert.equal(id,'acquisitions-field-notes-023');

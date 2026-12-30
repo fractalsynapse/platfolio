@@ -1,3 +1,4 @@
+import {catalog} from '../../../viewer/catalog/index.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Difference } from './inspect.ts';
 
@@ -18,4 +19,11 @@ export function activeAdministration(changes:Difference[]) {
     ['css.border','0px none '+normal,'0px none '+active],
     ['css.outline','3px none '+normal,'3px none '+active],
   ].map(([field,web,design])=>({path,field,web,design})));
+}
+
+export function latestPoint(id:string,matches:string[]) {
+  const pair=['dashboard-administration-recovery-offline-point-1030-6ecde764',
+    'dashboard-administration-recovery-point-1030-34ff0c1a'];
+  return id===pair[0] && isDeepStrictEqual(matches,pair) &&
+    catalog.comparisons.some(group=>group.states.some(state=>isDeepStrictEqual(state,pair)));
 }

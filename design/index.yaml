@@ -7743,7 +7743,9 @@ screens:
       - "Backup check failed and last point retained. Check the installation and the permission required for the next step."
     actions:
       - label: "Backup and recovery"
-        destination: dashboard-administration-recovery-9fed4866
+        backupReturn: true
+        destination: dashboard-administration-recovery-backup-overdue-c9c60a4a
+        previousDestination: dashboard-administration-recovery-9fed4866
         kind: open
         control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
@@ -7764,7 +7766,9 @@ screens:
       - "Backup policy verified. Check the installation and the permission required for the next step."
     actions:
       - label: "Backup and recovery"
-        destination: dashboard-administration-recovery-9fed4866
+        backupReturn: true
+        destination: dashboard-administration-recovery-backup-saved-d40f6439
+        previousDestination: dashboard-administration-recovery-9fed4866
         kind: open
         control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:
@@ -7804,7 +7808,9 @@ screens:
       - "No backup policy yet. Check the installation and the permission required for the next step."
     actions:
       - label: "Backup and recovery"
-        destination: dashboard-administration-recovery-9fed4866
+        backupReturn: true
+        destination: dashboard-administration-recovery-not-configured-b09ba7ec
+        previousDestination: dashboard-administration-recovery-9fed4866
         kind: open
         control: {"role":"link","name":"Backup and recovery","menu":"Account menu"}
     references:

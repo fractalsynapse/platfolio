@@ -1,4 +1,4 @@
-import { activeAdministration, mailReturns } from './administration.ts';
+import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
@@ -102,6 +102,23 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(side.requests,Array(n).fill(200))) return false;
       }
     }
+  }
+  if (edge.action.backupReturn || edge.action.control?.capturedAt) {
+    const result=edge.result;
+    const id=edge.action.destination;
+    const review=edge.action.control?.capturedAt;
+    const reads=['GET getSpokeBackupStatus 200  ','GET listSpokeRestorePoints 200  '];
+    if (!edge.contracts || !result?.destinationAudit ||
+        !(review?latestPoint(id,result.destinationAudit.matches):isDeepStrictEqual(result.destinationAudit.matches,[id])) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,review?['studio:latest:'+review]:['/dashboard/account']))
+      return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (trace.some(line=>!line.startsWith('GET ')) ||
+          !isDeepStrictEqual(trace.filter(line=>/^GET (getSpokeBackupStatus|listSpokeRestorePoints) /.test(line)),[...reads,...reads]) ||
+          trace.filter(line=>line==='GET getProfile 200  ').length<(review?2:3)) return false;
+    }
+    if (catalog.screens[id]?.scenario==='admin-saved' &&
+        edge.contracts.web.filter(line=>line==='GET listActivity 200  limit').length!==2) return false;
   }
   if (edge.action.acquisition) {
     const step=edge.action.acquisition;

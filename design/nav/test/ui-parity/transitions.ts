@@ -1,4 +1,4 @@
-import { activeAdministration, mailReturns } from './administration.ts';
+import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
@@ -1026,6 +1026,33 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong revoked team response',path,requests,methods};
     return {status:'ambiguous destination',path,requests,methods};
   }
+  if (action.backupReturn || action.control?.capturedAt) {
+    const review=action.control?.capturedAt;
+    const recovery='/dashboard/administration/recovery';
+    if (world?.installation.role!=='spoke' || world.installation.id!=='studio' ||
+        before.pathname!==prefix+(review?recovery:'/dashboard/account') || before.search ||
+        path!==recovery+(review?'?point=latest':'') || requests.join()!=='200' || methods.join()!=='GET' ||
+        after.hash || await page.locator('header details.account-menu[open]').count())
+      throw Error('Unexpected recovery return '+JSON.stringify({path,requests,methods}));
+    const {mode,backup,points}=world.admin;
+    if (review) {
+      const point=points.find(p=>p.id==='latest');
+      if (mode!=='inventory' || point?.scope.installationId!==world.installation.id || point.capturedAt!==review ||
+          point.status!=='verified' || !isDeepStrictEqual(point.dataScopes,backup.coverage) ||
+          !point.evidence?.some(row=>row.reference===backup.policy?.storageConnectionId &&
+            row.result==='verified' && row.link?.rel==='owner-recovery-runner') ||
+          !await page.locator('main time[datetime="'+review+'"]').first().isVisible() ||
+          !await page.getByText('Verified copy',{exact:true}).isVisible())
+        throw Error('Incorrect retained point');
+    } else {
+      if (backup.policy?.enabled!==(mode!=='empty') || points.length!==(mode==='empty'?0:2) ||
+          (mode==='overdue' && (backup.lastVerifiedAt!=='2026-12-22T14:00:00Z' || !backup.gaps.length)) ||
+          (mode==='saved' && (backup.policy.storageConnectionId!=='studio-recovery' ||
+            (await page.locator('[data-region=outcome]').innerText()).trim()!=='Backup policy saved. Storage verified on studio-recovery.')))
+        throw Error('Recovery policy was lost on navigation');
+    }
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.acquisition) {
     if (path!==catalog.screens[action.destination]!.url || after.hash || requests.join()!=='200' ||
         methods.join()!=='GET' || !world || world.installation.role!=='spoke' ||
@@ -1848,10 +1875,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Provider did not verify the dedicated application realm');
   }
   let adminEntry: Awaited<ReturnType<typeof inspect>> | undefined;
-  if (action.localJourney) {
+  if (action.localJourney || action.backupReturn) {
     if (!source || !world || world.scenario!==catalog.screens[source]?.scenario ||
         world.installation.id!==world.session.installationId) throw Error('Unexpected installation context');
-    const admin=action.localJourney==='administration';
+    const admin=action.localJourney==='administration' || action.backupReturn;
     const connected=action.localJourney==='connected';
     const here=catalog.screens[source]!.url!;
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
@@ -1860,7 +1887,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===here);
     if (!uniqueState(source,siblings,reference,semanticHash(samples[1])))
       throw Error('Unexpected local source '+source);
-    if (admin) {
+    if (action.backupReturn) {
+      if (source!==action.destination || world.installation.role!=='spoke' ||
+          samples.some(tree=>!uniqueState(source,siblings,reference,semanticHash(tree))))
+        throw Error('Missing exact recovery entry');
+    } else if (admin) {
       adminEntry=samples[1];
       const {isolate}=await import('./reach.ts');
       await isolate(nav,'synthetic-password');
@@ -2672,6 +2703,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
           !isDeepStrictEqual(visited,sandboxVisits(action.teamEvent)))
         throw Error('Missing Studio Sandbox history '+JSON.stringify([visited,destinationAudit]));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.control?.capturedAt) {
+      if (!latestPoint(id,destinationAudit.matches) || !siblings.every(key=>reference[key+'/1440/light']?.semantics))
+        throw Error('Incorrect latest point state');
+      visited.push('studio:latest:'+action.control.capturedAt);
       left.status=right.status='reached';
       reached=true;
     } else if (action.acquisition==='retained' || action.acquisition==='ready') {

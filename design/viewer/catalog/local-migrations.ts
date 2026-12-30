@@ -8,6 +8,13 @@ function migrate(source:string,previous:Action,next:Action,original?:Action) {
   const replacement={...next,previousDestination:previous.destination};
   localMoves.set(source+'/'+next.label,{previous,destination:next.destination,replacement,...(original&&{original})});
 }
+for (const suffix of ['backup-overdue-c9c60a4a','backup-saved-d40f6439','not-configured-b09ba7ec']) {
+  const source='dashboard-administration-recovery-'+suffix;
+  const previous:Action={label:'Backup and recovery',kind:'open',destination:'dashboard-administration-recovery-9fed4866',
+    control:{role:'link',name:'Backup and recovery',menu:'Account menu'}};
+  migrate(source,previous,{...previous,destination:source,backupReturn:true});
+}
+
 const receiptBase='dashboard-teams-product-engineering-marketplace-acquisitions-';
 for (const [source,acquisition] of [
   ['7b530e9b','ready'],
