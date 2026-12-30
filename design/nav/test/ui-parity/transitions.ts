@@ -26,6 +26,43 @@ export function destination(action: Action, path: string, heading: string, scree
 type Receipt = { id: string; digest: string; changes: string[]; operationId: string };
 type Reports = Array<{message:string;status:string}>;
 const widget = (page: Page) => page.locator('[data-dock-app=feedback]');
+async function privateDashboard(page:Page,w:World) {
+  const main=page.locator('main');
+  if (w.installation.role!=='spoke' || w.installation.id!==w.session.installationId ||
+      await page.locator('dialog[open], [data-dock-app]:visible, details.link-disclosure[open]').count() ||
+      await main.locator('.spoke-summary').count() ||
+      await main.getByRole('heading',{name:'Private workspaces',exact:true}).count() ||
+      await main.locator('.dashboard-scope strong').innerText()!==w.installation.name ||
+      !(await main.locator('.dashboard-scope').innerText()).includes('Private workspace'))
+    return 'wrong private installation or overlay';
+  const setup=main.getByRole('link',{name:'Marketplace setup',exact:true});
+  const showSetup=w.owner?.setup.currentStep==='ready' && w.owner.setup.marketplace!=='connected';
+  if (showSetup ? !await setup.isVisible() || await setup.getAttribute('href')!=='/dashboard/setup' : await setup.count())
+    return 'wrong marketplace setup continuation';
+  const teams=[...w.teams].sort((a,b)=>a.displayName.localeCompare(b.displayName));
+  const cards=main.locator('.destination-copy');
+  const invitations=main.getByRole('link',{name:'Review invitation',exact:true});
+  const pending=w.invitations.filter(i=>i.status==='pending' && i.address===w.session.verifiedPrimaryEmail);
+  if (!teams.length || await cards.count()!==teams.length || await invitations.count()!==pending.length ||
+      !(await main.getByRole('heading',{name:'Your teams',exact:true}).isVisible()) ||
+      await main.locator('.dashboard-unread').innerText()!==w.notifications.filter(n=>!n.read).length+' unread')
+    return 'wrong private dashboard totals';
+  for (const [i,t] of teams.entries()) {
+    const row=cards.nth(i);
+    const link=row.locator('..').getByRole('link',{name:'Open team '+t.displayName,exact:true});
+    if (await row.locator('strong').innerText()!==t.displayName ||
+        (await row.locator('.role').innerText()).toLowerCase()!==t.role ||
+        !(await link.isVisible()) || await link.getAttribute('href')!=='/dashboard/teams/'+t.slug)
+      return 'wrong private team membership';
+  }
+  for (const [i,item] of pending.entries()) {
+    const link=invitations.nth(i);
+    if (!(await link.isVisible()) || await link.getAttribute('href')!=='/dashboard/invitations?invitationId='+encodeURIComponent(item.id))
+      return 'wrong private invitation';
+  }
+  return null;
+}
+
 // A return to the hub must keep the source session's records. A matching
 // title is also used on spokes, first sign-in and pages with search open.
 async function hubDashboard(page: Page, w: World, invitee: boolean) {
@@ -736,6 +773,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         before.pathname===prefix+path+'/review-dns' && await technicalQueue(page,world,path);
     } else if (state === 'supportQueue') {
       matched = !!world && heading === 'Support' && await supportQueue(page, world, path);
+    } else if (state==='privateDashboard') {
+      const invalid=world ? await privateDashboard(page,world) : 'missing private installation';
+      if (invalid) return {status:'wrong dashboard records',invalid};
+      matched=path==='/dashboard' && heading==='Your workspaces' && methods.join()==='GET' && requests.join()==='200';
     } else if (state === 'hubDashboard' || state === 'inviteeDashboard') {
       const invalid = world ? await hubDashboard(page, world, state==='inviteeDashboard') : 'absent installation';
       if (invalid) return {status:'wrong dashboard records', invalid};

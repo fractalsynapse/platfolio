@@ -1,3 +1,4 @@
+import { workspaceMoves } from './workspace-migrations.ts';
 import { marketMoves } from './marketplace-migrations.ts';
 import { reviewObservations } from '../../fixtures/operations/decisions.ts';
 import { ballotMigrations } from './ballot-migrations.ts';
@@ -146,6 +147,15 @@ for (const [id,action] of ballotMigrations) {
   assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
   assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
 }
+for (const [key,{previous,destination}] of workspaceMoves) {
+  const id=key.split('/')[0]!;
+  const screen=screens[id]!;
+  const action=screen.actions?.find(a=>a.label===previous.label);
+  assert.ok(scenarios[screen.scenario!].world.startsWith('spoke'),key);
+  assert.deepEqual(action,{...previous,previousDestination:previous.destination,destination,expectedState:'privateDashboard'},key);
+  assert.equal(screens[destination]?.scenario,'spoke');
+  assert.equal(screens[destination]?.url,screens[previous.destination]?.url);
+}
 for (const [key,{previous,destination}] of marketMoves) {
   const id=key.split('/')[0]!;
   const action=screens[id]?.actions?.find(a=>a.label===previous.label);
@@ -201,7 +211,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal(marketMoves.get(id+'/'+action.label)?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
@@ -399,7 +409,7 @@ for (const [id,s] of Object.entries(screens)) {
         assert.equal(s.url,'/marketplace/field-notes',id);
         assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'header'},id);
       }
-      const expected={remainingPlatforms:'marketplace-214020aa',technicalQueue:'dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9',publicProposals:'proposals-e9ed4fb3',activeProposals:'proposals-team-credits-draft-8eec0ae3',stagingBuildBlocker:'dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7',spokeStorefront:'dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e',pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
+      const expected={privateDashboard:'dashboard-private-workspace-d07e59d2',remainingPlatforms:'marketplace-214020aa',technicalQueue:'dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9',publicProposals:'proposals-e9ed4fb3',activeProposals:'proposals-team-credits-draft-8eec0ae3',stagingBuildBlocker:'dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7',spokeStorefront:'dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e',pendingRailway:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',includedRegistry:'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d',hubConnections:'dashboard-teams-fractalsynapse-connections-cc0fb4c6',spokeConnections:'dashboard-teams-product-engineering-connections-bd106fe5',hubPins:'dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055',spokePins:'dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394',supportQueue:'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de',inviteeDashboard:'dashboard-ee4d911e',hubDashboard:'dashboard-ee4d911e',teamOverview:overview,activeOverview:overview,launchedOverview:overview,memberOverview:overview,catalog:'marketplace-integrations-catalog-021177a6',release:'marketplace-field-notes-releases-0-2-1-70d097eb',home:'home-c14cecec',walkthrough:'walkthrough-16ee1848',published:'marketplace-field-notes-9cb3a33f',unlisted:'marketplace-field-notes-unlisted-124b7099',retired:'marketplace-field-notes-retired-44f385a8'};
       assert.ok(target && expected[action.expectedState]===action.destination,id);
     }
     if (action.ballotStep!==undefined) {

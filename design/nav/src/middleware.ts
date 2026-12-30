@@ -151,9 +151,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       w.domains.items.forEach(advance);
     }
     const start = w.traces.length;
-    if ((path==='/dashboard/setup'||path.startsWith('/dashboard/administration') && w.installation.role==='spoke') && w.owner) {
+    if (w.owner && ctx.locals.gateway.has('workspace-setup') &&
+        (path==='/dashboard' || path==='/dashboard/setup' || path.startsWith('/dashboard/administration'))) {
       const {data} = await productClient().GET('/setup');
       if (data) ctx.locals.privateSetup=data;
+      if (data?.required && path!=='/dashboard/setup') return ctx.redirect(base+'/dashboard/setup',303);
     }
     const linking = path==='/identity/link' && w.account.linkPending;
     if (path==='/identity/link/complete' && ctx.request.method==='POST' && w.account.linkPending) {

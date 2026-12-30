@@ -1,3 +1,4 @@
+import { workspaceMoves } from '../../../viewer/catalog/workspace-migrations.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { marketMoves, newMarketScreens } from '../../../viewer/catalog/marketplace-migrations.ts';
 import { approvedMigration } from '../../../viewer/catalog/ballot-migrations.ts';
@@ -140,10 +141,10 @@ for (const id of ids) {
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
-      const move=marketMoves.get(id+'/'+edge.action.label);
+      const move=marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label);
       if(edge.action.previousDestination && !previous.has(priorKey)){
         if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
-          throw Error('Unexpected marketplace destination '+id);
+          throw Error('Unexpected migrated destination '+id);
         priorKey=JSON.stringify([move.previous.kind,move.previous.label,move.previous.destination]);
         const prior=previous.get(priorKey);
         if(!prior || accepted(prior) || !isDeepStrictEqual(move.previous,prior.action))

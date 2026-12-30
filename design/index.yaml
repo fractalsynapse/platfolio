@@ -10817,9 +10817,10 @@ screens:
     url: /dashboard/invitations?invitationId=welcome&next=/dashboard/teams/fractalsynapse/apps/workbench/environments/production
     actions:
       - label: "Your workspaces"
-        destination: dashboard-ee4d911e
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
-        expectedState: hubDashboard
+        expectedState: privateDashboard
         control: {"role":"link","name":"Your workspaces"}
     references:
       compact-dark: dashboard/invitations/continue-to-app/compact-dark.webp
@@ -10965,9 +10966,10 @@ screens:
     url: /dashboard/notifications
     actions:
       - label: "Your workspaces"
-        destination: dashboard-ee4d911e
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
-        expectedState: hubDashboard
+        expectedState: privateDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/notifications/compact-dark.webp
@@ -14029,9 +14031,10 @@ screens:
       - "The owner can enter the workspace once the required setup checks are satisfied."
     actions:
       - label: "Open workspace"
-        destination: dashboard-ee4d911e
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
-        expectedState: hubDashboard
+        expectedState: privateDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/setup/ready/compact-dark.webp
@@ -14269,9 +14272,10 @@ screens:
     url: /dashboard/teams/fractalsynapse/apps/workbench/environments/production
     actions:
       - label: "Workspace overview"
-        destination: dashboard-ee4d911e
+        destination: dashboard-private-workspace-d07e59d2
+        previousDestination: dashboard-ee4d911e
         kind: open
-        expectedState: hubDashboard
+        expectedState: privateDashboard
         control: {"role":"link","name":"Platfolio home"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/production/invitation-accepted/compact-dark.webp
