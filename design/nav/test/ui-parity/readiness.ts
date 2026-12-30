@@ -108,13 +108,14 @@ export function accepted(edge: Edge) {
     const result=edge.result;
     const id=edge.action.destination;
     if (!edge.contracts || !result?.destinationAudit || !(sandbox?sandboxMatches(event,id,result.destinationAudit.matches):isDeepStrictEqual(result.destinationAudit.matches,[id])) ||
-        !isDeepStrictEqual('visited' in result?result.visited??[]:[],sandbox?sandboxVisits(event):event?['team:'+event]:[])) return false;
+        !isDeepStrictEqual('visited' in result?result.visited??[]:[],sandbox?sandboxVisits(event):
+          event==='invite-recalled'?['web:invitation:missing','design:invitation:missing','team:invite-recalled']:event?['team:'+event]:[])) return false;
     for (const side of ['web','design'] as const) {
       const trace=edge.contracts[side];
       const response=result[side];
       if (trace.some(t=>!t.startsWith('GET ')) || !('path' in response) ||
           response.path!==catalog.screens[id]?.url || !('methods' in response) ||
-          !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual(response.requests,[200])) return false;
+          !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual(response.requests,event==='invite-recalled'?[404]:[200])) return false;
       if (sandbox || event==='sandbox-running') {
         if (sandbox) {
           const checks=trace.filter(line=>/^GET (getConnection|getServerRunner|getSharedServerFleet|getSpoke) /.test(line));
@@ -124,7 +125,7 @@ export function accepted(edge: Edge) {
       } else if (edge.action.reviewOwner || event==='ownership-transferred') {
         if (!trace.includes('GET listMembers 200  ') ||
             trace.filter(t=>t==='GET getMember 200  ').length!==(edge.action.reviewOwner?1:0)) return false;
-      } else if (trace.filter(t=>t==='GET listInvitations 200  ').length!==(event==='invited-again'?1:2)) return false;
+      } else if (trace.filter(t=>t==='GET listInvitations 200  ').length!==(event==='invited-again'?1:event==='invite-recalled'?3:2)) return false;
     }
   }
   if (edge.action.label==='Pay invoice on Stripe') {

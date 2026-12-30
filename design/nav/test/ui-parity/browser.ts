@@ -1,4 +1,4 @@
-import {observeTeam} from '../../../fixtures/operations/team-events.ts';
+import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-events.ts';
 import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
@@ -968,6 +968,20 @@ async function runCase(
       }
       if (action.teamEvent) {
         const event=action.teamEvent;
+        if (event==='invite-recalled') {
+          const delivery=await fetch(design+prefix+'/events/team',{method:'POST',headers:{origin:design},body:'reissue'});
+          if (delivery.status!==204 || !reissueInvitation(run.state)) throw Error('Missing pending invitation');
+          for (const [page,base,side] of [[web,'','web'],[nav,prefix,'design']] as const) {
+            const before=page.url();
+            const response=await page.reload({waitUntil:'load'});
+            const row=page.locator('main ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})});
+            const link=row.getByRole('link',{name:'Review invitation',exact:true});
+            if (response?.status()!==200 || page.url()!==before || !await link.isVisible() ||
+                new URL(before).pathname!==base+'/dashboard' || await link.getAttribute('href')!=='/dashboard/invitations?invitationId=missing')
+              throw Error('Missing reissued invitation on '+side);
+            anonymousChecks.push(side+':invitation:missing');
+          }
+        }
         if (event==='sandbox-railway' || event==='sandbox-runner') {
           const {inspectProvider}=await import('./sandbox.ts');
           for (const [page,side] of [[web,'web'],[nav,'design']] as const)

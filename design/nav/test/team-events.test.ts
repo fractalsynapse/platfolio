@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {world} from '../../fixtures/entities/world.ts';
-import {observeTeam} from '../../fixtures/operations/team-events.ts';
+import {observeTeam,reissueInvitation} from '../../fixtures/operations/team-events.ts';
 
 test('a successor keeps the roster owned and the former owner cannot repeat the transfer',()=>{
   const w=world('hub','http://127.0.0.1');
@@ -67,4 +67,28 @@ test('runner recovery binds a healthy host to the exact approved fleet revision 
   assert.equal(observeTeam(w,'sandbox-runner'),false);
   assert.equal(observeTeam(w,'sandbox-railway'),false);
   assert.equal(runner.workspaceCount,1);
+});
+
+test('first session clears account data without removing the former owner from the team',()=>{
+  const w=world('empty','http://127.0.0.1');
+  const roster=structuredClone(w.members);
+  assert.ok(observeTeam(w,'first-session'));
+  assert.equal(w.session.subjectId,'newcomer');
+  assert.deepEqual(w.teams,[]);
+  assert.deepEqual(w.notifications,[]);
+  assert.deepEqual(w.members,roster);
+  assert.ok(!observeTeam(w,'first-session'));
+  assert.ok(!observeTeam(hub(),'first-session'));
+});
+
+test('a withdrawn replacement cannot revoke an unrelated invitation or be consumed twice',()=>{
+  const w=world('invited','http://127.0.0.1');
+  const other=structuredClone(w.invitations[1]);
+  assert.ok(!observeTeam(w,'invite-recalled'));
+  assert.ok(reissueInvitation(w));
+  assert.equal(w.invitations[0]?.id,'missing');
+  assert.ok(!reissueInvitation(w));
+  assert.ok(observeTeam(w,'invite-recalled'));
+  assert.ok(!observeTeam(w,'invite-recalled'));
+  assert.deepEqual(w.invitations,[other]);
 });

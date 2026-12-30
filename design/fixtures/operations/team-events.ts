@@ -1,6 +1,8 @@
 import type {World} from '../entities/world.ts';
 
 export const teamEvents={
+  'first-session':['dashboard-first-sign-in-6b2cc83d','newcomer'],
+  'invite-recalled':['dashboard-invitations-unavailable-9c4bad33','unavailable'],
   'invite-withdrawn':['dashboard-invitations-empty-7b89d768','empty'],
   'invite-expired':['dashboard-invitations-expired-7e30c52a','expired'],
   'ownership-transferred':['dashboard-teams-fractalsynapse-members-member-1be8e999','member'],
@@ -11,9 +13,39 @@ export const teamEvents={
 } as const;
 export type TeamEvent=keyof typeof teamEvents;
 
+// Replace an outstanding invitation before the browser reads the dashboard.
+// The replacement is withdrawn only after both links have rendered.
+export function reissueInvitation(w:World) {
+  const index=w.invitations.findIndex(i=>i.id==='welcome');
+  const original=w.invitations[index];
+  if (w.installation.role!=='hub' || w.scenario!=='invited' || !original ||
+      original.status!=='pending' || original.teamId!=='fractalsynapse' ||
+      original.address!==w.session.verifiedPrimaryEmail || w.teams.some(t=>t.id===original.teamId) ||
+      w.invitations.some(i=>i.id==='missing')) return false;
+  w.invitations.splice(index,1,{...original,id:'missing'});
+  return true;
+}
+
 export function observeTeam(w:World,event:TeamEvent) {
   const team=w.teams.find(t=>t.id==='fractalsynapse');
   if (w.installation.role!=='hub') return false;
+  if (event==='first-session') {
+    if (w.scenario!=='empty' || w.session.subjectId!=='adrian' || !w.teams.length || w.invitations.length) return false;
+    // The identity provider established a first session in a second tab.
+    // Keep the installation's directory and existing team rosters intact.
+    w.session.subjectId='newcomer';
+    w.teams.length=0;
+    w.notifications.length=0;
+    return true;
+  }
+  if (event==='invite-recalled') {
+    const index=w.invitations.findIndex(i=>i.id==='missing');
+    const replacement=w.invitations[index];
+    if (w.scenario!=='invited' || team || replacement?.teamId!=='fractalsynapse' ||
+        replacement.status!=='pending' || replacement.address!==w.session.verifiedPrimaryEmail) return false;
+    w.invitations.splice(index,1);
+    return true;
+  }
   if (event==='invited-again') {
     // Another owner ends the old membership and invites this verified
     // address back. Preserve the independent Open Tools invitation.

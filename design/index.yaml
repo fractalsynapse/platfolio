@@ -10989,6 +10989,11 @@ screens:
     scenario: empty
     url: /dashboard/invitations
     actions:
+      - label: Return after a first session starts in another tab
+        destination: dashboard-first-sign-in-6b2cc83d
+        kind: open
+        teamEvent: first-session
+        control: {role: link, name: Your workspaces}
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
@@ -11073,6 +11078,11 @@ screens:
     scenario: invited
     url: /dashboard
     actions:
+      - label: Follow a recalled invitation from the dashboard
+        destination: dashboard-invitations-unavailable-9c4bad33
+        kind: open
+        teamEvent: invite-recalled
+        control: {role: link, name: Review invitation, region: content}
       - label: Review an invitation that expired while the dashboard was open
         destination: dashboard-invitations-expired-7e30c52a
         kind: open

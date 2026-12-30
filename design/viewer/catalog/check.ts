@@ -349,11 +349,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,target);
       assert.equal(screens[target]!.scenario,scenario);
       const event=action.teamEvent;
-      assert.equal(s.scenario,event==='invited-again'?'member':event==='invite-expired'?'invited':'hub');
+      assert.equal(s.scenario,event==='invited-again'?'member':event==='first-session'?'empty':
+        event==='invite-expired'||event==='invite-recalled'?'invited':'hub');
       assert.equal(action.kind,'open');
       assert.equal(id,event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
         event==='invited-again'?'dashboard-teams-fractalsynapse-members-member-1be8e999':
-        event==='invite-expired'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
+        event==='first-session'?'dashboard-invitations-empty-7b89d768':
+        event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
     }
     if (action.reviewOwner) {
       assert.equal(id,'dashboard-teams-fractalsynapse-c58a1a61');

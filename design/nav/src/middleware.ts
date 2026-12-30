@@ -1,6 +1,6 @@
 import {deliverVerification,readVerification} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
-import {observeTeam} from '../../fixtures/operations/team-events.ts';
+import {observeTeam,reissueInvitation} from '../../fixtures/operations/team-events.ts';
 import {observeService} from '../../fixtures/managed/events.ts';
 import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
@@ -95,6 +95,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path==='/events/team' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     const name=await ctx.request.text();
+    if (name==='reissue' && screen.actions?.some(a=>a.teamEvent==='invite-recalled'))
+      return new Response(null,{status:reissueInvitation(w)?204:409});
     const event=screen.actions?.find(a=>a.teamEvent===name)?.teamEvent;
     if (!event) return new Response(null,{status:400});
     return new Response(null,{status:observeTeam(w,event)?204:409});

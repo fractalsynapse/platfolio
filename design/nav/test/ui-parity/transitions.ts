@@ -497,7 +497,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.getByRole('row')
       .filter({has:page.getByText('Pinned redeploy · Deployment assistant',{exact:true})})
       .filter({has:page.locator('.status-chip[data-tone=success]')})
-    : action.control?.record==='invitation' || action.teamEvent==='invite-expired'
+    : action.control?.record==='invitation' || action.teamEvent==='invite-expired' || action.teamEvent==='invite-recalled'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})})
     : action.control?.record==='purchase'
     ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
@@ -965,6 +965,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await main.getByRole('link',{name:'Go to homepage',exact:true}).isVisible() ||
         (await main.innerText()).includes('Design Studio'))
       return {status:'wrong revoked team response',path,requests,methods};
+    return {status:'ambiguous destination',path,requests,methods};
+  }
+  if (action.teamEvent==='invite-recalled') {
+    if (path!=='/dashboard/invitations?invitationId=missing' || after.hash || requests.join()!=='404' ||
+        methods.join()!=='GET' || world?.installation.role!=='hub' || world.invitations.some(i=>i.id==='missing') ||
+        await page.locator('[data-preview-error],main form').count() ||
+        !await page.getByRole('heading',{level:1,name:'Invitations',exact:true}).isVisible() ||
+        !await page.getByText('This invitation is unavailable for your verified email address.',{exact:true}).isVisible())
+      throw Error('Recalled invitation did not fail closed');
     return {status:'ambiguous destination',path,requests,methods};
   }
   if (requests.some((n) => n >= 400) || (await page.locator('[data-preview-error]').count()))
