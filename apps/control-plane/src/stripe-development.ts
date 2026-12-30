@@ -173,22 +173,31 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
             query: `metadata['platfolio_development']:'${record.id}'`, limit: '2',
           }))).data[0];
         if (!existing && clock() >= Date.parse(cycle.cycleEnd)) return;
-        const customer = existing ?? customerShape.parse(await call('customers', new URLSearchParams({
-          description: 'Platfolio Priority credits', 'metadata[platfolio_development]': record.id,
-          'metadata[platfolio_scope]': scope,
-        }), 'platfolio-credit-customer-' + record.id));
-        if (customer.metadata.platfolio_development !== record.id || customer.metadata.platfolio_scope !== scope) {
-          throw new Error('Stripe returned a different credit customer.');
+        const clockCustomer = creditProgram.testClockTeamId === record.teamId ? creditProgram.testClockCustomerId : undefined;
+        if (clockCustomer && !live) {
+          customerRef = await verifySandboxClockCustomer(clockCustomer, call);
+        } else {
+          const customer = existing ?? customerShape.parse(await call('customers', new URLSearchParams({
+            description: 'Platfolio Priority credits', 'metadata[platfolio_development]': record.id,
+            'metadata[platfolio_scope]': scope,
+          }), 'platfolio-credit-customer-' + record.id));
+          if (customer.metadata.platfolio_development !== record.id || customer.metadata.platfolio_scope !== scope) {
+            throw new Error('Stripe returned a different credit customer.');
+          }
+          customerRef = customer.id;
         }
-        customerRef = customer.id;
         await saveCustomer(customerRef);
       }
 
       // Read after a lost response before attempting another provider write. This also
       // recovers a subscription created before the UTC boundary or idempotency window.
-      const listed = z.object({ has_more: z.literal(false), data: z.array(subscriptionSchema).max(1) })
-        .parse(await call('subscriptions?' + new URLSearchParams({ customer: customerRef, status: 'all', limit: '2' })));
-      const observed = listed.data[0];
+      const listed = z.object({ has_more: z.literal(false), data: z.array(z.object({ metadata: z.unknown() }).passthrough()) })
+        .parse(await call('subscriptions?' + new URLSearchParams({
+          customer: customerRef, status: 'all', 'created[gte]': String(Math.floor(Date.parse(record.createdAt) / 1000) - 60), limit: '100',
+        })));
+      const matches = listed.data.filter(row => metadata.safeParse(row.metadata).data?.platfolio_development === record.id);
+      if (matches.length > 1) throw new Error('Multiple Stripe subscriptions match the same reviewed terms.');
+      const observed = matches[0] ? subscriptionSchema.parse(matches[0]) : undefined;
       if (!observed && clock() >= Date.parse(cycle.cycleEnd)) return;
       const subscription = observed ?? subscriptionSchema.parse(await call('subscriptions', new URLSearchParams({
         customer: customerRef, 'items[0][price]': record.next.stripePriceId,
