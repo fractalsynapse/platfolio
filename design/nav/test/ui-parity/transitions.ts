@@ -929,6 +929,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!world?.teams.some(t=>t.slug===team && t.role==='owner') ||
         (world.change?.plan.scope.teamId && world.change.plan.scope.teamId!==team))
       throw Error('Missing owner scope for '+key);
+    if (world.scenario==='managed' && !action.previousDestination) {
+      const env='/dashboard/teams/'+team+'/apps/research-library/environments/production';
+      const job=world.change?.operation;
+      if (!world.apps.some(app=>app.teamId===team && app.slug==='research-library') || !target.startsWith(env) ||
+          (source!=='managed-app-dependencies' && (!job || job.planId!==world.change?.plan.id ||
+            job.scope.appId!==team+'-research-library' || job.scope.environment!=='production' ||
+            job.state!==(source==='managed-app-rotation-retry'?'failed':'succeeded'))))
+        throw Error('Wrong managed installation or deployment for '+key);
+    }
     const views=await Promise.all([web,nav].map(async (page,i)=>{
       const base=i?prefix:'';
       const origin=new URL(page.url()).origin;

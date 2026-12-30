@@ -268,7 +268,27 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.memoryChange,{service:'keycloak',memoryMiB:1536});
       assert.deepEqual(action.control,{role:'button',name:'Review memory change'});
     }
-    if (action.via!==undefined) {
+    if (action.via!==undefined && s.scenario==='managed' && !action.previousDestination) {
+      const path=(route:'deployment'|'configuration'|'environment')=>contract.routes[route]!.path
+        .replace('{teamSlug}','product-engineering').replace('{appSlug}','research-library')
+        .replace('{environment}','production').replace('{deploymentId}','managed-renew');
+      const routes={
+        'managed-app-dependencies':[{link:'Configuration',region:'content',route:'configuration',path:path('configuration')}],
+        'managed-app-ready':[{link:'Open App access',region:'content',screen:'managed-app-access'}],
+        'managed-app-rotation-retry':[{link:'Open configuration',region:'content',route:'configuration',path:path('configuration')+'#environment-secrets'}],
+        'managed-app-rotation-verified':[
+          {link:'View deployment evidence',region:'content',route:'deployment',path:path('deployment')},
+          {link:'Production',region:'content',route:'environment',path:path('environment')},
+        ],
+      };
+      assert.ok(Object.hasOwn(routes,id),id);
+      assert.deepEqual(action.via,routes[id as keyof typeof routes],id);
+      assert.equal(action.kind,'open',id);
+      assert.equal(action.destination,id==='managed-app-dependencies'?'managed-app-access':'managed-app-dependencies',id);
+      assert.equal(action.control?.role,'link',id);
+      assert.equal(screens['managed-app-access']?.url,path('configuration')+'?view=app-access');
+      assert.equal(screens['managed-app-dependencies']?.url,path('environment')+'/dependencies');
+    } else if (action.via!==undefined) {
       if (!action.promotionReview) {
         assert.ok(action.via.length && action.control?.role==='link',id);
         assert.equal(action.kind,'open',id);

@@ -30075,6 +30075,8 @@ screens:
       - label: View storage connection
         destination: managed-app-dependencies
         kind: open
+        via: [{"link":"Open App access","region":"content","screen":"managed-app-access"}]
+        control: {"role":"link","name":"Dependencies","navigation":"Environment navigation"}
     state: verified
     references:
       desktop-light: composed/managed-app-ready-desktop-light.webp
@@ -30402,6 +30404,8 @@ screens:
       - label: Manage app access
         destination: managed-app-access
         kind: open
+        via: [{"link":"Configuration","region":"content","route":"configuration","path":"/dashboard/teams/product-engineering/apps/research-library/environments/production/configuration"}]
+        control: {"role":"link","name":"App access","navigation":"Configuration sections"}
     state: ready
     references:
       desktop-light: composed/managed-app-dependencies-desktop-light.webp
@@ -30461,6 +30465,8 @@ screens:
       - label: Back to Dependencies
         destination: managed-app-dependencies
         kind: open
+        via: [{"link":"Open configuration","region":"content","route":"configuration","path":"/dashboard/teams/product-engineering/apps/research-library/environments/production/configuration#environment-secrets"}]
+        control: {"role":"link","name":"Dependencies","navigation":"Environment navigation"}
     state: blocked
     references:
       desktop-light: composed/managed-app-rotation-retry-desktop-light.webp
@@ -30484,6 +30490,8 @@ screens:
       - label: Back to Dependencies
         destination: managed-app-dependencies
         kind: open
+        via: [{"link":"View deployment evidence","region":"content","route":"deployment","path":"/dashboard/teams/product-engineering/apps/research-library/environments/production/deployments/managed-renew"},{"link":"Production","region":"content","route":"environment","path":"/dashboard/teams/product-engineering/apps/research-library/environments/production"}]
+        control: {"role":"link","name":"Dependencies","navigation":"Environment navigation"}
     state: verified
     references:
       desktop-light: composed/managed-app-rotation-verified-desktop-light.webp
