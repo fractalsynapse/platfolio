@@ -856,6 +856,15 @@ export function uniqueState(
     ids.every((key) => !!cell(key) && (key === id || cell(key) !== hash))
   );
 }
+// Both flows render the same verified workspace. The signed-off review
+// intent distinguishes a first connection from replacing an expired token.
+export function railwayReceipt(id:string,intent:'connect'|'replace',siblings:string[],matches:string[]) {
+  const connect='dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3';
+  const replace='managed-app-hosting-restored';
+  return [siblings,matches].every(keys=>keys.length===2 && keys.includes(connect) && keys.includes(replace)) &&
+    catalog.screens[connect]?.railwayReceipt==='connect' && catalog.screens[replace]?.railwayReceipt==='replace' &&
+    id===(intent==='connect'?connect:replace);
+}
 export function postedHere(result: {status:string; path?:string; methods?:string[]; requests?:number[]}, path:string) {
   return result.status==='no proven change' && result.path===path &&
     result.methods?.join(',')==='POST,GET' && result.requests?.join(',')==='303,200';
@@ -878,6 +887,48 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[];
+  if (action.reviewRailway==='replace') {
+    const team='product-engineering';
+    const initial=world?.access.byTeam.get(team)?.find(c=>c.id==='railway');
+    if (!world || initial?.status!=='expired' || world.access.reviews.size ||
+        !world.teams.some(t=>t.id===team && t.role==='owner')) throw Error('Expected expired owner connection');
+    const reviews=await Promise.all([web,nav].map(async (page,i)=>{
+      const address=page.url();
+      const form=page.locator('form[aria-label="Railway workspace token"]');
+      if (await form.locator('input[type=password]').inputValue({timeout:3000})!=='example-only-workspace')
+        throw Error('Missing synthetic Railway credential');
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+        form.getByRole('button',{name:'Check token',exact:true}).click({timeout:3000})]);
+      await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+      if (response?.status()!==200 || response.request().method()!=='POST' || page.url()!==address ||
+          !(await page.locator('main').innerText()).includes('Internal Platfolio') ||
+          await page.locator('[data-preview-error]').count()) throw Error('Unexpected Railway token review');
+      await page.mouse.move(0,0);
+      await page.evaluate(async()=>{await document.fonts.ready});
+      return inspect(page,i?prefix:'');
+    }));
+    const [pending]=world.access.reviews.values();
+    const differences=compare(reviews[0]!,reviews[1]!);
+    if (differences.length || !pending || pending.teamId!==team || pending.review.action!=='replace' ||
+        pending.review.workspaceName!=='Internal Platfolio' || initial.status!=='expired')
+      throw Error('Wrong workspace token review '+JSON.stringify(differences[0]));
+  }
+  if (action.reviewRailway) {
+    const team='product-engineering';
+    const [pending]=world?.access.reviews.values() ?? [];
+    const initial=world?.access.byTeam.get(team)?.find(c=>c.id==='railway');
+    if (!world || world.access.reviews.size!==1 || !pending || pending.teamId!==team ||
+        pending.review.workspaceName!=='Internal Platfolio' || pending.review.action!==action.reviewRailway ||
+        initial?.status!==(action.reviewRailway==='connect'?'pending':'expired') ||
+        !world.teams.some(t=>t.id===team && t.role==='owner')) throw Error('Wrong Railway confirmation scope');
+    for (const page of [web,nav]) {
+      const confirm=page.locator('form').filter({has:page.locator('button[name=decision][value=confirm]')});
+      if (await confirm.count()!==1 || await confirm.locator('[name=reviewId]').inputValue()!==pending.review.id ||
+          await confirm.locator('[name=digest]').inputValue()!==pending.review.digest)
+        throw Error('Railway confirmation does not match prepared review');
+    }
+    visited.push('railway-token-review:'+pending.review.action);
+  }
   if (action.grantTask && source==='managed-app-reset-sent') {
     const views=await Promise.all([web,nav].map(async(page,i)=>{
       const link=page.getByRole('link',{name:'Back to app access',exact:true});
@@ -1013,6 +1064,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     follow(web, '', action, receipt, reports, world),
     follow(nav, prefix, action, receipt, reports, world),
   ]);
+  if (action.reviewRailway) {
+    const connection=world?.access.byTeam.get('product-engineering')?.find(c=>c.id==='railway');
+    if (world?.access.reviews.size || connection?.status!=='verified' ||
+        connection.railwayAccess?.workspaceName!=='Internal Platfolio' ||
+        connection.railwayAccess.method!=='workspace_token') throw Error('Replacement not persisted');
+    for (const page of [web,nav]) {
+      const summary=await page.locator('main').innerText();
+      if (!summary.includes('Verified') || !summary.includes('Internal Platfolio') ||
+          summary.includes('example-only-workspace')) throw Error('Unexpected Railway replacement receipt');
+    }
+  }
   if (action.grantTask) {
     for(const [page,result] of [[web,left],[nav,right]] as const) {
       if(result.status!=='reached' || !('requests' in result) || result.requests?.join(',')!=='303,200')
@@ -1126,7 +1188,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     };
     const initialProven = !(posted || refreshed || drafted || edited) || (source && beforeHashes?.every(hash =>
       uniqueState(source, siblings, reference, hash) && !hashes.includes(hash)));
-    if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
+    // The two receipts are the same shared UI. Require the exact approved
+    // trees for both plus the distinct reviewed and consumed token intent.
+    if (action.reviewRailway) {
+      if (!railwayReceipt(id,action.reviewRailway,siblings,destinationAudit.matches) ||
+          ![left,right].every(result=>result.requests?.join()==='303,200' && result.heading==='Railway'))
+        throw Error('Unexpected Railway receipt or review intent');
+      left.status = right.status = 'reached';
+      reached=true;
+    } else if (initialProven && hashes.every(hash => uniqueState(id, siblings, reference, hash))) {
       left.status = right.status = 'reached';
       reached = true;
     }

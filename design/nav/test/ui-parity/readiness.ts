@@ -34,6 +34,18 @@ export function regression(before: Baseline, after: Baseline) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.reviewRailway) {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.contracts || !proof || proof.matches.length!==2 || !edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['railway-token-review:'+edge.action.reviewRailway]) ||
+        !isDeepStrictEqual(proof.matches.filter(key=>catalog.screens[key]?.railwayReceipt===edge.action.reviewRailway),
+          [edge.action.destination])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design])
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),[
+        'POST prepareRailwayWorkspaceTokenReview 201 action,encryptedHandoff ',
+        'POST decideRailwayWorkspaceTokenReview 200 decision,digest ',
+      ])) return false;
+  }
   if (edge.action.observeThrough && edge.action.destination.startsWith('managed-app-')) {
     const {destination,watchDeployment,control}=edge.action;
     if (!edge.contracts || !edge.result) return false;

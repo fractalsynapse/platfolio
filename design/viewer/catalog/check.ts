@@ -162,6 +162,8 @@ for (const [id,s] of Object.entries(screens)) {
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   assert.ok(s.actions?.length,'Missing workflow transition for '+id);
   coverage[s.implementation]!.push(id);
+  assert.equal(s.railwayReceipt,id==='managed-app-hosting-restored'?'replace':
+    id==='dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3'?'connect':undefined,id);
   const edges = new Set<string>();
   for (const action of s.actions ?? []) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
@@ -457,6 +459,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open',id);
       assert.match(s.scenario!,/^store-hub-(railway-(updated|withdrawn)|server-(verified|paused))$/,id);
       assert.equal(action.inspectPin,s.scenario!.split('-')[2]+'-pin',id);
+    }
+    if (action.reviewRailway!==undefined || screens[action.destination]?.railwayReceipt) {
+      const replacement=id==='managed-app-hosting-repair';
+      if (!replacement) assert.equal(id,'dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a');
+      assert.equal(action.reviewRailway,replacement?'replace':'connect');
+      assert.equal(action.destination,replacement?'managed-app-hosting-restored':
+        'dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3');
+      assert.equal(screens[action.destination]?.railwayReceipt,action.reviewRailway);
+      assert.equal(s.parity?.journey,'credential');
+      if (replacement) assert.deepEqual(action.control,{role:'button',name:'Save replacement token'});
+      else assert.equal(action.label,'Connect Internal Platfolio');
     }
     if (action.firstAdministrator!==undefined || action.destination==='managed-app-review') {
       assert.equal(id,'managed-app-configure-services');

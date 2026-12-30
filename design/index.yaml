@@ -24881,12 +24881,14 @@ screens:
       - label: "Connect Internal Platfolio"
         destination: dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3
         kind: submit
+        reviewRailway: connect
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-light.webp
       desktop-dark: dashboard/teams/workspace/connections/railway/token-discovery/confirm/dark.webp
       desktop-light: dashboard/teams/workspace/connections/railway/token-discovery/confirm/light.webp
   dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3:
+    railwayReceipt: connect
     page: connection
     title: Verified connection
     review: reviewed
@@ -28801,6 +28803,7 @@ screens:
       - label: Integrations
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open
+        expectedState: spokeStorefront
         control: {"role":"link","name":"Integrations"}
       - label: Installed
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
@@ -29867,6 +29870,8 @@ screens:
       - label: Check replacement grant
         destination: managed-app-hosting-restored
         kind: open
+        reviewRailway: replace
+        control: {role: button, name: Save replacement token}
       - label: Back to saved install
         destination: managed-app-hosting-blocked
         kind: open
@@ -29877,6 +29882,7 @@ screens:
       compact-light: composed/managed-app-hosting-repair-compact-light.webp
       compact-dark: composed/managed-app-hosting-repair-compact-dark.webp
   managed-app-hosting-restored:
+    railwayReceipt: replace
     page: connection
     title: Railway · Internal Platfolio · Railway connection verified
     review: reviewed

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accepted, regression, reachable } from './readiness.ts';
 import { classify, signatures } from './policy.ts';
-import { postedHere, uniqueState, destination, type Action } from './transitions.ts';
+import { postedHere, railwayReceipt, uniqueState, destination, type Action } from './transitions.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 
 const action: Action = { label: 'Home', kind: 'open', destination: 'home' };
@@ -234,4 +234,17 @@ test('same-address form evidence requires the local POST, redirect and successfu
   assert.ok(!postedHere({...post,requests:[303,403]},'/op'));
   assert.ok(!postedHere({...post,requests:[303,303,200]},'/op'));
   assert.ok(!postedHere({...post,status:'missing control'},'/op'));
+});
+
+test('shared Railway receipts require the correct consumed review intent and both approved trees', () => {
+  const first='dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3';
+  const repair='managed-app-hosting-restored';
+  const screens=[first,repair];
+  assert.ok(railwayReceipt(first,'connect',screens,screens));
+  assert.ok(railwayReceipt(repair,'replace',screens,screens));
+  assert.ok(!railwayReceipt(first,'replace',screens,screens));
+  assert.ok(!railwayReceipt(repair,'connect',screens,screens));
+  assert.ok(!railwayReceipt(first,'connect',screens,[first]));
+  assert.ok(!railwayReceipt(first,'connect',screens,[first,first]));
+  assert.ok(!railwayReceipt(first,'connect',[...screens,'other'],screens));
 });
