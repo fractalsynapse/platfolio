@@ -18615,6 +18615,7 @@ screens:
       - label: "Save changes"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-saved-6d7c4510
         kind: submit
+        control: {role: button, name: Save private draft}
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-light.webp

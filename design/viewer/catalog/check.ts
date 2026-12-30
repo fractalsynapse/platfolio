@@ -348,6 +348,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.control?.name==='Save private draft' || id.endsWith('-0c6edf66') && action.label==='Save changes') {
+      assert.equal(id,'dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Save private draft'});
+      assert.equal(screens[action.destination]?.scenario,'support-revised');
+    }
     if (action.validatePackage!==undefined || action.label==='Add from npm') {
       assert.ok(action.validatePackage);
       assert.equal(packageHistory(action.validatePackage,action.destination).source,id);

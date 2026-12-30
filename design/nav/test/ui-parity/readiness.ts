@@ -123,6 +123,20 @@ export function accepted(edge: Edge) {
             [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
     }
   }
+  if (edge.action.control?.name==='Save private draft') {
+    const result=edge.result;
+    const read='GET getProposalDraft 200  ';
+    const write='PUT reviseProposalDraft 200 evidenceIds,feedbackIds,outcome,problem,title ';
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['POST','GET']) ||
+          !isDeepStrictEqual(trip.requests,[303,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===read),
+            [read,read,write,read])) return false;
+    }
+  }
   if (edge.action.validatePackage) {
     const history=packageHistory(edge.action.validatePackage,edge.action.destination);
     const result=edge.result;

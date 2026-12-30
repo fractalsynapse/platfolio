@@ -959,6 +959,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET')
       throw Error('Unexpected local sign-in response');
     await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+  } else if (action.control?.name==='Save private draft') {
+    const path='/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014';
+    const outcome=page.getByRole('textbox',{name:'Proposed outcome',exact:true});
+    const revision=control.locator('xpath=ancestor::form').locator('[name=etag]');
+    const initial=await revision.inputValue({timeout:3000});
+    const revised='Show the last verified result with a refresh indicator and a retry action.';
+    if (!initial || before.href!==before.origin+prefix+path+'?edit=1' ||
+        !await page.getByText('draft · Revision 1',{exact:true}).isVisible() ||
+        await outcome.inputValue()!=='Keep the last verified result visible while refreshing domain status.')
+      throw Error('Expected original private draft');
+    await outcome.fill(revised);
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (requests.join()!=='303,200' || methods.join()!=='POST,GET' || page.url()!==before.origin+prefix+path ||
+        !await page.getByText('draft · Revision 2',{exact:true}).isVisible() ||
+        await outcome.inputValue()!==revised || !await revision.inputValue() || await revision.inputValue()===initial)
+      throw Error('Draft save failed '+JSON.stringify([methods,requests,page.url(),await page.locator('main [role=alert]').allTextContents()]));
+    return {status:'ambiguous destination',path,methods,requests};
   } else if (action.validatePackage) {
     const {entry,status}=packageHistory(action.validatePackage,action.destination);
     if (before.pathname!==prefix+'/dashboard/teams/product-engineering/marketplace' || before.search!=='?view='+entry)
