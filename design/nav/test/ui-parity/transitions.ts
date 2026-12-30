@@ -1041,6 +1041,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (after.origin !== before.origin || !after.pathname.startsWith(prefix + '/'))
     return { status: 'left session' };
   const path = after.pathname.slice(prefix.length) + after.search;
+  if (action.destination==='workbench-staging-restored-lifecycle') {
+    const change=world?.change;
+    const links=await page.locator('.lifecycle-records a').evaluateAll(items=>items.map(item=>(item as HTMLAnchorElement).href));
+    if (change?.operation?.state!=='succeeded' || change.operation.action!=='restore' ||
+        change.environment.applied?.releaseId!=='0.3.8' || change.environment.applied.digest!=='sha256:'+'8'.repeat(64) ||
+        before.pathname!==prefix+'/dashboard/operations/restore-previous-workbench-staging' ||
+        path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200' ||
+        !isDeepStrictEqual(links,['latest','previous'].map(id=>after.origin+path+'?point='+id)))
+      throw Error('Unexpected restored release or backup inventory '+JSON.stringify([!!prefix,change?.operation?.state,
+        change?.environment.applied?.releaseId,methods,requests,links.map(link=>new URL(link).search)]));
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   if (action.destination==='dashboard-operations-checkpoint-workbench-staging-a044b5a1') {
     if (path!==catalog.screens[action.destination]?.url || before.search!=='?checkpoint=1' ||
         methods.join()!=='POST,GET' || requests.join()!=='303,200' ||

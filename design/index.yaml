@@ -3710,6 +3710,7 @@ workflows:
       - dashboard-operations-restore-studio-workspace-verify-bc121789
       - dashboard-operations-restore-workbench-staging-766ef2a8
       - dashboard-operations-restore-workbench-staging-verified-38a27421
+      - workbench-staging-restored-lifecycle
       - dashboard-operations-restore-workbench-staging-verifying-1f559c29
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
@@ -13225,6 +13226,25 @@ screens:
       compact-light: dashboard/operations/restore-workbench-staging/compact-light.webp
       desktop-dark: dashboard/operations/restore-workbench-staging/dark.webp
       desktop-light: dashboard/operations/restore-workbench-staging/light.webp
+  workbench-staging-restored-lifecycle:
+    page: lifecycle
+    title: Workbench Staging after restoring the previous checkpoint
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Restore · Retain both verified restore points and the restored release. Creating a new checkpoint is a separate operation."
+    implementation: interactive
+    scenario: restore-verified
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
+    state: restored
+    evidence:
+      - Workbench Staging has returned to 0.3.8. Both previous and latest remain available without creating a new restore point.
+    actions:
+      - label: Apps
+        destination: dashboard-teams-product-engineering-apps-510aa6c7
+        kind: open
+        control: {role: link, name: Apps, region: sidebar}
+    references: {}
   dashboard-operations-restore-workbench-staging-verified-38a27421:
     page: operation
     title: Confirm the restored environment
@@ -13237,7 +13257,8 @@ screens:
       - "The restored environment identifies the selected backup and links back to Lifecycle."
     actions:
       - label: "Back to Lifecycle"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
+        destination: workbench-staging-restored-lifecycle
         kind: open
         control: {"role":"link","name":"Back to Lifecycle"}
     references:

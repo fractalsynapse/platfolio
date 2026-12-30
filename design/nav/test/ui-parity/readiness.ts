@@ -538,6 +538,19 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
+  if (edge.action.destination==='workbench-staging-restored-lifecycle') {
+    const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
+    if (!edge.result?.passed || !edge.contracts || !proof ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const result=edge.result[side];
+      const reads=edge.contracts[side].filter(v=>!v.startsWith('GET ') ||
+        /^GET (getOperation|getPlan|getEnvironment|listRestorePoints|getBackupStatus) /.test(v));
+      if (!('requests' in result) || !isDeepStrictEqual(result.requests,[200]) ||
+          !isDeepStrictEqual(reads,['GET getOperation 202  ','GET getPlan 200  ','GET getPlan 200  ',
+            'GET getEnvironment 200  ','GET listRestorePoints 200  ','GET getBackupStatus 200  '])) return false;
+    }
+  }
   if (edge.action.checkpointStep) {
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
     if (!edge.result?.passed || !edge.contracts || !proof ||

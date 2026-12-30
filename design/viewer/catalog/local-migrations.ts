@@ -131,3 +131,8 @@ migrate('dashboard-create-team-team-credits-draft-06a700bf',
   {label:'Create team',kind:'submit',destination:'proposals-guided-custom-domains-team-credits-draft-3cc8784e'},
   {label:'Create team',kind:'submit',destination:'proposals-guided-custom-domains-4fb34af6',
     authenticatedPublic:true,control:{role:'button',name:'Create team'}});
+
+const restoreReturn:Action={label:'Back to Lifecycle',kind:'open',control:{role:'link',name:'Back to Lifecycle'},
+  destination:'dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb'};
+migrate('dashboard-operations-restore-workbench-staging-verified-38a27421',restoreReturn,
+  {...restoreReturn,destination:'workbench-staging-restored-lifecycle'});

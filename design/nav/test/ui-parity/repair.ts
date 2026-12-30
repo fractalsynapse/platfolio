@@ -149,7 +149,11 @@ for (const id of ids) {
     const receiptArrival=id==='acquisitions-field-notes-023' && !Object.hasOwn(before.screens,id) &&
       before.summary.screens<=1095 && before.summary.screens===Object.keys(before.screens).length &&
       before.screens['dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b']?.actions.length;
-    if(!original && !receiptArrival && !memberArrival && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
+    const restored=id==='workbench-staging-restored-lifecycle' && !Object.hasOwn(before.screens,id) &&
+      before.summary.screens<=1096 && before.summary.screens===Object.keys(before.screens).length &&
+      before.screens['dashboard-operations-restore-workbench-staging-verified-38a27421']?.actions.some(e=>e.action.destination===
+        'dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb');
+    if(!original && !restored && !receiptArrival && !memberArrival && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);

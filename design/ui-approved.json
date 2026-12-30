@@ -26304,6 +26304,30 @@
     "acquisitions-field-notes-023/360/dark": {
       "pixels": "5f3de450239ad4d984383ee9deca36cd49090ba2f0d7ad3e1ec58ad928013a4f",
       "semantics": "aef73782025f6841be29eacb39a7f304e98f01a169d00a6ab880c460cf55a5b8"
+    },
+    "workbench-staging-restored-lifecycle/1440/light": {
+      "pixels": "1542ed4f57109d6d0ec828bad2efacaadcc2e43a50d962e365c527c57c1a6ea9",
+      "semantics": "c3b433c8953c4f382d54c6b5dc55c76ee5d837377ed15bffababbab55d075459"
+    },
+    "workbench-staging-restored-lifecycle/1440/dark": {
+      "pixels": "1fccf23743620053a774a90bc137a67320ccc3f3e0f9412ac6c2439ff13b6376",
+      "semantics": "19a6a658a7abd7434b11264e1e00876b0c183df702858c33f9a3b38314a1da56"
+    },
+    "workbench-staging-restored-lifecycle/768/light": {
+      "pixels": "99d562d1789ac0e44277ff07885cfff1fff4f01726fedc785d6256a1bd471d6c",
+      "semantics": "5ea4c30f11970bf09a24b8cd87e62de515a652218a9827ccbdf0d30c216c5cd5"
+    },
+    "workbench-staging-restored-lifecycle/768/dark": {
+      "pixels": "70a45613a78d91493503282b0553f830e73228010bd9ccdf20d1e7e2e6c67325",
+      "semantics": "edc6b3ffde2df2dfb71fdd007bb7c9959ce3cb3863201212901e7cea0a1dfd3f"
+    },
+    "workbench-staging-restored-lifecycle/360/light": {
+      "pixels": "0362d11f4a6f00d980025a649aaf527d19719d58523b2a2584fb9d6a163e600d",
+      "semantics": "41ecd8090c60c2d66c404b9e023e98e61127560b8bd839446f3a6b17a69b787e"
+    },
+    "workbench-staging-restored-lifecycle/360/dark": {
+      "pixels": "0dd0bf489be48736c221fb50ba4ac69447149f57dbbaa58aa5e6644f7c66173c",
+      "semantics": "268233af2ebdafbbca4331729840b433e940fae6a681a1b18ccbac88f01b2e1b"
     }
   },
   "semanticRevisions": [
@@ -26676,6 +26700,13 @@
       "reason": "Keep Field Notes 0.2.3 and 0.2.1 together after reviewing the newer receipt.",
       "screens": [
         "acquisitions-field-notes-023"
+      ]
+    },
+    {
+      "revision": "7f568f99de5842cba8855f98233b8eea07bbb428",
+      "reason": "Restore Workbench Staging to 0.3.8 with both original restore points and no extra checkpoint.",
+      "screens": [
+        "workbench-staging-restored-lifecycle"
       ]
     }
   ]
