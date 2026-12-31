@@ -21846,6 +21846,7 @@ screens:
     state: purchase
     evidence:
       - "Verify the applied release and image digest. Confirm the application, deployment source and target environment."
+      - "PF-1048 applies the Field Notes 0.2.1 release, recipe and web image from receipt field-021. The Compose journey retains commit 381f7ac."
     actions:
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f

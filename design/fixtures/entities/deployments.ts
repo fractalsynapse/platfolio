@@ -35,7 +35,7 @@ export function workbenchHealth(world:import('./world.ts').World,event:'health-o
 }
 
 // Source builds stop at the step selected for review. A failed or retried build never replaces the running image.
-export function journal(installation:Model['Installation'],apps:Model['App'][],time:string,scenario:Scenario) {
+export function journal(installation:Model['Installation'],apps:Model['App'][],time:string,scenario:Scenario,purchase?:Model['Receipt']) {
   const entries:Deployment[] = [];
   const environments = new Map<string,Model['Environment'][]>();
   const operations = new Map<string,Model['Operation']>();
@@ -95,7 +95,14 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
           if (!staging && (scenario==='outage' || scenario.startsWith('rollback'))) {
             add('field-notes-021-production',release('0.2.1','b'),180);
           }
-          if (scenario==='field-source' || ['app-purchase','app-deployed','app-publication'].includes(scenario)) {
+          if (scenario==='app-purchase') {
+            if (purchase?.teamId!==app.teamId || purchase.id!=='field-021' || purchase.orderId!=='PF-1048' ||
+                purchase.platformTitle!=='Field Notes' || purchase.releaseId!=='0.2.1' || purchase.version!==purchase.releaseId ||
+                purchase.pin.kind!=='release' || purchase.pin.releaseId!==purchase.releaseId || !purchase.pin.recipeDigest ||
+                !purchase.pin.images?.some(image=>image.service==='web' && image.digest && image.repository==='registry.example/field-021'))
+              throw Error('Missing PF-1048 Field Notes release pin');
+            if (staging) add('field-notes-staging',structuredClone(purchase.pin),56);
+          } else if (scenario==='field-source' || ['app-deployed','app-publication'].includes(scenario)) {
             if (staging) add('field-notes-staging',source('381f7ac','d'),56);
           } else {
             add('field-notes-022-'+name,{...release('0.2.2','c'),recipeDigest:digest('e')},staging?120:37,
