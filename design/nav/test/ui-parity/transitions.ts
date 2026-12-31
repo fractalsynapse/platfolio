@@ -2861,14 +2861,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.integrationReview) {
     if (path!==catalog.screens[action.destination]?.url || methods.join()!=='GET' || requests.join()!=='200')
       throw Error('Wrong review navigation');
-    if (action.integrationReview==='reason') {
-      const reason=page.locator('main textarea[name=reason]');
-      if (await reason.inputValue()!=='' || await page.locator('#integration-submission').innerText()!=='@northline/zone-tools@1.0.6' ||
-          await page.locator('input[name=expectedStatus]').inputValue()!=='in_review' ||
-          await page.locator('input[name=expectedDigest]').inputValue()!=='sha256:'+createHash('sha256').update('@northline/zone-tools1.0.6').digest('hex'))
-        throw Error('Wrong artifact for decision');
-      await reason.fill('The release matches the declared capabilities and verified digest.');
-      await reason.blur();
+    const step=action.integrationReview;
+    if (step==='reason' || step==='scope' || step==='withdrawal' || step==='challenge') {
+      const version=step==='challenge'?'1.0.2':step==='withdrawal'?'1.0.3':'1.0.6';
+      const digest='sha256:'+createHash('sha256').update('@northline/zone-tools'+version).digest('hex');
+      const evidence=page.locator('main [aria-labelledby=integration-submission]');
+      if (await page.locator('#integration-submission').innerText()!=='@northline/zone-tools@'+version ||
+          !await evidence.getByText(digest,{exact:true}).isVisible()) throw Error('Wrong integration evidence');
+      if (step==='challenge') {
+        if (await evidence.locator('form').count() || !await evidence.getByText('Verification pending',{exact:true}).isVisible())
+          throw Error('Unverified submission must be blocked');
+      } else {
+        const reason=page.locator('main textarea[name=reason]');
+        if (await reason.inputValue()!=='' ||
+            await page.locator('input[name=expectedStatus]').inputValue()!==(step==='withdrawal'?'published':'in_review') ||
+            await page.locator('input[name=expectedDigest]').inputValue()!==digest)
+          throw Error('Wrong artifact for decision');
+        if (step!=='scope') {
+          await reason.fill('The release matches the declared capabilities and verified digest.');
+          await reason.blur();
+        }
+      }
     } else {
       const records=page.locator('main .integration-submissions > li');
       if (await records.count()!==7 || !(await records.filter({hasText:'@platfolio/github@1.0.4'}).getByText('Published',{exact:true}).isVisible()))

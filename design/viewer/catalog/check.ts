@@ -727,13 +727,16 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.integrationReview!==undefined) {
       const [start,end,control]={
+        scope:['history','scope',{role:'link',name:'@northline/zone-tools@1.0.6'}],
+        challenge:['history','challenge',{role:'link',name:'@northline/zone-tools@1.0.2'}],
+        withdrawal:['history','withdrawal',{role:'link',name:'@northline/zone-tools@1.0.3'}],
         reason:['history','decision',{role:'link',name:'@northline/zone-tools@1.0.6'}],
         'official-published':['official','history',{role:'link',name:'Back to review queue'}],
         'history-synced':['queue','history',{role:'link',name:'Integration reviews',menu:'Account menu'}],
       }[action.integrationReview];
       assert.equal(s.scenario,'edition-review-'+start,id);
       assert.equal(screens[action.destination]?.scenario,'edition-review-'+end,id);
-      assert.equal(action.label,'Review decisions',id);
+      assert.equal(action.label,start==='history' && end!=='decision'?'Inspect '+end:'Review decisions',id);
       assert.equal(action.kind,'open',id);
       assert.deepEqual(action.control,control,id);
     }

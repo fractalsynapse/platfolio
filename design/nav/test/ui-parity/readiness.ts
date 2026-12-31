@@ -887,9 +887,9 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.integrationReview) {
     const event=edge.action.integrationReview;
-    const start=event==='reason'?'history':event==='history-synced'?'queue':'official';
+    const start=event==='official-published'?'official':event==='history-synced'?'queue':'history';
     const source=Object.keys(catalog.screens).find(k=>catalog.screens[k]!.scenario==='edition-review-'+start);
-    const visits=event==='reason'?[source]:['review:'+event,source];
+    const visits=start==='history'?[source]:['review:'+event,source];
     if (!source || !edge.contracts || !edge.result?.destinationAudit || !('visited' in edge.result) ||
         !isDeepStrictEqual(edge.result.visited,visits) ||
         !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination])) return false;
@@ -901,7 +901,7 @@ export function accepted(edge: Edge) {
       if (!('path' in proof) || proof.path!==catalog.screens[edge.action.destination]?.url ||
           !('methods' in proof) || !isDeepStrictEqual(proof.methods,['GET']) || !isDeepStrictEqual(proof.requests,[200]) ||
           trace.some(t=>!t.startsWith('GET ')) ||
-          !isDeepStrictEqual(trace.filter(t=>t.includes('IntegrationReview')),event==='reason'?[list,list,get,list]:
+          !isDeepStrictEqual(trace.filter(t=>t.includes('IntegrationReview')),start==='history'?[list,list,get,list]:
             event==='history-synced'?[list,list,list,list]:[get,list,list,list])) return false;
     }
   }

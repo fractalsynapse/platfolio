@@ -8087,6 +8087,21 @@ screens:
     evidence:
       - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
     actions:
+      - label: Inspect scope
+        destination: dashboard-administration-integration-reviews-northline-dns-c5c27fb2
+        kind: open
+        integrationReview: scope
+        control: {role: link, name: "@northline/zone-tools@1.0.6"}
+      - label: Inspect challenge
+        destination: dashboard-administration-integration-reviews-store-community-blocked-4e675954
+        kind: open
+        integrationReview: challenge
+        control: {role: link, name: "@northline/zone-tools@1.0.2"}
+      - label: Inspect withdrawal
+        destination: dashboard-administration-integration-reviews-store-withdraw-review-a4c4d144
+        kind: open
+        integrationReview: withdrawal
+        control: {role: link, name: "@northline/zone-tools@1.0.3"}
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-community-verified-40477f79
         kind: open
