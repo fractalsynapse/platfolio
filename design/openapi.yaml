@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.84
+  version: 0.1.85
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -16099,7 +16099,7 @@ components:
           description: Exact fleet-owner integration bundle digest.
         consumerIntegrationDigest:
           $ref: "#/components/schemas/Digest"
-          description: Exact active spoke integration bundle digest when an app execution profile is selected.
+          description: Exact active spoke integration bundle digest for the reviewed execution profile or the removal of an existing app placement.
         appExecutionProfile: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         serviceNames: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: "#/components/schemas/Slug" } }
         candidates:
@@ -16118,8 +16118,6 @@ components:
       allOf:
         - if: { required: [ appExecutionProfile ] }
           then: { required: [ consumerIntegrationDigest ] }
-        - if: { required: [ consumerIntegrationDigest ] }
-          then: { required: [ appExecutionProfile ] }
       description: >-
         Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden
         eligibility without a new approved review. A change to either recorded activation or its profile requires a
@@ -19478,7 +19476,7 @@ components:
                     properties:
                       subject: { properties: { kind: { const: workspace } } }
               - properties:
-                  action: { enum: [ deploy, redeploy, rollback_images ] }
+                  action: { enum: [ deploy, redeploy, rollback_images, remove ] }
                   scope: { required: [ appId, environment ] }
                   serverFabricPlacement:
                     properties:

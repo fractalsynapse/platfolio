@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.63
+version: 0.1.64
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -2807,7 +2807,9 @@ tools:
       and requested memoryMiB. Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.
       For removal, use the reviewed Railway inventory, the verified Server Fleet placement, or the
-      unused environment review. Show the owner the review link and scope before permanent removal.
+      unused environment review. A Fleet removal review identifies the deployed placement and active
+      spoke integration without requesting an image execution profile. Show the owner the review
+      link and scope before permanent removal.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke

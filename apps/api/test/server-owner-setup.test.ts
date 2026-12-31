@@ -27,19 +27,20 @@ test('pinned staging Server predecessors retain their reviewed Fleet contributio
     ['0.0.0-staging.52140527958.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
     ['0.0.0-staging.52153894768.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
     ['0.0.0-staging.52184769118.1', 'sha256:0dcad487d4cf19d687545087b435d53d1de532a931383b2638f09440445e589c'],
+    ['0.0.0-staging.52903765089.2', 'sha256:683ed9acec9c70988d95138284f78e8e57083414938aa6b79b9d074be9073e8c'],
   ] as const;
   for (const [version, schemaDigest] of predecessors) {
     const manifest = runtimeIntegrationManifest.parse({ ...source, version,
       platfolioIntegration: { ...source.platfolioIntegration, productContribution: { ...contribution, schemaDigest } } });
     assert.notEqual(contribution.schemaDigest, schemaDigest);
     assert.equal(accepts(manifest), true);
-    assert.equal(accepts({ ...manifest, version: version.replace(/\.1$/, '.2') }), false);
+    assert.equal(accepts({ ...manifest, version: version.slice(0, -1) + '3' }), false);
     assert.equal(accepts({ ...manifest, version: '0.13.18' }), false);
     const installed = manifest.platfolioIntegration.productContribution!;
     const previousOperations = installed.operationIds.filter(name => name !== 'getDelegatedServerFleetRemovalCapacity');
     const previousManifest = { ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
       productContribution: { ...installed, operationIds: previousOperations } } };
-    assert.equal(accepts(previousManifest), true);
+    assert.equal(accepts(previousManifest), version !== '0.0.0-staging.52903765089.2');
     assert.equal(accepts({ ...previousManifest, platfolioIntegration: { ...previousManifest.platfolioIntegration,
       productContribution: { ...previousManifest.platfolioIntegration.productContribution, schemaDigest: contribution.schemaDigest } } }), false);
     manifest.platfolioIntegration.productContribution!.operationIds.push('revealLocalServerSpokeBootstrap');
