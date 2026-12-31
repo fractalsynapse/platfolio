@@ -164,6 +164,13 @@ for (const [id,action] of ballotMigrations) {
 }
 for (const [key,{previous,destination}] of teamScopeMoves) {
   const source=screens[key.split('/')[0]!]!;
+  if (source.actions?.some(a=>a.creditRequest)) {
+    const action=source.actions.find(a=>a.label===key.split('/')[1])!;
+    assert.equal(action.previousDestination,previous.destination);
+    assert.equal(action.destination,destination);
+    assert.equal(action.kind,previous.kind);
+    continue;
+  }
   if (source.scenario==='commerce-development-scheduled' || source.scenario==='edition-preview') {
     const label=key.split('/')[1]!;
     assert.deepEqual(source.actions?.find(a=>a.label===label),{
@@ -449,6 +456,18 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'browse-releases');
       assert.equal(screens[action.destination]?.url,s.url+'?view=platforms');
       assert.deepEqual(action.control,{role:'link',name:'Open saved Platforms view'});
+    }
+    if (action.creditRequest) {
+      const n=action.creditRequest;
+      const preset=['report-reserve','report-dock-reserve','report-changed'].includes(s.scenario!);
+      assert.equal(action.label,preset?'Open credit review':'Review priority credits');
+      assert.equal(n,['report-after-send','report-free'].includes(s.scenario!)?1:s.scenario==='report-choose'?2:3);
+      assert.equal(screens[action.destination]?.scenario,s.scenario==='report-changed'?'report-stale':
+        n===1?'report-review-one':n===2?'report-review-two':'report-review');
+    }
+    if (action.approveCredits) {
+      assert.equal(s.scenario,action.approveCredits===1?'report-review-one':'report-review-two');
+      assert.equal(screens[action.destination]?.scenario,'report-confirmed');
     }
     if (action.supportConsent || s.scenario==='triage-authorize') {
       const reconnect=s.scenario==='triage-expired';

@@ -53,6 +53,26 @@ export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>
     previous:{label:'Connect support account',kind:'submit',destination:'dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e'},
     destination:'support-worker-reconnected',
   }],
+  ['embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b/Review priority credits',{
+    previous:{label:'Reserve credit',kind:'submit',destination:'embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde'},
+    destination:'review-one-feedback-credit',
+  }],
+  ['embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab/Review priority credits',{
+    previous:{label:'Reserve from Fractal Synapse',kind:'submit',destination:'embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e'},
+    destination:'review-two-feedback-credits',
+  }],
+  ['embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb/Review priority credits',{
+    previous:{label:'Confirm allocation',kind:'submit',destination:'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5'},
+    destination:'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
+  }],
+  ['embed-support-platfolio-feedback-pf-1047-received-e7d48f61/Review priority credits',{
+    previous:{label:'Review priority credits',kind:'open',destination:'embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775',control:{role:'link',name:'Domains'}},
+    destination:'review-one-feedback-credit',
+  }],
+  ['embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a/Open credit review',{
+    previous:{label:'Reopen report',kind:'open',destination:'embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775',control:{role:'link',name:'Domains'}},
+    destination:'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb',
+  }],
 ]);
 
 // A second read-only recovery path from the same failed upload, independent

@@ -11,6 +11,8 @@ import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { advanceCheckpoint } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
+import {openFunding,pendingFunding,creditPath} from './funding.ts';
+import {linkFunding} from '../../../fixtures/operations/credits.ts';
 import {supportConsent} from '../../../fixtures/operations/triage.ts';
 import {agentPath,consentPath} from './support-consent.ts';
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
@@ -522,8 +524,16 @@ async function runCase(
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
   const spokeLane=managedPin || action?.privateInvitation?await lane():undefined;
+  const fundingLane=action?.creditRequest?await lane():undefined;
+  let funding:Awaited<ReturnType<typeof service.prepare>>|undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
+    if (fundingLane) {
+      funding=await fundingLane.prepare('priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
+        'report-review',creditPath,'journey');
+      if (funding.origin===origin || funding.role!=='hub' || role!=='spoke') throw Error('Incorrect funding installation');
+      linkFunding(run.state,funding.run.state);
+    }
     if (spokeLane) {
       spoke=action?.privateInvitation
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
@@ -731,6 +741,8 @@ async function runCase(
             }
             return route.fulfill({ response });
           }
+          if (ctx===live && funding && url.origin===funding.origin && route.request().method()==='GET' &&
+              (!route.request().isNavigationRequest() || url.pathname===creditPath)) return route.continue();
           if (ctx===live && spoke && url.origin===spoke.origin) return route.continue();
           if ((ctx === live ? origin : design) === url.origin) return route.continue();
           observations.add('Blocked external ' + route.request().resourceType() + ': ' + url.origin);
@@ -848,7 +860,8 @@ async function runCase(
         if (!response.request().isNavigationRequest()) return;
         const status = response.status();
         record.notes.push('Journey navigation HTTP ' + status);
-        if (status >= 400) observations.add('Web journey returned HTTP ' + status);
+        const stale=funding && s.scenario==='report-changed' && status===409 && response.url()===funding.origin+creditPath;
+        if (status >= 400 && !stale) observations.add('Web journey returned HTTP ' + status);
       });
       live.on('page', (p) =>
         p.on('pageerror', (e) => observations.add('Web popup: ' + e.message.slice(0, 200))),
@@ -1251,6 +1264,14 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (funding && action.creditRequest) {
+        const preset=action.label==='Open credit review';
+        const stale=s.scenario==='report-changed';
+        [web,nav]=await Promise.all([openFunding(web,funding.origin,'',action.creditRequest,preset,stale),
+          openFunding(nav,design,prefix,action.creditRequest,preset,stale)]);
+        pendingFunding(funding.run.state,action.creditRequest,stale);
+        anonymousChecks.push(s.scenario!,'pf-1047',String(action.creditRequest),stale?'stale':'pending');
+      }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id, anonymousChecks, enrollmentPage);
       for (const trace of run.state.traces)
@@ -1417,7 +1438,7 @@ async function runCase(
     try {
       const trace = await fetch(design + prefix + '/trace');
       if (!trace.ok) throw Error('Missing fixture trace');
-      const traces=[...run.state.traces,...(spoke?.run.state.traces??[])];
+      const traces=[...run.state.traces,...(funding?.run.state.traces??[]),...(spoke?.run.state.traces??[])];
       if (spoke?.run.state.traces.some(t=>t.issue)) observations.add('Unimplemented spoke operation');
       record.contracts.web = signatures(traces);
       record.contracts.design = signatures((await trace.json()).http);
@@ -1426,6 +1447,7 @@ async function runCase(
     }
     record.errors.push(...observations);
     await Promise.all([live.close(), preview.close()]);
+    fundingLane?.stop();
     spokeLane?.stop();
     await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } }).catch(() => {});
   }

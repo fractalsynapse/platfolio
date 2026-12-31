@@ -161,7 +161,7 @@ export async function lane() {
           title: 'Platfolio',
           role: connect ? 'hub' : 'private',
           allowedOrigins: [connect ? 'https://studio.example' : origin],
-          hubOrigin: origin,
+          hubOrigin: row.state.fundingOrigin,
           intakeOrigin: origin,
         });
       }

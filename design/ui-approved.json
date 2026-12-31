@@ -27000,6 +27000,54 @@
     "support-worker-reconnected/360/dark": {
       "pixels": "f18d12b9eccb6c968ead28ee86b89e5ad7b033d19b7f26da838f70bf717ae38f",
       "semantics": "5dd5ed2cd56152cc1e7f1200dc629971b0c2b5f4ffb921d616b9b48afa666469"
+    },
+    "review-one-feedback-credit/1440/light": {
+      "pixels": "0d1f05a33a74f411d23414b19e320e134e684ca043adcdebeb4e49a8733ab3c0",
+      "semantics": "5e732df96c10c771c1c842618123a2eef7b51115660482fd81801357fcf10666"
+    },
+    "review-one-feedback-credit/1440/dark": {
+      "pixels": "7f0d19994f5d955309d1c899a8aa2b64a647b6e615d7b9bc3b3e315e5ddfdc07",
+      "semantics": "0d4106e8ec0baeaca5374a55b210e457f5d363fedbeca7afc1eebaa011d7d5f4"
+    },
+    "review-one-feedback-credit/768/light": {
+      "pixels": "d4124794b258f069bef151d74d30ca52fba4065b8098ab00887b4ab365786342",
+      "semantics": "2610277575f5c43c12f40099679d4873fc4411247798ac53e78ec2d6699c647f"
+    },
+    "review-one-feedback-credit/768/dark": {
+      "pixels": "4d819a7a6f6adece9119e8fbfd08d79a313074d8ba9e18b92b3771cc800f34d3",
+      "semantics": "77d4efba250e8b9e72481243442a1cb89e5bb917fd9e493b78fe49e9151fb583"
+    },
+    "review-one-feedback-credit/360/light": {
+      "pixels": "f7e9e8cb6dd69457d86d044fbda3128e42d9cdc6246dd7f38da5c0b496b078f5",
+      "semantics": "9a6199043229860927ea97f596a57aa2050e3515f63e1d0365e1d352a1dbfa6f"
+    },
+    "review-one-feedback-credit/360/dark": {
+      "pixels": "55b1f3b7a0187b2b4df1e555e5118dd4d11a1ae554204b6997c1c8a5984f5f46",
+      "semantics": "5a2b768ffd2005e584d6c74996ae79f601a5d84cf9f1791ab9dc0c09d8e4bd22"
+    },
+    "review-two-feedback-credits/1440/light": {
+      "pixels": "cb029a768788a0f1a06c9940c013f5b937774a8e1581be819e832582100c0649",
+      "semantics": "8414e0301276a82eef8c2b22dbf9e6824efb6ef35b3c21b6d81e2a2e36f2aa3b"
+    },
+    "review-two-feedback-credits/1440/dark": {
+      "pixels": "1eab16b4db4e2d146d375ac9e45b777f8434ad62c050f5d036d95a47284b6dd1",
+      "semantics": "b84778c37e3d6ce88df3d78bd096ea1d1c2e4f30bb0fcbe79e1e6feef2856b92"
+    },
+    "review-two-feedback-credits/768/light": {
+      "pixels": "19ceae16c68e89366d92159ea224c6e297f99206ba20d504eb7def5d6725d398",
+      "semantics": "489f48a595d9dc2a32d8fe38d1c8343fdfff37d53486b67d34571c8ead01da05"
+    },
+    "review-two-feedback-credits/768/dark": {
+      "pixels": "af1bc92e314e53d6e4760c319818e17f43a594adeef3dd5172b102083ebbe913",
+      "semantics": "08286908a80e62f67e07cd485e7f9cce09071778b8bbc253df0e605b0dc30800"
+    },
+    "review-two-feedback-credits/360/light": {
+      "pixels": "9dd3fa9e4ca53f6076217165bf16bb39ae6649772e056bdfeb9bebfcb3756366",
+      "semantics": "745dad206d7f1f3ae0eb1348f298c2c73e9ac54cd3342ce0319f8cd3cf11c959"
+    },
+    "review-two-feedback-credits/360/dark": {
+      "pixels": "a7f59becdf4edb9af7499565e5f79c1cbaa822e979c00920f79f3d0c56520755",
+      "semantics": "b6cb097448dffdd140a9d97373f8f25f39027f0eddb0f626eef7517d330b3dfe"
     }
   },
   "semanticRevisions": [
@@ -27764,6 +27812,14 @@
       "reason": "Reconnect through explicit account consent and retain the expired authorization observation after the worker is ready.",
       "screens": [
         "support-worker-reconnected"
+      ]
+    },
+    {
+      "revision": "26c264f932fa65e25f82c13794d52aa5c6f98672",
+      "reason": "PF-1047 credit requests preserve the proposed amount. Only the hub owner approves funding.",
+      "screens": [
+        "review-one-feedback-credit",
+        "review-two-feedback-credits"
       ]
     }
   ]

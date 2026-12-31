@@ -4986,6 +4986,7 @@ workflows:
       - reporter
       - team_owner
     pages:
+      - feedback-credit-review
       - team
       - app-domains
       - feedback-dock
@@ -5039,6 +5040,7 @@ workflows:
       - embed-support-platfolio-feedback-team-credits-draft-8dbed454
       - embed-support-platfolio-feedback-credit-status-62b8d160
       - embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb
       - embed-support-platfolio-feedback-pf-1047-4e13caa5
       - embed-support-platfolio-feedback-pf-1047-converted-d9057dd0
       - embed-support-platfolio-feedback-pf-1047-expired-c1c1cc27
@@ -5046,10 +5048,13 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
       - embed-support-platfolio-feedback-pf-1047-received-e7d48f61
       - embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab
+      - review-two-feedback-credits
       - embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b
+      - review-one-feedback-credit
       - embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
       - embed-support-platfolio-feedback-pf-1047-returned-d0949f80
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66
@@ -5394,7 +5399,9 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
       - embed-support-platfolio-feedback-pf-1047-received-e7d48f61
       - embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab
+      - review-two-feedback-credits
       - embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b
+      - review-one-feedback-credit
       - embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
       - embed-support-platfolio-feedback-pf-1047-returned-d0949f80
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
@@ -5562,6 +5569,7 @@ workflows:
       - signed_in
       - reporter
     pages:
+      - feedback-credit-review
       - proposals
       - team-proposals
       - proposal
@@ -5695,6 +5703,7 @@ workflows:
       - dashboard-notifications-unread-marketplace-08168521
       - embed-support-platfolio-feedback-credit-status-62b8d160
       - embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb
       - embed-support-platfolio-feedback-pf-1047-4e13caa5
       - embed-support-platfolio-feedback-pf-1047-converted-d9057dd0
       - embed-support-platfolio-feedback-pf-1047-expired-c1c1cc27
@@ -5702,10 +5711,13 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
       - embed-support-platfolio-feedback-pf-1047-received-e7d48f61
       - embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab
+      - review-two-feedback-credits
       - embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b
+      - review-one-feedback-credit
       - embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
       - embed-support-platfolio-feedback-pf-1047-returned-d0949f80
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66
@@ -16218,6 +16230,7 @@ screens:
       - label: "Open credit review"
         destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
         kind: open
+        creditRequest: 3
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/compact-light.webp
@@ -27665,10 +27678,11 @@ screens:
     evidence:
       - "The outdated reservation link requires a refreshed review."
     actions:
-      - label: "Reopen report"
-        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
+      - label: "Open credit review"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb
+        previousDestination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
         kind: open
-        control: {"role":"link","name":"Domains"}
+        creditRequest: 3
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-light.webp
@@ -27798,9 +27812,10 @@ screens:
       - "The new report can be prioritized after it has been sent."
     actions:
       - label: "Review priority credits"
-        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
+        destination: review-one-feedback-credit
+        previousDestination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
         kind: open
-        control: {"role":"link","name":"Domains"}
+        creditRequest: 1
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/received/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/received/compact-light.webp
@@ -27818,9 +27833,11 @@ screens:
     evidence:
       - "The proposed amount is editable before review."
     actions:
-      - label: "Reserve from Fractal Synapse"
-        destination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
+      - label: "Review priority credits"
+        destination: review-two-feedback-credits
+        previousDestination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
         kind: submit
+        creditRequest: 2
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-light.webp
@@ -27839,9 +27856,11 @@ screens:
     evidence:
       - "One credit can be requested for review."
     actions:
-      - label: "Reserve credit"
-        destination: embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
+      - label: "Review priority credits"
+        destination: review-one-feedback-credit
+        previousDestination: embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
         kind: submit
+        creditRequest: 1
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve/compact-light.webp
@@ -27932,9 +27951,11 @@ screens:
     evidence:
       - "A review is created before any credits are deducted."
     actions:
-      - label: "Confirm allocation"
-        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
+      - label: "Review priority credits"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+        previousDestination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
         kind: submit
+        creditRequest: 3
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-light.webp
@@ -28033,6 +28054,7 @@ screens:
       - label: "Open credit review"
         destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
         kind: open
+        creditRequest: 3
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/compact-light.webp
@@ -29146,6 +29168,38 @@ screens:
     state: ready
     evidence:
       - Adrian Webb profile /people/adrianwebb
+  review-one-feedback-credit:
+    page: feedback-credit-review
+    title: Review one feedback credit for PF-1047
+    review: draft
+    implementation: interactive
+    scenario: report-review-one
+    url: /priority-credits/feedback/review-dns
+    state: review-one
+    evidence:
+      - "Review 1 before any change to Fractal Synapse’s December allocation."
+    actions:
+      - label: Reserve from Fractal Synapse
+        kind: submit
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
+        approveCredits: 1
+    references: {}
+  review-two-feedback-credits:
+    page: feedback-credit-review
+    title: Review two feedback credits for PF-1047
+    review: draft
+    implementation: interactive
+    scenario: report-review-two
+    url: /priority-credits/feedback/review-dns
+    state: review-two
+    evidence:
+      - "Review 2 before any change to Fractal Synapse’s December allocation."
+    actions:
+      - label: Reserve from Fractal Synapse
+        kind: submit
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
+        approveCredits: 2
+    references: {}
   priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50:
     page: feedback-credit-review
     title: Review support priority on the hub

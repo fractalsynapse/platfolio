@@ -206,6 +206,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.creditRequest) {
+    const result=edge.result;
+    const count=edge.action.creditRequest;
+    const stale=catalog.screens[edge.action.destination]?.scenario==='report-stale';
+    if (!result?.destinationAudit || !edge.contracts || !('visited' in result) || result.visited?.length!==4 ||
+        !isDeepStrictEqual(result.visited.slice(1),['pf-1047',String(count),stale?'stale':'pending']) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || trip.methods?.join()!=='GET' || trip.requests?.join()!==(stale?'409':'200') ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('FeedbackCredit')),
+            ['GET getFeedbackCreditReview '+(stale?409:200)+'  '])) return false;
+    }
+  }
   if (edge.action.supportConsent) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts ||

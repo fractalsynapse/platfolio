@@ -63922,6 +63922,18 @@
     "support-worker-reconnected/768/light": 548,
     "support-worker-reconnected/768/dark": 548,
     "support-worker-reconnected/360/light": 549,
-    "support-worker-reconnected/360/dark": 549
+    "support-worker-reconnected/360/dark": 549,
+    "review-one-feedback-credit/1440/light": 1060,
+    "review-one-feedback-credit/1440/dark": 1060,
+    "review-one-feedback-credit/768/light": 1060,
+    "review-one-feedback-credit/768/dark": 1060,
+    "review-one-feedback-credit/360/light": 1061,
+    "review-one-feedback-credit/360/dark": 1061,
+    "review-two-feedback-credits/1440/light": 1060,
+    "review-two-feedback-credits/1440/dark": 1060,
+    "review-two-feedback-credits/768/light": 1060,
+    "review-two-feedback-credits/768/dark": 1060,
+    "review-two-feedback-credits/360/light": 1061,
+    "review-two-feedback-credits/360/dark": 1061
   }
 }
