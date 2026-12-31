@@ -572,6 +572,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Address was not verified');
     return {status:'ambiguous destination',path:path+'?verified=alerts',methods,requests};
   }
+  if (action.notification==='saved-platforms') {
+    const before=new URL(page.url());
+    const base=before.origin+prefix;
+    const path='/dashboard/teams/product-engineering/marketplace';
+    const target=path+'?view=platforms';
+    if (before.href!==base+path || world?.scenario!=='private-marketplace' ||
+        world.installation.role!=='spoke' || catalog.screens[action.destination]?.url!==target)
+      throw Error('Wrong saved marketplace context');
+    const message=await page.goto(base+'/fixtures/saved-platforms',{waitUntil:'load',timeout:5000});
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+target)
+      throw Error('Wrong recipient or saved team URL '+page.url()+' '+message?.status());
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==base+target) throw Error('Saved marketplace view lost team or query');
+    return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
+  }
   if (action.privateInvitation) {
     const before=new URL(page.url());
     const link=page.getByRole('link',{name:action.control!.name,exact:true});
@@ -3556,7 +3577,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.credentialReturn) {
+    if (action.notification==='saved-platforms') {
+      if (!source || catalog.screens[source]?.scenario!=='private-marketplace' ||
+          catalog.screens[id]?.scenario!=='browse-releases' || !isDeepStrictEqual(destinationAudit.matches,[id]) ||
+          ![left,right].every(r=>r.requests?.join()==='200,200' && 'methods' in r && r.methods?.join()==='GET,GET'))
+        throw Error('Unexpected saved marketplace arrival '+JSON.stringify(destinationAudit));
+      visited.push(source,'notification:saved-platforms');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.credentialReturn) {
       const record=world?.spokes.find(s=>s.id==='studio-sandbox');
       if (!source || !world || !['launch-waiting','launch-credential','launch-reveal'].includes(world.scenario) ||
           !sandboxMatches('sandbox-railway',id,destinationAudit.matches) ||

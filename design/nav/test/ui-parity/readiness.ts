@@ -454,6 +454,18 @@ export function accepted(edge: Edge) {
       if (!trace.includes(reads[step]) || !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
     }
   }
+  if (edge.action.notification==='saved-platforms') {
+    const result=edge.result;
+    if (!edge.contracts || !result || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-marketplace-b75ee433','notification:saved-platforms']) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const r=result[side];
+      if (r.path!=='/dashboard/teams/product-engineering/marketplace?view=platforms' ||
+          !isDeepStrictEqual(r.requests,[200,200]) || !('methods' in r) || !isDeepStrictEqual(r.methods,['GET','GET']) ||
+          edge.contracts[side].some(line=>!line.startsWith('GET '))) return false;
+    }
+  }
   if (edge.action.privateInvitation) {
     const id=edge.action.destination;
     const result=edge.result;

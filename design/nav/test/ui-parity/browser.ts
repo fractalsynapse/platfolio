@@ -1,3 +1,4 @@
+import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {observeZone} from '../../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../../fixtures/operations/store.ts';
@@ -569,6 +570,11 @@ async function runCase(
               ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
               route.request().method()==='GET' && route.request().isNavigationRequest()) {
             const message=await addressMail(run.state,url.pathname,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.notification==='saved-platforms' && ctx===live && url.href===origin+'/fixtures/saved-platforms' &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=savedMarketplace(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.privateInvitation && spoke && ctx===live && url.href===origin+'/fixtures/invitation-mail' &&

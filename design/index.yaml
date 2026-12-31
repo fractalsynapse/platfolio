@@ -24101,6 +24101,11 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
         control: {"role":"link","name":"Overview"}
+      - label: Open saved Platforms view
+        destination: dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+        kind: open
+        control: {role: link, name: Open saved Platforms view}
+        notification: saved-platforms
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/compact-light.webp

@@ -373,6 +373,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'launch-configure');
       assert.deepEqual(action.control,{role:'button',name:'Connect Railway'});
     }
+    if (action.notification) {
+      assert.equal(action.notification,'saved-platforms');
+      assert.equal(s.scenario,'private-marketplace');
+      assert.equal(s.url,'/dashboard/teams/product-engineering/marketplace');
+      assert.equal(screens[action.destination]?.scenario,'browse-releases');
+      assert.equal(screens[action.destination]?.url,s.url+'?view=platforms');
+      assert.deepEqual(action.control,{role:'link',name:'Open saved Platforms view'});
+    }
     if (action.dnsChoice) {
       const [name,,,next]=choices[action.dnsChoice];
       assert.equal(screens[id]!.scenario,'domains-'+action.dnsChoice);

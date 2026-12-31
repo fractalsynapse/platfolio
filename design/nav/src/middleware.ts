@@ -1,3 +1,4 @@
+import {savedMarketplace} from '../../fixtures/runtime/saved-marketplace.ts';
 import {observeZone} from '../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
@@ -72,6 +73,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if ((path==='/fixtures/address-mail' || path==='/fixtures/address-mail/confirm') && ctx.request.method==='GET' && !query) {
     if (run.operator!==run.state || !screen.actions?.some(a=>a.addressMail)) return new Response(null,{status:409});
     return addressMail(run.state,path,base);
+  }
+  if (path==='/fixtures/saved-platforms' && ctx.request.method==='GET' && !query) {
+    if (!screen.actions?.some(a=>a.notification==='saved-platforms') || run.operator!==run.state || run.destination)
+      return new Response(null,{status:409});
+    return savedMarketplace(run.state,base);
   }
   if (path==='/fixtures/invitation-mail' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.privateInvitation) || run.operator!==run.state || run.destination)
