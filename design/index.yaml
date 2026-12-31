@@ -5316,6 +5316,9 @@ workflows:
       - proposals-guided-custom-domains-team-credits-draft-3cc8784e
       - proposals-guided-custom-domains-team-credits-draft-merged-4af67d64
       - dashboard-changes-change-development-capacity-4e79f756
+      - fractal-credit-review-50
+      - fractal-credit-review-100
+      - harbor-credit-review-50
       - dashboard-changes-resume-development-renewal-1e39be99
       - dashboard-changes-start-development-subscription-eb39f989
       - dashboard-changes-stop-development-renewal-90da4d22
@@ -5344,6 +5347,9 @@ workflows:
     acceptance: One eligible team gets 100 free credits per project and UTC month. A verified $25 first payment funds 50 extra credits in the same open month, yielding 150 before spending. Contributor recognition uses net paid units and confirmed opt-in.
     handoffs:
       - dashboard-changes-change-development-capacity-4e79f756
+      - fractal-credit-review-50
+      - fractal-credit-review-100
+      - harbor-credit-review-50
       - dashboard-changes-resume-development-renewal-1e39be99
       - dashboard-changes-start-development-subscription-eb39f989
       - dashboard-changes-stop-development-renewal-90da4d22
@@ -8693,6 +8699,57 @@ screens:
       compact-light: dashboard/changes/cancel-field-notes-renewal/compact-light.webp
       desktop-dark: dashboard/changes/cancel-field-notes-renewal/dark.webp
       desktop-light: dashboard/changes/cancel-field-notes-renewal/light.webp
+  fractal-credit-review-50:
+    page: review-plan
+    title: "Fractal Synapse · Review 50 paid credits"
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-fractal-review-50
+    url: /dashboard/changes/change-development-capacity
+    state: renewal-review
+    evidence:
+      - "Review 50 paid credits for Fractal Synapse next month at $25.00. Keep the current term and invoices intact."
+    actions:
+      - label: "Priority credits"
+        kind: open
+        destination: dashboard-teams-fractalsynapse-development-3146f801
+        quantityReturn: true
+        control: {role: link, name: "Priority credits", region: sidebar}
+    references: {}
+  fractal-credit-review-100:
+    page: review-plan
+    title: "Fractal Synapse · Review 100 paid credits"
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-fractal-review-100
+    url: /dashboard/changes/change-development-capacity
+    state: renewal-review
+    evidence:
+      - "Review 100 paid credits for Fractal Synapse next month at $50.00. Keep the current term and invoices intact."
+    actions:
+      - label: "Priority credits"
+        kind: open
+        destination: dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
+        quantityReturn: true
+        control: {role: link, name: "Priority credits", region: sidebar}
+    references: {}
+  harbor-credit-review-50:
+    page: review-plan
+    title: "Harbor Studio · Review 50 paid credits"
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-harbor-review-50
+    url: /dashboard/changes/change-development-capacity
+    state: renewal-review
+    evidence:
+      - "Review 50 paid credits for Harbor Studio next month at $25.00. Keep the current term and invoices intact."
+    actions:
+      - label: "Priority credits"
+        kind: open
+        destination: dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5
+        quantityReturn: true
+        control: {role: link, name: "Priority credits", region: sidebar}
+    references: {}
   dashboard-changes-change-development-capacity-4e79f756:
     page: review-plan
     title: Review capacity change and next charge
@@ -15637,7 +15694,10 @@ screens:
       - "The selected paid quantity changes the next term only."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 100
+        control: {role: button, name: "Review renewal"}
+        destination: fractal-credit-review-100
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/change-capacity/compact-dark.webp
@@ -15656,7 +15716,10 @@ screens:
       - "Next capacity exceeds this month’s funded quantity."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 100
+        control: {role: button, name: "Review renewal"}
+        destination: fractal-credit-review-100
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/changed/compact-dark.webp
@@ -15727,7 +15790,10 @@ screens:
       - "The ledger separates free and paid credits."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: fractal-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/compact-dark.webp
@@ -15746,7 +15812,10 @@ screens:
       - "Public recognition is enabled for this team."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: fractal-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/contributor-published/compact-dark.webp
@@ -15766,7 +15835,10 @@ screens:
       - "The profile fields show the editable public identity."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: fractal-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/contributor/compact-dark.webp
@@ -19699,7 +19771,10 @@ screens:
       - "The team can inspect free and paid balances separately."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: harbor-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/compact-dark.webp
@@ -19745,7 +19820,10 @@ screens:
       - "The refunded allocation is no longer spendable."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: harbor-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/invoice-refunded/compact-dark.webp
@@ -19767,7 +19845,10 @@ screens:
       - "The overdue invoice has a payment recovery link."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: harbor-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/payment-due/compact-dark.webp
@@ -19790,7 +19871,10 @@ screens:
       - "Only confirmed payments increase capacity."
     actions:
       - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
+        previousDestination: dashboard-changes-change-development-capacity-4e79f756
+        quantityReview: 50
+        control: {role: button, name: "Review renewal"}
+        destination: harbor-credit-review-50
         kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/payment-recovered/compact-dark.webp

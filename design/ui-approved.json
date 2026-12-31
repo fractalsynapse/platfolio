@@ -27048,6 +27048,78 @@
     "review-two-feedback-credits/360/dark": {
       "pixels": "a7f59becdf4edb9af7499565e5f79c1cbaa822e979c00920f79f3d0c56520755",
       "semantics": "b6cb097448dffdd140a9d97373f8f25f39027f0eddb0f626eef7517d330b3dfe"
+    },
+    "fractal-credit-review-50/1440/light": {
+      "pixels": "f8853e0e90164ecafbf191c9a2c9c83cd8410008af67a18dea46cdc58403f12d",
+      "semantics": "0593b008cc8e3f3763ec1a3ecf0926c314553557969653cb0146088355db72e2"
+    },
+    "fractal-credit-review-50/1440/dark": {
+      "pixels": "20aedc721fe22b87a0a9788e04bd71f6d0c3ecf92dda196dd559c727f0935283",
+      "semantics": "3e6884642aff539444ffbc0941d75d6c69394ac7ac05728441d0fdade93ed2eb"
+    },
+    "fractal-credit-review-50/768/light": {
+      "pixels": "a0d3c004c0692c443f0dec0d2af67c4d18b278f36708c058c463b2db2e7104f5",
+      "semantics": "4886bf8aa3dc31dccbba099b9b676e016b705312e6bc5796989e7c5516455712"
+    },
+    "fractal-credit-review-50/768/dark": {
+      "pixels": "67b31b2fe264fb5ee7980d0956f96e4e0ef925f9e35e9bcf1277d3d409951ed6",
+      "semantics": "8be88374d4efdae35efeba9a1dc4b7bda8f4abc37239993cf99b29ce171a1db8"
+    },
+    "fractal-credit-review-50/360/light": {
+      "pixels": "e4023472062482f0f610d10ac9a25b03752dd9e1b81be619c45508b16962824d",
+      "semantics": "08dd7aba1d23cce699708a11ce1a320979f389de1275d94b5be3ff6d40f0c837"
+    },
+    "fractal-credit-review-50/360/dark": {
+      "pixels": "81e78cb61937d5ff6a1eeee736429c8520500aa1b1db6a4d7d10ea3a05846646",
+      "semantics": "3798f0ee82f0b37d0e92561f641c9997c9b1c9e199d42a336e0742bcb6b7f622"
+    },
+    "fractal-credit-review-100/1440/light": {
+      "pixels": "52df4f950bb5664a1ae4274932c1d9f8988573fc418c07a144473d6822906bfb",
+      "semantics": "4ee96d619ebe1a19a8ee06a0cc147a877492620f7dc45c75f86133ef65d356bb"
+    },
+    "fractal-credit-review-100/1440/dark": {
+      "pixels": "bdcf84a98ee895225696c6c79ec72b3932ac340324fbf152df2c5791260c697d",
+      "semantics": "c730e3415df58a06f46c01328a518348181b42cc9ce555447bea361d7fbd80a1"
+    },
+    "fractal-credit-review-100/768/light": {
+      "pixels": "f2afdcb81b64f915d92b9617c4557d0048752b4b8fc8868ec64e8a96e358e46b",
+      "semantics": "0d92366940739aca00199c49038d8ea26fb08667c53430e57c1a5a3824e00927"
+    },
+    "fractal-credit-review-100/768/dark": {
+      "pixels": "c908db69717871b48a10cfec13a397c9072e1f87df4a7c3a37148b19f5d8331e",
+      "semantics": "6f29c2b692853c5d487df3273d64d8ee45dfefff7e7a71367d6a8af12df82f26"
+    },
+    "fractal-credit-review-100/360/light": {
+      "pixels": "c1ce8e4cbe6e362a40418ea37e9dea7627a20b96921c4ebc548a63e4d1c6e99c",
+      "semantics": "4b36fd3947dbb7e19eb35a6fa0678020a5d9fba14624706887a1445bf4b2f3dd"
+    },
+    "fractal-credit-review-100/360/dark": {
+      "pixels": "89b5582286d4f0fc578f1e415d3f812e40c6523fef63692f23d36519689cd6c4",
+      "semantics": "1c5e0982d31a899ab4201ff31944d9844445067869808a18a130f11399e72504"
+    },
+    "harbor-credit-review-50/1440/light": {
+      "pixels": "f56dec00ccba93801423f4b7661ffdbc220e25663fbbacbbf36fe08c1ed0be13",
+      "semantics": "03898bb62acd5b5f2af737c4d11d95c5aa8727931d80bbcc0420f0fc13c48abb"
+    },
+    "harbor-credit-review-50/1440/dark": {
+      "pixels": "8cfbbc47e4b09d8d30b2882d474d6719d1b1580eef3339b566e27a1cc33c5d0e",
+      "semantics": "e3abaa974a508e8822d6a2019d4ef21617dd608cecbed627c7ef9284df817f45"
+    },
+    "harbor-credit-review-50/768/light": {
+      "pixels": "250e66b8fafa8e9c2274b2652faaf349ea647289e65a18a98744cbaa4cb74ade",
+      "semantics": "2a549b7fec8eaceb7dd02d4b3f60d7871cb749e1044b463ea3a04e81c9e20968"
+    },
+    "harbor-credit-review-50/768/dark": {
+      "pixels": "ebf055d3eea6bd8f665da702af075d5e6867d1213b4d7b071fe7bbe47f12db49",
+      "semantics": "33d96af7e746175237329f00ad7dbe17b644923a40db897d6a934cd1eeac1b16"
+    },
+    "harbor-credit-review-50/360/light": {
+      "pixels": "022d8026e8a6abf9287c676f9bec3848517b21e9caa3e80458647f5c9971c11b",
+      "semantics": "66216c61bb9e517ba72cf878c8c66b2a1a34b60d28f3cf654c83a0b909b9ae13"
+    },
+    "harbor-credit-review-50/360/dark": {
+      "pixels": "43cb8d6aebd5cc90f554722426e20051b9bdc5988211b0726cdf7fc100b58e3b",
+      "semantics": "4653edd01fb52f60c3ada067cda2b4d732e687c743e7593e460b84506a413684"
     }
   },
   "semanticRevisions": [
@@ -27820,6 +27892,15 @@
       "screens": [
         "review-one-feedback-credit",
         "review-two-feedback-credits"
+      ]
+    },
+    {
+      "revision": "a7a3aa81a5ba337cdec4d8fea9e76af58b873e20",
+      "reason": "Nine renewal forms retain the active team and proposed quantity. Returning to Priority credits leaves billing unchanged.",
+      "screens": [
+        "fractal-credit-review-50",
+        "fractal-credit-review-100",
+        "harbor-credit-review-50"
       ]
     }
   ]

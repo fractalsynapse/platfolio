@@ -1254,15 +1254,36 @@ export function accepted(edge: Edge) {
           edge.contracts[side].some(op=>!op.startsWith('GET '))) return false;
     }
   }
-  if (edge.action.resumeSubscription || edge.action.scheduledReview==='plan') {
+  if (edge.action.quantityReturn) {
     const result=edge.result;
-    const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';
     if (!result?.destinationAudit || !edge.contracts ||
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];
-      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['POST','GET']) ||
-          !isDeepStrictEqual(trip.requests,[303,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+      if (!('methods' in trip) || trip.methods?.join()!=='GET' || trip.requests?.join()!=='200' ||
+          edge.contracts[side].some(t=>!t.startsWith('GET '))) return false;
+    }
+  }
+  if (edge.action.quantityReview || edge.action.resumeSubscription || edge.action.scheduledReview==='plan') {
+    const result=edge.result;
+    const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';
+    if (!result?.destinationAudit || !edge.contracts) return false;
+    const pending=edge.action.scheduledReview==='plan';
+    const roundTrip=pending || edge.action.destination==='fractal-credit-review-50';
+    if (roundTrip) {
+      const audit=result.destinationAudit;
+      const source='visited' in result && result.visited?.[0];
+      if (!source || (source==='dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd')!==pending ||
+          !catalog.screens[source]?.actions?.some(a=>isDeepStrictEqual(a,edge.action)) ||
+          !isDeepStrictEqual(audit.matches,['fractal-credit-review-50','fractal-pending-renewal']) ||
+          !isDeepStrictEqual(result.visited,[source,edge.action.destination,'/dashboard/teams/fractalsynapse/development',source]) ||
+          audit.beforeHashes?.length!==2 || audit.beforeHashes[0]!==audit.beforeHashes[1] ||
+          audit.hashes.length!==2 || audit.hashes[0]!==audit.hashes[1]) return false;
+    } else if (!isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,roundTrip?['POST','GET','GET']:['POST','GET']) ||
+          !isDeepStrictEqual(trip.requests,roundTrip?[303,200,200]:[303,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),
             [write,'GET getPlan 200  ','GET getOperation 404  '])) return false;
     }

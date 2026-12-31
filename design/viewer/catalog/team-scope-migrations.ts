@@ -1,6 +1,42 @@
 import type {Screen} from './index.ts';
 type Action=NonNullable<Screen['actions']>[number];
 export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>([
+  ['dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'harbor-credit-review-50',
+  }],
+  ['dashboard-teams-harbor-studio-development-team-credits-draft-payment-due-f2b7d544/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'harbor-credit-review-50',
+  }],
+  ['dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'harbor-credit-review-50',
+  }],
+  ['dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'harbor-credit-review-50',
+  }],
+  ['dashboard-teams-fractalsynapse-development-contributor-020eba3b/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'fractal-credit-review-50',
+  }],
+  ['dashboard-teams-fractalsynapse-development-contributor-published-fdcbc461/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'fractal-credit-review-50',
+  }],
+  ['dashboard-teams-fractalsynapse-development-3146f801/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'fractal-credit-review-50',
+  }],
+  ['dashboard-teams-fractalsynapse-development-changed-6f7f4c4f/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'fractal-credit-review-100',
+  }],
+  ['dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db/Review renewal',{
+    previous:{label:'Review renewal',kind:'submit',destination:'dashboard-changes-change-development-capacity-4e79f756'},
+    destination:'fractal-credit-review-100',
+  }],
   ['feedback-connect-preview/Connect feedback',{
     previous:{label:'Continue to feedback',kind:'open',destination:'embed-support-platfolio-submit-e8edb3d0'},
     destination:'embed-support-starter-web-submit-team-credits-draft-9bb12fc2',

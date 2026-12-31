@@ -1351,6 +1351,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await page.mouse.move(0,0);
     await page.evaluate(async()=>{await document.fonts.ready});
     return {status:'ambiguous destination',path,requests,methods,tokenReview:'connect'};
+  } else if (action.quantityReview || action.quantityReturn) {
+    const path='/dashboard/changes/change-development-capacity';
+    const scope=world?.commerce.teamId;
+    if (!world || !scope || !['fractalsynapse','harbor-studio'].includes(scope)) throw Error('Wrong renewal team');
+    const base='/dashboard/teams/'+scope+'/development';
+    const planning=!!action.quantityReview;
+    const quantity=action.quantityReview??world.commerce.subscriptions[0]?.nextCapacity;
+    const initial=structuredClone([world.commerce.subscriptions,world.commerce.budget,world.commerce.invoices,world.commerce.orders]);
+    if (!quantity || before.pathname!==prefix+(planning?base:path) ||
+        planning && (await page.locator('[name=paidCreditQuantity]').inputValue()!==String(quantity) ||
+          await page.locator('[name=action][value=change_next_quantity]').count()!==1)) throw Error('Wrong subscription form');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const target=planning?path:base;
+    if (page.url()!==before.origin+prefix+target || requests.join()!==(planning?'303,200':'200') ||
+        methods.join()!==(planning?'POST,GET':'GET') ||
+        !isDeepStrictEqual(initial,[world.commerce.subscriptions,world.commerce.budget,world.commerce.invoices,world.commerce.orders]))
+      throw Error('Subscription changed during review');
+    if (!prefix && (world.change?.plan.scope.teamId!==scope || world.change.plan.id!=='change-development-capacity' ||
+        world.change.approval || world.change.operation || !isDeepStrictEqual(world.change.plan.changes,
+          [quantity+' paid credits next month · $'+(quantity/2).toFixed(2),'Current credits remain available until 2027-01-01.'])))
+      throw Error('Unverified renewal plan');
+    return {status:'ambiguous destination',path:target,requests,methods};
   } else if (action.scheduledReview) {
     const planning=action.scheduledReview==='plan';
     const base='/dashboard/teams/fractalsynapse/development';
@@ -3246,6 +3268,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  const renewal=action.scheduledReview==='plan' || action.destination==='fractal-credit-review-50';
+  if (renewal) {
+    const pending=action.scheduledReview==='plan';
+    const sub=world?.commerce.subscriptions[0];
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (!source || !sub || world?.commerce.teamId!=='fractalsynapse' ||
+        sub.status!==(pending?'pending':'active') || sub.capacity!==(pending?0:50) || sub.nextCapacity!==50 ||
+        sub.revision!==1 || compare(...initial).length) throw Error('Incorrect renewal entry');
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+  }
   if (action.retainRecord) {
     if (!source || source!==action.destination || !url) throw Error('Wrong retained record');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
@@ -3272,6 +3304,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
           page.url()!==from.origin+base+target || await page.locator('[data-preview-error]').count())
         throw Error('Wrong '+label+' navigation '+page.url());
+      if (renewal && world?.scenario==='commerce-development-contributor') {
+        // Restore the same indexed profile section after returning from review.
+        await page.locator('#contributor').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      }
     }));
     const differences=compare(await inspect(web,''),await inspect(nav,prefix));
     if (differences.length) throw Error('Unequal '+label+' state '+JSON.stringify(differences[0]));
@@ -3717,7 +3753,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -3766,6 +3802,27 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         left.status=right.status='reached';
         reached=true;
       }
+    } else if (renewal) {
+      // The same proposed 50 credits can follow an open order or a paid month.
+      // Require both reviewed signatures and prove the distinct return state.
+      const pending=action.scheduledReview==='plan';
+      const path='/dashboard/teams/fractalsynapse/development';
+      const scheduled='dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd';
+      const active='dashboard-teams-fractalsynapse-development-3146f801';
+      if (!source || !beforeHashes || !beforeHashes.every(h=>h===reference[source+'/1440/light']?.semantics) ||
+          !isDeepStrictEqual(destinationAudit.matches,['fractal-credit-review-50','fractal-pending-renewal']) ||
+          id!==(pending?'fractal-pending-renewal':'fractal-credit-review-50') ||
+          (source===scheduled)!==pending ||
+          reference[source+'/1440/light']?.semantics===reference[(pending?active:scheduled)+'/1440/light']?.semantics)
+        throw Error('Missing distinct subscription history '+JSON.stringify([source,beforeHashes,destinationAudit.matches]));
+      visited.push(source,id);
+      await pairedLink('Cancel',path);
+      const returned=await lightSamples(web,nav,prefix,await Promise.all([inspect(web,''),inspect(nav,prefix)]));
+      if (compare(...returned).length || !returned.every(r=>semanticHash(r)===reference[source+'/1440/light']?.semantics))
+        throw Error('Wrong subscription on return '+JSON.stringify(returned.map(semanticHash)));
+      visited.push(source);
+      left.status=right.status='reached';
+      reached=true;
     } else if (action.accessStep) {
       const approve=action.accessStep==='approve';
       if (!world || !source || !authorizedBinding(world,'approved') ||

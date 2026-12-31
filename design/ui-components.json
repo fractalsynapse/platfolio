@@ -63934,6 +63934,24 @@
     "review-two-feedback-credits/768/light": 1060,
     "review-two-feedback-credits/768/dark": 1060,
     "review-two-feedback-credits/360/light": 1061,
-    "review-two-feedback-credits/360/dark": 1061
+    "review-two-feedback-credits/360/dark": 1061,
+    "fractal-credit-review-50/1440/light": 18,
+    "fractal-credit-review-50/1440/dark": 18,
+    "fractal-credit-review-50/768/light": 19,
+    "fractal-credit-review-50/768/dark": 19,
+    "fractal-credit-review-50/360/light": 20,
+    "fractal-credit-review-50/360/dark": 20,
+    "fractal-credit-review-100/1440/light": 18,
+    "fractal-credit-review-100/1440/dark": 18,
+    "fractal-credit-review-100/768/light": 19,
+    "fractal-credit-review-100/768/dark": 19,
+    "fractal-credit-review-100/360/light": 20,
+    "fractal-credit-review-100/360/dark": 20,
+    "harbor-credit-review-50/1440/light": 610,
+    "harbor-credit-review-50/1440/dark": 610,
+    "harbor-credit-review-50/768/light": 611,
+    "harbor-credit-review-50/768/dark": 611,
+    "harbor-credit-review-50/360/light": 612,
+    "harbor-credit-review-50/360/dark": 612
   }
 }

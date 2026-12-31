@@ -165,7 +165,7 @@ for (const [id,action] of ballotMigrations) {
 }
 for (const [key,{previous,destination}] of teamScopeMoves) {
   const source=screens[key.split('/')[0]!]!;
-  if (source.actions?.some(a=>a.reporterConsent || a.approvedOrigin || a.creditRequest || a.creditReturn || a.dockStep==='feedback')) {
+  if (source.actions?.some(a=>a.quantityReview || a.reporterConsent || a.approvedOrigin || a.creditRequest || a.creditReturn || a.dockStep==='feedback')) {
     const action=source.actions.find(a=>a.label===key.split('/')[1])!;
     assert.equal(action.previousDestination,previous.destination);
     assert.equal(action.destination,destination);
@@ -457,6 +457,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'browse-releases');
       assert.equal(screens[action.destination]?.url,s.url+'?view=platforms');
       assert.deepEqual(action.control,{role:'link',name:'Open saved Platforms view'});
+    }
+    if (action.quantityReview) {
+      assert.equal(action.label,'Review renewal');
+      assert.equal(action.kind,'submit');
+      const team=id.includes('harbor-studio')?'harbor':'fractal';
+      assert.equal(screens[action.destination]?.scenario,'commerce-development-'+team+'-review-'+action.quantityReview);
     }
     if (action.reporterConsent) {
       const grant=action.reporterConsent==='grant';
