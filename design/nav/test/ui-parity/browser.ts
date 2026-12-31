@@ -5,7 +5,7 @@ import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
-import {teamPriorities,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
+import {teamPriorities,savedLink,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
@@ -1564,7 +1564,7 @@ async function runCase(
         if (!signedIn || !spoke.signedIn) throw Error('Expected two local ballot sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
           if (ownerLink(kind) ? page.url()!==base+'/dashboard' || await page.getByText(ownerLedger(kind).name,{exact:true}).count()>0 :
-              page.url()!==base+teamPriorities || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
+              page.url()!==base+teamPriorities+(savedLink(kind)?'?saved=1':'') || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
             throw Error('Missing owner ballot');
           const mail=await page.goto(base+'/fixtures/ballot-mail/'+kind,{waitUntil:'load'});
           const link=page.getByRole('link',{name:ballotMail[kind].label,exact:true});

@@ -22,6 +22,16 @@ export const ballotMail={
     destination:'proposals-guided-custom-domains-vote-2994880d'},
   'vote-review':{scenario:'priorities-vote-review',path:guide+'vote-review',label:'Check both proposed votes before editing the team ballot',
     destination:'proposals-guided-custom-domains-vote-review-8bed9457'},
+  'stale':{scenario:'priorities-stale',path:guide+'stale',label:'Read the stale proposal link before refreshing the team ballot',
+    destination:'proposals-guided-custom-domains-stale-24264035'},
+  'outdated':{scenario:'priorities-outdated',path:guide+'outdated',label:'Inspect the outdated allocation warning for Harbor Studio',
+    destination:'proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5'},
+  'saved':{scenario:'priorities-saved',path:guide+'saved',label:'Read the saved Harbor Studio team ballot',
+    destination:'proposals-guided-custom-domains-team-credits-draft-saved-c239beda'},
+  'vote-saved':{scenario:'priorities-vote-saved',path:guide+'vote-saved',label:'Inspect the saved team vote receipt',
+    destination:'proposals-guided-custom-domains-vote-saved-3f846b1e'},
+  'reallocated':{scenario:'priorities-reallocated',path:guide+'reallocated',label:'Confirm the saved seven and two credit split',
+    destination:'proposals-guided-custom-domains-saved-7cffe476'},
   'edit':{scenario:'priorities-edit',path:guide+'edit',label:'Inspect the team editor link from the proposal',
     destination:'proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d'},
 } as const;
@@ -30,11 +40,14 @@ export type BallotMail=keyof typeof ballotMail;
 export function ownerLink(kind:BallotMail) {
   return kind==='harbor' || kind==='first' || kind==='north';
 }
+export function savedLink(kind:BallotMail) {
+  return kind==='saved'||kind==='reallocated'||kind==='vote-saved';
+}
 export function ownerLedger(kind:BallotMail) {
   const empty=kind==='first',north=kind==='north';
   const name=north?'Northstar Studio':'Harbor Studio';
   const team=north?'northstar-studio':'harbor-studio';
-  const guide=north?2:empty?0:5,alert=north?1:empty?0:4;
+  const guide=north?2:empty?0:savedLink(kind)?7:5,alert=north?1:empty?0:savedLink(kind)?2:4;
   const paid=north?0:50;
   const allocated=guide+alert;
   const usable=100+paid-allocated;
@@ -46,7 +59,7 @@ export function ownerLedger(kind:BallotMail) {
 // eligibility or applies a draft to the current team.
 export function ballotMessage(source:World,target:World,event:BallotMail,base:string) {
   const reject=()=>new Response(null,{status:409});
-  if (!Object.hasOwn(ballotMail,event) || source.scenario!==(ownerLink(event)?'hub':'priorities-compare') ||
+  if (!Object.hasOwn(ballotMail,event) || source.scenario!==(ownerLink(event)?'hub':savedLink(event)?'priorities-ballot-saved':'priorities-compare') ||
       target.scenario!==ballotMail[event].scenario || target.priorities.personal!==(event==='personal-saved'?1:0))
     return reject();
   const ledger=ownerLedger(event);

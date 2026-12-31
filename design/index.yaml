@@ -21790,6 +21790,21 @@ screens:
     evidence:
       - "The selected team’s budget and shortlist reconcile."
     actions:
+      - label: Proposals
+        kind: open
+        exactLink: true
+        control: {role: link, name: Proposals}
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca
+      - label: Inspect the outdated allocation warning for Harbor Studio
+        kind: open
+        ballotMail: outdated
+        control: {role: link, name: Inspect the outdated allocation warning for Harbor Studio}
+        destination: proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5
+      - label: Read the stale proposal link before refreshing the team ballot
+        kind: open
+        ballotMail: stale
+        control: {role: link, name: Read the stale proposal link before refreshing the team ballot}
+        destination: proposals-guided-custom-domains-stale-24264035
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open
@@ -22050,6 +22065,21 @@ screens:
     evidence:
       - "The new ballot survives refresh."
     actions:
+      - label: Confirm the saved seven and two credit split
+        kind: open
+        ballotMail: reallocated
+        control: {role: link, name: Confirm the saved seven and two credit split}
+        destination: proposals-guided-custom-domains-saved-7cffe476
+      - label: Inspect the saved team vote receipt
+        kind: open
+        ballotMail: vote-saved
+        control: {role: link, name: Inspect the saved team vote receipt}
+        destination: proposals-guided-custom-domains-vote-saved-3f846b1e
+      - label: Read the saved Harbor Studio team ballot
+        kind: open
+        ballotMail: saved
+        control: {role: link, name: Read the saved Harbor Studio team ballot}
+        destination: proposals-guided-custom-domains-team-credits-draft-saved-c239beda
       - label: "Guide custom domain setup"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
         kind: open

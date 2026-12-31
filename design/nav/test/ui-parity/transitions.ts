@@ -4,7 +4,7 @@ import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-ma
 import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
-import {ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {savedLink,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1408,14 +1408,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (!await page.getByText('Harbor Studio · 141 team credits available',{exact:true}).isVisible())
       throw Error('Wrong available balance');
     const {readOnlyBallot}=await import('./ballot.ts');
-    const link=await readOnlyBallot(page,'inspect');
+    const stale=kind==='stale' || kind==='outdated';
+    const link=await readOnlyBallot(page,stale?'refresh':'inspect');
     if (await page.locator('main form[method=post]').count()) throw Error('Unexpected proposal submission');
+    if (stale && !await page.getByText('Another owner saved a new ballot. Check the latest allocation in Team priorities.',{exact:true}).isVisible())
+      throw Error('Expected stale allocation warning');
+    if (savedLink(kind) && !await page.getByRole('heading',{name:'Saved team ballot',exact:true}).isVisible())
+      throw Error('Expected saved allocation');
     if (kind.startsWith('personal-')) {
       if (!await page.getByText('Personal ballots are closed. Only eligible teams can allocate credits.',{exact:true}).isVisible())
         throw Error('Historical personal ballot must be closed');
     } else {
       const review=kind.endsWith('review');
-      const draft=review || kind==='reallocate';
+      const draft=review || kind==='reallocate' || savedLink(kind);
       for (const [title,current,proposed] of [['Guide custom domain setup',5,7],['Notify owners when a custom domain expires',4,2]] as const)
         if (!await page.getByText(title+' · '+(review?current+' → ':'')+(draft?proposed:current),{exact:true}).isVisible())
           throw Error('Wrong draft for '+title);
