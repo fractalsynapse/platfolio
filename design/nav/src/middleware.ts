@@ -1,6 +1,7 @@
 import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
 import {loseGrant} from '../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../fixtures/operations/apps.ts';
+import {observeBuild} from '../../fixtures/operations/workbench-build.ts';
 import {queueOrderEvent,type OrderEvent} from '../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage} from '../../fixtures/runtime/publisher-mail.ts';
@@ -126,6 +127,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
+  }
+  if (path==='/events/workbench-build' && ctx.request.method==='POST' && !query) {
+    const event=await ctx.request.text();
+    const step=event==='authorized'?'built':event;
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
+        !screen.actions?.some(a=>a.buildStep===step)) return new Response(null,{status:403});
+    return new Response(null,{status:observeBuild(run.state,event)?204:409});
   }
   if (path==='/events/grant-loss' && ctx.request.method==='POST' && !query) {
     const event=await ctx.request.text();

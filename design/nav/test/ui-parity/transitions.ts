@@ -1,4 +1,5 @@
-import {integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
+import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -370,6 +371,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         response.request().method()!=='GET' || !await main.getByText(proof+' '+resource,{exact:true}).isVisible())
       throw Error('Wrong application receipt '+task);
     return {status:'resource observed',path,requests:[200],methods:['GET']};
+  }
+  if (action.buildStep) {
+    const step=action.buildStep;
+    const path=catalog.screens[action.destination]!.url!;
+    const main=page.locator('main');
+    const base=new URL(page.url()).origin+prefix;
+    if (step==='pins') {
+      const pins=main.locator('details.workspace-wrap-code');
+      if (await pins.getAttribute('open')!==null) throw Error('Expected closed pins');
+      await pins.locator('summary').filter({hasText:'Show exact pins'}).click({timeout:3000});
+      for (const value of [requested,serving]) if (!await pins.getByText(value,{exact:true}).isVisible())
+        throw Error('Missing exact build pin '+value);
+      if (page.url()!==base+path) throw Error('Pin inspection changed address');
+      return {status:'ambiguous destination',path,methods:[],requests:[]};
+    }
+    const response=step==='expired'?(await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      main.getByRole('link',{name:'Open blocker',exact:true}).click({timeout:3000})]))[0]:
+      await page.reload({waitUntil:'load',timeout:5000});
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==base+path || (await main.innerText()).includes('GitHub access expired')!==(step==='expired'))
+      throw Error('Wrong Workbench deployment evidence');
+    return {status:'ambiguous destination',path,methods:['GET'],requests:[200]};
   }
   if (action.integrationPlan) {
     const spec=integrationPlan(action.integrationPlan);
@@ -4003,7 +4026,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4548,7 +4571,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4725,6 +4748,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           left.decision.scope!=='Product Engineering · staging' ||
           !left.decision.reference.startsWith('product-engineering-studio-web/staging · '+(prepared?'CI · ':'')+'sha256:'))
         throw Error('Unproven Studio Web staging definition '+JSON.stringify([visited,destinationAudit.matches,left]));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.buildStep==='expired') {
+      if (id!==buildScreens.expired || source!==buildScreens.history || !isDeepStrictEqual(destinationAudit.matches,buildFailures) ||
+          !isDeepStrictEqual(visited,[source,'platfolio-fixtures/workbench',requested,serving,'expired']))
+        throw Error('Missing failed build history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.grantLoss==='github' || action.grantLoss==='build') {

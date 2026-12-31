@@ -1,4 +1,5 @@
-import {integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
+import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
@@ -192,6 +193,25 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trip.requests,[200]) || trip.path!=='/dashboard/operations/provider-'+task ||
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getOperation|getPlan) /.test(t)),
             [...reads,...reads])) return false;
+    }
+  }
+  if (edge.action.buildStep) {
+    const step=edge.action.buildStep;
+    const expired=step==='expired', pins=step==='pins';
+    const source=buildScreens[expired?'history':pins?'built':'expired'];
+    const result=edge.result, proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
+        proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0] || edge.action.destination!==buildScreens[step] ||
+        !isDeepStrictEqual(proof.matches,expired?buildFailures:[buildScreens[step]]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,[source,repository,requested,serving,
+          ...(expired?['expired']:pins?[]:['authorized','built'])])) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,pins?[]:['GET']) ||
+          !isDeepStrictEqual(side.requests,pins?[]:[200]) || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getDeployment ')),
+            Array(expired||pins?1:3).fill('GET getDeployment 200  '))) return false;
     }
   }
   if (edge.action.integrationPlan) {

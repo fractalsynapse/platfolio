@@ -46,7 +46,7 @@ import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
 import { scenarios } from '../../fixtures/scenarios/index.ts';
-import { integrationPlan, catalog, contract, order, readDesign, type Screen } from './index.ts';
+import { buildScreens, integrationPlan, catalog, contract, order, readDesign, type Screen } from './index.ts';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const web = resolve(root,'apps/web/src/pages');
@@ -1968,6 +1968,14 @@ writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.buildStep!==undefined) {
+    const step=action.buildStep;
+    assert.equal(id,buildScreens[step==='expired'?'history':step==='built'?'expired':'built']);
+    assert.equal(action.destination,buildScreens[step]);
+    assert.equal(action.kind,'open');
+    assert.equal(screens[buildScreens.built]!.previousTitle,'Reuse GitHub for the same repository and commit');
+    assert.equal(screens[buildScreens.built]!.title,'Reuse Workbench GitHub access for release 0.4.0');
+  }
   if (action.integrationPlan!==undefined) {
     const {source,target,name,path}=integrationPlan(action.integrationPlan);
     assert.equal(s.scenario,source);

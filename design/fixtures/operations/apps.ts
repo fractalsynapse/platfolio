@@ -58,6 +58,8 @@ export function expireImportGrant(w:World) {
   return true;
 }
 
+import {repository as workbenchRepo} from './workbench-build.ts';
+
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
   const {mode}=w.appRecords;
@@ -74,7 +76,9 @@ export function startApps(w:World) {
   }
   const connections=w.access.byTeam.get(teamId)!;
   const github=connections.find(c=>c.id==='github')!;
-  github.allowedResources=[repo];
+  const savedBuild=['expired','reuse','reconnected'].includes(mode);
+  github.allowedResources=[savedBuild?workbenchRepo:repo];
+  if (mode==='expired' && github.evidence) github.evidence.result='failed';
   github.githubOrganization={id:100,login:'platfolio-fixtures',repositoryCreation:true};
   if (mode==='github-required'||mode==='expired') github.status='expired';
   if (mode==='railway') connections.find(c=>c.id==='railway')!.status='expired';

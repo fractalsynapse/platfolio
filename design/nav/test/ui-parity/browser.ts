@@ -1279,6 +1279,25 @@ async function runCase(
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
       }
+      if (action.buildStep) {
+        const {observeBuild,buildEvidence,repository,requested,serving}=await import('../../../fixtures/operations/workbench-build.ts');
+        anonymousChecks.push(id,repository,requested,serving);
+        for (const event of action.buildStep==='expired'?['expired']:action.buildStep==='built'?['authorized','built']:[]) {
+          const response=await fetch(design+prefix+'/events/workbench-build',{method:'POST',headers:{origin:design},body:event});
+          if (response.status!==204 || !observeBuild(run.state,event)) throw Error('Unexpected Workbench observation '+event);
+          anonymousChecks.push(event);
+          if (event==='authorized') {
+            for (const page of [web,nav]) {
+              const before=page.url();
+              const read=await page.reload({waitUntil:'load',timeout:5000});
+              if (read?.status()!==200 || read.request().redirectedFrom() || read.request().method()!=='GET' ||
+                  page.url()!==before || !(await page.locator('main').innerText()).includes('GitHub access expired'))
+                throw Error('Reauthorization must not complete the build');
+            }
+          }
+        }
+        if (!buildEvidence(run.state,action.buildStep==='expired'?'expired':'built')) throw Error('Unexpected retained build pin');
+      }
       if (action.grantLoss) {
         const response=await fetch(design+prefix+'/events/grant-loss',{method:'POST',headers:{origin:design},body:action.grantLoss});
         if (response.status!==204 || !loseGrant(run.state,action.grantLoss)) throw Error('Missing provider grant '+response.status);

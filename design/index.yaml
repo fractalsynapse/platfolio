@@ -15451,6 +15451,10 @@ screens:
     evidence:
       - "GitHub access expired during the saved build. Confirm the application, deployment source and target environment."
     actions:
+      - label: Observe reauthorization and then the verified Workbench build
+        destination: dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reuse-github-0acfdec0
+        kind: open
+        buildStep: built
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -15485,15 +15489,20 @@ screens:
       desktop-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reconnected/light.webp
   dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reuse-github-0acfdec0:
     page: deployment
-    title: Reuse GitHub for the same repository and commit
+    title: Reuse Workbench GitHub access for release 0.4.0
+    previousTitle: Reuse GitHub for the same repository and commit
     review: historical
     implementation: interactive
     scenario: app-reuse
     url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build"
     state: reuse
     evidence:
-      - "Reuse GitHub for the same repository and commit. Confirm the application, deployment source and target environment."
+      - "GitHub authorization alone leaves the saved build failed. Verify release 0.4.0 and its requested digest while 0.3.9 remains applied."
     actions:
+      - label: Inspect the requested and applied Workbench pins
+        destination: dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233
+        kind: open
+        buildStep: pins
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -24663,6 +24672,10 @@ screens:
     evidence:
       - "Staging history lists attempted builds separately from applied releases."
     actions:
+      - label: Inspect the saved build after GitHub authorization expires
+        destination: dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b
+        kind: open
+        buildStep: expired
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
