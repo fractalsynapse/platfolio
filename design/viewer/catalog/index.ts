@@ -145,6 +145,8 @@ export const integrationPlans={
   'codex-disable':['spoke-codex-managed','spoke-codex-disable','disable','1.3.0'],
   'server-disable':['spoke-server-managed','spoke-server-disable','disable','1.3.0'],
 } as const;
+export const teamMarketplace='dashboard-teams-product-engineering-marketplace-b75ee433';
+export const integrationTabs=['dashboard-teams-product-engineering-marketplace-integrations-catalog-41c0b710','dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e'] as const;
 export const cloudflareReviews=[
   'dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disable-7faf2589',
   'dashboard-teams-workspace-marketplace-integrations-cloudflare-disable-review-486617fb',

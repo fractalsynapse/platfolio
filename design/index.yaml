@@ -1124,6 +1124,7 @@ workflows:
       - dashboard-teams-workspace-connections-server-ssh-key-rotate-57de9186
       - dashboard-teams-workspace-connections-server-ssh-key-verified-54368c40
       - dashboard-teams-workspace-connections-server-ssh-keys-82aa8b01
+      - dashboard-teams-product-engineering-marketplace-integrations-catalog-41c0b710
       - dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
       - dashboard-teams-product-engineering-marketplace-integrations-cloudflare-enabled-cf8e7188
       - dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disable-7faf2589
@@ -2242,6 +2243,10 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - workspace
+      - account-sign-in
+      - account
+      - installation-recovery
       - registry
       - team
       - app
@@ -2301,6 +2306,11 @@ workflows:
       - dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
       - dashboard-teams-product-engineering-connections-railway-038843e5
       - dashboard-administration-apps-block-removal-6382a258
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
+      - dashboard-administration-recovery-9fed4866
       - dashboard-administration-9a0e9874
       - dashboard-administration-hub-ed3ec7f5
       - dashboard-administration-hub-mail-ec6aeac2
@@ -26477,6 +26487,11 @@ screens:
     evidence:
       - "The team marketplace identifies available listings and retains team context on selection."
     actions:
+      - label: Browse the team integration catalog
+        destination: dashboard-teams-product-engineering-marketplace-integrations-catalog-41c0b710
+        kind: open
+        exactLink: true
+        control: {role: link, name: Integrations, region: content}
       - label: "Inspect plan · Shared Identity 1.3.0 · Production · review"
         destination: dashboard-changes-deploy-shared-identity-130-retained-b7f986e6
         kind: open

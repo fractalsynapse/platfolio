@@ -8,7 +8,7 @@ import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,integrationTabs,teamMarketplace,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
@@ -673,9 +673,12 @@ export function accepted(edge: Edge) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
+    const catalogEntry=edge.action.exactLink && edge.action.destination===integrationTabs[0];
+    if (catalogEntry && (!result || !('visited' in result) || !isDeepStrictEqual(result.visited,[teamMarketplace]) ||
+        edge.action.control?.name!=='Integrations' || hashes[0]===result.destinationAudit?.beforeHashes?.[0])) return false;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
         result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
-        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:
+        !isDeepStrictEqual(result.destinationAudit.matches,catalogEntry?integrationTabs:edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:
           edge.action.supportVisit==='technical'||edge.action.supportVisit==='priority'?
           ['dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9','dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137']:[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {

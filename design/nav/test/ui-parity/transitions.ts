@@ -8,7 +8,7 @@ import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.t
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,integrationTabs,teamMarketplace,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -1739,6 +1739,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
     const integration=catalog.screens[action.destination]?.scenario;
+    if (action.exactLink && action.destination===integrationTabs[0]) {
+      if (world?.scenario!=='private-marketplace' || world.store.teamId!=='product-engineering' ||
+          world.store.pins.length!==6 || world.store.pins.some(p=>p.platformId!=='product-engineering-workbench' ||
+            p.state!=='enabled' || p.revision!==2) ||
+          world.writes.size || world.change || before.pathname!==prefix+catalog.screens[teamMarketplace]?.url ||
+          before.search || await storefront(page,world,path)) throw Error('Unexpected team catalog navigation');
+    }
     if (action.exactLink && (integration==='store-spoke-github-enable' || integration==='store-spoke-railway-enable')) {
       const form=page.locator('main form[method=post]').first();
       const field=form.locator('select[name=platformId]');
@@ -5236,6 +5243,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           id!==expiredGithubViews[build?1:0] ||
           !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.exactLink && id===integrationTabs[0]) {
+      if (source!==teamMarketplace || !isDeepStrictEqual(destinationAudit.matches,integrationTabs))
+        throw Error('Unproven team marketplace catalog entry '+JSON.stringify([source,destinationAudit.matches,destinationAudit.explanation?.[0]]));
+      visited.push(source);
       left.status=right.status='reached';
       reached=true;
     } else if (action.integrationPlan?.startsWith('cloudflare-disable-')) {
