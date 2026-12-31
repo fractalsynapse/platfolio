@@ -2278,15 +2278,27 @@ review showed checkout unavailable and production checkout was still paused.
   `9d2fa17c-e00c-498e-b8f6-3fb345407a06` selected the spoke's empty local Fleet.
   The reconciled Hub rejected the installed Server contribution's exact prior
   schema digest. The regression check reproduced that rejection before adding
-  the verified build and digest to the compatibility policy. The temporary app
-  remains a draft. Recovery with the Hub unavailable and removal remain open.
-  Production checkout remained paused. [Draft preparation](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/7e59c576-b55f-4cfe-bc40-a946029f17eb) · [Fleet access](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/connections/server-runners/access)
+  the verified build and digest to the compatibility policy. Applying a native
+  Server placement and removing a deployed Server environment remain separate
+  checks. The currently deployed removal path for active workloads uses Railway.
+  [Fleet access](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/connections/server-runners/access) · [Compatibility fix](https://github.com/fractalsynapse/platfolio/pull/779)
+- [x] **Recover the paid release with Hub access blocked.** At 8:43 p.m. ET on
+  December 30, cp3 cold-pulled the exact retained Starter Web image above from
+  Fleet's private registry using a 30-minute pull-only key issued for the paid
+  receipt. The Podman test started with an empty image store. The isolated unit
+  could reach neither the staging Hub API nor the Hub registry before or after
+  the pull and launch. An independent host probe confirmed both endpoints
+  answered. The new app process served `/` and `/healthz` with HTTP 200 and
+  reported no database. The test used a disposable runner runtime and verified
+  removal of the container, image store, auth files and isolation unit. The spoke
+  revoked the pull-only key. Platfolio removed the unused draft environment and
+  the temporary app disappeared from Portfolio. The original Starter Web and
+  Shared Identity remained listed. Production checkout remained paused.
+  [Paid receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-60ceb0eb8925bb8d3e) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/3ed925ff-4170-4d9e-b67c-853d96e98763)
 - **Remaining hosted evidence.** Staging has no proposals open for voting, and
   its configured private feedback intake returns 404 following the old spoke's
-  removal. The paid Starter Web listing has one eligible release. Fleet rejected
-  staging the receipt on the existing source-managed app. These conditions leave
-  paid proposal and support spend, successor acquisition, and an actual offline
-  restore from this receipt unverified on staging.
+  removal. The paid Starter Web listing has one eligible release. Paid proposal
+  and support spend and successor acquisition remain unverified on staging.
 
 - [ ] **Immediate priority-credit funding.** From the team menu, purchase 50 credits
   mid-month in the existing Stripe sandbox. Verify $25 due now, the UTC expiry, and
