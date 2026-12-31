@@ -1218,6 +1218,34 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.label==='Verify registry connection') {
+    const path='/dashboard/teams/product-engineering/connections/registry';
+    const base=before.origin+prefix;
+    const form=page.locator('#upstream-registry');
+    if (before.href!==base+path+'?connect=1' || !world || world.scenario!=='access-upstream-new' ||
+        world.installation.id!=='studio' || !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner'))
+      throw Error('Unexpected registry attachment scope');
+    await form.locator('input[name=origin]').fill('https://registry.example');
+    await form.locator('input[name=repository]').fill('workbench/web');
+    await page.locator('input[form=upstream-registry][name=digest]').fill('sha256:'+'5'.repeat(64));
+    await form.locator('input[data-private][type=text]').fill('example-reader');
+    await form.locator('input[data-private][type=password]').fill('synthetic-pull-only');
+    const [arrival]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const post=arrival?.request().redirectedFrom();
+    const data=new URLSearchParams(post?.postData()??'');
+    if (arrival?.status()!==200 || arrival.request().method()!=='GET' || post?.method()!=='POST' || post.url()!==before.href ||
+        post.redirectedFrom() || (await post.response())?.status()!==303 || !data.get('encryptedHandoff')?.startsWith('v1.') ||
+        [...data.values()].some(v=>v.includes('synthetic-pull-only') || v.includes('example-reader')) ||
+        page.url()!==base+'/dashboard/operations/registry-1' ||
+        !await page.getByRole('heading',{name:'Upstream image verified',exact:true}).isVisible())
+      throw Error('Missing registry verification '+JSON.stringify([page.url(),methods,requests]));
+    const link=page.getByRole('link',{name:'Back to container registry',exact:true});
+    const [back]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (back?.status()!==200 || back.request().redirectedFrom() || page.url()!==base+path ||
+        !await page.getByRole('link',{name:'Verify another registry image',exact:true}).isVisible())
+      throw Error('Missing saved registry');
+    return {status:'ambiguous destination',path,requests,methods};
+  }
   const clicked = await control.evaluateHandle((element) => {
     const events: string[] = [String(element.getBoundingClientRect().y)];
     for (const type of ['pointerdown', 'pointerup', 'click'])
@@ -3548,7 +3576,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -4059,7 +4087,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

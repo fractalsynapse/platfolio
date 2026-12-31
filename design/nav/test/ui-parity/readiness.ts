@@ -803,6 +803,21 @@ export function accepted(edge: Edge) {
             trace.filter(t=>t==='GET '+op+' 200  ').length!==(side==='web'?3:6))) return false;
     }
   }
+  if (edge.action.label==='Verify registry connection') {
+    const result=edge.result;
+    const audit=result?.destinationAudit;
+    if (!edge.contracts || !result || !audit || audit.beforeHashes?.length!==2 ||
+        audit.beforeHashes[0]!==audit.beforeHashes[1] || !isDeepStrictEqual(audit.matches,[edge.action.destination])) return false;
+    const read=['GET getRegistry 200  ','GET listRegistryKeys 200  '];
+    for(const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane].filter(op=>!op.startsWith('GET ') || /[Rr]egistry|getOperation/.test(op));
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET','GET']) ||
+          !isDeepStrictEqual(side.requests,[303,200,200]) ||
+          !isDeepStrictEqual(trace,[...read,...read,'POST attachExistingRegistry 202 digest,encryptedHandoff,origin,repository ',
+            'GET getOperation 202  ',...read])) return false;
+    }
+  }
   if (edge.action.label==='Inspect the included registry through Connections') {
     const result=edge.result;
     if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||

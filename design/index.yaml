@@ -15392,6 +15392,10 @@ screens:
     evidence:
       - "The provider endpoint and exact digest are verified together."
     actions:
+      - label: Verify registry connection
+        destination: dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a
+        kind: submit
+        control: {role: button, name: Verify registry connection}
       - label: Container registry
         destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
         kind: open

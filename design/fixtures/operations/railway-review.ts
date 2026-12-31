@@ -30,6 +30,13 @@ export function validAppSecret(state:World,address:Parameters<typeof appSecretPu
   return !!address.requestKey && matchesHandoff(state,appSecretPurpose(address),envelope,'example-app-secret');
 }
 
+export function verifiedRegistrySample(state:World,body:Record<string,string>) {
+  const {origin,repository,digest,encryptedHandoff}=body;
+  return !!encryptedHandoff && origin==='https://registry.example' && repository==='workbench/web' &&
+    digest==='sha256:'+'5'.repeat(64) && matchesHandoff(state,'platfolio-registry:attach',encryptedHandoff,
+      JSON.stringify({origin,repository,digest,username:'example-reader',password:'synthetic-pull-only'}));
+}
+
 function matchesHandoff(state:World,purpose:string,envelope:string,expected:string) {
   const pair=workers.get(state);
   if (!pair || !expected) return false;

@@ -1579,6 +1579,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.expectedHeading,'Prepare secret storage');
       assert.deepEqual(action.control,{role:'button',name:'Verify and save relay'});
     }
+    if (action.label==='Verify registry connection') {
+      assert.equal(s.scenario,'access-upstream-new');
+      assert.equal(screens[action.destination]?.scenario,'access-upstream');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:action.label});
+    }
     if (action.exactLink!==undefined) {
       assert.equal(action.exactLink,true);
       assert.equal(action.kind,'open');

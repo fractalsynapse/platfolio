@@ -1,5 +1,5 @@
 import {stages} from '../scenarios/ssh.ts';
-import { exampleReview, workerPublicKey } from './railway-review.ts';
+import { exampleReview, workerPublicKey, verifiedRegistrySample } from './railway-review.ts';
 import { createHash } from 'node:crypto';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
@@ -184,7 +184,7 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
     case 'provisionIncludedRegistry':case 'attachExistingRegistry': {
       if (!owner) return denied;
       const attach=op==='attachExistingRegistry';
-      if (attach && body.encryptedHandoff!=='example-registry') return conflict;
+      if (attach && (teamId!=='product-engineering' || w.installation.id!=='studio' || !verifiedRegistrySample(w,body))) return conflict;
       if (attach) {
         registry.mode='existing';
         registry.upstream={origin:body.origin!,repository:body.repository!,digest:body.digest!,verifiedAt:time};
