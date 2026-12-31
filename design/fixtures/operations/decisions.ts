@@ -59,6 +59,8 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
     if (id==='prepare-studio-web-review-ci') note=decisionScenarios['job-prepare-studio-web-repository-waiting-for-pr'].note;
     if (id==='publish-field-notes-020') note=decisionScenarios['job-publish-field-notes-020'].note;
   }
+  // Provider verification is complete, but local access still needs an owner.
+  const ownerCheck = state==='verifying' && seed===decisionScenarios['job-update-studio-sandbox-from-spoke-verify-local'];
   const succeeded = state==='succeeded';
   if (succeeded && 'record' in seed && seed.applicationReceipt) note=seed.applicationReceipt;
   const failed = state==='failed' || state==='uncertain';
@@ -70,13 +72,13 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
   observe('platfolio',(change.summary ?? target)+' · '+(id.startsWith('mcp-')?'Deployment assistant · GR-061':'Recorded scope'),'verified');
   if (received) {
     observe('provider',plan.changes[0] ?? changes[0],state==='applying'?'pending':'verified');
-    observe('platfolio',plan.changes[1] ?? changes[1],succeeded || state==='verifying'?'verified':'pending');
+    observe('platfolio',plan.changes[1] ?? changes[1],succeeded || (state==='verifying' && !ownerCheck)?'verified':'pending');
     observe('application',!failed && note || (change.summary && !('record' in seed) ? 'Confirmed · '+change.summary : proof),succeeded?'verified':state==='failed'?'failed':state==='uncertain'?'unknown':'pending');
   }
   const operationId='record' in seed ? seed.operationId ?? id : id;
   const operation:Model['Operation'] = {id:operationId,scope,state,planId:id,action,createdAt:time,evidence,
     blockers:failed ? [{code:'precondition_failed',message:note}] : [],
-    retryable:failed || state==='waiting',cancellable:state==='queued',
+    retryable:failed || state==='waiting' || ownerCheck,cancellable:state==='queued',
     link:{rel:'operation',href:origin+'/dashboard/operations/'+operationId}};
   if (plan.firstAdministratorRequested) operation.firstAdministrator=succeeded?'sent':'pending';
   const dedicatedRemoval = id === 'remove-field-notes-project';
@@ -98,7 +100,7 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
     if (state==='waiting' && seed === decisionScenarios['job-update-studio-sandbox-from-spoke-reauthorize']) {
       operation.workspaceUpdate={phase:'awaiting_railway',reconnectRailway:{
         rel:'reconnect_railway',href:'https://hub.example/dashboard/changes/'+id}};
-    } else if (state==='waiting') {
+    } else if (state==='waiting' || ownerCheck) {
       operation.state='verifying';
       operation.workspaceUpdate={phase:'awaiting_owner_check'};
     } else if (succeeded) {

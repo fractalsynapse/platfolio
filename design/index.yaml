@@ -8429,6 +8429,11 @@ screens:
     evidence:
       - "Workspace backup coverage and restore points. Check the installation and the permission required for the next step."
     actions:
+      - label: Administration
+        destination: dashboard-administration-9a0e9874
+        kind: open
+        inspectRelay: true
+        control: {role: link, name: Administration, menu: Account menu}
       - label: Read the verified Studio backup policy receipt
         destination: dashboard-administration-recovery-backup-saved-d40f6439
         kind: open
@@ -14763,7 +14768,7 @@ screens:
     implementation: interactive
     scenario: job-update-studio-sandbox-from-spoke-verify-local
     url: /dashboard/operations/update-studio-sandbox-from-spoke
-    state: waiting
+    state: verifying
     evidence:
       - "Fractal Studio · Production · update private workspace"
       - "The provider verified the package. Confirm local owner sign-in."
@@ -25518,6 +25523,31 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: "Inspect operation · Fractal Studio · Production · succeeded"
+        destination: dashboard-operations-update-studio-sandbox-from-spoke-complete-2ce97e8b
+        kind: open
+        decisionNotice: job-update-studio-sandbox-from-spoke-complete
+        control: {role: link, name: "Inspect operation · Fractal Studio · Production · succeeded"}
+      - label: "Inspect operation · Fractal Studio · Production · verifying"
+        destination: dashboard-operations-update-studio-sandbox-from-spoke-verify-local-c28c1e2a
+        kind: open
+        decisionNotice: job-update-studio-sandbox-from-spoke-verify-local
+        control: {role: link, name: "Inspect operation · Fractal Studio · Production · verifying"}
+      - label: "Inspect operation · Fractal Studio · Production · waiting"
+        destination: dashboard-operations-update-studio-sandbox-from-spoke-reauthorize-e3363822
+        kind: open
+        decisionNotice: job-update-studio-sandbox-from-spoke-reauthorize
+        control: {role: link, name: "Inspect operation · Fractal Studio · Production · waiting"}
+      - label: "Inspect plan · Fractal Studio · Production · blocked"
+        destination: dashboard-changes-update-studio-sandbox-from-spoke-stale-c1c00892
+        kind: open
+        decisionNotice: review-update-studio-sandbox-from-spoke-stale
+        control: {role: link, name: "Inspect plan · Fractal Studio · Production · blocked"}
+      - label: "Inspect plan · Fractal Studio · Production · blocked"
+        destination: dashboard-changes-update-studio-sandbox-from-spoke-reauthorize-ae216528
+        kind: open
+        decisionNotice: review-update-studio-sandbox-from-spoke-reauthorize
+        control: {role: link, name: "Inspect plan · Fractal Studio · Production · blocked"}
       - label: "Inspect operation · Studio OCI · Registry · verifying"
         destination: dashboard-operations-verify-existing-registry-f6536ab3
         kind: open

@@ -205,3 +205,19 @@ test('Independent recovery keeps the verified inventory and production DNS uncha
     assert.equal(ownerReceipt(w,key),undefined);
   }
 });
+
+test('a local owner check cannot be exchanged for renewed Railway authorization',()=>{
+  const verify='job-update-studio-sandbox-from-spoke-verify-local';
+  const reconnect='job-update-studio-sandbox-from-spoke-reauthorize';
+  for (const key of [verify,reconnect] as const) {
+    const w=world('access-spoke',origin);
+    assert.equal(receiveDecision(w,key),true);
+    assert.equal(receiveDecision(w,key===verify?reconnect:verify),false);
+    const op=w.incidentPlans.get('update-studio-sandbox-from-spoke')!.operation!;
+    assert.equal(op.state,key===verify?'verifying':'waiting');
+    assert.equal(op.workspaceUpdate?.phase,key===verify?'awaiting_owner_check':'awaiting_railway');
+    assert.equal(!!op.workspaceUpdate?.reconnectRailway,key===reconnect);
+    assert.equal(op.retryable,true);
+    assert.equal(w.writes.size,0);
+  }
+});

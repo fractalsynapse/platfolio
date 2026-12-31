@@ -395,7 +395,7 @@ export const decisionScenarios = {
   'job-update-studio-sandbox-from-spoke': example('update-studio-sandbox-from-spoke', 'applying'),
   'job-update-studio-sandbox-from-spoke-complete': example('update-studio-sandbox-from-spoke', 'succeeded', "The installed version and local access match the original request."),
   'job-update-studio-sandbox-from-spoke-reauthorize': example('update-studio-sandbox-from-spoke', 'waiting', "The managing hub needs Railway consent for the saved project."),
-  'job-update-studio-sandbox-from-spoke-verify-local': example('update-studio-sandbox-from-spoke', 'waiting', "The provider verified the package. Confirm local owner sign-in."),
+  'job-update-studio-sandbox-from-spoke-verify-local': example('update-studio-sandbox-from-spoke', 'verifying', "The provider verified the package. Confirm local owner sign-in."),
   'job-update-studio-sandbox-verify-local': example('update-studio-sandbox', 'waiting', "The site and API are ready. Confirm access with the local owner account."),
   'job-verify-dns-proposal-release': example('verify-dns-proposal-release', 'verifying'),
   'job-verify-dns-proposal-release-confirmed': example('verify-dns-proposal-release', 'succeeded', "The production release includes the accepted change. Delivery can now be recorded."),
