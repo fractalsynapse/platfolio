@@ -60,7 +60,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const prior=w.pastPromotions.get(path.planId ?? path.operationId ?? '');
   if (prior && operation!=='getPlan' && operation!=='getOperation')
     return problem(409,'This review was superseded.');
-  const change = prior ?? w.change;
+  const incident=w.incidentPlans.get(path.planId ?? path.operationId ?? '');
+  const change = prior ?? incident ?? w.change;
   const plan = change?.plan;
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
   const job = change?.operation;
@@ -74,10 +75,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   }
   if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
-    if (operation==='getPlan') return ok({...plan,decision:recordedDecision(w)?.decision});
+    if (operation==='getPlan') return ok({...plan,decision:recordedDecision(incident?{...w,change:incident}:w)?.decision});
     if (operation==='getAppReviewRecipient' && w.scenario==='managed')
       return owner.role!=='owner' ? denied : ok(w.appRecords.reviewRecipient ? { address:w.appRecords.reviewRecipient } : {});
-    if (operation==='getOperation') return ok(job && {...job,decisionSubject:w.scenario==='service-backup' && job?.action==='create_checkpoint' ? undefined : recordedDecision(w)?.decisionSubject},202);
+    if (operation==='getOperation') return ok(job && {...job,decisionSubject:w.scenario==='service-backup' && job?.action==='create_checkpoint' ? undefined : recordedDecision(incident?{...w,change:incident}:w)?.decisionSubject},202);
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
     if (operation==='approvePlan' || operation==='applyPlan') {

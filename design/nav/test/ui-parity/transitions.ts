@@ -634,6 +634,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
+  if (action.recoveryAlert) {
+    const {recoveryAlerts}=await import('../../../fixtures/operations/rollback-alert.ts');
+    const [label,path]=recoveryAlerts[action.recoveryAlert];
+    const base=new URL(page.url()).origin+prefix;
+    if (page.url()!==base+'/dashboard/teams/product-engineering/apps/workbench')
+      throw Error('Wrong team application at recovery entry');
+    const message=await page.goto(base+'/fixtures/recovery-alert?event='+action.recoveryAlert,{timeout:5000});
+    const link=page.getByRole('link',{name:label,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid incident notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==base+path)
+      throw Error('Wrong incident record');
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
+  }
   if (action.notification==='saved-platforms') {
     const before=new URL(page.url());
     const base=before.origin+prefix;

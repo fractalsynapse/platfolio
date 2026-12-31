@@ -1,3 +1,4 @@
+import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
 import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
 import {accessNotification} from '../../fixtures/runtime/access-notification.ts';
 import {savedMarketplace} from '../../fixtures/runtime/saved-marketplace.ts';
@@ -85,6 +86,17 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.reporterGrant=new ReporterGrant(site);
     return new Response(null,{status:204});
+  }
+  if (path==='/events/recovery-alert' || path==='/fixtures/recovery-alert') {
+    if (key!==alertSource || run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const write=path.startsWith('/events/');
+    if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
+      return new Response(null,{status:403});
+    const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as RecoveryAlert;
+    if (!Object.hasOwn(recoveryAlerts,event) || !screen.actions?.some(a=>a.recoveryAlert===event))
+      return new Response(null,{status:400});
+    if (write) return new Response(null,{status:receiveRecoveryAlert(run.state,event)?204:409});
+    return recoveryMessage(run.state,event,base);
   }
   if (path==='/fixtures/access-approved' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.accessStep==='notify') || run.operator!==run.state || run.destination)

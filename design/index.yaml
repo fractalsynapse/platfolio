@@ -22516,6 +22516,21 @@ screens:
         destination: dashboard-notifications-9cb0fcfc
         initialInbox: failed-build
         control: {role: link, name: Notifications, region: header}
+      - label: "Inspect the previous production image"
+        kind: open
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40
+        recoveryAlert: previous-image
+        control: {role: link, name: "Inspect the previous production image"}
+      - label: "Inspect the Field Notes schema conflict"
+        kind: open
+        destination: dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba
+        recoveryAlert: incompatible-schema
+        control: {role: link, name: "Inspect the Field Notes schema conflict"}
+      - label: "Review the Field Notes image rollback"
+        kind: open
+        destination: dashboard-changes-rollback-field-notes-021-4b7a9c4f
+        recoveryAlert: compatible-schema
+        control: {role: link, name: "Review the Field Notes image rollback"}
       - label: "Inspect Field Notes staging"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
         kind: open

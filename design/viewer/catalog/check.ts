@@ -8,6 +8,7 @@ import {historyMoves} from './history-migrations.ts';
 import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
+import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
 import {dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
@@ -1587,6 +1588,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'unread-marketplace');
       assert.equal(screens[action.destination]?.url,'/dashboard/notifications?view=unread&event=release_published');
       assert.deepEqual(action.control,{role:'link',name:'Unread',navigation:'Read status'});
+    }
+    if (action.recoveryAlert) {
+      const [label,path,scenario]=recoveryAlerts[action.recoveryAlert];
+      assert.equal(id,alertSource);
+      assert.equal(action.label,label);
+      assert.deepEqual(action.control,{role:'link',name:label});
+      assert.equal(screens[action.destination]?.url,path);
+      assert.equal(screens[action.destination]?.scenario,scenario);
     }
     if (action.healthEvent !== undefined) {
       const path='/dashboard/teams/product-engineering/apps/workbench';

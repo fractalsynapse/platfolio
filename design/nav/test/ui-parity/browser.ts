@@ -1,4 +1,5 @@
 import {accessNotification} from '../../../fixtures/runtime/access-notification.ts';
+import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
 import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {observeZone} from '../../../fixtures/operations/dns-choice.ts';
@@ -612,6 +613,11 @@ async function runCase(
             const message=accessNotification(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
+          if (action?.recoveryAlert && ctx===live && url.href===origin+'/fixtures/recovery-alert?event='+action.recoveryAlert &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=recoveryMessage(run.state,action.recoveryAlert,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
           if (action?.notification==='saved-platforms' && ctx===live && url.href===origin+'/fixtures/saved-platforms' &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=savedMarketplace(run.state,'');
@@ -1164,6 +1170,12 @@ async function runCase(
         const {refundEvent}=await import('../../../fixtures/operations/commerce.ts');
         if (response.status!==204 || !refundEvent(run.state,action.refundObservation))
           throw Error('Customer settlement was not recorded on both sides');
+      }
+      if (action.recoveryAlert) {
+        const event=action.recoveryAlert;
+        const response=await fetch(design+prefix+'/events/recovery-alert',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !receiveRecoveryAlert(run.state,event)) throw Error('Invalid recovery observation '+event);
+        anonymousChecks.push(id,'recovery:'+event);
       }
       if (action.healthEvent) {
         const event=action.healthEvent;

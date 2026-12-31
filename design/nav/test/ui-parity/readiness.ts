@@ -560,6 +560,18 @@ export function accepted(edge: Edge) {
           (!approve && !trace.includes('GET listBindings 200  limit'))) return false;
     }
   }
+  if (edge.action.recoveryAlert) {
+    const result=edge.result;
+    if (!result || !edge.contracts || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-workbench-9c521e1f','recovery:'+edge.action.recoveryAlert]) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (trip.path!==catalog.screens[edge.action.destination]?.url || trip.requests?.join()!=='200,200' ||
+          !('methods' in trip) || trip.methods?.join()!=='GET,GET' || edge.contracts[side].some(line=>!line.startsWith('GET ')))
+        return false;
+    }
+  }
   if (edge.action.notification==='saved-platforms') {
     const result=edge.result;
     if (!edge.contracts || !result || !('visited' in result) ||
