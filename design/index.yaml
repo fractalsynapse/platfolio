@@ -3775,6 +3775,9 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - invitations
+      - team
+      - app
       - workspace
       - installation-recovery
       - team-backups
@@ -3805,7 +3808,15 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -4192,6 +4203,9 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - workspace
+      - invitations
+      - app
       - spoke
       - team
       - environment
@@ -4207,11 +4221,22 @@ workflows:
       - dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
       - studio-sandbox-removed-team-overview
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-consumers-moved-73c7db3d
@@ -4981,6 +5006,9 @@ workflows:
       - public
       - record_policy
     pages:
+      - invitations
+      - app
+      - environment
       - marketplace-listing
       - team
       - workspace
@@ -5049,11 +5077,21 @@ workflows:
       - marketplace-starter-web-releases-0-1-0-0e07c9e2
       - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
       - marketplace-workbench-releases-0-4-0-deploy-7398223c
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
@@ -8411,6 +8449,16 @@ screens:
         kind: open
         ownerObservation: invalid
         control: {role: link, name: Investigate failed verification of the previous Studio restore point}
+      - label: Read the independent owner verification receipt for the latest Studio backup
+        destination: dashboard-administration-recovery-offline-owner-verified-05c5b916
+        kind: open
+        ownerObservation: checked
+        control: {role: link, name: Read the independent owner verification receipt for the latest Studio backup}
+      - label: Inspect the recovered Studio identity and worker before DNS changes
+        destination: dashboard-administration-recovery-offline-cutover-0d2240e8
+        kind: open
+        ownerObservation: cutover
+        control: {role: link, name: Inspect the recovered Studio identity and worker before DNS changes}
       - label: Open the recovery runner challenge for the latest Studio restore point
         destination: dashboard-administration-recovery-offline-owner-verifying-ea86785f
         kind: open

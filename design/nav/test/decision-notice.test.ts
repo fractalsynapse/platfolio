@@ -189,3 +189,19 @@ test('seller notices require the owner, original ledger, exact provider state an
     assert.equal(notifySeller(world('spoke',origin),event),false);
   }
 });
+
+test('Independent recovery keeps the verified inventory and production DNS unchanged',()=>{
+  for (const key of ['checked','cutover'] as const) {
+    const w=world('admin-inventory',origin);
+    const points=structuredClone(w.admin.points);
+    assert.ok(observeOwner(w,key));
+    assert.equal(ownerReceipt(w,key)?.reference,'studio-recovery · 2026-12-26T15:24:00Z · verified');
+    assert.deepEqual(w.admin.points,points);
+    assert.equal(w.writes.size,0);
+    const runner=w.admin.runner!;
+    assert.equal(runner.serving,'studio.example');
+    if (key==='cutover') runner.worker=false;
+    else runner.owner='other';
+    assert.equal(ownerReceipt(w,key),undefined);
+  }
+});
