@@ -197,3 +197,22 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
     }
   }
 }
+
+// Provider evidence arrives after the owner has opened Connections.
+// Preserve resource scope and consumers. Only the observed grant changes.
+export function loseGrant(w:World,event:string) {
+  const team='product-engineering';
+  const github=event==='github';
+  const provider=github?'github':'marketplace';
+  const row=w.access.byTeam.get(team)?.find(c=>c.id===provider);
+  if ((!github && event!=='offline') || w.scenario!=='access-spoke' || w.writes.size ||
+      w.installation.role!=='spoke' || w.installation.id!=='studio' || w.session.installationId!=='studio' ||
+      w.session.subjectId!=='adrian' || !w.teams.some(t=>t.id===team && t.role==='owner') ||
+      row?.teamId!==team || row.integrationId!==provider || row.status!=='verified' ||
+      row.evidence?.result!=='verified' || row.evidence.source!=='provider' ||
+      row.allowedResources?.length!==1 || row.allowedResources[0] !== (github?'platfolio-fixtures/workbench':'Fractal Synapse') ||
+      !row.usedBy?.some(r=>r.installationId==='studio' && r.teamId===team && r.appId===team+'-workbench' && r.environment==='staging')) return false;
+  row.evidence.result='failed';
+  row.status=github?'expired':'revoked';
+  return true;
+}

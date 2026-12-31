@@ -1,4 +1,4 @@
-import {editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
@@ -519,15 +519,21 @@ export function accepted(edge: Edge) {
           edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
-  if (edge.action.exactLink || edge.action.importExpired) {
+  if (edge.action.exactLink || edge.action.grantLoss || edge.action.importExpired) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
         result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
-        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='github'?expiredGithubViews:[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
+      if (edge.action.grantLoss) {
+        const github=edge.action.grantLoss==='github';
+        if (!('visited' in result) || catalog.screens[edge.action.destination]?.scenario!=='access-'+edge.action.grantLoss ||
+            !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-connections-bd106fe5',github?'github:expired':'marketplace:revoked']) ||
+            !edge.contracts[lane].includes('GET getConnection 200  ')) return false;
+      }
       if (edge.action.importExpired && (!('visited' in result) ||
           !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-new-d5ae839b','github:expired']) ||
           !isDeepStrictEqual(edge.contracts[lane].filter(line=>/listConnections|Github/.test(line)),['GET listConnections 200  integrationId']))) return false;

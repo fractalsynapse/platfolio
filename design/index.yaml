@@ -24763,6 +24763,21 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: Inspect the saved Railway workspace connection
+        destination: dashboard-teams-product-engineering-connections-railway-038843e5
+        kind: open
+        exactLink: true
+        control: {role: link, name: Review Railway access, region: content}
+      - label: Verify Marketplace access after provider revocation
+        destination: dashboard-teams-fractalsynapse-connections-marketplace-disconnected-4907ddf8
+        kind: open
+        grantLoss: offline
+        control: {role: link, name: Open marketplace connection, region: content}
+      - label: Inspect expired Workbench repository access
+        destination: dashboard-teams-product-engineering-connections-github-3cbcdd69
+        kind: open
+        grantLoss: github
+        control: {role: link, name: Review GitHub access, region: content}
       - label: "Inspect access · Pull a scoped image from GHCR"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-ghcr-review-dfdc4e02
         kind: open

@@ -1635,6 +1635,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open');
       assert.deepEqual(action.control,{role:'link',name:'Upload a file',region:'content'});
     }
+    if (action.grantLoss!==undefined) {
+      assert.ok(['github','offline'].includes(action.grantLoss));
+      assert.equal(s.scenario,'access-spoke');
+      assert.equal(screens[action.destination]?.scenario,'access-'+action.grantLoss);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:action.grantLoss==='github'?'Review GitHub access':'Open marketplace connection',region:'content'});
+    }
     if (action.importExpired!==undefined) {
       assert.equal(action.importExpired,true);
       assert.equal(s.scenario,'app-choose');

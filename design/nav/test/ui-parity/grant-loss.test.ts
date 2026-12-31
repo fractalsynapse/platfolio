@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {world} from '../../../fixtures/entities/world.ts';
+import {loseGrant} from '../../../fixtures/operations/connections.ts';
+
+test('a provider loss preserves the original Workbench scope and cannot replay or cross installations',()=>{
+  const origin='http://127.0.0.1:4328';
+  for (const event of ['github','offline']) {
+    const w=world('access-spoke',origin);
+    const team='product-engineering';
+    const row=w.access.byTeam.get(team)!.find(r=>r.id===(event==='github'?'github':'marketplace'))!;
+    const saved=structuredClone(row);
+    assert.ok(loseGrant(w,event));
+    assert.deepEqual(row,{...saved,status:event==='github'?'expired':'revoked',evidence:{...saved.evidence,result:'failed'}});
+    assert.ok(!loseGrant(w,event));
+    assert.ok(!loseGrant(world('access-hub',origin),event));
+    const other=world('access-spoke',origin);
+    other.session.installationId='hub';
+    assert.ok(!loseGrant(other,event));
+  }
+});
