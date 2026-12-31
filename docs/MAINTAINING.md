@@ -1651,7 +1651,8 @@ the changed entries again and reconstructs the former presentation in disposable
 browser documents. Every previous fingerprint must match exactly before the
 study writes proposed references and `credit-audit.json` under the output
 directory. Each audit entry identifies the cause, both fingerprints and the
-old and new control profiles. Keep the originals in Git. Applying a reviewed
+old and new control profiles. The [staging change audit](../design/reference/ui-parity/priority-credits-b09a8c42d.json)
+records the 1,500 attributed cells. Keep the originals in Git. Applying a reviewed
 candidate requires a fresh full verification and action comparison. This
 procedure grants no human design acceptance.
 
