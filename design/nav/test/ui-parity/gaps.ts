@@ -120,3 +120,22 @@ export function entryQueue(rows:{workflow:string;reachable:string[];roots:string
   return [...byGroup.values()].sort((a,b)=>b.workflows.length-a.workflows.length ||
     a.targets[0]!.localeCompare(b.targets[0]!));
 }
+
+// Match the exact reference lookup used by the action verifier. Grouping a
+// shared URL cannot confer reachability or authorize a sibling substitution.
+export function referenceSiblings(
+  screens:Record<string,{url?:string;scenario?:string}>,
+  cells:Record<string,{semantics:string}>,
+  targets:string[],
+) {
+  return [...new Set(targets)].map(target=>{
+    const entry=screens[target];
+    if (!entry) throw Error('Missing screen '+target);
+    const atAddress=entry.url?Object.keys(screens).filter(id=>screens[id]!.url===entry.url):[];
+    const signature=(id:string)=>cells[id+'/1440/light']?.semantics;
+    const missing=atAddress.filter(id=>!signature(id));
+    const matches=atAddress.filter(id=>signature(id) && signature(id)===signature(target));
+    const status=!entry.url?'no-address':missing.length?'incomplete':matches.length>1?'ambiguous':'distinct';
+    return {target,scenario:entry.scenario,url:entry.url,status,atAddress,matches,missing};
+  });
+}

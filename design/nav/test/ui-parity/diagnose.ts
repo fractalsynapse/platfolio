@@ -6,7 +6,7 @@ import type {Action} from './transitions.ts';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { entryQueue, matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
+import { referenceSiblings, entryQueue, matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
@@ -21,6 +21,7 @@ const { values } = parseArgs({
     focused: { type: 'string', multiple:true },
     bridges: { type: 'boolean' },
     branches: { type: 'boolean' },
+    siblings: {type:'string'},
     probe: { type:'string' },
     inventory: { type: 'string' },
     actions: { type: 'string' },
@@ -36,6 +37,7 @@ const { values } = parseArgs({
 });
 if(values.probe && (!values.branches || values.paths || values.graphs || existsSync(values.probe)))
   throw Error('Use --branches with a new probe directory');
+if(values.siblings && !values.graphs) throw Error('--siblings requires --graphs');
 if(values.queue && !values.graphs) throw Error('--queue requires --graphs');
 const focused=new Map<string,string>();
 for(const dir of values.focused??[]) {
@@ -212,6 +214,15 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
   }
   if (previous) {
     const queue=entryQueue(pending);
+    if (values.siblings) {
+      const {cells}=JSON.parse(readFileSync('design/ui-approved.json','utf8'));
+      const rows=referenceSiblings(catalog.screens,cells,queue.flatMap(group=>group.targets));
+      writeFileSync(values.siblings,JSON.stringify(rows,null,2)+'\n',{flag:'wx'});
+      console.error('Required entry reference diagnostics · '+JSON.stringify({
+        targets:rows.length,ambiguous:rows.filter(r=>r.status==='ambiguous').length,
+        incomplete:rows.filter(r=>r.status==='incomplete').length,noAddress:rows.filter(r=>r.status==='no-address').length,
+      }));
+    }
     if (values.queue) writeFileSync(values.queue,JSON.stringify(queue,null,2)+'\n',{flag:'wx'});
     console.error('Workflow diagnostics · '+JSON.stringify({...totals,distinctGroups:queue.length,
       groupsWithoutCommonSource:queue.filter(item=>!item.sources.length).length}));

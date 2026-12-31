@@ -1710,6 +1710,11 @@ Use `pnpm run ui:diagnose --actions <complete-action-report> --bridges` to
 find potential missing intermediate screens. Suggestions use captured actions
 that still match the index. Review the task and scope before adding a screen.
 Only a fresh in-workflow check establishes reachability.
+Add `--siblings <new-file.json>` to the graph diagnostic to list every
+required entry's address, candidates, exact approved desktop light semantic
+matches and missing references. Identical presentations require independent
+journey evidence. The inventory does not accept a transition.
+
 Use `pnpm run ui:diagnose --branches --inventory <paired-inventory> --actions <complete-action-report> --probe <new-directory>`
 to click paired local links from reachable screens. The diagnostic groups unique
 arrivals by workflow and separates sibling states sharing an address. Its

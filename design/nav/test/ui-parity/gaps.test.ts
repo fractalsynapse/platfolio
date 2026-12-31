@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchActions, missingChanges, gaps, bridges, entryQueue, leads } from './gaps.ts';
+import { referenceSiblings, matchActions, missingChanges, gaps, bridges, entryQueue, leads } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -73,4 +73,15 @@ test('group only identical missing cycles and intersect their proven workflow so
     {targets:['c'],workflows:['1','3'],sources:[]},
     {targets:['c','d'],workflows:['2'],sources:['team','profile']},
   ]);
+});
+
+test('entry diagnostics distinguish missing references and exact same-address matches',()=>{
+  const screens={a:{scenario:'one',url:'/x'},b:{scenario:'two',url:'/x'},c:{scenario:'three',url:'/y'},d:{scenario:'four'}};
+  const cells=Object.fromEntries(['a','b','c'].map(key=>[key+'/1440/light',{semantics:'same'}]));
+  const rows=referenceSiblings(screens,cells,['a','a','c','d']);
+  assert.deepEqual(rows.map(r=>r.status),['ambiguous','distinct','no-address']);
+  assert.deepEqual(rows[0]!.matches,['a','b']);
+  delete cells['b/1440/light'];
+  assert.equal(referenceSiblings(screens,cells,['a'])[0]!.status,'incomplete');
+  assert.throws(()=>referenceSiblings(screens,cells,['old']));
 });
