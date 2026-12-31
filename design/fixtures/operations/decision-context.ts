@@ -15,6 +15,14 @@ export function planSubject(id: string) {
 // A session keeps its entry bookmark after a blocker clears. The subject
 // follows the service's current plan, not the historical blocked heading.
 export function reviewSubject(screen: string, seed: NonNullable<NonNullable<World['change']>['decision']>) {
+  // An ownership transfer or a changed staging pin can arrive while
+  // another page is open. Attribute the review to the live decision.
+  const redeployReview=seed.id==='mcp-redeploy-studio-web-staging' &&
+    (seed.phase==='member' || seed.phase==='blocked') ?
+    Object.values(catalog.screens).filter(s=>s.page==='review-plan' &&
+      s.url==='/dashboard/changes/'+seed.id &&
+      decisionScenarios[s.scenario as keyof typeof decisionScenarios]===seed) : [];
+  if (redeployReview.length===1) return redeployReview[0]!.title;
   const entry=catalog.screens[screen];
   const initial=decisionScenarios[entry?.scenario as keyof typeof decisionScenarios];
   return initial?.phase==='blocked' && initial.id===seed.id && seed.phase==='review'
@@ -42,7 +50,7 @@ export function recordedDecision(w: World) {
     // from its submit button when arriving from a seller's saved draft.
     subject: change.summary
       ? change.plan.action==='activate_offer' ? planSubject(seed.id) : record.submit
-      : entry?.page === 'review-plan' && !change.approval
+      : (entry?.page === 'review-plan' || (entry && seed.id==='mcp-redeploy-studio-web-staging' && seed.phase==='blocked')) && !change.approval
         ? reviewSubject(context.getStore()!.screen,seed)
         : entry?.page === 'operation' ? planSubject(seed.id) : 'Review change',
     target: change.summary ?? record.target,

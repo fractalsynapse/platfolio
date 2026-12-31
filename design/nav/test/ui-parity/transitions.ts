@@ -1,3 +1,4 @@
+import {notices} from '../../../fixtures/operations/agent-notices.ts';
 import {olderPinReview} from './workspace-plan.ts';
 import {authorizedBinding} from '../../../fixtures/runtime/access-notification.ts';
 import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
@@ -711,6 +712,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         new URL(page.url()).origin+'/sign-in?method=hub&state='+'x'.repeat(43)) throw Error('Invalid hub callback');
     return {status:'ambiguous destination',path,issuerNotice:action.issuerNotice,requests:[mail.status(),response.status()],
       methods:[mail.request().method(),response.request().method()]};
+  }
+  if (action.agentNotice) {
+    const {label,path,source}=notices[action.agentNotice];
+    const base=new URL(page.url()).origin+prefix;
+    const start=catalog.screens[source]!.url;
+    if (page.url()!==base+start) throw Error('Unexpected agent entry');
+    const message=await page.goto(base+'/fixtures/agent-notice?event='+action.agentNotice,{timeout:5000});
+    const link=page.getByRole('link',{name:label,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText('Studio Web · Staging · GR-061',{exact:true}).isVisible() ||
+        !await page.getByText(decisionScenarios[notices[action.agentNotice].scenario].note,{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid agent notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==base+path)
+      throw Error('Wrong agent record');
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
   }
   if (action.recoveryAlert) {
     const {recoveryAlerts}=await import('../../../fixtures/operations/rollback-alert.ts');
@@ -3365,7 +3386,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.exactLink) {
+  if (action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -3876,7 +3897,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

@@ -1,3 +1,4 @@
+import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
 import {accessNotification} from '../../../fixtures/runtime/access-notification.ts';
 import {failNextEnrollment} from '../../../fixtures/operations/setup.ts';
 import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
@@ -622,6 +623,11 @@ async function runCase(
             const message=accessNotification(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
+          if (action?.agentNotice && ctx===live && url.href===origin+'/fixtures/agent-notice?event='+action.agentNotice &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=agentMessage(run.state,action.agentNotice,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
           if (action?.recoveryAlert && ctx===live && url.href===origin+'/fixtures/recovery-alert?event='+action.recoveryAlert &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=recoveryMessage(run.state,action.recoveryAlert,'');
@@ -1187,6 +1193,12 @@ async function runCase(
         const {refundEvent}=await import('../../../fixtures/operations/commerce.ts');
         if (response.status!==204 || !refundEvent(run.state,action.refundObservation))
           throw Error('Customer settlement was not recorded on both sides');
+      }
+      if (action.agentNotice) {
+        const event=action.agentNotice;
+        const response=await fetch(design+prefix+'/events/agent-notice',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !observeAgent(run.state,event)) throw Error('Invalid agent observation '+event);
+        anonymousChecks.push(id,'agent:'+event);
       }
       if (action.recoveryAlert) {
         const event=action.recoveryAlert;

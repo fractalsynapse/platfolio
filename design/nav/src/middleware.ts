@@ -1,3 +1,4 @@
+import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
 import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
 import {accessNotification} from '../../fixtures/runtime/access-notification.ts';
@@ -94,6 +95,17 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.reporterGrant=new ReporterGrant(site);
     return new Response(null,{status:204});
+  }
+  if (path==='/events/agent-notice' || path==='/fixtures/agent-notice') {
+    if (run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const write=path.startsWith('/events/');
+    if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
+      return new Response(null,{status:403});
+    const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as AgentNotice;
+    if (!Object.hasOwn(notices,event) || key!==notices[event].source || !screen.actions?.some(a=>a.agentNotice===event))
+      return new Response(null,{status:400});
+    if (write) return new Response(null,{status:observeAgent(run.state,event)?204:409});
+    return agentMessage(run.state,event,base);
   }
   if (path==='/events/recovery-alert' || path==='/fixtures/recovery-alert') {
     if (run.operator!==run.state || run.destination) return new Response(null,{status:409});

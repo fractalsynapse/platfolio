@@ -9589,6 +9589,7 @@ screens:
         destination: dashboard-changes-mcp-redeploy-studio-web-staging-approved-0e3c7ca2
         kind: submit
         agentStep: approve
+      - {"label": "Inspect the pending request after ownership transfer", "agentNotice": "member", "destination": "dashboard-changes-mcp-redeploy-studio-web-staging-member-65e775c6", "kind": "open", "control": {"role": "link", "name": "Inspect the pending request after ownership transfer"}}
     references:
       compact-dark: dashboard/changes/mcp-redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/mcp-redeploy-studio-web-staging/compact-light.webp
@@ -12511,6 +12512,8 @@ screens:
         kind: open
         control: {"role":"link","name":"View plan"}
         expectedHeading: "Review the exact pinned redeploy and the requesting grant"
+      - {"label": "Inspect the staging Activity receipt", "agentNotice": "activity", "destination": "dashboard-operations-mcp-redeploy-studio-web-staging-from-activity-272b3457", "kind": "open", "control": {"role": "link", "name": "Inspect the staging Activity receipt"}}
+      - {"label": "Compare the MCP operation references", "agentNotice": "references", "destination": "dashboard-operations-mcp-redeploy-studio-web-staging-mcp-references-7ec00030", "kind": "open", "control": {"role": "link", "name": "Compare the MCP operation references"}}
     references:
       compact-dark: dashboard/operations/mcp-redeploy-studio-web-staging/verified/compact-dark.webp
       compact-light: dashboard/operations/mcp-redeploy-studio-web-staging/verified/compact-light.webp
@@ -21146,6 +21149,7 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
         control: {"role":"link","name":"Overview"}
+      - {"label": "Review the staging pin conflict", "agentNotice": "stale", "destination": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871", "kind": "open", "control": {"role": "link", "name": "Review the staging pin conflict"}}
     references:
       compact-dark: dashboard/teams/product-engineering/activity/studio-web-staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/activity/studio-web-staging/compact-light.webp
@@ -24225,6 +24229,16 @@ screens:
         previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
         kind: open
         control: {"role":"link","name":"Field Notes 0.2.1"}
+      - label: Shared Identity 1.3.0
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-retained-60b45164
+        kind: open
+        exactLink: true
+        control: {role: link, name: Shared Identity 1.3.0}
+      - label: Workbench 0.4.0
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
+        kind: open
+        exactLink: true
+        control: {role: link, name: Workbench 0.4.0}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/compact-light.webp
