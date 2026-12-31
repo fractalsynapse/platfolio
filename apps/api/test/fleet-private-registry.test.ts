@@ -315,6 +315,14 @@ test('a Compose app with an existing private image updates the existing staging 
   assert.deepEqual(removal.body.blockers, []);
   assert.ok(removal.body.serverFabricPlacement);
   assert.match(removal.body.changes.join(' '), /Remove hostname/);
+  for (const [operation, status] of [['planEnvironmentChange', 201], ['getPlan', 200]] as const) {
+    const checked = validateResponse(contract.api, operation, status, removal.body);
+    assert.ok(checked.ok, checked.errors.join('\n'));
+  }
+  const placement = removal.body.serverFabricPlacement;
+  assert.equal(validateResponse(contract.api, 'getPlan', 200, {
+    ...removal.body, serverFabricPlacement: { ...placement, subject: { kind: 'workspace', operation: 'launch' } },
+  }).ok, false);
   removalId = removal.body.id;
   assert.equal(removalSubmissions, 0);
   const removalApproval = randomUUID();

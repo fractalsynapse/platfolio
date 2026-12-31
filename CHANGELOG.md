@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Return valid Server Fleet removal reviews for running apps acquired from a private registry (#288).
+
 - Let private workspace owners permanently remove a reviewed Server Fleet app environment and verify that its local data, route, and Fleet reservation are gone (#288).
 
 - Give tagged Release verification the same 90-minute budget as Production CI (#288).

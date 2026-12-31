@@ -7200,7 +7200,7 @@ export interface components {
             servicePlanDigest: components["schemas"]["Digest"];
             /** @description Exact fleet-owner integration bundle digest. */
             integrationDigest: components["schemas"]["Digest"];
-            /** @description Exact active spoke integration bundle digest when an app execution profile is selected. */
+            /** @description Exact active spoke integration bundle digest for the reviewed execution profile or the removal of an existing app placement. */
             consumerIntegrationDigest?: components["schemas"]["Digest"];
             appExecutionProfile?: components["schemas"]["ServerFleetAppExecutionProfile"];
             serviceNames: components["schemas"]["Slug"][];
@@ -7212,7 +7212,7 @@ export interface components {
                 capacity?: components["schemas"]["ServerRunnerObservedCapacity"];
                 blocker?: components["schemas"]["Issue"];
             }[];
-        } & (unknown & unknown);
+        } & unknown;
         /** @description Offer execute only to eligible reviewed bindings. A reconcile offer is visible only to the original placement after a started lease became uncertain. */
         ServerFabricOffer: {
             id: components["schemas"]["Id"];
