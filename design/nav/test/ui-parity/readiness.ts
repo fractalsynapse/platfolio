@@ -206,6 +206,20 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.supportConsent) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      const get='GET getSupportAgent 200  ';
+      if (!('consent' in trip) || trip.consent!==edge.action.supportConsent ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          trip.methods.join()!=='POST,GET,GET' || trip.requests.join()!=='303,200,200' ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('getSupportAgent')),
+            [get,get,'POST authorizeSupportAgent 200 continuation ',get,get])) return false;
+    }
+  }
   if (edge.action.recoveryLink) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts ||

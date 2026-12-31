@@ -37,6 +37,7 @@ const study=pending?{
 }:ids.length===commerce.length?{
   base:'69ae3489f',reason:'Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.',
 }:new Map([
+  ['support-worker-reconnected',{base:'408394f35',reason:'Reconnect through explicit account consent and retain the expired authorization observation after the worker is ready.'}],
   ['studio-sandbox-previous-review',{base:'46f0c700d',reason:'Review the actual 0.1.2 target from installed 0.1.3 and leave without approval.'}],
   ['fractal-first-integration-submit',{base:'bb5906158',reason:'Opening the first submission retains the empty publisher history in both applications.'}],
   ['starter-web-production-add-domain',{base:'8611e253c',reason:'The add-domain link retains Starter Web production and its verified DNS records.'}],
@@ -60,6 +61,15 @@ for (const id of ids) {
   assert.equal(matching.length,1);
   const edge=rows[matching[0]!];
   assert.equal(edge.action.label,label);
+  if (id==='support-worker-reconnected') {
+    assert.equal(edge.action.supportConsent,'reconnect');
+    for (const side of ['web','design']) {
+      assert.equal(edge.result[side].consent,'reconnect');
+      assert.deepEqual(edge.result[side].requests,[303,200,200]);
+      assert.deepEqual(edge.contracts[side].filter((op:string)=>!op.startsWith('GET ')),
+        ['POST authorizeSupportAgent 200 continuation ']);
+    }
+  }
   if (scheduled) {
     assert.equal(move.previous.label,'Continue to Stripe');
     assert.equal(edge.action.scheduledReview,'plan');

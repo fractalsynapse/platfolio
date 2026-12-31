@@ -5118,6 +5118,7 @@ workflows:
       - dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
       - dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-priority-unavailable-3a7b65b7
       - dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95
+      - support-worker-reconnected
       - dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e
       - dashboard-teams-fractalsynapse-support-platfolio-agent-f06b81be
       - dashboard-teams-fractalsynapse-support-platfolio-agent-configure-9aeed1a2
@@ -18635,6 +18636,23 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/light.webp
+  support-worker-reconnected:
+    page: support-agent
+    title: Support worker reconnected after expiration
+    review: draft
+    implementation: interactive
+    scenario: triage-reconnected
+    url: /dashboard/teams/fractalsynapse/support/platfolio/agent
+    state: reconnected
+    evidence:
+      - "The worker is ready and the expired authorization observation remains under Available sources and actions."
+    actions:
+      - label: Feedback
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
+        expectedState: supportQueue
+        control: {role: link, name: Feedback}
+    references: {}
   dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95:
     parity: { journey: support, region: content, reason: Open the relevant support task or prepare the review draft }
     page: support-agent
@@ -18648,7 +18666,9 @@ screens:
       - "The worker must reconnect before taking another job."
     actions:
       - label: "Connect support account"
-        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e
+        previousDestination: dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e
+        destination: support-worker-reconnected
+        supportConsent: reconnect
         kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/auth-expired/compact-dark.webp
@@ -18670,7 +18690,7 @@ screens:
       - label: "Authorize"
         destination: dashboard-teams-fractalsynapse-support-platfolio-agent-f06b81be
         kind: open
-        control: {"role":"link","name":"Agent"}
+        supportConsent: first
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/awaiting-auth/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/awaiting-auth/compact-light.webp

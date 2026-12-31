@@ -49,6 +49,10 @@ export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>
     previous:{label:'Publishing',kind:'open',destination:'dashboard-teams-product-engineering-publishing-d39e0da2'},
     destination:'marketplace-field-notes-releases-0-2-1-70d097eb',
   }],
+  ['dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95/Connect support account',{
+    previous:{label:'Connect support account',kind:'submit',destination:'dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e'},
+    destination:'support-worker-reconnected',
+  }],
 ]);
 
 // A second read-only recovery path from the same failed upload, independent

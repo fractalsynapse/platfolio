@@ -190,7 +190,8 @@ for (const [key,{previous,destination}] of teamScopeMoves) {
     },key);
     continue;
   }
-  const extra=destination==='northstar-domain-proposal'?{shortlistLink:true,control:{role:'link',name:previous.label}}:
+  const extra=destination==='support-worker-reconnected'?{supportConsent:'reconnect'}:
+    destination==='northstar-domain-proposal'?{shortlistLink:true,control:{role:'link',name:previous.label}}:
     destination==='studio-marketplace-approved'?{pairingApproval:true,control:{role:'button',name:previous.label}}:
     destination==='restore-comparison-delivered'?{control:{role:'link',name:'Compare backups before restoring'}}:{};
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
@@ -448,6 +449,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'browse-releases');
       assert.equal(screens[action.destination]?.url,s.url+'?view=platforms');
       assert.deepEqual(action.control,{role:'link',name:'Open saved Platforms view'});
+    }
+    if (action.supportConsent || s.scenario==='triage-authorize') {
+      const reconnect=s.scenario==='triage-expired';
+      assert.equal(action.supportConsent,reconnect?'reconnect':'first');
+      assert.equal(s.scenario,reconnect?'triage-expired':'triage-authorize');
+      assert.equal(screens[action.destination]?.scenario,reconnect?'triage-reconnected':'triage-status');
+      assert.equal(action.label,reconnect?'Connect support account':'Authorize');
+      assert.equal(action.kind,reconnect?'submit':'open');
+      assert.equal(action.control,undefined);
     }
     if (action.dnsChoice) {
       const [name,,,next]=choices[action.dnsChoice];

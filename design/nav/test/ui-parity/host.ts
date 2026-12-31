@@ -17,6 +17,7 @@ export async function lane() {
   let simulated = false;
   let interaction = false;
   let providerChoice=false;
+  let workerConsent=false;
   let injected = false;
   let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
   let revoked = false;
@@ -110,6 +111,7 @@ export async function lane() {
         response.writeHead(303,{location:origin+'/dashboard/teams/'+encodeURIComponent(order.teamId)+'/orders/'+order.id}).end();
         return;
       }
+      if (workerConsent && request.method==='POST' && request.url==='/inputs') return json({});
       if (providerChoice && request.method==='POST') {
         if (request.url==='/inputs') return json({});
         if (interaction && request.url==='/dns-choice') {
@@ -219,10 +221,13 @@ export async function lane() {
       mode: 'entry' | 'controls' | 'inputs' | 'journey' = 'entry',
       inbox?:import('../../../fixtures/entities/world.ts').InitialInbox,
       dnsAction=false,
+      supportAction=false,
     ) {
       interaction = false;
       simulated = mode !== 'entry';
       prepared = false;
+      workerConsent=supportAction && path==='/dashboard/teams/fractalsynapse/support/platfolio/agent' &&
+        (scenario==='triage-authorize' || scenario==='triage-expired');
       providerChoice=dnsAction && path===dnsPath;
       injected = mode === 'inputs';
       if (run) reset(run.id);
@@ -232,12 +237,12 @@ export async function lane() {
           ? 'spoke'
           : 'hub';
       const enabled = integrationMarketplace(scenario);
-      const key = role + String(enabled) + String(injected)+String(providerChoice);
+      const key = role + String(enabled) + String(injected)+String(providerChoice)+String(workerConsent);
       if (!servers.has(key))
         servers.set(
           key,
           await start(
-            injected || providerChoice ? 'test-results/ui-state-web/server/entry.mjs' : 'apps/web/dist/server/entry.mjs',
+            injected || providerChoice || workerConsent ? 'test-results/ui-state-web/server/entry.mjs' : 'apps/web/dist/server/entry.mjs',
             url,
             '/status',
             role,

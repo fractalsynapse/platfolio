@@ -11,6 +11,8 @@ import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { advanceCheckpoint } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
+import {supportConsent} from '../../../fixtures/operations/triage.ts';
+import {agentPath,consentPath} from './support-consent.ts';
 import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fixtures/entities/world.ts';
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
@@ -469,7 +471,7 @@ async function runCase(
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
   const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
-    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice);
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice,!!action?.supportConsent);
   if (replay) {
     record.notes.push(
       inputs
@@ -567,6 +569,15 @@ async function runCase(
         });
         await ctx.route('**/*', async (route) => {
           const url = new URL(route.request().url());
+          if (action?.supportConsent && ctx===live && url.href===origin+consentPath && route.request().isNavigationRequest()) {
+            const request=route.request();
+            if (request.method()==='GET' && supportConsent(run.state))
+              return route.fulfill({status:200,contentType:'text/html',body:'<h1>Authorize support worker</h1><p>This local handoff only permits reading reports and writing drafts.</p><form method="post"><button name="next" value="authorize">Authorize</button></form>'});
+            if (request.method()==='POST' && request.headers().origin===origin &&
+                request.postData()==='next=authorize' && supportConsent(run.state,true))
+              return route.fulfill({status:303,headers:{location:origin+agentPath}});
+            return route.fulfill({status:403});
+          }
           if (action?.addressMail && ctx===live && url.origin===origin && !url.search &&
               ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
               route.request().method()==='GET' && route.request().isNavigationRequest()) {

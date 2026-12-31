@@ -26976,6 +26976,30 @@
     "fractal-pending-renewal/360/dark": {
       "pixels": "81e78cb61937d5ff6a1eeee736429c8520500aa1b1db6a4d7d10ea3a05846646",
       "semantics": "3798f0ee82f0b37d0e92561f641c9997c9b1c9e199d42a336e0742bcb6b7f622"
+    },
+    "support-worker-reconnected/1440/light": {
+      "pixels": "ba28389d6bb413f65d13e3a270cb17853df0d6ecbb3f606806778e4eca38ad98",
+      "semantics": "937bd7aba4b850b682827cf71553d1be03814f792ce6e089f7e2c520d8614293"
+    },
+    "support-worker-reconnected/1440/dark": {
+      "pixels": "73cfaec2c2448f9ffeb7f498d34b48108fc5229b187b7d36ea209b51f0e52f91",
+      "semantics": "3d6ba0625cdd545ce1cfc31c08bc71c148697fc7d7493279c6f07a9dfbf84810"
+    },
+    "support-worker-reconnected/768/light": {
+      "pixels": "fc7abb7501d45a29beeb2621408645cd654c04dfcb6f0de8c56779195817c02f",
+      "semantics": "e779afd8200ae8a7338034f0c24af0befd3ddefff62917a6c6dd9e7d274553dd"
+    },
+    "support-worker-reconnected/768/dark": {
+      "pixels": "d865de85354563c2a91888bd708e9b35edc2ec35d45b751db8ac66397ebd23c3",
+      "semantics": "d4f7039438946a041be2d711d5ad5b0e445265de55a9a7a0c94207806bda7e4b"
+    },
+    "support-worker-reconnected/360/light": {
+      "pixels": "bba4333a9763cb53fc98e74eba6937d067d28248915a8d0dc7ab749f72eb01d8",
+      "semantics": "a4691935e453619b0c7aab8f0a482a45da0f3b022f9a6bc0e6d1fccf89df6833"
+    },
+    "support-worker-reconnected/360/dark": {
+      "pixels": "f18d12b9eccb6c968ead28ee86b89e5ad7b033d19b7f26da838f70bf717ae38f",
+      "semantics": "5dd5ed2cd56152cc1e7f1200dc629971b0c2b5f4ffb921d616b9b48afa666469"
     }
   },
   "semanticRevisions": [
@@ -27733,6 +27757,13 @@
       "reason": "Preserve pending payment on the Fractal Synapse 50-credit review without entering Harbor Studio checkout.",
       "screens": [
         "fractal-pending-renewal"
+      ]
+    },
+    {
+      "revision": "408394f35f936068b7789f929ca21f5ae6cd06f5",
+      "reason": "Reconnect through explicit account consent and retain the expired authorization observation after the worker is ready.",
+      "screens": [
+        "support-worker-reconnected"
       ]
     }
   ]

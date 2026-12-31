@@ -63916,6 +63916,12 @@
     "fractal-pending-renewal/768/light": 19,
     "fractal-pending-renewal/768/dark": 19,
     "fractal-pending-renewal/360/light": 20,
-    "fractal-pending-renewal/360/dark": 20
+    "fractal-pending-renewal/360/dark": 20,
+    "support-worker-reconnected/1440/light": 547,
+    "support-worker-reconnected/1440/dark": 547,
+    "support-worker-reconnected/768/light": 548,
+    "support-worker-reconnected/768/dark": 548,
+    "support-worker-reconnected/360/light": 549,
+    "support-worker-reconnected/360/dark": 549
   }
 }

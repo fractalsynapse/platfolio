@@ -360,6 +360,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         world.change?.operation?.state!=='uncertain') throw Error('Wrong fee-pending receipt');
     return {status:'refund received',path:new URL(before).pathname.slice(prefix.length),requests:[200],methods:['GET']};
   }
+  if (action.supportConsent) {
+    const {consentJourney}=await import('./support-consent.ts');
+    return {...await consentJourney(page,prefix,action.supportConsent)};
+  }
   if (action.retainRecord==='hostname') {
     const path='/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains';
     const address=new URL(page.url());
