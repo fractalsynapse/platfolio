@@ -464,7 +464,7 @@ export function mountReview(
       chain.value = String(index);
       chain.onchange = () => {
         target = targets[Number(chain.value)];
-        if (target) picker.locate(target, false);
+        if (target) picker.highlight(Number(chain.value));
         warn();
       };
       fields.prepend(field('Selected element', chain));

@@ -169,6 +169,47 @@ try {
     await expect(create).toBeVisible();
     const teamName = preview.locator('[data-review-id="team.name"]');
     await teamName.fill('Private test input');
+    // The upper panel wins hit testing even over an inaccessible background frame.
+    await teamName.evaluate((input) => {
+      const host = input.ownerDocument.createElement('section');
+      host.id = 'stack-test';
+      host.setAttribute('role', 'region');
+      host.tabIndex = -1;
+      host.style.cssText =
+        'position:fixed;inset:20px auto auto 20px;width:260px;height:160px;z-index:9999;isolation:isolate';
+      host.innerHTML =
+        '<article data-review-id="inner-panel" style="position:absolute;z-index:5;left:30px;top:40px;width:130px;height:65px;background:white">Details</article>' +
+        '<iframe sandbox="" title="Background" srcdoc="<p>Behind</p>" style="position:absolute;inset:0;z-index:1;width:100%;height:100%"></iframe>';
+      input.ownerDocument.body.append(host);
+    });
+    const panel = preview.locator('[data-review-id="inner-panel"]');
+    const outline = page.locator('#design-outline');
+    await dock.getByRole('button', { name: 'Select element' }).click();
+    await panel.hover();
+    await expect(outline).toHaveAttribute('data-label', 'article · inner-panel');
+    const measured = await panel.boundingBox();
+    assert.ok(measured);
+    const highlighted = await outline.boundingBox();
+    assert.ok(highlighted);
+    for (const k of ['x', 'y', 'width', 'height'] as const)
+      assert.ok(Math.abs(highlighted[k] - measured[k]) < 1, 'Highlight ' + k);
+    await panel.click();
+    const choice = page.getByLabel('Selected element');
+    await expect(choice.locator('option:checked')).toContainText('inner-panel');
+    await choice.selectOption('1');
+    await expect(outline).toHaveAttribute('data-label', /^region · /);
+    await choice.selectOption('0');
+    await expect(outline).toHaveAttribute('data-label', 'article · inner-panel');
+    await page.keyboard.press('Escape');
+    await preview.locator('#stack-test iframe').evaluate((el) => el.remove());
+    await page.keyboard.down('Control');
+    await panel.hover({ position: { x: 10, y: 10 } });
+    await expect(outline).toHaveAttribute('data-label', 'article · inner-panel');
+    await panel.click();
+    await page.keyboard.up('Control');
+    await expect(choice.locator('option:checked')).toContainText('inner-panel');
+    await page.keyboard.press('Escape');
+    await preview.locator('#stack-test').evaluate((el) => el.remove());
     // Same-origin nested documents, checkboxes and icons.
     await teamName.evaluate((el) => {
       const section = document.createElement('section');

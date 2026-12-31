@@ -1,6 +1,17 @@
 import type { Target } from '../review.ts';
 
-const interactive = 'a[href],button,input,textarea,select,summary,label,[role],[tabindex],[contenteditable]';
+// Group decorative descendants into actual controls. A focusable container,
+// region or dialog must never absorb the pointer target inside it.
+const control =
+  'a[href],button,input,textarea,select,summary,label,[contenteditable=true],' +
+  ['button', 'link', 'checkbox', 'menuitem', 'radio', 'switch', 'tab', 'option']
+    .map((role) => '[role="' + role + '"]')
+    .join(',');
+function preferred(el: Element) {
+  return el.closest(control + ',[data-review-id],[data-review-component],[data-region]')?.matches(control)
+    ? el.closest(control)!
+    : el;
+}
 const safe = (s: string | null | undefined) =>
   s && /^[\w.:-]{1,160}$/.test(s) && !/[a-f\d]{16}|\d{8}/i.test(s) ? s : '';
 function path(el: Element) {
@@ -71,6 +82,7 @@ export function inspector(
     pressed = false,
     fixed = false;
   let anchor: Element | undefined;
+  let selection: Element[] = [];
   const overlay = document.createElement('div');
   overlay.id = 'design-outline';
   overlay.hidden = true;
@@ -94,13 +106,23 @@ export function inspector(
     }
   }
   function boundary(e: MouseEvent) {
-    for (const child of blocked.keys()) {
-      if (child.ownerDocument !== e.view?.document) continue;
-      const b = child.getBoundingClientRect();
-      if (e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom)
-        return child;
+    const doc = (e.target as Element).ownerDocument;
+    const overlapping = [];
+    for (const [child, value] of blocked) {
+      if (child.ownerDocument !== doc) continue;
+      const r = child.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) {
+        overlapping.push(child);
+        child.style.pointerEvents = value;
+      }
     }
-    return e.target as Element;
+    try {
+      // Browser hit testing respects stacking contexts, clipping, transforms
+      // and top-layer dialogs. A frame's bounding box alone proves none of these.
+      return doc.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element);
+    } finally {
+      for (const child of overlapping) child.style.pointerEvents = 'none';
+    }
   }
   // Keep annotations outside the compared document. Clip them to each
   // nested viewport before transforming coordinates into the viewer.
@@ -182,6 +204,7 @@ export function inspector(
     release();
     mode = pressed = fixed = false;
     anchor = undefined;
+    selection = [];
     draw();
   }
   function select(el: Element) {
@@ -192,10 +215,8 @@ export function inspector(
     release();
     mode = pressed = false;
     fixed = true;
-    const i = Math.max(
-      0,
-      chain.findIndex((n) => n.matches(interactive)),
-    );
+    selection = chain;
+    const i = Math.max(0, chain.indexOf(preferred(el)));
     mark(chain[i]!);
     choose(chain.map(describe), i);
   }
@@ -248,7 +269,7 @@ export function inspector(
           return;
         }
         const el = boundary(e);
-        if (el?.closest) mark(el.closest(interactive) ?? el);
+        mark(preferred(el));
       },
       true,
     );
@@ -377,6 +398,11 @@ export function inspector(
     pins,
     clear,
     locate,
+    highlight(index: number) {
+      const target = selection[index];
+      if (target?.isConnected) mark(target);
+      else clear();
+    },
     overlay,
     start() {
       clear();
