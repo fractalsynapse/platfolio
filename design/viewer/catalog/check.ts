@@ -1,4 +1,4 @@
-import {ballotMail} from '../../fixtures/runtime/ballot-mail.ts';
+import {ownerLink,ballotMail} from '../../fixtures/runtime/ballot-mail.ts';
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
 import {outcomes} from '../../fixtures/operations/report-settlement.ts';
 import {blockedBuild,domainVisits,editionLinks,uploadTargets} from './index.ts';
@@ -1996,7 +1996,7 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.ballotMail!==undefined) {
     const {scenario,destination,label,path}=ballotMail[action.ballotMail];
-    assert.equal(id,'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8');
+    assert.equal(id,ownerLink(action.ballotMail)?'dashboard-ee4d911e':'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8');
     assert.equal(action.destination,destination);
     assert.equal(screens[destination]?.scenario,scenario);
     assert.equal(screens[destination]?.url,path);

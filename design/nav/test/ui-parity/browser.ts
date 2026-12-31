@@ -1,4 +1,4 @@
-import {teamPriorities,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
+import {teamPriorities,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
@@ -1487,13 +1487,14 @@ async function runCase(
         const kind=action.ballotMail;
         if (!signedIn || !spoke.signedIn) throw Error('Expected two local ballot sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (page.url()!==base+teamPriorities || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
+          if (ownerLink(kind) ? page.url()!==base+'/dashboard' || await page.getByText(ownerLedger(kind).name,{exact:true}).count()>0 :
+              page.url()!==base+teamPriorities || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
             throw Error('Missing owner ballot');
           const mail=await page.goto(base+'/fixtures/ballot-mail/'+kind,{waitUntil:'load'});
           const link=page.getByRole('link',{name:ballotMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:'Harbor Studio · Platfolio priorities',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:ownerLedger(kind).name+' · Platfolio priorities',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+ballotMail[kind].path)
             throw Error('Invalid ballot notification on '+side);
           anonymousChecks.push(side+':ballot:'+kind);

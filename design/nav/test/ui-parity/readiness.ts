@@ -1,4 +1,4 @@
-import {ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
@@ -1221,9 +1221,9 @@ export function accepted(edge: Edge) {
       const side=result[lane], trace=contracts[lane];
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-          trace.filter(t=>t==='GET getTeamBallot 200  ').length!==2 ||
+          trace.filter(t=>t==='GET getTeamBallot 200  ').length!==(ownerLink(kind)?1:2) ||
           !trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 ')) ||
-          !trace.some(t=>t==='GET getProposal 200  ')) return false;
+          (ownerLink(kind)?!trace.includes('GET resolveTeam 200  '):!trace.some(t=>t==='GET getProposal 200  '))) return false;
     }
   }
   if (edge.action.publisherMail) {

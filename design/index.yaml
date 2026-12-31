@@ -5467,6 +5467,7 @@ workflows:
       - record_policy
       - signed_in
     pages:
+      - team-proposal-priorities
       - subscriptions
       - order
       - contributors
@@ -5480,6 +5481,7 @@ workflows:
     entry: dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
     screens:
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
       - dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
       - dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb
       - fractal-credits-25
@@ -5808,6 +5810,7 @@ workflows:
       - signed_in
       - reporter
     pages:
+      - team-proposal-priorities
       - feedback-credit-review
       - proposals
       - team-proposals
@@ -5832,6 +5835,7 @@ workflows:
     entry: proposals-e9ed4fb3
     screens:
       - proposals-e9ed4fb3
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
       - home-c14cecec
       - marketplace-214020aa
       - marketplace-field-notes-9cb3a33f
@@ -11629,6 +11633,21 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Open the free Northstar Studio owner ballot
+        kind: open
+        ballotMail: north
+        control: {role: link, name: Open the free Northstar Studio owner ballot}
+        destination: dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa
+      - label: Inspect the original Harbor Studio ballot before funding proposals
+        kind: open
+        ballotMail: first
+        control: {role: link, name: Inspect the original Harbor Studio ballot before funding proposals}
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-first-use-77d6ddfa
+      - label: Open the Harbor Studio owner shortlist
+        kind: open
+        ballotMail: harbor
+        control: {role: link, name: Open the Harbor Studio owner shortlist}
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
       - label: Inspect verified restore points
         destination: dashboard-administration-recovery-9fed4866
         kind: open

@@ -4,6 +4,12 @@ import {guided,alerts} from '../entities/priorities.ts';
 export const teamPriorities='/dashboard/teams/harbor-studio/projects/platfolio/priorities';
 const guide='/proposals/guided-custom-domains?ballot=';
 export const ballotMail={
+  harbor:{scenario:'priorities-compare',path:teamPriorities,label:'Open the Harbor Studio owner shortlist',
+    destination:'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8'},
+  first:{scenario:'priorities-empty',path:teamPriorities,label:'Inspect the original Harbor Studio ballot before funding proposals',
+    destination:'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-first-use-77d6ddfa'},
+  north:{scenario:'priorities-northstar',path:teamPriorities.replace('harbor-studio','northstar-studio'),label:'Open the free Northstar Studio owner ballot',
+    destination:'dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa'},
   'personal-review':{scenario:'priorities-personal-review',path:guide+'personal-review',label:'Open the archived personal review link',
     destination:'proposals-guided-custom-domains-personal-review-a1f1fe8a'},
   'personal-saved':{scenario:'priorities-personal-saved',path:guide+'personal-saved',label:'Inspect the historical personal ballot receipt',
@@ -21,29 +27,50 @@ export const ballotMail={
 } as const;
 export type BallotMail=keyof typeof ballotMail;
 
+export function ownerLink(kind:BallotMail) {
+  return kind==='harbor' || kind==='first' || kind==='north';
+}
+export function ownerLedger(kind:BallotMail) {
+  const empty=kind==='first',north=kind==='north';
+  const name=north?'Northstar Studio':'Harbor Studio';
+  const team=north?'northstar-studio':'harbor-studio';
+  const guide=north?2:empty?0:5,alert=north?1:empty?0:4;
+  const paid=north?0:50;
+  const allocated=guide+alert;
+  const usable=100+paid-allocated;
+  const summary='December 2026 · Domain guide '+guide+' · Expiry alerts '+alert+' · Available '+usable;
+  return {name,team,guide,alert,paid,allocated,usable,summary};
+}
+
 // Old personal links are evidence of closed ballots. None of the links grants
 // eligibility or applies a draft to the current team.
 export function ballotMessage(source:World,target:World,event:BallotMail,base:string) {
   const reject=()=>new Response(null,{status:409});
-  if (!Object.hasOwn(ballotMail,event) || source.scenario!=='priorities-compare' ||
+  if (!Object.hasOwn(ballotMail,event) || source.scenario!==(ownerLink(event)?'hub':'priorities-compare') ||
       target.scenario!==ballotMail[event].scenario || target.priorities.personal!==(event==='personal-saved'?1:0))
     return reject();
+  const ledger=ownerLedger(event);
   for (const w of [source,target]) {
     const {budget,teamId}=w.commerce;
     const {allocations,proposals}=w.priorities;
     if (w.installation.role!=='hub' || w.installation.id!=='hub' || w.session.installationId!=='hub' ||
         w.session.subjectId!=='adrian' || w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
-        teamId!=='harbor-studio' || !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
-        budget.periodId!=='december-2026' || budget.projectId!=='platfolio' || budget.allocated!==9 ||
-        budget.usable!==141 || budget.reserved || budget.supportUsed || w.writes.size ||
-        allocations.size!==2 || allocations.get(guided)!==5 || allocations.get(alerts)!==4 ||
+        w.writes.size) return reject();
+    if (w===source && ownerLink(event)) {
+      if (w.teams.some(t=>t.id===ledger.team)) return reject();
+      continue;
+    }
+    if (teamId!==ledger.team || !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
+        budget.periodId!=='december-2026' || budget.projectId!=='platfolio' || budget.allocated!==ledger.allocated || budget.paidCredits!==ledger.paid ||
+        budget.usable!==ledger.usable || budget.reserved || budget.supportUsed || w.writes.size ||
+        allocations.size!==(ledger.allocated?2:0) || (allocations.get(guided)??0)!==ledger.guide || (allocations.get(alerts)??0)!==ledger.alert ||
         ![guided,alerts].every(id=>proposals.some(p=>p.id===id && p.votingOpen && p.projectId==='platfolio')))
       return reject();
   }
   const {path,label}=ballotMail[event];
   return new Response(`<!doctype html><html lang="en"><title>Saved proposal links</title>
-    <main><h1>Harbor Studio · Platfolio priorities</h1><p>To adrian@studio.example</p>
-    <p>December 2026 · Domain guide 5 · Expiry alerts 4 · Available 141</p>
+    <main><h1>${ledger.name} · Platfolio priorities</h1><p>To adrian@studio.example</p>
+    <p>${ledger.summary}</p>
     <a href="${base+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html;charset=utf-8',
       'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
 }

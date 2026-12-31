@@ -1,4 +1,4 @@
-import {ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1188,14 +1188,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const kind=action.ballotMail;
     const {path,scenario,label}=ballotMail[kind];
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/ballot-mail/'+kind ||
-        !await page.getByText('December 2026 · Domain guide 5 · Expiry alerts 4 · Available 141',{exact:true}).isVisible())
+        !await page.getByText(ownerLedger(kind).summary,{exact:true}).isVisible())
       throw Error('Wrong December ballot');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || !await page.getByText('Harbor Studio · 141 team credits available',{exact:true}).isVisible())
-      throw Error('Wrong team allocation '+page.url());
+        world.writes.size) throw Error('Wrong team allocation '+page.url());
+    if (ownerLink(kind)) {
+      const ledger=ownerLedger(kind);
+      const view=page.locator('[data-priority-workspace]');
+      const budget=page.getByRole('region',{name:'Team budget',exact:true});
+      if (!await budget.getByText(ledger.usable+' credits available · '+ledger.allocated+' allocated',{exact:true}).isVisible() ||
+          !await budget.getByText('100 free · '+ledger.paid+' paid · december-2026 UTC',{exact:true}).isVisible() ||
+          !await view.getByRole('button',{name:'Save team ballot',exact:true}).isVisible() ||
+          await view.getByRole('button',{name:'Save team ballot',exact:true}).isEnabled() ||
+          !isDeepStrictEqual(JSON.parse((await view.getAttribute('data-scope'))!).slice(-3),[ledger.team,'platfolio','december-2026']))
+        throw Error('Wrong owner ledger '+kind+' '+await budget.innerText());
+      return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
+    }
+    if (!await page.getByText('Harbor Studio · 141 team credits available',{exact:true}).isVisible())
+      throw Error('Wrong available balance');
     const {readOnlyBallot}=await import('./ballot.ts');
     const link=await readOnlyBallot(page,'inspect');
     if (await page.locator('main form[method=post]').count()) throw Error('Unexpected proposal submission');
