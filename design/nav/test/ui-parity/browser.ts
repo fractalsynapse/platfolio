@@ -1,3 +1,4 @@
+import {queueOrderEvent} from '../../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage,publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
@@ -1252,6 +1253,11 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/receipt-event',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
+      }
+      if (action.orderEvent) {
+        const response=await fetch(design+prefix+'/events/order',{method:'POST',headers:{origin:design},body:action.orderEvent});
+        if (response.status!==204 || !queueOrderEvent(run.state,action.orderEvent)) throw Error('Wrong order event '+response.status);
+        anonymousChecks.push(id,'order:'+action.orderEvent);
       }
       if (action.control?.record==='starterListing') {
         const response=await fetch(design+prefix+'/events/starter-source',{method:'POST',headers:{origin:design}});

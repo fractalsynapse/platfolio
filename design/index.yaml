@@ -20428,6 +20428,16 @@ screens:
     evidence:
       - "The list shows orders only for this team. Each status opens the matching order."
     actions:
+      - label: "Inspect the extended coverage term"
+        destination: dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468
+        kind: open
+        exactLink: true
+        control: {role: link, name: Fulfilled, region: content, record: extendedOrder}
+      - label: "Open the monthly Field Notes order"
+        destination: dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7
+        kind: open
+        exactLink: true
+        control: {role: link, name: Fulfilled, region: content, record: monthlyOrder}
       - label: "Open order"
         destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
         kind: open
@@ -20511,6 +20521,16 @@ screens:
     evidence:
       - "The checkout is open and the order is not yet fulfilled."
     actions:
+      - label: "Check pending payment after checkout"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-processing-ba85920c
+        kind: submit
+        orderEvent: checkout-pending
+        control: {role: button, name: Check payment status, region: content}
+      - label: "Check the expired checkout"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-expired-c3bb1989
+        kind: submit
+        orderEvent: checkout-expired
+        control: {role: button, name: Check payment status, region: content}
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
         kind: open
@@ -20554,6 +20574,11 @@ screens:
     evidence:
       - "Check payment status before relying on access."
     actions:
+      - label: "Check payment processing before delivery"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-paid-d47b2aa4
+        kind: submit
+        orderEvent: payment-processing
+        control: {role: button, name: Check payment status, region: content}
       - label: "Check payment status"
         destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
         kind: submit
@@ -20577,6 +20602,11 @@ screens:
     evidence:
       - "The order has a receipt and an active maintenance window."
     actions:
+      - label: "Check the provider refund and revoked coverage"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-refunded-0bf0d5d4
+        kind: submit
+        orderEvent: release-refunded
+        control: {role: button, name: Check payment status, region: content}
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
         kind: open
@@ -20776,6 +20806,11 @@ screens:
     evidence:
       - "Service access is requested separately from a downloadable release."
     actions:
+      - label: "Check service payment before activation"
+        destination: dashboard-teams-harbor-studio-orders-pf-1062-service-processing-4a626678
+        kind: submit
+        orderEvent: service-processing
+        control: {role: button, name: Check payment status, region: content}
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
         kind: open

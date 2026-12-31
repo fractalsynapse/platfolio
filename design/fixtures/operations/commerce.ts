@@ -9,6 +9,44 @@ import type { DecisionSeed } from './decisions.ts';
 import { changeFor } from './lifecycle.ts';
 import { ok, denied, missing, problem } from './response.ts';
 
+export const orderEvents={
+  'checkout-expired':['1042-open','1042-expired','checkout_open','expired'],
+  'checkout-pending':['1042-open','1042-processing','checkout_open','pending'],
+  'payment-processing':['1042-processing','1042-paid','pending','processing'],
+  'service-processing':['1062-service-request','1062-service-processing','pending','processing'],
+  'release-refunded':['1042-purchased','1042-refunded','fulfilled','refunded'],
+} as const;
+export type OrderEvent=keyof typeof orderEvents;
+
+function eventOrder(w:World,event:OrderEvent) {
+  if (!Object.hasOwn(orderEvents,event)) return;
+  const [source,,state]=orderEvents[event];
+  const service=event==='service-processing';
+  const id=service?'pf-1062':'pf-1042';
+  const {teamId,orders,invoices}=w.commerce;
+  const row=orders.get(id);
+  if (w.scenario!=='commerce-orders-pf-'+source || w.installation.role!=='hub' ||
+      w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+      teamId!=='harbor-studio' || !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
+      !row || row.id!==id || row.teamId!==teamId || row.state!==state || row.offerRevision!==1 ||
+      row.offerId!==(service?'workbench-service':'field-notes-021') || row.price.currency!=='usd' ||
+      row.price.amountMinor!==(service?2500:100) || row.serviceDelivery) return;
+  if (event==='release-refunded') {
+    const invoice=invoices.get(id)?.[0];
+    if (row.receiptId!=='receipt-pf-1042' || row.coverage?.state!=='active' ||
+        row.coverage.teamId!==teamId || row.coverage.listingId!=='field-notes' ||
+        !invoice || invoice.id!=='inv-1042' || invoice.state!=='paid' ||
+        invoice.amount.amountMinor!==100 || invoice.amount.currency!=='usd') return;
+  } else if (row.receiptId || row.coverage || invoices.has(id)) return;
+  return row;
+}
+
+export function queueOrderEvent(w:World,event:OrderEvent) {
+  if (w.commerce.orderEvent || !eventOrder(w,event)) return false;
+  w.commerce.orderEvent=event;
+  return true;
+}
+
 // The processor reports the customer credit and the marketplace fee
 // separately. A status poll cannot synthesize either settlement.
 export function refundEvent(w:World,event:string) {
@@ -107,6 +145,18 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
     }
     case 'reconcileOrder': {
       if (!owner || !order) return missing;
+      if (book.orderEvent) {
+        const event=book.orderEvent;
+        if (eventOrder(w,event)!==order) return stale;
+        if (event==='release-refunded') {
+          order.coverage!.state='revoked';
+          book.invoices.get(order.id)![0]!.state='refunded';
+        }
+        // An intermediate observation cannot also deliver a paid receipt.
+        order.state=orderEvents[event][3];
+        book.orderEvent=undefined;
+        return ok(order);
+      }
       const fact=book.settlementsDue.get(order.id);
       if (fact) {
         const paid=fact.invoice;
@@ -145,6 +195,10 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
         book.settlementsDue.delete(order.id);
         return ok(order);
       }
+      // An open checkout or service request has no settlement until the
+      // processor reports one, even if the buyer checks more than once.
+      if ((w.scenario==='commerce-orders-pf-1042-open' && order.id==='pf-1042') ||
+          (w.scenario==='commerce-orders-pf-1062-service-request' && order.id==='pf-1062')) return ok(order);
       if (order.state==='processing' || order.state==='pending') {
         order.state='fulfilled';
         if (order.offerId==='workbench-service') order.serviceDelivery={rel:'service',href:origin+'/payments/service'};

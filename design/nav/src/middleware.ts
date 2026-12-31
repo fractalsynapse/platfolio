@@ -1,3 +1,4 @@
+import {queueOrderEvent,type OrderEvent} from '../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage} from '../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice,buyerSource,receiptEvents,type ReceiptEvent} from '../../fixtures/operations/editions.ts';
@@ -122,6 +123,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
+  }
+  if (path==='/events/order' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination)
+      return new Response(null,{status:403});
+    const event=await ctx.request.text() as OrderEvent;
+    if (!event || !screen.actions?.some(a=>a.orderEvent===event)) return new Response(null,{status:400});
+    return new Response(null,{status:queueOrderEvent(run.state,event)?204:409});
   }
   if (path==='/events/starter-source' && ctx.request.method==='POST' && !query) {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||

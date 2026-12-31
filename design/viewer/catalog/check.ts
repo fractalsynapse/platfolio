@@ -1,3 +1,4 @@
+import {orderEvents} from '../../fixtures/operations/commerce.ts';
 import {publisherMail,publisherPath} from '../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
@@ -1082,6 +1083,8 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.control?.record!==undefined) {
       const [name,target]={
+        monthlyOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7'],
+        extendedOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468'],
         starterListing:['Manage listing','dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69'],
         deliveryRecord:['View delivery record','dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7'],
         invitation:['Review invitation','dashboard-invitations-review-9e479b46'],
@@ -1603,6 +1606,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'access-upstream');
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
+    }
+    if (action.orderEvent!==undefined) {
+      const [start,end]=orderEvents[action.orderEvent];
+      assert.equal(s.scenario,'commerce-orders-pf-'+start);
+      assert.equal(screens[action.destination]?.scenario,'commerce-orders-pf-'+end);
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Check payment status',region:'content'});
     }
     if (action.publisherMail!==undefined) {
       const {scenario,label}=publisherMail[action.publisherMail];

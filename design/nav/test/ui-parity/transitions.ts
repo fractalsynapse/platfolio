@@ -1186,6 +1186,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       .filter({has:page.locator('.status-chip[data-tone=success]')})
     : action.control?.record==='invitation' || action.teamEvent==='invite-expired' || action.teamEvent==='invite-recalled'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})})
+    : action.control?.record==='monthlyOrder'
+    ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]2[.]00\s*$/})
+    : action.control?.record==='extendedOrder'
+    ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]5[.]00\s*$/})
     : action.control?.record==='purchase'
     ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
     : action.control?.record==='starterListing'
@@ -1255,6 +1259,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (!(await control.isEnabled())) return { status: 'disabled control' };
   if (action.exactLink) {
     const path=catalog.screens[action.destination]!.url!;
+    if (action.control?.record==='monthlyOrder' || action.control?.record==='extendedOrder') {
+      const monthly=action.control.record==='monthlyOrder';
+      const id=monthly?'pf-1051':'pf-1059';
+      const row=world?.commerce.orders.get(id);
+      if (!row || row.teamId!=='harbor-studio' || row.state!=='fulfilled' || row.coverage?.state!=='active' ||
+          row.price.currency!=='usd' || row.price.amountMinor!==(monthly?200:500) ||
+          row.offerId!==(monthly?'field-notes-monthly':'coverage-90') ||
+          (monthly?row.renewal?.state!=='renewing':row.coverage.endsAt!=='2027-04-01T00:00:00Z') ||
+          path!=='/dashboard/teams/harbor-studio/orders/'+id) throw Error('Unexpected order terms');
+    }
     const href=await control.evaluate(node=>(node as HTMLAnchorElement).href);
     if (action.control?.role!=='link' || ![before.origin+prefix+path,before.origin+path].includes(href))
       throw Error('Wrong local link');

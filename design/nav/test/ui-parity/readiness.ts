@@ -874,6 +874,24 @@ export function accepted(edge: Edge) {
           edge.contracts[side].some(line=>!line.startsWith('GET '))) return false;
     }
   }
+  if (edge.action.orderEvent) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        !('visited' in result) || result.visited.length!==2 || result.visited[1]!=='order:'+edge.action.orderEvent ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>a.orderEvent===edge.action.orderEvent && a.destination===edge.action.destination) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane].filter(op=>!op.startsWith('GET ') || /^GET (getOrder|listOrderInvoices) /.test(op));
+      const reads=['GET getOrder 200  ','GET listOrderInvoices 200  '];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) || !isDeepStrictEqual(side.requests,[303,200]) ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(trace,[...reads,'POST reconcileOrder 200  ',...reads])) return false;
+    }
+  }
   if (edge.action.publisherMail) {
     const result=edge.result;
     const kind=edge.action.publisherMail;
