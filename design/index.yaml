@@ -786,6 +786,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - home
       - apps
       - integrations
       - integration
@@ -894,6 +895,12 @@ workflows:
       - dashboard-teams-fractalsynapse-marketplace-integrations-community-store-spoke-only-78159d99
       - dashboard-teams-fractalsynapse-marketplace-integrations-github-team-activation-9a561a9a
       - dashboard-teams-fractalsynapse-marketplace-integrations-github-team-manage-0d27f44b
+      - home-c14cecec
+      - walkthrough-16ee1848
+      - marketplace-integrations-catalog-021177a6
+      - marketplace-integrations-storefront-public-27cbe4af
+      - marketplace-integrations-railway-store-listing-40000396
+      - marketplace-integrations-railway-choose-scope-c21968df
       - dashboard-teams-fractalsynapse-marketplace-integrations-railway-activation-review-5adf4be8
       - dashboard-teams-fractalsynapse-marketplace-integrations-railway-disable-review-b3200d87
       - dashboard-teams-fractalsynapse-marketplace-integrations-railway-manage-pin-d9f7e9d0
@@ -913,6 +920,9 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-integrations-installed-43a83234
       - dashboard-teams-product-engineering-marketplace-integrations-npm-blocked-1b294afb
       - dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5
+      - marketplace-integrations-storefront-public-spoke-5b497c53
+      - marketplace-integrations-cloudflare-store-listing-518dd2ba
+      - marketplace-integrations-cloudflare-choose-scope-f8981141
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-activation-review-5863cb20
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-disable-review-486617fb
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-disconnect-review-ba20aad8
@@ -920,6 +930,8 @@ workflows:
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-re-enable-review-4de393a4
       - dashboard-teams-workspace-marketplace-integrations-cloudflare-update-review-490906ab
+      - marketplace-integrations-codex-store-listing-9b72fd84
+      - marketplace-integrations-codex-choose-scope-26b04509
       - dashboard-teams-workspace-marketplace-integrations-codex-activation-review-be17c9f1
       - dashboard-teams-workspace-marketplace-integrations-codex-disable-review-64748d30
       - dashboard-teams-workspace-marketplace-integrations-codex-manage-pin-dcdb4f58
@@ -930,6 +942,8 @@ workflows:
       - dashboard-teams-workspace-marketplace-integrations-github-update-review-13601fee
       - dashboard-teams-workspace-marketplace-integrations-railway-spoke-activation-990a8231
       - dashboard-teams-workspace-marketplace-integrations-railway-spoke-inherited-5d14f359
+      - marketplace-integrations-server-store-listing-31d3a432
+      - marketplace-integrations-server-choose-scope-f34a5397
       - dashboard-teams-workspace-marketplace-integrations-server-activation-review-d2d7dd7a
       - dashboard-teams-workspace-marketplace-integrations-server-disable-review-c987a9ee
       - dashboard-teams-workspace-marketplace-integrations-server-manage-pin-92ad44a0
@@ -4566,6 +4580,7 @@ workflows:
       - public
       - record_policy
     pages:
+      - team
       - publishing
       - listing-editor
       - hub-publishing
@@ -4669,6 +4684,7 @@ workflows:
       - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
       - dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a
       - dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486
+      - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
       - dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0
       - dashboard-teams-fractalsynapse-connections-registry-revoke-old-f5a43350
