@@ -606,3 +606,19 @@ test('combined attachment proof requires the approved screenshot and original fi
     assert.ok(!check(invalid,invalid));
   }
 });
+
+test('failed feedback upload requires one interruption and an intact DNS attachment on both sides',()=>{
+  const action=Object.values(catalog.screens).flatMap(s=>s.actions??[]).find(a=>a.dockCondition==='upload-retry')!;
+  const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
+  const proof={status:'reached',path,condition:{target:'report-upload-retry',requests:['session:200','upload:503'],
+    draft:true,attachment:true,screenshot:false}};
+  const check=(web=proof,design=proof)=>accepted({action,errors:[],contracts:{web:[],design:[]},
+    result:{web,design,passed:true,differences:0}});
+  assert.ok(check());
+  for (const delta of [{draft:false},{attachment:false},{requests:['session:200','upload:503','upload:200']},
+    {requests:['session:200','submit:503']},{target:'report-failed'}]) {
+    const invalid={...proof,condition:{...proof.condition,...delta}};
+    assert.ok(!check(invalid));
+    assert.ok(!check(proof,invalid));
+  }
+});

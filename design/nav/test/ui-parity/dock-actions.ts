@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import type { Page, Response } from '@playwright/test';
-import { creditDrafts, type CreditDraft, dockEntries, type DockEntry, dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
+import { type DockCondition, creditDrafts, type CreditDraft, dockEntries, type DockEntry, dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
 import { attachScreenshot, feedbackReady } from './ready.ts';
 
 const message='DNS verification status disappears after I reopen Domains';
@@ -308,4 +308,58 @@ export async function editCreditDraft(page:Page,key:CreditDraft,prefix:string) {
   assert.equal(page.url(),url);
   return {source,target,before,amount:Number(await field.inputValue()),record:detail.id as string,
     state:detail.status as string,pending:await link.isVisible(),requests:events.slice(offset).map(action).sort()};
+}
+
+export async function exerciseCondition(page:Page,key:DockCondition) {
+  const target='report-'+key;
+  const url=page.url();
+  const heading=await page.locator('main h1').innerText();
+  const toggle=page.getByRole('button',{name:'Feedback',exact:true});
+  const widget=page.frameLocator('[data-dock-app=feedback]');
+  const text=widget.locator('textarea');
+  const status=widget.locator('[data-feedback-status]');
+  const send=widget.getByRole('button',{name:'Send feedback',exact:true});
+  const files=widget.getByLabel('Files',{exact:true});
+  const attachment=key==='upload-retry';
+  const verifyFiles=async()=>assert.deepEqual(await files.evaluate(async el=>
+    Promise.all(Array.from((el as HTMLInputElement).files!,async f=>[f.name,f.type,await f.text()]))),
+    attachment?[[filename,'text/plain',contents]]:[]);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  observeDraft(page);
+  await toggle.click();
+  await feedbackReady(page,key==='rejected'?target:'report-dock');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  if (key==='rejected') {
+    assert.equal(await status.innerText(),'Feedback is unavailable on this site. Open the project from an approved address to try again.');
+    for (const selector of ['form','nav']) assert.equal(await widget.locator(selector).getAttribute('hidden'),'');
+  } else {
+    assert.equal(await text.inputValue(),'');
+    await text.fill(message);
+    await text.blur();
+    if (attachment) await files.setInputFiles({name:filename,mimeType:'text/plain',buffer:Buffer.from(contents)});
+    await verifyFiles();
+    if (key==='failed' || attachment) await send.click();
+    await feedbackReady(page,target);
+    if (key==='unsupported' || key==='unavailable') {
+      assert.equal(await page.locator('[data-capture-host]').isDisabled(),true);
+      assert.equal(await page.locator('[data-feedback-dock] [role=status]').innerText(),key==='unsupported'?
+        'This browser cannot capture the page. Attach a file or continue with text.':
+        'Capture is unavailable. Attach a file or continue with text.');
+    } else assert.equal(await status.innerText(),key==='metadata'?'Page · Domains · Studio Workbench · Staging':
+      'Feedback could not be sent. Your draft is still here. Retry or remove an attachment.');
+    assert.equal(await send.isEnabled(),true);
+    assert.equal(await text.inputValue(),message);
+    await verifyFiles();
+  }
+  const requests=reportTraffic.get(page)!.map(r=>{
+    const op=new URL(r.url()).search==='?upload'?'upload':r.request().postDataJSON().action;
+    if (op==='submit') assert.equal(r.request().postDataJSON().payload.message,message);
+    return op+':'+r.status();
+  });
+  assert.deepEqual(requests,key==='rejected'?['session:403']:['session:200',
+    ...(key==='failed'?['submit:503']:attachment?['upload:503']:[])]);
+  assert.equal(await widget.locator('[data-feedback-screenshot]').isVisible(),false);
+  assert.equal(page.url(),url);
+  assert.equal(await page.locator('main h1').innerText(),heading);
+  return {target,requests,draft:key!=='rejected',attachment,screenshot:false};
 }

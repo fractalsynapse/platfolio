@@ -25,7 +25,7 @@ import {starterArrival,starterTrace} from './starter-hosting.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {enrollmentHistory} from './workbench.ts';
 import {enrollmentStep,operator} from '../../../viewer/catalog/enrollment.ts';
-import { creditDrafts, dockEntries, dockSteps } from '../../../viewer/catalog/dock.ts';
+import { dockConditions, creditDrafts, dockEntries, dockSteps } from '../../../viewer/catalog/dock.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
@@ -953,6 +953,21 @@ export function accepted(edge: Edge) {
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) || !isDeepStrictEqual(side.requests,[303,200]) ||
           side.path!=='/dashboard' || !contracts[lane].includes('GET listSpokes 200  limit') ||
           contracts[lane].some(t=>!t.startsWith('GET '))) return false;
+    }
+  }
+  if (edge.action.dockCondition) {
+    const key=edge.action.dockCondition;
+    const target='report-'+key;
+    const requests=key==='rejected'?['session:403']:['session:200',
+      ...(key==='failed'?['submit:503']:key==='upload-retry'?['upload:503']:[])];
+    if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts || edge.action.label!==dockConditions[key] ||
+        catalog.screens[edge.action.destination]?.scenario!==target) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=edge.result[lane];
+      const expected={target,requests,draft:key!=='rejected',attachment:key==='upload-retry',screenshot:false};
+      if (!('condition' in side) || !isDeepStrictEqual(side.condition,expected) ||
+          side.path!=='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains' ||
+          edge.contracts[lane].some(t=>!t.startsWith('GET '))) return false;
     }
   }
   if (edge.action.creditDraft) {

@@ -95,3 +95,13 @@ export const creditDrafts={
   allocate:['report-free','report-allocate','Change the draft to three credits',1,3],
 } as const;
 export type CreditDraft=keyof typeof creditDrafts;
+
+export const dockConditions={
+  metadata:'Read the supplied Domains page context',
+  rejected:'Inspect a refused reporter session',
+  unsupported:'Keep writing without a capture API',
+  unavailable:'Keep writing without media devices',
+  failed:'Retain the message when the report service fails',
+  'upload-retry':'Retain the DNS attachment when the upload fails',
+} as const;
+export type DockCondition=keyof typeof dockConditions;

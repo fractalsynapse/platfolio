@@ -1,3 +1,4 @@
+import {configureDock} from '../../../fixtures/operations/dock-condition.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
 import {observeDraft} from './dock-actions.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
@@ -588,9 +589,16 @@ async function runCase(
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
     }
+    if (action?.dockCondition) {
+      const response=await fetch(design+prefix+'/fixtures/dock-condition',{
+        method:'POST',headers:{origin:design},body:action.dockCondition,
+      });
+      if (response.status!==204 || !configureDock(run.state,action.dockCondition))
+        throw Error('Feedback condition requires an untouched Studio Workbench session: '+response.status);
+    }
     const simulateCapture=action?.dockStep==='report-metadata' || action?.dockEntry==='capture' || action?.dockEntry==='together';
     if (
-      simulateCapture || dock &&
+      simulateCapture || (dock || action?.dockCondition) &&
       /^(unsupported|unavailable|redacted|dock-attachment|expand|preview|dock-preview)$/.test(run.state.mode)
     )
       for (const context of simulateCapture?[live,preview]:[live]) await context.addInitScript({

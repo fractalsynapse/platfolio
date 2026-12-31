@@ -1,3 +1,4 @@
+import {configureDock} from '../../fixtures/operations/dock-condition.ts';
 import {packageNotice} from '../../fixtures/runtime/integration-mail.ts';
 import {ballotMail,ballotMessage} from '../../fixtures/runtime/ballot-mail.ts';
 import {startLaunch} from '../../fixtures/operations/launch.ts';
@@ -310,6 +311,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
   }
   const w = fundingPath ? run.funding! : run.destination && (!path.startsWith('/marketplace') || run.destination.scenario==='public') ? run.destination : run.state;
+  if (path==='/fixtures/dock-condition' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    const requested=await ctx.request.text();
+    const condition=screen.actions?.find(a=>a.dockCondition===requested)?.dockCondition;
+    if (!condition || run.destination || !configureDock(w,condition)) return new Response(null,{status:409});
+    run.dock='feedback';
+    return new Response(null,{status:204});
+  }
   if (path==='/fixtures/launch-owner' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     if (!screen.actions?.some(a=>a.resumeHub) || run.destination || run.operator || w.scenario!=='public' ||

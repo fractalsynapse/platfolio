@@ -35,7 +35,7 @@ import {transfers,receiptPath} from '../../fixtures/operations/registry-observat
 import {buyerSource,receiptEvents} from '../../fixtures/operations/editions.ts';
 import {notices as agentNotices} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
-import {creditDrafts,dockEntries,dockSteps} from './dock.ts';
+import {dockConditions,creditDrafts,dockEntries,dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
@@ -2004,6 +2004,14 @@ writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
 
 function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.dockCondition!==undefined) {
+    const label=dockConditions[action.dockCondition];
+    assert.ok(label,id);
+    assert.equal(s.scenario,'domains-before',id);
+    assert.equal(screens[action.destination]?.scenario,'report-'+action.dockCondition,id);
+    assert.equal(screens[action.destination]?.url,s.url,id);
+    assert.deepEqual(action,{label,destination:action.destination,kind:'open',dockCondition:action.dockCondition,control:{role:'button',name:'Feedback'}},id);
+  }
   if (action.creditDraft!==undefined) {
     const [from,to,label]=creditDrafts[action.creditDraft];
     assert.equal(s.scenario,from,id);
