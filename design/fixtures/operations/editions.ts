@@ -247,11 +247,12 @@ const previous='field-021';
 const update='field-023';
 const library='/dashboard/teams/product-engineering/marketplace/acquisitions';
 export const receiptEvents={
+  issued:{label:'Open the PF-1048 acquisition receipt',repository:'registry.example',path:library+'/'+previous,scenario:'edition-receipt'},
   upstream:{label:'Open the public upstream receipt',repository:'registry.example',path:library+'/'+update,scenario:'edition-public'},
   scoped:{label:'Find the private upstream acquisition',repository:'private.studio.example',path:library,scenario:'edition-private'},
 } as const;
 export type ReceiptEvent=keyof typeof receiptEvents;
-export const buyerSource='dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df';
+export const buyerSource=(event:ReceiptEvent)=>event==='issued'?'dashboard-teams-product-engineering-marketplace-b75ee433':'dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df';
 
 function buyerCoverage(w:World) {
   const {receipts,retained,coverage,teamId}=w.editions;
@@ -268,7 +269,29 @@ function buyerCoverage(w:World) {
   return grant;
 }
 
+function privateBuyer(w:World) {
+  return w.scenario==='private-marketplace' && w.installation.id==='studio' && w.installation.role==='spoke' &&
+    w.session.installationId===w.installation.id && w.session.verifiedPrimaryEmail==='adrian@studio.example' &&
+    w.teams.some(t=>t.role==='owner' && t.id===buyer) && w.editions.teamId===buyer;
+}
+
 export function receiveReceipt(w:World,event:ReceiptEvent) {
+  if (event==='issued') {
+    // Synchronize the private team's existing marketplace purchases. No
+    // checkout, registry write or entitlement on another team is performed.
+    const {receipts,retained,coverage,listings}=w.editions;
+    const field=listings.find(l=>l.title==='Field Notes' && l.status==='published');
+    if (!privateBuyer(w) || !field || receipts.length || retained.size || coverage.has(buyer)) return false;
+    const original=receipt(previous,buyer,field.title,'0.2.1','public');
+    receipts.push(original,receipt('identity-130',buyer,'Shared Identity','1.3.0','public'),
+      receipt('workbench-040',buyer,'Workbench','0.4.0','public'));
+    for (const row of receipts) retained.set(row.id,{id:'registry-'+row.id,receiptId:row.id,releaseId:row.releaseId,
+      status:'upstream_only',evidence:[{source:'provider',freshness:'current',observedAt:time,result:'verified',
+        reference:'Recipe and image digests match.'}]});
+    coverage.set(buyer,{teamId:buyer,listingId:field.id,state:'active',endsAt:original.coverageUntil!,
+      initialReleaseId:original.releaseId,coveredReleaseIds:[original.releaseId]});
+    return true;
+  }
   const grant=buyerCoverage(w);
   const {receipts,retained}=w.editions;
   if (!grant || !Object.hasOwn(receiptEvents,event) || grant.coveredReleaseIds?.includes('0.2.3') ||
@@ -286,12 +309,17 @@ export function receiveReceipt(w:World,event:ReceiptEvent) {
 export function receiptNotice(w:World,event:ReceiptEvent,prefix:string) {
   const {label,path,repository}=receiptEvents[event];
   const row=w.editions.receipts[0];
-  if (!buyerCoverage(w)?.coveredReleaseIds?.includes('0.2.3') || row?.id!==update || row.teamId!==buyer ||
+  if (!row) return new Response(null,{status:409});
+  const issued=event==='issued';
+  if (issued ? !privateBuyer(w) || row?.id!==previous || row.teamId!==buyer || row.orderId!=='PF-1048' ||
+      row.releaseId!=='0.2.1' || w.editions.coverage.get(buyer)?.initialReleaseId!==row.releaseId ||
+      w.editions.retained.get(previous)?.status!=='upstream_only' :
+      !buyerCoverage(w)?.coveredReleaseIds?.includes('0.2.3') || row?.id!==update || row.teamId!==buyer ||
       row.releaseId!=='0.2.3' || row.pin.images?.[0]?.repository!==repository+'/'+update ||
       w.editions.retained.get(update)?.status!=='upstream_only') return new Response(null,{status:409});
   return new Response(`<!doctype html><html lang="en"><title>Covered release</title><main>
-    <h1>Product Engineering</h1><p>To adrian@studio.example</p><p>Field Notes 0.2.3 · ${repository}/field-023</p>
-    <p>PF-1048 · Field Notes 0.2.1 remains available offline.</p>
+    <h1>Product Engineering</h1><p>To adrian@studio.example</p><p>Field Notes ${row.releaseId} · ${repository}/${row.id}</p>
+    <p>PF-1048 · ${issued?'Purchase synchronized. Registry copy pending.':'Field Notes 0.2.1 remains available offline.'}</p>
     <a href="${prefix+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html; charset=utf-8',
     'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
 }

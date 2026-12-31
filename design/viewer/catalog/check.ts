@@ -1626,16 +1626,16 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.receiptCopy!==undefined) {
       const [from,to]=transfers[action.receiptCopy];
-      assert.equal(s.url,receiptPath);
+      assert.equal(s.url,receiptPath(action.receiptCopy));
       assert.equal(s.scenario,from);
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.receiptCopy==='recovered'?'Retry registry copy':'Sync to spoke registry'});
-      assert.equal(screens[action.destination]?.url,receiptPath);
+      assert.equal(screens[action.destination]?.url,receiptPath(action.receiptCopy));
       assert.equal(screens[action.destination]?.scenario,to);
     }
     if (action.receiptEvent!==undefined) {
       const {label,path,scenario}=receiptEvents[action.receiptEvent];
-      assert.equal(id,buyerSource);
+      assert.equal(id,buyerSource(action.receiptEvent));
       assert.equal(action.kind,'open');
       assert.equal(action.label,label);
       assert.deepEqual(action.control,{role:'link',name:label});

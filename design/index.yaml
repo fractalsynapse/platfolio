@@ -24304,6 +24304,7 @@ screens:
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
+      - {"label": "Retain the acquired Field Notes 0.2.1 images", "receiptCopy": "original", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df", "kind": "submit", "control": {"role": "button", "name": "Sync to spoke registry"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/compact-light.webp
@@ -24589,6 +24590,7 @@ screens:
         kind: open
         control: {role: link, name: Open saved Platforms view}
         notification: saved-platforms
+      - {"label": "Open the PF-1048 acquisition receipt", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765", "receiptEvent": "issued", "kind": "open", "control": {"role": "link", "name": "Open the PF-1048 acquisition receipt"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/compact-light.webp

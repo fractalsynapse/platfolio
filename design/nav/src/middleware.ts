@@ -111,7 +111,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
       return new Response(null,{status:403});
     const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as ReceiptEvent;
-    if (!Object.hasOwn(receiptEvents,event) || key!==buyerSource || !screen.actions?.some(a=>a.receiptEvent===event))
+    if (!Object.hasOwn(receiptEvents,event) || key!==buyerSource(event) || !screen.actions?.some(a=>a.receiptEvent===event))
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);

@@ -1,16 +1,17 @@
 import type {Page} from '@playwright/test';
 import type {World} from '../../../fixtures/entities/world.ts';
-import {registryObservation,receiptPath as path,type Transfer} from '../../../fixtures/operations/registry-observation.ts';
+import {registryObservation,receiptPath,copyId,type Transfer} from '../../../fixtures/operations/registry-observation.ts';
 
 export async function copyReceipt(page:Page,prefix:string,event:Transfer,world?:World) {
+  const path=receiptPath(event);
   const origin=new URL(page.url()).origin;
   const start=origin+prefix+path;
-  const job=origin+prefix+'/dashboard/operations/retain-field-023';
+  const job=origin+prefix+'/dashboard/operations/retain-'+copyId(event);
   const button=event==='recovered'?'Retry registry copy':'Sync to spoke registry';
   const submit=page.getByRole('button',{name:button,exact:true});
   const record=page.getByRole('complementary',{name:'Acquisition record'});
   const digest=await record.locator('code').allTextContents();
-  if (page.url()!==start || !digest.includes('field-023') || !digest.some(s=>/^sha256:[a-f0-9]{64}$/.test(s)) ||
+  if (page.url()!==start || !digest.includes(copyId(event)) || !digest.some(s=>/^sha256:[a-f0-9]{64}$/.test(s)) ||
       !await submit.isEnabled() || await page.locator('.receipt-readiness[data-ready="false"]').count()!==1)
     throw Error('Invalid registry receipt');
   const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),submit.click({timeout:3000})]);

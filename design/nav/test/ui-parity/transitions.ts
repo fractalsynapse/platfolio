@@ -721,15 +721,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.receiptEvent) {
     const {label,path,repository}=receiptEvents[action.receiptEvent];
     const base=new URL(page.url()).origin+prefix;
-    const start=catalog.screens[buyerSource]!.url;
+    const start=catalog.screens[buyerSource(action.receiptEvent)]!.url;
     if (page.url()!==base+start) throw Error('Unexpected buyer entry');
     const message=await page.goto(base+'/fixtures/receipt-event?event='+action.receiptEvent,{timeout:5000});
     const link=page.getByRole('link',{name:label,exact:true});
     if (message?.status()!==200 || message.request().redirectedFrom() ||
         !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
         !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-        !await page.getByText('Field Notes 0.2.3 · '+repository+'/field-023',{exact:true}).isVisible() ||
-        !await page.getByText('PF-1048 · Field Notes 0.2.1 remains available offline.',{exact:true}).isVisible() ||
+        !await page.getByText(action.receiptEvent==='issued'?'Field Notes 0.2.1 · registry.example/field-021':'Field Notes 0.2.3 · '+repository+'/field-023',{exact:true}).isVisible() ||
+        !await page.getByText(action.receiptEvent==='issued'?'PF-1048 · Purchase synchronized. Registry copy pending.':'PF-1048 · Field Notes 0.2.1 remains available offline.',{exact:true}).isVisible() ||
         await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
       throw Error('Invalid buyer notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
@@ -4151,6 +4151,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (!latestPoint(id,destinationAudit.matches) || !siblings.every(key=>reference[key+'/1440/light']?.semantics))
         throw Error('Incorrect latest point state');
       visited.push('studio:latest:'+action.control.capturedAt);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.receiptCopy==='original') {
+      const item=world?.editions.receipts.find(r=>r.id==='field-021');
+      const copy=world?.editions.retained.get('field-021');
+      if (!item || item.orderId!=='PF-1048' || item.releaseId!=='0.2.1' || copy?.status!=='verified_offline' ||
+          copy.pin?.digest!==item.pin.digest || !source || catalog.screens[source]!.scenario!=='edition-receipt' ||
+          !beforeHashes?.every(h=>uniqueState(source,siblings,reference,h)) ||
+          !retainedReceipt('retained',id,destinationAudit.matches) ||
+          !siblings.every(k=>reference[k+'/1440/light']?.semantics)) throw Error('Missing original PF-1048 copy history');
+      visited.push('PF-1048:field-021:verified_offline');
       left.status=right.status='reached';
       reached=true;
     } else if (action.acquisition==='retained' || action.acquisition==='ready') {

@@ -610,7 +610,10 @@ export function accepted(edge: Edge) {
     if (!result || !audit || !edge.contracts || audit.beforeHashes?.length!==2 ||
         audit.beforeHashes[0]!==audit.beforeHashes[1] || audit.hashes.length!==2 ||
         audit.hashes[0]!==audit.hashes[1] || audit.beforeHashes.includes(audit.hashes[0]!) ||
-        !isDeepStrictEqual(audit.matches,[edge.action.destination])) return false;
+        (edge.action.receiptCopy==='original'
+          ? !retainedReceipt('retained',edge.action.destination,audit.matches) ||
+            !('visited' in result) || !isDeepStrictEqual(result.visited,['PF-1048:field-021:verified_offline'])
+          : !isDeepStrictEqual(audit.matches,[edge.action.destination]))) return false;
     for (const lane of ['web','design'] as const) {
       const trip=result[lane];
       const trace=edge.contracts[lane];
@@ -633,7 +636,7 @@ export function accepted(edge: Edge) {
     if (!audit || audit.beforeHashes?.length!==2 || audit.beforeHashes[0]!==audit.beforeHashes[1] ||
         audit.hashes.length!==2 || audit.hashes[0]!==audit.hashes[1] || audit.beforeHashes.includes(audit.hashes[0]!) ||
         !result || !edge.contracts || !('visited' in result) ||
-        !isDeepStrictEqual(result.visited,[buyerSource,'receipt:'+edge.action.receiptEvent]) ||
+        !isDeepStrictEqual(result.visited,[buyerSource(edge.action.receiptEvent),'receipt:'+edge.action.receiptEvent]) ||
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];

@@ -33,3 +33,20 @@ test('missing membership, stale coverage and unverified pins cannot release a ne
     assert.equal(w.editions.receipts.length,3);
   }
 });
+
+test('the protected PF-1048 delivery creates one scoped inventory without deploying or copying',async()=>{
+  const buyer=world('private-marketplace',origin);
+  const apps=structuredClone(buyer.apps);
+  assert.equal(receiptNotice(buyer,'issued','').status,409);
+  assert.ok(receiveReceipt(buyer,'issued'));
+  assert.equal(receiveReceipt(buyer,'issued'),false);
+  assert.equal(receiveReceipt(buyer,'upstream'),false);
+  assert.deepEqual(buyer.apps,apps);
+  assert.deepEqual(buyer.editions.receipts.map(item=>item.id),['field-021','identity-130','workbench-040']);
+  assert.ok(buyer.editions.receipts.every(item=>item.teamId==='product-engineering' &&
+    buyer.editions.retained.get(item.id)?.status==='upstream_only'));
+  const message=receiptNotice(buyer,'issued','/local');
+  assert.equal(message.status,200);
+  assert.ok((await message.text()).includes('href="/local'+receiptEvents.issued.path+'"'));
+  assert.equal(receiveReceipt(world('hub',origin),'issued'),false);
+});
