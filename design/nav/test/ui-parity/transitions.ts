@@ -1318,6 +1318,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       const {status,team,paid,next,record}=statement(kind);
       const main=page.locator('main');
       const term=(name:string)=>main.locator('dt').filter({hasText:name}).locator('+ dd').innerText({timeout:2000});
+      if (kind==='development-invoices') {
+        const history=main.getByRole('listitem').filter({has:page.getByRole('link',{name:/^Invoice INV-/})});
+        if (world.commerce.teamId!==team || await history.count()!==3 ||
+            !await main.getByRole('heading',{name:'Development invoices',level:1,exact:true}).isVisible())
+          throw Error('Incorrect January billing history');
+        for (const [id,summary] of [
+          ['INV-1301','Jan 1, 2027 · Payment due · $25.00'],
+          ['INV-1201','Dec 1, 2026 · Paid · $25.00'],
+          ['INV-1101','Nov 1, 2026 · Refunded · $25.00'],
+        ] as const) {
+          const link=page.getByRole('link',{name:'Invoice '+id,exact:true});
+          if (!await history.filter({has:link}).getByText(summary,{exact:true}).isVisible() ||
+              await link.getAttribute('href')!==path.replace('invoice=all','invoice='+id+(id==='INV-1301'?'&due=1':'')))
+            throw Error('Incorrect monthly invoice '+id);
+        }
+        return {status:'ambiguous destination',path,requests:[200],methods:['GET'],statement:record};
+      }
       if (world.commerce.teamId!==team ||
           !await main.getByRole('heading',{name:'Priority credits',exact:true,level:1}).isVisible() ||
           await term('Invoice-funded credits')!==String(paid) || await term('Credits available')!==String(100+paid) ||
@@ -1336,6 +1353,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
             !await renewal.getByRole('button',{name:'Review renewal',exact:true}).isVisible() ||
             await main.getByRole('link',{name:'Pay invoice on Stripe',exact:true}).isVisible()!==(status==='past_due'))
           throw Error('Unexpected renewal '+kind);
+        if (kind==='development-credits-payment-recovered' &&
+            (await page.locator('[data-region=outcome]').innerText({timeout:3000})).trim()!=='Payment received. 50 paid credits added for this period.')
+          throw Error('Missing verified Harbor payment receipt');
         if (kind==='development-change-capacity') {
           const field=renewal.locator('#next-quantity');
           if (await field.inputValue()!=='50') throw Error('Expected current 50-credit renewal');

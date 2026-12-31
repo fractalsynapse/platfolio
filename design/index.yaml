@@ -11881,6 +11881,9 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label": "Harbor Studio · Refunded December credit payment", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d", "kind": "open", "studioMail": "development-credits-invoice-refunded", "control": {"role": "link", "name": "Harbor Studio · Refunded December credit payment"}}
+      - {"label": "Harbor Studio · Confirmed December credit payment", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a", "kind": "open", "studioMail": "development-credits-payment-recovered", "control": {"role": "link", "name": "Harbor Studio · Confirmed December credit payment"}}
+      - {"label": "Fractal Synapse · January invoice INV-1301 due", "destination": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb", "kind": "open", "studioMail": "development-invoices", "control": {"role": "link", "name": "Fractal Synapse · January invoice INV-1301 due"}}
       - {"label":"Fractal Synapse · First monthly purchase","destination":"dashboard-teams-fractalsynapse-development-new-8a0c3b47","kind":"open","studioMail":"development-new","control":{"role":"link","name":"Fractal Synapse · First monthly purchase"}}
       - {"label":"Fractal Synapse · Saved request for 100 credits","destination":"dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db","kind":"open","studioMail":"development-change-capacity","control":{"role":"link","name":"Fractal Synapse · Saved request for 100 credits"}}
       - {"label":"Fractal Synapse · Next renewal set to 100 credits","destination":"dashboard-teams-fractalsynapse-development-changed-6f7f4c4f","kind":"open","studioMail":"development-changed","control":{"role":"link","name":"Fractal Synapse · Next renewal set to 100 credits"}}
@@ -16988,6 +16991,11 @@ screens:
     evidence:
       - The January payment remains due and the team has only the 100 free credits.
     actions:
+      - label: Inspect January and previous invoices
+        destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+        kind: open
+        exactLink: true
+        control: {role: link, name: Invoice history}
       - label: Team overview
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open

@@ -1394,10 +1394,17 @@ export function accepted(edge: Edge) {
       }
       if (billingNotice(kind)) {
         if (!('statement' in side) || side.statement!==statement(kind).record ||
+            (kind==='development-credits-payment-recovered' && !trace.includes('GET listActivity 200  limit')) ||
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
-            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-            !isDeepStrictEqual(trace.filter(t=>/ (getTeamCredits|listSubscriptions|getContributorPreference) /.test(t)),
-              ['GET getTeamCredits 200  ','GET listSubscriptions 200  ','GET getContributorPreference 200  '])) return false;
+            side.path!==path || trace.some(t=>!t.startsWith('GET '))) return false;
+        // The preview validates the selected billing period through invoiceInputs before rendering.
+        const history=kind==='development-invoices';
+        if (!isDeepStrictEqual(trace.filter(t=>/ (getTeamCredits|listSubscriptions|getContributorPreference) /.test(t) ||
+            (history && t.includes(' listOrderInvoices '))),[
+          ...(history && lane==='design'?['GET listOrderInvoices 200  ','GET getTeamCredits 200  ']:[]),
+          'GET getTeamCredits 200  ','GET listSubscriptions 200  ','GET getContributorPreference 200  ',
+          ...(history?['GET listOrderInvoices 200  ']:[]),
+        ])) return false;
         continue;
       }
       if (supportNotice(kind)) {

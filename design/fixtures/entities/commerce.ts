@@ -16,10 +16,11 @@ export function commerce(scenario:string,origin:string) {
   const due = mode.endsWith('payment-due');
   const ending = mode.endsWith('-ending') || mode==='development-credits-resume';
   const canceled = mode.endsWith('canceled');
-  const refunded = mode.endsWith('refunded');
+  // A subscription refund does not refund unrelated marketplace orders.
+  const refunded = mode.endsWith('refunded') && !mode.startsWith('development-');
   const newPlan = ['new','choose-plan','credits-purchase','credits-quantity'].some(k=>mode==='development-'+k);
   const pending = mode==='development-scheduled-review' || mode.endsWith('scheduled') || mode.endsWith('credits-pending');
-  const paid = newPlan || due || refunded || pending ? 0 : 50;
+  const paid = newPlan || due || mode.endsWith('refunded') || pending ? 0 : 50;
   const quantity = ending ? 0 : (mode.endsWith('changed') || mode==='development-fractal-review-100') ? 100 : 50;
   const budget:Model['Credits'] = {periodId:'december-2026',projectId:'platfolio',freeCredits:100,paidCredits:paid,
     usable:100+paid,allocated:0,reserved:0,supportUsed:0,revision:1,startsAt:begins,endsAt:ends};
@@ -41,6 +42,12 @@ export function commerce(scenario:string,origin:string) {
     const order:Model['Order']={teamId,id,offerRevision:1,state,price:usd(price),offerId};
     orders.set(id,order);
     return order;
+  }
+  if (['development-credits-payment-due','development-credits-payment-recovered','development-credits-invoice-refunded'].includes(mode)) {
+    const order=put('development','development-platfolio',2500,'fulfilled');
+    const entry=subscriptions[0]!.outstandingInvoice ?? invoice(order.id,2500);
+    if (mode==='development-credits-invoice-refunded') entry.state='refunded';
+    invoices.set(order.id,[entry]);
   }
   if (mode.startsWith('development-invoice') || mode==='development-payment-due') {
     const recovered=mode==='development-invoice-recovered';

@@ -3,6 +3,9 @@ import type {World} from '../entities/world.ts';
 // Independent owner statements. Opening a statement never performs a
 // purchase, changes renewal, or publishes a contributor profile.
 const statements={
+  'development-invoices':['January renewal INV-1301 due','past_due',0,50],
+  'development-credits-invoice-refunded':['December payment refunded','active',0,50],
+  'development-credits-payment-recovered':['December payment confirmed','active',50,50],
   'development-new':['First monthly purchase','new',0,0],
   'development-change-capacity':['Saved request for 100 credits','active',50,50],
   'development-changed':['Next renewal set to 100 credits','active',50,100],
@@ -22,10 +25,14 @@ export function statement(key:Statement) {
   const buyer=key.startsWith('development-credits');
   const team=buyer?'harbor-studio':'fractalsynapse';
   const heading=(buyer?'Harbor Studio':'Fractal Synapse')+' · Priority credits';
-  const record='December 2026 · '+subject+' · Available '+(100+paid);
+  const record=(key==='development-invoices'?'January 2027':'December 2026')+' · '+subject+' · Available '+(100+paid);
   return {status,paid,next,team,heading,record};
 }
 export const billingMail={
+  'development-invoices':{"label": "Fractal Synapse · January invoice INV-1301 due", "path": "/dashboard/teams/fractalsynapse/development?invoice=all", "destination": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb", "scenario": "commerce-development-invoices"},
+  'development-credits-payment-recovered':{"label": "Harbor Studio · Confirmed December credit payment", "path": "/dashboard/teams/harbor-studio/development", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a", "scenario": "commerce-development-credits-payment-recovered"},
+  'development-credits-invoice-refunded':{"label": "Harbor Studio · Refunded December credit payment", "path": "/dashboard/teams/harbor-studio/development", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d", "scenario": "commerce-development-credits-invoice-refunded"},
+
   'development-new':{"label": "Fractal Synapse · First monthly purchase", "path": "/dashboard/teams/fractalsynapse/development", "destination": "dashboard-teams-fractalsynapse-development-new-8a0c3b47", "scenario": "commerce-development-new"},
   'development-change-capacity':{"label": "Fractal Synapse · Saved request for 100 credits", "path": "/dashboard/teams/fractalsynapse/development?quantity=100", "destination": "dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db", "scenario": "commerce-development-change-capacity"},
   'development-changed':{"label": "Fractal Synapse · Next renewal set to 100 credits", "path": "/dashboard/teams/fractalsynapse/development", "destination": "dashboard-teams-fractalsynapse-development-changed-6f7f4c4f", "scenario": "commerce-development-changed"},
@@ -48,7 +55,7 @@ export function billingMessage(source:World,target:World,event:Statement,base:st
       !target.teams.some(t=>t.id===team && t.role==='owner') ||
       (team==='harbor-studio' && source.teams.some(t=>t.id===team)) ||
       contributor.listed!==(event==='development-contributor-published') ||
-      contributor.profile?.handle!==team || budget.periodId!=='december-2026' || budget.projectId!=='platfolio' ||
+      contributor.profile?.handle!==team || budget.periodId!==(event==='development-invoices'?'january-2027':'december-2026') || budget.projectId!=='platfolio' ||
       budget.freeCredits!==100 || budget.paidCredits!==paid || budget.usable!==100+paid ||
       budget.allocated || budget.supportUsed || budget.reserved) return reject();
   for (const w of [source,target]) {
@@ -63,6 +70,21 @@ export function billingMessage(source:World,target:World,event:Statement,base:st
       sub.revision!==1 || sub.renewsAt!==budget.endsAt || !!sub.outstandingInvoice!==(status==='past_due')) return reject();
   if (status==='past_due' && (sub?.outstandingInvoice?.state!=='open' ||
       sub.outstandingInvoice.amount.amountMinor!==2500 || sub.outstandingInvoice.amount.currency!=='usd')) return reject();
+  if (event==='development-invoices' || event==='development-credits-payment-due' ||
+      event==='development-credits-payment-recovered' || event==='development-credits-invoice-refunded') {
+    const january=event==='development-invoices';
+    const {orders,invoices}=target.commerce;
+    const order=orders.get('development');
+    const rows=invoices.get('development');
+    const current=rows?.[0];
+    if (order?.teamId!==team || order.offerId!=='development-platfolio' || order.state!=='fulfilled' ||
+        current?.id!==(january?'INV-1301':'development') || current.amount.amountMinor!==2500 || current.amount.currency!=='usd' ||
+        current.periodStartsAt!==budget.startsAt || current.periodEndsAt!==budget.endsAt ||
+        current.state!==(status==='past_due'?'open':paid?'paid':'refunded') ||
+        (status==='past_due' && sub?.outstandingInvoice!==current) ||
+        (january && rows?.map(i=>i.id+':'+i.state).join()!=='INV-1301:open,INV-1201:paid,INV-1101:refunded') ||
+        (!january && invoices.get('pf-1042')?.[0]?.state!=='paid')) return reject();
+  }
   const {path,label}=billingMail[event];
   return new Response(`<!doctype html><html lang="en"><title>Owner statements</title>
     <main><h1>${heading}</h1><p>To adrian@studio.example</p><p>${record}</p>
