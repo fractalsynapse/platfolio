@@ -96,7 +96,7 @@ export async function projection(
     const settings = await agentInputs(entry);
     return settings instanceof Response ? settings : { settings };
   }
-  if (path.startsWith('/dashboard/administration') && query.has('inspect') && w.owner) {
+  if (path.startsWith('/dashboard/administration') && query.has('inspect') && w.owner && !w.admin.observation) {
     const inspection = await inspectionPage(entry);
     return inspection instanceof Response
       ? inspection

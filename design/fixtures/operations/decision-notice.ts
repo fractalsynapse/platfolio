@@ -1,5 +1,6 @@
 import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
 import {decisionScenarios,decisions} from '../scenarios/decisions.ts';
+import {observeOwner,ownerReceipt,observations,type Observation} from './owner-observation.ts';
 import {decisionFor} from './decisions.ts';
 
 export type DecisionNotice=keyof typeof decisionScenarios;
@@ -59,8 +60,18 @@ export function decisionReceipt(w:World,key:DecisionNotice) {
 }
 
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export function decisionMail(w:World,key:DecisionNotice,prefix:string) {
-  const record=decisionReceipt(w,key);
+export type Activity=DecisionNotice|Observation;
+export function isObservation(key:Activity):key is Observation {
+  return Object.hasOwn(observations,key);
+}
+export function receiveActivity(w:World,key:Activity) {
+  return isObservation(key)?observeOwner(w,key):receiveDecision(w,key);
+}
+export function activityReceipt(w:World,key:Activity) {
+  return isObservation(key)?ownerReceipt(w,key):decisionReceipt(w,key);
+}
+export function decisionMail(w:World,key:Activity,prefix:string) {
+  const record=activityReceipt(w,key);
   if (!record) return new Response(null,{status:409});
   const {subject,scope,reference,summary,path,label}=record;
   return new Response(`<!doctype html><html lang="en"><title>Team activity</title><main>

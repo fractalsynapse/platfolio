@@ -7492,6 +7492,81 @@ screens:
     evidence:
       - "Private workspace administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Investigate unverified deployment control
+        destination: dashboard-administration-workspace-updates-unverified-2ba15c59
+        kind: open
+        ownerObservation: unverified
+        control: {role: link, name: "Investigate unverified deployment control"}
+      - label: Inspect repository-managed updates
+        destination: dashboard-administration-workspace-updates-repository-ci-67fb1514
+        kind: open
+        ownerObservation: repository
+        control: {role: link, name: "Inspect repository-managed updates"}
+      - label: Inspect the failed hub update check
+        destination: dashboard-administration-workspace-updates-hub-unavailable-f8fbcf45
+        kind: open
+        ownerObservation: unreachable
+        control: {role: link, name: "Inspect the failed hub update check"}
+      - label: Investigate the missing workspace binding
+        destination: dashboard-administration-workspace-updates-binding-required-0400f991
+        kind: open
+        ownerObservation: binding-required
+        control: {role: link, name: "Investigate the missing workspace binding"}
+      - label: Inspect the available Studio update
+        destination: dashboard-administration-workspace-updates-available-befa5098
+        kind: open
+        ownerObservation: upgrade
+        control: {role: link, name: "Inspect the available Studio update"}
+      - label: Inspect private GitHub sign-in verification
+        destination: dashboard-administration-integrations-github-sign-in-spoke-verified-2d2982d6
+        kind: open
+        ownerObservation: github-spoke
+        control: {role: link, name: "Inspect private GitHub sign-in verification"}
+      - label: Inspect local access during hub isolation
+        destination: dashboard-administration-verify-workspace-update-ef443981
+        kind: open
+        ownerObservation: independent
+        control: {role: link, name: "Inspect local access during hub isolation"}
+      - label: Inspect the worker access verification
+        destination: dashboard-administration-vault-ready-4c86ac7c
+        kind: open
+        ownerObservation: restored
+        control: {role: link, name: "Inspect the worker access verification"}
+      - label: Review the owner recovery file requirement
+        destination: dashboard-administration-vault-unlock-e67220c1
+        kind: open
+        ownerObservation: file
+        control: {role: link, name: "Review the owner recovery file requirement"}
+      - label: Locate the original seal material
+        destination: dashboard-administration-vault-seal-help-ae7e9615
+        kind: open
+        ownerObservation: material
+        control: {role: link, name: "Locate the original seal material"}
+      - label: Inspect blocked secret delivery
+        destination: dashboard-administration-vault-e620a793
+        kind: open
+        ownerObservation: vault
+        control: {role: link, name: "Inspect blocked secret delivery"}
+      - label: Investigate the unavailable auto-unseal key
+        destination: dashboard-administration-vault-sealed-ef156bd4
+        kind: open
+        ownerObservation: key
+        control: {role: link, name: "Investigate the unavailable auto-unseal key"}
+      - label: Inspect the sealed worker vault
+        destination: dashboard-administration-vault-manual-595911dc
+        kind: open
+        ownerObservation: sealed
+        control: {role: link, name: "Inspect the sealed worker vault"}
+      - label: Review independent services before removal
+        destination: dashboard-administration-prepare-workspace-removal-8a896c05
+        kind: open
+        ownerObservation: remove
+        control: {role: link, name: "Review independent services before removal"}
+      - label: Inspect the required Workbench identity binding
+        destination: dashboard-administration-apps-block-removal-6382a258
+        kind: open
+        ownerObservation: binding
+        control: {role: link, name: "Inspect the required Workbench identity binding"}
       - label: Account menu
         destination: dashboard-administration-menu-03ddea05
         kind: open
@@ -7517,6 +7592,11 @@ screens:
     evidence:
       - "Hub administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Inspect hub GitHub setup requirements
+        destination: dashboard-administration-integrations-github-sign-in-setup-18c9a680
+        kind: open
+        ownerObservation: github-hub
+        control: {role: link, name: "Inspect hub GitHub setup requirements"}
       - label: "Administration"
         destination: dashboard-administration-hub-ed3ec7f5
         previousDestination: dashboard-administration-9a0e9874

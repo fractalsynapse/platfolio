@@ -1,3 +1,4 @@
+import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
@@ -712,19 +713,24 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
-  if (edge.action.decisionNotice) {
+  if (edge.action.decisionNotice || edge.action.ownerObservation) {
     const result=edge.result;
-    const event=edge.action.decisionNotice;
+    const event=(edge.action.decisionNotice??edge.action.ownerObservation)!;
+    const observation=edge.action.ownerObservation && observationDetails(edge.action.ownerObservation);
     const id=edge.action.destination;
     const proof=result?.destinationAudit;
-    if (!proof || !result || !edge.contracts || !('visited' in result) || !result.visited ||
+    if (!result || !edge.contracts || !('visited' in result) || !result.visited ||
         result.visited.length!==2 || result.visited[1]!=='decision:'+event ||
-        !catalog.screens[result.visited[0]!]?.actions?.some(a=>a.decisionNotice===event && a.destination===id) ||
-        catalog.screens[id]?.scenario!==event || !isDeepStrictEqual(proof.matches,[id]) ||
-        proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
-        proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation)===event && a.destination===id) ||
+        catalog.screens[id]?.scenario!==(observation?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
+    if (observation?.update) {
+      if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
+          !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
+    } else if (!proof || !isDeepStrictEqual(proof.matches,[id]) ||
+        proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1]) return false;
     const checks=['images','data','identity','dependencies','health'];
     const count=event==='job-export-workbench-staging-destination-checklist'?1:
       event==='job-export-workbench-staging-cutover-checklist'?4:
@@ -733,7 +739,12 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
+      const operation=observation?(observation.update?'GET getWorkspaceUpdates 200  ':'GET getSetup 200  '):
+        event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
+      if (observation) {
+        const expected=observation.source==='admin-hub'?1:observation.update?2:3;
+        if (trace.filter(line=>line===operation).length!==expected) return false;
+      }
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) ||
           !isDeepStrictEqual(side.requests,[200,200]) || side.path!==catalog.screens[id]?.url ||
           trace.some(op=>!op.startsWith('GET ')) || !trace.includes(operation)) return false;
@@ -1726,7 +1737,7 @@ export function accepted(edge: Edge) {
     if (!isDeepStrictEqual(edge.contracts.web,['GET getSession 200  ',...setupReads]) ||
         !isDeepStrictEqual(edge.contracts.design,setupReads)) return false;
   }
-  if (edge.action.ownerEntry || edge.action.inspectRelay) {
+  if (edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).update) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (edge.action.localJourney==='administration') {
       const pin=mailReturns[edge.action.destination];

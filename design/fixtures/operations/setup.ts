@@ -53,20 +53,23 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
   const recoveryId = 'studio-recovery';
   const invalid = problem(409,'Return to setup and check the current step.');
   switch (operation) {
-    case 'getSetup':
+    case 'getSetup': {
+      // Construct response links without mutating the observed setup record.
+      const current={...setup};
       if (setup.currentStep==='connect_services' || setup.currentStep==='ready') {
-        setup.next={rel:'marketplace-connection',href:w.installation.origin+'/api/v2/teams/product-engineering/marketplace-connection'};
+        current.next={rel:'marketplace-connection',href:w.installation.origin+'/api/v2/teams/product-engineering/marketplace-connection'};
       }
       if (w.scenario.startsWith('admin-')) {
-        const step=w.scenario.slice('admin-'.length);
+        const step=w.admin.observation ?? w.scenario.slice('admin-'.length);
         const check=installationCheck(w,step);
-        if (check) return ok({...setup,inspection:{
+        if (check) return ok({...current,inspection:{
           step,subject:check.title,status:check.status,detail:check.detail,blocked:check.blocked,
           facts:check.items.map(([name,value])=>({name,value})),recommendation:check.action,
           ...(check.confirmation && {confirmation:check.confirmation}),
         }});
       }
-      return ok(setup);
+      return ok(current);
+    }
     case 'getMail': return ok(relay);
     case 'verifyMail':
       if (setup.currentStep!=='verify_mail' && !w.scenario.startsWith('admin-')) return invalid;

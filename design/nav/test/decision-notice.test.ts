@@ -37,3 +37,28 @@ test('team activity notifications are owner scoped and cannot overwrite or advan
     assert.equal(decisionReceipt(w,key),undefined);
   }
 });
+import {observations,observationDetails,observeOwner,ownerReceipt} from '../../fixtures/operations/owner-observation.ts';
+
+test('worker diagnostics require the installation owner and retain the session and installed version',()=>{
+  for (const key of Object.keys(observations) as (keyof typeof observations)[]) {
+    const {source,path,update}=observationDetails(key);
+    const w=world(source,origin);
+    const other=world(source==='admin-private'?'admin-hub':'admin-private',origin);
+    const before=structuredClone(w.session);
+    const installed=w.admin.updates.installed;
+    assert.equal(observeOwner(other,key),false);
+    assert.equal(ownerReceipt(w,key),undefined);
+    const owner=w.teams.find(t=>t.id===(source==='admin-private'?'product-engineering':'fractalsynapse'))!;
+    owner.role='member';
+    assert.equal(observeOwner(w,key),false);
+    owner.role='owner';
+    assert.equal(observeOwner(w,key),true,key);
+    assert.equal(observeOwner(w,key),false);
+    assert.equal(ownerReceipt(w,key)?.path,path);
+    if (update && w.admin.updates.installed) assert.deepEqual(w.admin.updates.installed,installed);
+    assert.deepEqual(w.session,before);
+    assert.equal(w.writes.size,0);
+    owner.role='member';
+    assert.equal(ownerReceipt(w,key),undefined);
+  }
+});

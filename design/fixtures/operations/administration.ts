@@ -31,7 +31,7 @@ export function administration(scenario:string,origin:string) {
   const grants:Model['AgentGrant'][]=mode==='agents'?[]:[{id:'gr-061',scope:{...agentScope},state:'active',authentication:'api_key',name:'Deployment assistant',
     clientId:'assistant',capabilities:['listDeployments','getOperation'],expiresAt}];
   const keys:Model['AgentApiKey'][]=[];
-  return {mode,updates,pairing,backup,points,grants,keys,visited:new Set<string>(),step:mode};
+  return {observation:undefined as import("./owner-observation.ts").Observation|undefined,mode,updates,pairing,backup,points,grants,keys,visited:new Set<string>(),step:mode};
 }
 
 export function administrationOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {

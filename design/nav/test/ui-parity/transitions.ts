@@ -7,7 +7,8 @@ import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
-import {decisionReceipt} from '../../../fixtures/operations/decision-notice.ts';
+import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
+import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment} from './workbench.ts';
@@ -828,9 +829,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
-  if (action.decisionNotice) {
-    const event=action.decisionNotice;
-    const record=world && decisionReceipt(world,event);
+  if (action.decisionNotice || action.ownerObservation) {
+    const event=(action.decisionNotice??action.ownerObservation)!;
+    const record=world && activityReceipt(world,event);
     if (!record || !world || world.writes.size) throw Error('Missing independent decision');
     const {label,path,scope,subject,reference,summary,digest}=record;
     const base=new URL(page.url()).origin+prefix;
@@ -847,7 +848,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==base+path || await page.locator('[data-preview-error]').count() ||
-        decisionReceipt(world,event)?.digest!==digest || world.writes.size)
+        activityReceipt(world,event)?.digest!==digest || world.writes.size)
       throw Error('Invalid decision arrival '+event+' '+response?.status());
     const checks:string[]=[];
     if (/^job-export-workbench-staging-(destination-checklist|cutover-checklist|destination-checks-complete)$/.test(event)) {
@@ -3681,12 +3682,31 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingStep || action.exactLink || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingStep || action.exactLink || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    if (!source || compare(...initial).length) throw Error('Unequal link source');
+    const mismatch=compare(...initial);
+    if (action.ownerObservation) {
+      const observation=observationDetails(action.ownerObservation);
+      const section=observation.source==='admin-hub'?1:2;
+      const expected={path:'@content/div:1/section:'+section+'/form:1/label:3/input:1',field:'controls',
+        web:'type=password name=password required=',design:'type=password name=password readonly= required='};
+      if (!source || catalog.screens[source]?.scenario!==observation.source ||
+          JSON.stringify(mismatch)!==JSON.stringify([expected])) throw Error('Unexpected owner entry '+JSON.stringify(mismatch[0]));
+      const samples=await lightSamples(web,nav,prefix,initial);
+      const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+      const siblings=Object.keys(catalog.screens).filter(id=>catalog.screens[id]?.url===catalog.screens[source]?.url);
+      if (!uniqueState(source,siblings,reference,semanticHash(samples[1]))) throw Error('Unrecognized owner settings');
+      const {isolate}=await import('./reach.ts');
+      await isolate(nav,'synthetic-password');
+      const isolated=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+      beforeHashes=isolated.map(semanticHash);
+      if (compare(...isolated).length || beforeHashes[0]!==beforeHashes[1]) throw Error('Owner entry differs after SMTP isolation');
+    } else {
+    if (!source || mismatch.length) throw Error('Unequal link source '+source+' '+JSON.stringify(mismatch[0]));
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
     const signature=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells)[source+'/1440/light']?.semantics;
     if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unexpected link source '+source);
+    }
   }
   if (action.retainedStep) {
     if (!source) throw Error('No lifecycle source');
@@ -4052,7 +4072,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         });
       }),
     );
-  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return') {
+  const monitor=action.ownerObservation && observationDetails(action.ownerObservation);
+  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.update) {
     if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
         await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
       throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
@@ -4060,7 +4081,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const target=catalog.screens[id]!;
     const hub=world?.installation.role==='hub';
     if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
-        (action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
+        (monitor?.update ? hub || target.scenario!==monitor.scenario || target.url!==monitor.path ||
+          ![left,right].every(r=>r.status==='ambiguous destination' && r.path===monitor.path && r.requests?.join()==='200,200') :
+        action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
           target.scenario!=='setup-mail' || target.url!=='/dashboard/setup' ||
           ![left,right].every(r=>r.status==='owner setup') :
         action.localJourney==='administration' ?
@@ -4114,6 +4137,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (proven && !isolated.length) left.status=right.status='reached';
     return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
       ...(action.localJourney==='administration'?{visited}:{}),
+      ...(monitor?.update?{visited,beforeHashes}:{}),
       destinationAudit:undefined, examples:(!proven && adminEntry ? compare(adminEntry,protectedTree) : isolated).slice(0,6), relayEvidence:{raw,typed,hash,matches,isolated,delta}};
   }
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
@@ -4192,7 +4216,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.decisionNotice || action.agentNotice || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.ownerObservation || action.decisionNotice || action.agentNotice || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
