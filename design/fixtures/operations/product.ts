@@ -60,7 +60,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const prior=w.pastPromotions.get(path.planId ?? path.operationId ?? '');
   if (prior && operation!=='getPlan' && operation!=='getOperation')
     return problem(409,'This review was superseded.');
-  const incident=w.incidentPlans.get(path.planId ?? path.operationId ?? '');
+  const incident=w.incidentPlans.get(path.planId ?? path.operationId ?? path.handoverId ?? '');
   const change = prior ?? incident ?? w.change;
   const plan = change?.plan;
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);

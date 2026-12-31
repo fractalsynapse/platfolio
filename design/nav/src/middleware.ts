@@ -10,6 +10,7 @@ import {observeZone} from '../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
+import {receiveDecision,decisionMail,type DecisionNotice} from '../../fixtures/operations/decision-notice.ts';
 import {backupMail,backupMessage} from '../../fixtures/runtime/backup-mail.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
 import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset} from '../../fixtures/runtime/identity-mail.ts';
@@ -119,6 +120,16 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
+  }
+  if (path==='/events/team-activity' || path==='/fixtures/team-activity') {
+    if (run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const write=path.startsWith('/events/');
+    if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
+      return new Response(null,{status:403});
+    const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as DecisionNotice;
+    if (!event || !screen.actions?.some(a=>a.decisionNotice===event)) return new Response(null,{status:400});
+    if (write) return new Response(null,{status:receiveDecision(run.state,event)?204:409});
+    return decisionMail(run.state,event,base);
   }
   if (path==='/events/agent-notice' || path==='/fixtures/agent-notice') {
     if (run.operator!==run.state || run.destination) return new Response(null,{status:409});

@@ -32,18 +32,26 @@ export function reviewSubject(screen: string, seed: NonNullable<NonNullable<Worl
 export function recordedDecision(w: World) {
   const change = w.change;
   const seed = change?.decision;
+  // An independent operation may arrive while a different page is open.
+  // Resolve its subject from the actual stored decision and worker phase.
+  const incident=change && seed && w.incidentPlans.get(change.plan.id)===change &&
+    change.notified;
+  const received=incident ? Object.entries(catalog.screens).filter(([,s])=>
+    s.page===(change.operation?'operation':'review-plan') &&
+    decisionScenarios[s.scenario as keyof typeof decisionScenarios]===seed) : [];
+  const selected=received.length===1?received[0]:undefined;
   if (
     !change ||
     !seed ||
     w.scenario === 'managed' ||
     (change.plan.action==='rollback_images' && w.incidentPlans.get(change.plan.id)===change) ||
-    gatewayDecision(w.scenario,w.change?.plan.action) ||
+    gatewayDecision(selected?.[1].scenario ?? w.scenario,w.change?.plan.action) ||
     change.plan.publication?.taggedCompose ||
     (change.plan.action === 'redeploy' && change.plan.expected)
   )
     return;
   const record = 'record' in seed ? seed.record : decisions[seed.id];
-  const entry = catalog.screens[context.getStore()?.screen ?? ''];
+  const entry = selected?.[1] ?? catalog.screens[context.getStore()?.screen ?? ''];
   const job = change.operation;
   const decision: NonNullable<Model['Plan']['decision']> = {
     // The offer summary describes the target. Keep the review title distinct
@@ -51,7 +59,7 @@ export function recordedDecision(w: World) {
     subject: change.summary
       ? change.plan.action==='activate_offer' ? planSubject(seed.id) : record.submit
       : (entry?.page === 'review-plan' || (entry && seed.id==='mcp-redeploy-studio-web-staging' && seed.phase==='blocked')) && !change.approval
-        ? reviewSubject(context.getStore()!.screen,seed)
+        ? reviewSubject(selected?.[0] ?? context.getStore()!.screen,seed)
         : entry?.page === 'operation' ? planSubject(seed.id) : 'Review change',
     target: change.summary ?? record.target,
     intent: record.submit,

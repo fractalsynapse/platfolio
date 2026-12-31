@@ -691,6 +691,33 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
+  if (edge.action.decisionNotice) {
+    const result=edge.result;
+    const event=edge.action.decisionNotice;
+    const id=edge.action.destination;
+    const proof=result?.destinationAudit;
+    if (!proof || !result || !edge.contracts || !('visited' in result) || !result.visited ||
+        result.visited.length!==2 || result.visited[1]!=='decision:'+event ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>a.decisionNotice===event && a.destination===id) ||
+        catalog.screens[id]?.scenario!==event || !isDeepStrictEqual(proof.matches,[id]) ||
+        proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        !('decision' in result.web) || !('decision' in result.design) ||
+        !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
+    const checks=['images','data','identity','dependencies','health'];
+    const count=event==='job-export-workbench-staging-destination-checklist'?1:
+      event==='job-export-workbench-staging-cutover-checklist'?4:
+      event==='job-export-workbench-staging-destination-checks-complete'?5:0;
+    if (!isDeepStrictEqual(result.web.decision.checks,checks.slice(0,count))) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane];
+      const operation=event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) ||
+          !isDeepStrictEqual(side.requests,[200,200]) || side.path!==catalog.screens[id]?.url ||
+          trace.some(op=>!op.startsWith('GET ')) || !trace.includes(operation)) return false;
+    }
+  }
   if (edge.action.agentNotice) {
     const result=edge.result;
     const audit=result?.destinationAudit;

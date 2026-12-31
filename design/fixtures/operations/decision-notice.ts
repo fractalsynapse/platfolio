@@ -1,0 +1,70 @@
+import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
+import {decisionScenarios,decisions} from '../scenarios/decisions.ts';
+import {decisionFor} from './decisions.ts';
+
+export type DecisionNotice=keyof typeof decisionScenarios;
+export function details(key:DecisionNotice) {
+  const event=decisionScenarios[key];
+  const spec=decisions[event.id];
+  const job=key.startsWith('job-');
+  const path='/dashboard/'+(job?'operations':'changes')+'/'+encodeURIComponent(event.id);
+  const label=(job?'Inspect operation':'Inspect plan')+' · '+spec.target+' · '+event.phase;
+  return {event,spec,job,path,label};
+}
+
+// Deliver an independent, already-recorded team decision to the current
+// operator. The original session, active change and other records stay intact.
+function eligible(w:World,key:DecisionNotice) {
+  if (!Object.hasOwn(decisionScenarios,key) || w.session.installationId!==w.installation.id ||
+      w.session.subjectId!=='adrian' || w.session.verifiedPrimaryEmail!=='adrian@studio.example') return;
+  const {event,spec,job}=details(key);
+  const hub=spec.place==='hub';
+  if (w.installation.role!==(hub?'hub':'spoke') || w.installation.id!==(hub?'hub':'studio')) return;
+  const change=decisionFor(key,w.installation,timestamp);
+  if (!change) return;
+  const {plan,approval,operation}=change;
+  const team=w.teams.find(t=>t.id===plan.scope.teamId);
+  if (!team || team.role!=='owner' || plan.scope.installationId!==w.installation.id ||
+      plan.action!==spec.action || change.decision!==event || plan.id!==event.id ||
+      (plan.scope.spokeId && !w.spokes.some(s=>s.id===plan.scope.spokeId)) ||
+      (approval && (approval.digest!==plan.digest || approval.planId!==plan.id)) ||
+      job!==!!operation || (operation && (operation.id!==plan.id || !approval ||
+        operation.planId!==plan.id || operation.state!==event.phase || operation.action!==plan.action ||
+        operation.scope.teamId!==team.id || operation.scope.installationId!==w.installation.id)) ||
+      w.change?.plan.id===plan.id || w.pastPromotions.has(plan.id) || w.deployments.operations.has(plan.id)) return;
+  return {team,change};
+}
+
+export function receiveDecision(w:World,key:DecisionNotice) {
+  const entry=eligible(w,key);
+  if (!entry || w.incidentPlans.has(entry.change.plan.id)) return false;
+  entry.change.notified=true;
+  includeDecisionApp(w.apps,entry.change);
+  w.incidentPlans.set(entry.change.plan.id,entry.change);
+  return true;
+}
+
+export function decisionReceipt(w:World,key:DecisionNotice) {
+  const entry=eligible(w,key);
+  if (!entry) return;
+  const {plan,operation}=entry.change;
+  const stored=w.incidentPlans.get(plan.id);
+  if (!stored || stored.decision!==entry.change.decision ||
+      JSON.stringify([stored.plan,stored.approval,stored.operation])!==
+      JSON.stringify([plan,entry.change.approval,operation])) return;
+  const {event,spec,path,label}=details(key);
+  const scope=[entry.team.displayName,plan.scope.appId,plan.scope.environment,plan.scope.spokeId].filter(Boolean).join(' · ');
+  return {path,label,scope,subject:spec.target,reference:plan.id+' · '+event.phase,
+    summary:event.note || spec.changes[0],digest:plan.digest};
+}
+
+const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export function decisionMail(w:World,key:DecisionNotice,prefix:string) {
+  const record=decisionReceipt(w,key);
+  if (!record) return new Response(null,{status:409});
+  const {subject,scope,reference,summary,path,label}=record;
+  return new Response(`<!doctype html><html lang="en"><title>Team activity</title><main>
+    <h1>${escape(subject)}</h1><p>To adrian@studio.example</p><p>${escape(scope)}</p>
+    <p>${escape(reference)}</p><p>${escape(summary)}</p><a href="${escape(prefix+path)}">${escape(label)}</a></main></html>`,
+    {headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+}

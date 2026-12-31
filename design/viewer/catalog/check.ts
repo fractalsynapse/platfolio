@@ -1,3 +1,4 @@
+import {details as decisionNoticeDetails} from '../../fixtures/operations/decision-notice.ts';
 import {teamScopeMoves} from './team-scope-migrations.ts';
 import {reportMoves} from './report-migrations.ts';
 import {accessMoves} from './access-migrations.ts';
@@ -1698,6 +1699,17 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'link',name:label});
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(screens[action.destination]?.scenario,scenario);
+    }
+    if (action.decisionNotice!==undefined) {
+      const {label,path,job}=decisionNoticeDetails(action.decisionNotice);
+      const target=screens[action.destination]!;
+      assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)),id);
+      assert.equal(target.scenario,action.decisionNotice);
+      assert.equal(target.page,job?'operation':'review-plan');
+      assert.equal(target.url,path);
+      assert.equal(action.label,label);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:label});
     }
     if (action.agentNotice!==undefined) {
       const {source,label,path,scenario}=agentNotices[action.agentNotice];

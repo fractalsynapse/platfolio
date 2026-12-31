@@ -7006,6 +7006,31 @@ screens:
     scenario: hub
     url: /dashboard/account
     actions:
+      - label: "Inspect operation · Field Notes 0.2.2 · succeeded"
+        destination: dashboard-operations-acquire-field-notes-022-52c500af
+        kind: open
+        decisionNotice: job-acquire-field-notes-022
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.2 · succeeded"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private upstream · succeeded"
+        destination: dashboard-operations-acquire-field-notes-023-upstream-61e8264b
+        kind: open
+        decisionNotice: job-acquire-field-notes-023-upstream
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private upstream · succeeded"}
+      - label: "Inspect plan · Environment comparisons · review"
+        destination: dashboard-changes-approve-environment-proposal-locally-9b73b234
+        kind: open
+        decisionNotice: review-approve-environment-proposal-locally
+        control: {role: link, name: "Inspect plan · Environment comparisons · review"}
+      - label: "Inspect operation · DNS verification · Production · verifying"
+        destination: dashboard-operations-verify-dns-proposal-release-66b3a0a9
+        kind: open
+        decisionNotice: job-verify-dns-proposal-release
+        control: {role: link, name: "Inspect operation · DNS verification · Production · verifying"}
+      - label: "Inspect operation · DNS verification · Production · succeeded"
+        destination: dashboard-operations-verify-dns-proposal-release-confirmed-5c7c18d4
+        kind: open
+        decisionNotice: job-verify-dns-proposal-release-confirmed
+        control: {role: link, name: "Inspect operation · DNS verification · Production · succeeded"}
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
@@ -11361,6 +11386,16 @@ screens:
     scenario: hub
     url: /dashboard/create-team
     actions:
+      - label: "Inspect plan · DNS verification · Proposals · blocked"
+        destination: dashboard-changes-merge-dns-proposals-changed-8378fd69
+        kind: open
+        decisionNotice: review-merge-dns-proposals-changed
+        control: {role: link, name: "Inspect plan · DNS verification · Proposals · blocked"}
+      - label: "Inspect operation · DNS verification · Proposals · succeeded"
+        destination: dashboard-operations-merge-dns-proposals-verified-ac4e6c9a
+        kind: open
+        decisionNotice: job-merge-dns-proposals-verified
+        control: {role: link, name: "Inspect operation · DNS verification · Proposals · succeeded"}
       - label: "Your workspaces"
         destination: dashboard-ee4d911e
         kind: open
@@ -15190,6 +15225,36 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: "Inspect plan · Field Notes · Seller account · review"
+        destination: dashboard-changes-disconnect-stripe-seller-d66d45af
+        kind: open
+        decisionNotice: review-disconnect-stripe-seller
+        control: {role: link, name: "Inspect plan · Field Notes · Seller account · review"}
+      - label: "Inspect plan · Order PF-1064 · Field Notes · review"
+        destination: dashboard-changes-partially-refund-pf-1064-3630bf1e
+        kind: open
+        decisionNotice: review-partially-refund-pf-1064
+        control: {role: link, name: "Inspect plan · Order PF-1064 · Field Notes · review"}
+      - label: "Inspect plan · Studio Sandbox · Production · blocked"
+        destination: dashboard-changes-update-studio-sandbox-reauthorize-35fbcc86
+        kind: open
+        decisionNotice: review-update-studio-sandbox-reauthorize
+        control: {role: link, name: "Inspect plan · Studio Sandbox · Production · blocked"}
+      - label: "Inspect plan · Studio Sandbox · Production · blocked"
+        destination: dashboard-changes-update-studio-sandbox-stale-347732a0
+        kind: open
+        decisionNotice: review-update-studio-sandbox-stale
+        control: {role: link, name: "Inspect plan · Studio Sandbox · Production · blocked"}
+      - label: "Inspect operation · Studio Sandbox · Production · succeeded"
+        destination: dashboard-operations-update-studio-sandbox-complete-efe49d40
+        kind: open
+        decisionNotice: job-update-studio-sandbox-complete
+        control: {role: link, name: "Inspect operation · Studio Sandbox · Production · succeeded"}
+      - label: "Inspect operation · Studio Sandbox · Production · waiting"
+        destination: dashboard-operations-update-studio-sandbox-verify-local-362c31cd
+        kind: open
+        decisionNotice: job-update-studio-sandbox-verify-local
+        control: {role: link, name: "Inspect operation · Studio Sandbox · Production · waiting"}
       - label: Inspect members after ownership transfers to Sam
         destination: dashboard-teams-fractalsynapse-members-member-1be8e999
         kind: open
@@ -15843,6 +15908,31 @@ screens:
     evidence:
       - "Next capacity exceeds this month’s funded quantity."
     actions:
+      - label: "Inspect plan · Platfolio · Development subscriptions · review"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: open
+        decisionNotice: review-change-development-capacity
+        control: {role: link, name: "Inspect plan · Platfolio · Development subscriptions · review"}
+      - label: "Inspect plan · Platfolio · Development subscription · review"
+        destination: dashboard-changes-start-development-subscription-eb39f989
+        kind: open
+        decisionNotice: review-start-development-subscription
+        control: {role: link, name: "Inspect plan · Platfolio · Development subscription · review"}
+      - label: "Inspect plan · Platfolio · Development subscription · review"
+        destination: dashboard-changes-stop-development-renewal-90da4d22
+        kind: open
+        decisionNotice: review-stop-development-renewal
+        control: {role: link, name: "Inspect plan · Platfolio · Development subscription · review"}
+      - label: "Inspect plan · Platfolio · Team development credits · review"
+        destination: dashboard-changes-team-development-credits-team-credits-draft-5e077b55
+        kind: open
+        decisionNotice: review-team-development-credits-credits
+        control: {role: link, name: "Inspect plan · Platfolio · Team development credits · review"}
+      - label: "Inspect plan · Contributor profile · Platfolio · review"
+        destination: dashboard-changes-withdraw-contributor-profile-a5993932
+        kind: open
+        decisionNotice: review-withdraw-contributor-profile
+        control: {role: link, name: "Inspect plan · Contributor profile · Platfolio · review"}
       - label: "Review renewal"
         previousDestination: dashboard-changes-change-development-capacity-4e79f756
         quantityReview: 100
@@ -21293,6 +21383,16 @@ screens:
     evidence:
       - "Each environment shows its own latest activity and current serving release."
     actions:
+      - label: "Inspect operation · Studio Web · Source project · failed"
+        destination: dashboard-operations-prepare-studio-web-repository-ci-blocked-58900db4
+        kind: open
+        decisionNotice: job-prepare-studio-web-repository-ci-blocked
+        control: {role: link, name: "Inspect operation · Studio Web · Source project · failed"}
+      - label: "Inspect plan · Studio Web · GitHub Actions · review"
+        destination: dashboard-changes-prepare-studio-web-review-ci-770631ea
+        kind: open
+        decisionNotice: review-prepare-studio-web-review-ci
+        control: {role: link, name: "Inspect plan · Studio Web · GitHub Actions · review"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -21833,6 +21933,46 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect plan · Field Notes · Production · review"
+        destination: dashboard-changes-deploy-field-notes-23a8e93c
+        kind: open
+        decisionNotice: review-deploy-field-notes
+        control: {role: link, name: "Inspect plan · Field Notes · Production · review"}
+      - label: "Inspect plan · Studio Web · Staging · review"
+        destination: dashboard-changes-deploy-studio-web-first-0f861b43
+        kind: open
+        decisionNotice: review-deploy-studio-web-first
+        control: {role: link, name: "Inspect plan · Studio Web · Staging · review"}
+      - label: "Inspect plan · Studio Workbench · Staging · review"
+        destination: dashboard-changes-deploy-studio-workbench-6fd495af
+        kind: open
+        decisionNotice: review-deploy-studio-workbench
+        control: {role: link, name: "Inspect plan · Studio Workbench · Staging · review"}
+      - label: "Inspect plan · Workbench 0.4.1 · Staging · blocked"
+        destination: dashboard-changes-deploy-workbench-staging-041-railway-expired-b40e3020
+        kind: open
+        decisionNotice: review-deploy-workbench-staging-041-railway-expired
+        control: {role: link, name: "Inspect plan · Workbench 0.4.1 · Staging · blocked"}
+      - label: "Inspect plan · Workbench 0.4.1 · Staging · review"
+        destination: dashboard-changes-deploy-workbench-staging-041-reuse-railway-6342b866
+        kind: open
+        decisionNotice: review-deploy-workbench-staging-041-reuse-railway
+        control: {role: link, name: "Inspect plan · Workbench 0.4.1 · Staging · review"}
+      - label: "Inspect plan · TreeDX 0.3.18 · review"
+        destination: dashboard-changes-publish-treedx-0318-3a3a7e66
+        kind: open
+        decisionNotice: review-publish-treedx-0318
+        control: {role: link, name: "Inspect plan · TreeDX 0.3.18 · review"}
+      - label: "Inspect plan · Starter Web · Hosting defaults · review"
+        destination: dashboard-changes-starter-web-hosting-defaults-a36477e8
+        kind: open
+        decisionNotice: review-starter-web-hosting-defaults
+        control: {role: link, name: "Inspect plan · Starter Web · Hosting defaults · review"}
+      - label: "Inspect operation · TreeDX 0.3.18 · Registry · applying"
+        destination: dashboard-operations-prepare-treedx-images-5abf1306
+        kind: open
+        decisionNotice: job-prepare-treedx-images
+        control: {role: link, name: "Inspect operation · TreeDX 0.3.18 · Registry · applying"}
       - label: "Import Docker Compose"
         destination: dashboard-teams-product-engineering-apps-new-compose-bc64150e
         kind: open
@@ -22553,6 +22693,31 @@ screens:
     evidence:
       - "Repository and verified CI workflow ready. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect operation · Studio Web · Source project · failed"
+        destination: dashboard-operations-prepare-studio-web-repository-ci-blocked-58900db4
+        kind: open
+        decisionNotice: job-prepare-studio-web-repository-ci-blocked
+        control: {role: link, name: "Inspect operation · Studio Web · Source project · failed"}
+      - label: "Inspect operation · Studio Web · First build · applying"
+        destination: dashboard-operations-build-studio-web-first-4f29a9a0
+        kind: open
+        decisionNotice: job-build-studio-web-first
+        control: {role: link, name: "Inspect operation · Studio Web · First build · applying"}
+      - label: "Inspect operation · Studio Web · Commit 9c1f4c2 · applying"
+        destination: dashboard-operations-retry-studio-web-build-9c1f4c2-a4e375bd
+        kind: open
+        decisionNotice: job-retry-studio-web-build-9c1f4c2
+        control: {role: link, name: "Inspect operation · Studio Web · Commit 9c1f4c2 · applying"}
+      - label: "Inspect operation · Studio Web · Source project · verifying"
+        destination: dashboard-operations-prepare-studio-web-repository-71097396
+        kind: open
+        decisionNotice: job-prepare-studio-web-repository
+        control: {role: link, name: "Inspect operation · Studio Web · Source project · verifying"}
+      - label: "Inspect operation · Studio Web · GitHub Actions · waiting"
+        destination: dashboard-operations-prepare-studio-web-repository-waiting-for-pr-deb0c2c9
+        kind: open
+        decisionNotice: job-prepare-studio-web-repository-waiting-for-pr
+        control: {role: link, name: "Inspect operation · Studio Web · GitHub Actions · waiting"}
       - label: "Configure hosting"
         destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
         kind: open
@@ -22874,6 +23039,26 @@ screens:
     evidence:
       - "An overdue health observation is distinguishable from a fresh failure and can be checked again."
     actions:
+      - label: "Inspect operation · Studio Web · First build · applying"
+        destination: dashboard-operations-build-studio-web-first-4f29a9a0
+        kind: open
+        decisionNotice: job-build-studio-web-first
+        control: {role: link, name: "Inspect operation · Studio Web · First build · applying"}
+      - label: "Inspect operation · Studio Web · Commit 9c1f4c2 · applying"
+        destination: dashboard-operations-retry-studio-web-build-9c1f4c2-a4e375bd
+        kind: open
+        decisionNotice: job-retry-studio-web-build-9c1f4c2
+        control: {role: link, name: "Inspect operation · Studio Web · Commit 9c1f4c2 · applying"}
+      - label: "Inspect plan · Studio Web · Staging · review"
+        destination: dashboard-changes-deploy-studio-web-retried-42bbecb7
+        kind: open
+        decisionNotice: review-deploy-studio-web-retried
+        control: {role: link, name: "Inspect plan · Studio Web · Staging · review"}
+      - label: "Inspect plan · Studio Web · Staging · review"
+        destination: dashboard-changes-restart-studio-web-web-38e496be
+        kind: open
+        decisionNotice: review-restart-studio-web-web
+        control: {role: link, name: "Inspect plan · Studio Web · Staging · review"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
@@ -24705,6 +24890,91 @@ screens:
     evidence:
       - "The team marketplace identifies available listings and retains team context on selection."
     actions:
+      - label: "Inspect plan · Shared Identity 1.3.0 · Production · review"
+        destination: dashboard-changes-deploy-shared-identity-130-retained-b7f986e6
+        kind: open
+        decisionNotice: review-deploy-shared-identity-130-retained
+        control: {role: link, name: "Inspect plan · Shared Identity 1.3.0 · Production · review"}
+      - label: "Inspect plan · Field Notes 0.2.3 · Platfolio registry · review"
+        destination: dashboard-changes-publish-field-notes-023-upstream-hub-registry-75b97cb5
+        kind: open
+        decisionNotice: review-publish-field-notes-023-upstream-hub-registry
+        control: {role: link, name: "Inspect plan · Field Notes 0.2.3 · Platfolio registry · review"}
+      - label: "Inspect plan · Shared Identity 1.3.0 · review"
+        destination: dashboard-changes-publish-shared-identity-public-upstream-d8f6c036
+        kind: open
+        decisionNotice: review-publish-shared-identity-public-upstream
+        control: {role: link, name: "Inspect plan · Shared Identity 1.3.0 · review"}
+      - label: "Inspect plan · Field Notes 0.2.3 · Staging · review"
+        destination: dashboard-changes-stage-field-notes-023-retained-db4a45f2
+        kind: open
+        decisionNotice: review-stage-field-notes-023-retained
+        control: {role: link, name: "Inspect plan · Field Notes 0.2.3 · Staging · review"}
+      - label: "Inspect operation · Field Notes 0.2.0 · failed"
+        destination: dashboard-operations-publish-field-notes-020-digest-mismatch-775bfa2e
+        kind: open
+        decisionNotice: job-publish-field-notes-020-digest-mismatch
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.0 · failed"}
+      - label: "Inspect operation · Field Notes 0.2.0 · succeeded"
+        destination: dashboard-operations-publish-field-notes-020-published-dd4f4a70
+        kind: open
+        decisionNotice: job-publish-field-notes-020-published
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.0 · succeeded"}
+      - label: "Inspect operation · Field Notes 0.2.0 · failed"
+        destination: dashboard-operations-publish-field-notes-020-upload-expired-3cbf3b87
+        kind: open
+        decisionNotice: job-publish-field-notes-020-upload-expired
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.0 · failed"}
+      - label: "Inspect operation · Field Notes 0.2.0 · verifying"
+        destination: dashboard-operations-publish-field-notes-020-verifying-5e756996
+        kind: open
+        decisionNotice: job-publish-field-notes-020-verifying
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.0 · verifying"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private upstream · succeeded"
+        destination: dashboard-operations-publish-field-notes-023-upstream-verified-c9e97f25
+        kind: open
+        decisionNotice: job-publish-field-notes-023-upstream-verified
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private upstream · succeeded"}
+      - label: "Inspect operation · Starter Web · Source release · succeeded"
+        destination: dashboard-operations-publish-starter-web-source-verified-c3a1e968
+        kind: open
+        decisionNotice: job-publish-starter-web-source-verified
+        control: {role: link, name: "Inspect operation · Starter Web · Source release · succeeded"}
+      - label: "Inspect operation · Field Notes 0.2.1 · verifying"
+        destination: dashboard-operations-retain-field-notes-021-9cb43d6b
+        kind: open
+        decisionNotice: job-retain-field-notes-021
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.1 · verifying"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private registry · applying"
+        destination: dashboard-operations-retain-field-notes-023-private-upstream-20cfe142
+        kind: open
+        decisionNotice: job-retain-field-notes-023-private-upstream
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private registry · applying"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private registry · failed"
+        destination: dashboard-operations-retain-field-notes-023-private-upstream-interrupted-20b15605
+        kind: open
+        decisionNotice: job-retain-field-notes-023-private-upstream-interrupted
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private registry · failed"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private registry · applying"
+        destination: dashboard-operations-retain-field-notes-023-private-upstream-resumed-d3b8c61f
+        kind: open
+        decisionNotice: job-retain-field-notes-023-private-upstream-resumed
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private registry · applying"}
+      - label: "Inspect operation · Field Notes 0.2.3 · Private registry · succeeded"
+        destination: dashboard-operations-retain-field-notes-023-private-upstream-verified-deae791e
+        kind: open
+        decisionNotice: job-retain-field-notes-023-private-upstream-verified
+        control: {role: link, name: "Inspect operation · Field Notes 0.2.3 · Private registry · succeeded"}
+      - label: "Inspect operation · Shared Identity 1.3.0 · verifying"
+        destination: dashboard-operations-retain-shared-identity-130-public-upstream-de32b6bf
+        kind: open
+        decisionNotice: job-retain-shared-identity-130-public-upstream
+        control: {role: link, name: "Inspect operation · Shared Identity 1.3.0 · verifying"}
+      - label: "Inspect operation · Shared Identity 1.3.0 · succeeded"
+        destination: dashboard-operations-retain-shared-identity-130-public-upstream-verified-9b4f01cc
+        kind: open
+        decisionNotice: job-retain-shared-identity-130-public-upstream-verified
+        control: {role: link, name: "Inspect operation · Shared Identity 1.3.0 · succeeded"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -25795,6 +26065,51 @@ screens:
     evidence:
       - "Acquired Shared Identity recipe and planned PostgreSQL · Draft. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect plan · Workbench · Staging · review"
+        destination: dashboard-changes-configure-workbench-staging-b2ad42a3
+        kind: open
+        decisionNotice: review-configure-workbench-staging
+        control: {role: link, name: "Inspect plan · Workbench · Staging · review"}
+      - label: "Inspect plan · Workbench · Staging · blocked"
+        destination: dashboard-changes-export-workbench-staging-backup-unverified-3a68e2ac
+        kind: open
+        decisionNotice: review-export-workbench-staging-backup-unverified
+        control: {role: link, name: "Inspect plan · Workbench · Staging · blocked"}
+      - label: "Inspect plan · Studio Workbench · Staging · review"
+        destination: dashboard-changes-remove-domain-studio-workbench-staging-587037e3
+        kind: open
+        decisionNotice: review-remove-domain-studio-workbench-staging
+        control: {role: link, name: "Inspect plan · Studio Workbench · Staging · review"}
+      - label: "Inspect operation · Workbench · Staging · waiting"
+        destination: dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847
+        kind: open
+        decisionNotice: job-export-workbench-staging-cutover-checklist
+        control: {role: link, name: "Inspect operation · Workbench · Staging · waiting"}
+      - label: "Inspect operation · Workbench · Staging · waiting"
+        destination: dashboard-operations-export-workbench-staging-destination-checklist-fa49e4d3
+        kind: open
+        decisionNotice: job-export-workbench-staging-destination-checklist
+        control: {role: link, name: "Inspect operation · Workbench · Staging · waiting"}
+      - label: "Inspect operation · Workbench · Staging · verifying"
+        destination: dashboard-operations-export-workbench-staging-destination-checks-complete-b61268a7
+        kind: open
+        decisionNotice: job-export-workbench-staging-destination-checks-complete
+        control: {role: link, name: "Inspect operation · Workbench · Staging · verifying"}
+      - label: "Inspect operation · Workbench · Staging · succeeded"
+        destination: dashboard-operations-export-workbench-staging-handover-verified-e069938b
+        kind: open
+        decisionNotice: job-export-workbench-staging-handover-verified
+        control: {role: link, name: "Inspect operation · Workbench · Staging · succeeded"}
+      - label: "Inspect operation · Workbench · Staging · waiting"
+        destination: dashboard-operations-export-workbench-staging-recipient-view-0240f6f8
+        kind: open
+        decisionNotice: job-export-workbench-staging-recipient-view
+        control: {role: link, name: "Inspect operation · Workbench · Staging · waiting"}
+      - label: "Inspect operation · Workbench · Staging · verifying"
+        destination: dashboard-operations-export-workbench-staging-registry-handover-886d0207
+        kind: open
+        decisionNotice: job-export-workbench-staging-registry-handover
+        control: {role: link, name: "Inspect operation · Workbench · Staging · verifying"}
       - label: "Configuration"
         destination: config-identity
         previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505

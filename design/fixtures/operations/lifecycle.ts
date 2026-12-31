@@ -43,6 +43,7 @@ export const lifecycle = {
 } as const satisfies Record<string,Seed>;
 
 export interface Change {
+  notified?:true;
   probeTimedOut?:true;
   inventoryUnavailable?:true;
   failCredentialCheck?:true;

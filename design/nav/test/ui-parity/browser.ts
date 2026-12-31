@@ -1,4 +1,5 @@
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
+import {decisionMail,receiveDecision} from '../../../fixtures/operations/decision-notice.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
 import {migrationMessage,observeDependency} from '../../../fixtures/runtime/dependency-events.ts';
 import {accessNotification,requestNotification} from '../../../fixtures/runtime/access-notification.ts';
@@ -643,6 +644,11 @@ async function runCase(
             const message=receiptNotice(run.state,action.receiptEvent,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
+          if (action?.decisionNotice && ctx===live && url.href===origin+'/fixtures/team-activity?event='+action.decisionNotice &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=decisionMail(run.state,action.decisionNotice,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
           if (action?.agentNotice && ctx===live && url.href===origin+'/fixtures/agent-notice?event='+action.agentNotice &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=agentMessage(run.state,action.agentNotice,'');
@@ -1236,6 +1242,12 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/receipt-event',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
+      }
+      if (action.decisionNotice) {
+        const event=action.decisionNotice;
+        const response=await fetch(design+prefix+'/events/team-activity',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !receiveDecision(run.state,event)) throw Error('Invalid team activity '+event+' '+response.status);
+        anonymousChecks.push(id,'decision:'+event);
       }
       if (action.agentNotice) {
         const event=action.agentNotice;

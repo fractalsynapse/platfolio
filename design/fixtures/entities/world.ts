@@ -142,12 +142,7 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
     if (scenario.startsWith('app-') || scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
-  if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
-    const slug = change.plan.scope.appId.slice('product-engineering-'.length);
-    apps.push({id:change.plan.scope.appId,teamId:'product-engineering',slug,
-      displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
-      kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
-  }
+  includeDecisionApp(apps,change);
   const dns=domains(scenario);
   if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
   if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
@@ -235,4 +230,13 @@ export function notifyRelease(w:World) {
       !w.releases.some(r=>r.listingId==='field-notes' && r.version==='0.2.3' && r.status==='published')) return false;
   deliverRelease(w.notifications,w.installation);
   return true;
+}
+
+export function includeDecisionApp(apps:World["apps"],change:World["change"]) {
+  if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
+    const slug = change.plan.scope.appId.slice('product-engineering-'.length);
+    apps.push({id:change.plan.scope.appId,teamId:'product-engineering',slug,
+      displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
+      kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
+  }
 }

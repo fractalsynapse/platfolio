@@ -7,6 +7,7 @@ import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
+import {decisionReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment} from './workbench.ts';
@@ -826,6 +827,54 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong buyer record');
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
+  }
+  if (action.decisionNotice) {
+    const event=action.decisionNotice;
+    const record=world && decisionReceipt(world,event);
+    if (!record || !world || world.writes.size) throw Error('Missing independent decision');
+    const {label,path,scope,subject,reference,summary,digest}=record;
+    const base=new URL(page.url()).origin+prefix;
+    const message=await page.goto(base+'/fixtures/team-activity?event='+event,{timeout:5000});
+    const link=page.getByRole('link',{name:label,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:subject,exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText(scope,{exact:true}).isVisible() ||
+        !await page.getByText(reference,{exact:true}).isVisible() ||
+        !await page.getByText(summary,{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid team notification '+event);
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==base+path || await page.locator('[data-preview-error]').count() ||
+        decisionReceipt(world,event)?.digest!==digest || world.writes.size)
+      throw Error('Invalid decision arrival '+event+' '+response?.status());
+    const checks:string[]=[];
+    if (/^job-export-workbench-staging-(destination-checklist|cutover-checklist|destination-checks-complete)$/.test(event)) {
+      const form=page.locator('#handover-verification');
+      if (!await form.isVisible() || await form.locator('input:checked').count()) throw Error('Unexpected prior verification');
+      await form.locator('[name=images]').check();
+      checks.push('images');
+      if (!event.endsWith('destination-checklist')) {
+        await form.locator('[name=data]').check();
+        checks.push('data');
+        for (const field of ['identity','dependencies']) {
+          await form.locator('select[name='+field+']').selectOption('confirmed');
+          checks.push(field);
+        }
+      }
+      if (event.endsWith('checks-complete')) {
+        await form.locator('[name=health]').check();
+        checks.push('health');
+      }
+      await page.mouse.move(0,0);
+      await form.evaluate(element=>{
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        for (let p:Element|null=element;p;p=p.parentElement) if (p.scrollTop) p.scrollTo({top:0,behavior:'instant'});
+      });
+    }
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()],decision:{digest,reference,scope,checks}};
   }
   if (action.agentNotice) {
     const {label,path,source}=notices[action.agentNotice];
@@ -3594,7 +3643,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -4105,7 +4154,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.decisionNotice || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
