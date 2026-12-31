@@ -4916,6 +4916,10 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - invitations
+      - apps
+      - app
+      - team-marketplace
       - workspace
       - team
       - account
@@ -5001,6 +5005,8 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
@@ -5015,6 +5021,10 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-retained-60b45164
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -6070,6 +6080,7 @@ workflows:
       - dashboard-operations-verify-dns-proposal-release-confirmed-5c7c18d4
       - dashboard-operations-publish-environment-proposal-team-credits-draft-verified-e7b7e2d2
       - dashboard-notifications-caught-up-8d57237a
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-notifications-9cb0fcfc
       - dashboard-notifications-hub-a37fefb7
       - dashboard-notifications-unread-marketplace-08168521
@@ -6360,6 +6371,7 @@ workflows:
       - home-c14cecec
       - marketplace-214020aa
       - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-private-workspace-d07e59d2
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
@@ -25648,6 +25660,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: "Inspect operation · Workbench 0.4.0 · verifying"
+        destination: dashboard-operations-verify-workbench-040-8e4ac426
+        kind: open
+        decisionNotice: job-verify-workbench-040
+        control: {role: link, name: "Inspect operation · Workbench 0.4.0 · verifying"}
       - label: "Inspect operation · Field Notes · Production · uncertain"
         destination: app-removal-dedicated-project-disk-hold
         kind: open
@@ -26346,6 +26363,11 @@ screens:
     evidence:
       - "Existing receipt still opens the retained version. Confirm the team, release and applicable next action."
     actions:
+      - label: "Inspect plan · Field Notes 0.2.1 · Production · review"
+        destination: dashboard-changes-deploy-field-notes-021-81617a18
+        kind: open
+        decisionNotice: review-deploy-field-notes-021
+        control: {role: link, name: "Inspect plan · Field Notes 0.2.1 · Production · review"}
       - label: Inspect verified PF-1048 staging deployment
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
         kind: open
