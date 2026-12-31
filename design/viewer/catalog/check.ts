@@ -444,7 +444,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'launch-configure');
       assert.deepEqual(action.control,{role:'button',name:'Connect Railway'});
     }
-    if (action.accessStep) {
+    if (action.accessStep==='deny' || action.accessStep==='queue') {
+      const deny=action.accessStep==='deny';
+      assert.equal(s.scenario,deny?'service-review':'service-requested');
+      assert.equal(screens[action.destination]?.scenario,deny?'service-decline':'service-queue');
+      assert.equal(action.kind,deny?'submit':'open');
+      assert.deepEqual(action.control,deny?{role:'button',name:'Decline access'}:{role:'link',name:'Review the Northline access queue'});
+      assert.equal(action.label,action.control!.name);
+    } else if (action.accessStep) {
       const submit=action.accessStep==='approve';
       assert.ok(submit || action.accessStep==='notify');
       assert.equal(s.scenario,submit?'service-review':'service-approve');

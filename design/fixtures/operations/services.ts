@@ -44,10 +44,10 @@ export function services(scenario:string) {
     const library=scope.appId==='product-engineering-research-library';
     const archives=scenario==='managed' && library && scope.teamId===teamId &&
       scope.environment==='production' && service.id==='archives';
-    const row:Model['Binding']={id:archives?service.id:'access',consumer:scope,serviceId:service.id,state,contractVersion:service.version,
+    const row:Model['Binding']={id:archives?service.id:'access',consumer:{...scope},serviceId:service.id,state,contractVersion:service.version,
       ...(state==='ready'?completed():{})};
     bindings.push(row);
-    requests.push({id:library?'library':'workbench',consumer:scope,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
+    requests.push({id:library?'library':'workbench',consumer:{...scope},serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
       consumerDisplay:{appName:library?'Research Library':'Workbench',teamName:'Product Engineering',workspaceName:'Studio Sandbox'},callback:library?'https://library.studio.example/auth/callback':'https://workbench.studio.example/auth/callback',
       evidence:{source:'platfolio',observedAt:time,result:state==='requested'?'pending':'verified',freshness:'current',reference:library?'Research Library production only':'Workbench staging only'}});
     return row;
@@ -55,7 +55,7 @@ export function services(scenario:string) {
   if (scenario.startsWith('service-') && !['overview','discover','request','draft'].includes(mode)) {
     request(mode==='successor'||mode==='moved'?catalog[1]!:contract,mode==='approved'?'approved':
       ['connected','bound','successor','recheck','replace','moved'].includes(mode)?'ready':'requested');
-    if (mode==='replace') bindings.push({id:'replacement',consumer,serviceId:'successor',contractVersion:'2.0.0',state:'approved'});
+    if (mode==='replace') bindings.push({id:'replacement',consumer:{...consumer},serviceId:'successor',contractVersion:'2.0.0',state:'approved'});
   }
   if (mode==='approve'||mode==='decline') {
     requests[0]!.state=mode==='approve'?'approved':'denied';

@@ -1,6 +1,6 @@
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
-import {accessNotification} from '../../../fixtures/runtime/access-notification.ts';
+import {accessNotification,requestNotification} from '../../../fixtures/runtime/access-notification.ts';
 import {failNextEnrollment} from '../../../fixtures/operations/setup.ts';
 import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
 import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
@@ -617,6 +617,11 @@ async function runCase(
               ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
               route.request().method()==='GET' && route.request().isNavigationRequest()) {
             const message=await addressMail(run.state,url.pathname,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.accessStep==='queue' && ctx===live && url.href===origin+'/fixtures/access-requested' &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=requestNotification(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.accessStep==='notify' && ctx===live && url.href===origin+'/fixtures/access-approved' &&

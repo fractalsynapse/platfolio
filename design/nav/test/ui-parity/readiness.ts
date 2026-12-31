@@ -589,19 +589,20 @@ export function accepted(edge: Edge) {
     }
   }
   if (edge.action.accessStep) {
-    const approve=edge.action.accessStep==='approve';
+    const submit=edge.action.accessStep==='approve' || edge.action.accessStep==='deny';
     const result=edge.result;
     if (!edge.contracts || !result || !('visited' in result) || result.visited?.length!==2 ||
-        catalog.screens[result.visited[0]!]?.scenario!==(approve?'service-review':'service-approve') ||
+        catalog.screens[result.visited[0]!]?.scenario!==(submit?'service-review':edge.action.accessStep==='queue'?'service-requested':'service-approve') ||
         result.visited[1]!=='identity:workbench:staging:'+edge.action.accessStep ||
-        (approve && result.destinationAudit?.beforeHashes?.length!==2) ||
+        ((submit || edge.action.accessStep==='queue') && result.destinationAudit?.beforeHashes?.length!==2) ||
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const r=result[side],trace=edge.contracts[side];
-      if (!isDeepStrictEqual(r.requests,approve?[303,200]:[200,200]) ||
-          !('methods' in r) || !isDeepStrictEqual(r.methods,approve?['POST','GET']:['GET','GET']) ||
-          !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),approve?['POST decideBindingRequest 200 decision ']:[]) ||
-          (!approve && !trace.includes('GET listBindings 200  limit'))) return false;
+      if (!isDeepStrictEqual(r.requests,submit?[303,200]:[200,200]) ||
+          !('methods' in r) || !isDeepStrictEqual(r.methods,submit?['POST','GET']:['GET','GET']) ||
+          !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),submit?['POST decideBindingRequest 200 decision ']:[]) ||
+          (!submit && !trace.includes('GET listBindings 200  limit')) ||
+          (edge.action.accessStep==='queue' && !trace.includes('GET listServiceRequests 200  '))) return false;
     }
   }
   if (edge.action.resumeObservation) {

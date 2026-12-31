@@ -627,6 +627,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Address was not verified');
     return {status:'ambiguous destination',path:path+'?verified=alerts',methods,requests};
   }
+  if (action.accessStep==='queue') {
+    const base=new URL(page.url()).origin+prefix;
+    const path='/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity';
+    if (!world || !authorizedBinding(world,'requested') || world.scenario!=='service-requested' ||
+        page.url()!==base+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access' ||
+        !await page.getByText('Access requested for Northline Identity. The provider must approve this environment.',{exact:true}).isVisible())
+      throw Error('Expected a pending access receipt');
+    const message=await page.goto(base+'/fixtures/access-requested',{waitUntil:'load',timeout:5000});
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Northline Identity access request',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText('Product Engineering · Workbench · Staging',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid binding notification '+message?.status());
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==base+path || !await page.getByRole('link',{name:'Workbench · Staging',exact:true}).isVisible())
+      throw Error('Missing provider access queue '+page.url());
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
+  }
   if (action.accessStep==='notify') {
     const base=new URL(page.url()).origin+prefix;
     const path='/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access';
@@ -3424,7 +3446,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -3551,7 +3573,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Both browser journeys start together. Only the web lane drives the World
   // passed to follow. Its worker must commit before either lane checks the
   // shared postconditions, even if the design server completes first.
-  if (action.accessStep==='approve' && (!world || world.scenario!=='service-review' ||
+  if ((action.accessStep==='approve' || action.accessStep==='deny') && (!world || world.scenario!=='service-review' ||
       !authorizedBinding(world,'requested'))) throw Error('Expected a single pending Workbench binding');
   const priorPair=action.pairingApproval && world?structuredClone(world.admin.pairing):undefined;
   const priorBudget=action.shortlistLink && world?structuredClone(world.commerce.budget):undefined;
@@ -3935,7 +3957,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4003,6 +4025,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (compare(...returned).length || !returned.every(r=>semanticHash(r)===reference[source+'/1440/light']?.semantics))
         throw Error('Wrong subscription on return '+JSON.stringify(returned.map(semanticHash)));
       visited.push(source);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.accessStep==='deny' || action.accessStep==='queue') {
+      const deny=action.accessStep==='deny';
+      if (!source || !world || !authorizedBinding(world,deny?'denied':'requested') ||
+          catalog.screens[source]?.scenario!==(deny?'service-review':'service-requested') ||
+          catalog.screens[id]?.scenario!==(deny?'service-decline':'service-queue') ||
+          (deny && (!posted || !initialProven)) || !isDeepStrictEqual(destinationAudit.matches,[id]))
+        throw Error('Wrong Northline request history');
+      visited.push(source,'identity:workbench:staging:'+action.accessStep);
       left.status=right.status='reached';
       reached=true;
     } else if (action.accessStep) {

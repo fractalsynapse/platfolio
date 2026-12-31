@@ -21036,6 +21036,7 @@ screens:
         kind: submit
         control: {role: button, name: Approve Workbench · Staging}
         accessStep: approve
+      - {"label": "Decline access", "accessStep": "deny", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-request-declined-c5f9c090", "kind": "submit", "control": {"role": "button", "name": "Decline access"}}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-light.webp
@@ -23456,6 +23457,7 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
         control: {"role":"link","name":"Find a service"}
+      - {"label": "Review the Northline access queue", "accessStep": "queue", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38", "kind": "open", "control": {"role": "link", "name": "Review the Northline access queue"}}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-light.webp

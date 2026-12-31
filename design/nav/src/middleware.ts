@@ -3,7 +3,7 @@ import {registryObservation,type Transfer} from '../../fixtures/operations/regis
 import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
 import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
-import {accessNotification} from '../../fixtures/runtime/access-notification.ts';
+import {accessNotification,requestNotification} from '../../fixtures/runtime/access-notification.ts';
 import {savedMarketplace} from '../../fixtures/runtime/saved-marketplace.ts';
 import {observeZone} from '../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../fixtures/operations/store.ts';
@@ -137,6 +137,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveRecoveryAlert(run.state,event)?204:409});
     return recoveryMessage(run.state,event,base);
+  }
+  if (path==='/fixtures/access-requested' && ctx.request.method==='GET' && !query) {
+    if (!screen.actions?.some(a=>a.accessStep==='queue') || run.operator!==run.state || run.destination)
+      return new Response(null,{status:409});
+    return requestNotification(run.state,base);
   }
   if (path==='/fixtures/access-approved' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.accessStep==='notify') || run.operator!==run.state || run.destination)
