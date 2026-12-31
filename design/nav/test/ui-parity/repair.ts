@@ -181,7 +181,12 @@ for (const id of ids) {
         e.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6') &&
       before.screens['dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb']?.actions.some(e=>
         e.action.destination==='dashboard-administration-hub-ed3ec7f5');
-    const newHistory=[...historyMoves,...scopeMoves,...launchMoves,...teamScopeMoves].some(([key,move])=>(move.destination===id ||
+    const secondaryReview=dnsMoves.get('dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792/Review managed DNS');
+    const newSecondary=id==='secondary-dns-delegation' && !Object.hasOwn(before.screens,id) &&
+      secondaryReview?.destination==='secondary-dns-review' &&
+      catalog.screens[secondaryReview.destination]?.actions?.some(a=>a.dnsChoice==='secondary-review' && a.destination===id) &&
+      before.screens['dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792']?.actions.some(e=>isDeepStrictEqual(secondaryReview.previous,e.action) && !accepted(e));
+    const newHistory=newSecondary || [...dnsMoves,...historyMoves,...scopeMoves,...launchMoves,...teamScopeMoves].some(([key,move])=>(move.destination===id ||
       id===uploadSettings.destination && key===uploadSettings.source+'/Review operation' &&
         catalog.screens[uploadSettings.source]?.actions?.some(a=>a.label===uploadSettings.label && a.destination===id && a.recoveryLink)) &&
       !Object.hasOwn(before.screens,id) && before.screens[key.split('/')[0]!]?.actions.some(e=>isDeepStrictEqual(e.action,move.previous) && !accepted(e)));

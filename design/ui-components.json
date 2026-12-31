@@ -63898,6 +63898,18 @@
     "worker-rollback-lifecycle/768/light": 1007,
     "worker-rollback-lifecycle/768/dark": 1007,
     "worker-rollback-lifecycle/360/light": 1008,
-    "worker-rollback-lifecycle/360/dark": 1008
+    "worker-rollback-lifecycle/360/dark": 1008,
+    "secondary-dns-review/1440/light": 739,
+    "secondary-dns-review/1440/dark": 739,
+    "secondary-dns-review/768/light": 740,
+    "secondary-dns-review/768/dark": 740,
+    "secondary-dns-review/360/light": 741,
+    "secondary-dns-review/360/dark": 741,
+    "secondary-dns-delegation/1440/light": 739,
+    "secondary-dns-delegation/1440/dark": 739,
+    "secondary-dns-delegation/768/light": 740,
+    "secondary-dns-delegation/768/dark": 740,
+    "secondary-dns-delegation/360/light": 741,
+    "secondary-dns-delegation/360/dark": 741
   }
 }

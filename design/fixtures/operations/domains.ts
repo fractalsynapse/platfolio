@@ -20,13 +20,13 @@ function record(service:string, hostname:string, phase:Phase):Domain {
     evidence:[{observedAt:time,freshness:'current',source:'provider',result:ready?'verified':phase==='failed'?'failed':'pending'}]};
 }
 export function domains(scenario:string) {
-  const mode=scenario.replace(/^domains-/,'');
+  const mode=scenario.replace(/^domains-(secondary-)?/,'');
   const workspace=mode.startsWith('workspace-');
   const hostname=workspace?'studio.example.test':mode==='starter'?'starter.studio.example':'preview.studio.example';
   const phase=mode.endsWith('issuing')?'issuing':mode.endsWith('failed') || mode==='wrong-zone'?'failed':
     ['workspace-manual','workspace-records','records','delegation','manual','provider-review','review','authorize','needed'].includes(mode)?'pending':'ready';
   const items:Domain[]=['add','workspace-add','railway','missing'].includes(mode)?[]:[record(workspace?'site':'web',hostname,phase)];
-  return {history:[] as string[],observation:undefined as string|undefined,mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed'?'Secondary DNS':'Cloudflare',
+  return {history:[] as string[],observation:undefined as string|undefined,mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed' || scenario.startsWith('domains-secondary-')?'Secondary DNS':'Cloudflare',
     pending:undefined as undefined|{digest:string;complete:()=>void}};
 }
 export function settleDomain(w:World) {

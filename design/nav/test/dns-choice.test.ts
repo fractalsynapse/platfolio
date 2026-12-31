@@ -40,3 +40,26 @@ test('reject cross-team writes, provider substitutions, repeated commands and lo
   assert.equal(w.domains.mode,'delegation');
   assert.deepEqual(w.domains.history,[]);
 });
+
+test('switching DNS keeps the candidate separate until its own verified delegation',()=>{
+  const w=world('domains-switch',origin);
+  const submit=(body:string)=>submitChoice(w,dnsPath,new URLSearchParams(body));
+  assert.ok(submit('dns=review&provider=Secondary+DNS'));
+  assert.equal(w.domains.provider,'Secondary DNS');
+  assert.equal(w.domains.mode,'review');
+  assert.ok(!observeZone(w,'secondary-delegated'));
+  assert.ok(submit('dns=delegation'));
+  assert.ok(!observeZone(w,'delegation-verified'));
+  assert.ok(!submit('dns=verified'));
+  assert.equal(w.domains.items[0]?.dns,'pending');
+  assert.ok(observeZone(w,'secondary-delegated'));
+  assert.ok(!observeZone(w,'secondary-delegated'));
+  assert.ok(submit('dns=verified'));
+  assert.equal(w.domains.mode,'changed');
+  assert.equal(w.domains.items[0]?.endpoint,'verified');
+  assert.deepEqual(w.domains.history,[
+    'switch:Cloudflare:local:review:review',
+    'review:Secondary DNS:local:delegation:delegation',
+    'delegation:Secondary DNS:secondary-delegated:verified:changed',
+  ]);
+});

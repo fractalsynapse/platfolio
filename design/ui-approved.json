@@ -26904,6 +26904,54 @@
     "worker-rollback-lifecycle/360/dark": {
       "pixels": "a57855412d0a5dbb83be4973df6ce810bcf3ab253eb3160898ab8ec80448919a",
       "semantics": "cb422d725c3ae4b77b158faab5c68024f7e8ccf614e9f38a100b231555068dbe"
+    },
+    "secondary-dns-review/1440/light": {
+      "pixels": "aee3131e8cb9a56ddb07ec13faf41b29b7bb2f83d7540080b893691a86793530",
+      "semantics": "4b507c02bd6fa0c9e87b3e6d40de7008670779b472e2f9fdc73c66b453d27cdb"
+    },
+    "secondary-dns-review/1440/dark": {
+      "pixels": "abe9b155bbc3c555bc9dfac2b507b35b6ee91d98b5a718e0d353e7470f3c9785",
+      "semantics": "b4645ce7ab499ec7936bef78b23f2f053277f8983fb54ebe6f9fc0f10285393e"
+    },
+    "secondary-dns-review/768/light": {
+      "pixels": "adfb5fb2fd894fd845bd783e35f6e795617acb20d8a5550c0e90c12c5f20d5cc",
+      "semantics": "233c1076b4fc5ab8a54adfed61b4b67f84aa920ce987629a60ee4cb23fa4451b"
+    },
+    "secondary-dns-review/768/dark": {
+      "pixels": "3ee7b4e22daeb7234906f7193ccc1777e9d89cd82c5edbfae6adf4e04534a27d",
+      "semantics": "7c2243338bc42bec17f8950a9c0a138dd68fb324d314df5cc27d8cf7cda9d72e"
+    },
+    "secondary-dns-review/360/light": {
+      "pixels": "2e964ac7365fa6b530f01b28c19c7776ae91ea843ea4e4b82c3ce655969bcefa",
+      "semantics": "5b81c682290d448aa1739a9520f36f93d7b1e7ee9d32b528dc3b529842f8f7ae"
+    },
+    "secondary-dns-review/360/dark": {
+      "pixels": "13a7b9ec04f01e9a871fd59f5ae570976113a2db7a4051be3aa3eec5126a8c1f",
+      "semantics": "37133326dddef4017925516931f29f5b41362ff8363c98292721ceafec266d5d"
+    },
+    "secondary-dns-delegation/1440/light": {
+      "pixels": "89b2708d1cc15f726d0134d369b6f0714a819c208129f00394e69575c62c0511",
+      "semantics": "b805bc175c9dbf74a3c581998a1a62a682b83fc259f8ce09c0c4c08572fb2ab8"
+    },
+    "secondary-dns-delegation/1440/dark": {
+      "pixels": "d46b404556ef0bfbdb73fb428a66fca7f9dd1544db9a9ec1d9fcf2fe0894a311",
+      "semantics": "8f3cfc0b86899a1aa662c87442d6aec03afc5566c9c1f7056b615ccd6eaac979"
+    },
+    "secondary-dns-delegation/768/light": {
+      "pixels": "d44226bb2e245911b37aecfaa5c1fdadf1c629e545ffd805722b86d4217a01a7",
+      "semantics": "94873b024a263c7acef0175e6b679eb6859a228374ab039d00de78385f3541a1"
+    },
+    "secondary-dns-delegation/768/dark": {
+      "pixels": "c38341284a7bd4661ae7f881f5b332eff54e1f0072b54e299a89e07f6cb83336",
+      "semantics": "faadf16e85a218d6ededa2957206f38bbd9a9805f1ba0c7ae1514bebb93bc7c0"
+    },
+    "secondary-dns-delegation/360/light": {
+      "pixels": "e82b2aea2becf1e4588074e135d2ae5ece3b8eff952050c7fffd7a4445c8de3e",
+      "semantics": "c173543443b37de7c4a2d4c226b81a60726240456792eaad550e818e43a77f13"
+    },
+    "secondary-dns-delegation/360/dark": {
+      "pixels": "57cd73c3842aa045affed1b54c8c59317acc92ab2684092c5c3a48ba29f59e40",
+      "semantics": "5ba85b08d5e7fe066684c39bc48b9995db03477f2b51e6f8fcea3a57e3c41121"
     }
   },
   "semanticRevisions": [
@@ -27646,6 +27694,14 @@
         "failed-upload-operation",
         "failed-upload-settings",
         "worker-rollback-lifecycle"
+      ]
+    },
+    {
+      "revision": "94a0bfdf15a9847245318a62113c8dcb1eddd8f8",
+      "reason": "Review Secondary DNS and retain pending delegation until a distinct provider observation.",
+      "screens": [
+        "secondary-dns-review",
+        "secondary-dns-delegation"
       ]
     }
   ]

@@ -11,7 +11,14 @@ function ownsZone(w:World) {
 // Local provider observations never grant production access. Consume each observation once.
 export function observeZone(w:World,event:string) {
   const dns=w.domains;
-  if (!ownsZone(w) || dns.observation || dns.provider!=='Cloudflare') return false;
+  if (!ownsZone(w) || dns.observation) return false;
+  if (dns.provider==='Secondary DNS') {
+    if (event!=='secondary-delegated' || dns.mode!=='delegation' || dns.items.length!==1 ||
+        dns.items[0]?.hostname!==dns.hostname || dns.items[0]?.dns!=='pending') return false;
+    dns.observation=event;
+    return true;
+  }
+  if (dns.provider!=='Cloudflare') return false;
   const expected:Record<string,string>={
     'wrong-zone':'zone-reselected', needed:'consent-requested',failed:'zone-recovered',
     authorize:'zone-authorized',delegation:'delegation-verified',
@@ -37,6 +44,8 @@ export function submitChoice(w:World,path:string,form:URLSearchParams) {
     else if (dns.mode==='missing') next='choose';
   } else if (command==='verified' && dns.mode==='delegation' && dns.observation==='delegation-verified')
     next='managed';
+  else if (command==='verified' && dns.mode==='delegation' && dns.provider==='Secondary DNS' && dns.observation==='secondary-delegated')
+    next='changed';
   else if (command==='delegation' && ['provider-review','review'].includes(dns.mode)) next='delegation';
   else if (['verified','managed','changed'].includes(dns.mode) && (command==='switch'||command==='return')) next=command;
   else if (command==='manual' && !['verified','managed','changed','manual'].includes(dns.mode)) next='manual';

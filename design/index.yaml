@@ -2221,6 +2221,8 @@ workflows:
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
+      - secondary-dns-review
+      - secondary-dns-delegation
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
       - field-notes-optional-vault-input
       - field-notes-optional-vault-saved
@@ -26068,6 +26070,42 @@ screens:
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-light.webp
       desktop-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/dark.webp
       desktop-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/light.webp
+  secondary-dns-review:
+    page: app-domains
+    title: Review the switch to Secondary DNS
+    review: draft
+    implementation: interactive
+    proposed: true
+    scenario: domains-secondary-review
+    url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains
+    state: secondary-review
+    evidence:
+      - Candidate records name Secondary DNS before the owner confirms.
+    actions:
+      - label: Confirm changes
+        destination: secondary-dns-delegation
+        kind: submit
+        dnsChoice: secondary-review
+        control: {role: button, name: Confirm changes}
+    references: {}
+  secondary-dns-delegation:
+    page: app-domains
+    title: Wait for Secondary DNS delegation
+    review: draft
+    implementation: interactive
+    proposed: true
+    scenario: domains-secondary-delegation
+    url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains
+    state: secondary-delegation
+    evidence:
+      - The new provider remains pending until a separate delegation observation.
+    actions:
+      - label: Verify delegation
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8
+        kind: submit
+        dnsChoice: secondary-delegation
+        control: {role: button, name: Verify delegation}
+    references: {}
   dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792:
     page: app-domains
     title: App Domains · Switch from Cloudflare to another DNS provider
@@ -26081,8 +26119,11 @@ screens:
       - "The new provider is selected before a change is confirmed."
     actions:
       - label: "Review managed DNS"
-        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092
+        previousDestination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092
+        destination: secondary-dns-review
         kind: submit
+        dnsChoice: switch
+        control: {role: button, name: Review managed DNS}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch/compact-light.webp

@@ -1,6 +1,6 @@
 import {olderPinReview} from './workspace-plan.ts';
 import {authorizedBinding} from '../../../fixtures/runtime/access-notification.ts';
-import {providerHistory,dnsStates} from './dns-choice.ts';
+import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
@@ -3737,15 +3737,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       const mode=action.dnsChoice;
       const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
       if (!source || world?.scenario!=='domains-'+mode || catalog.screens[source]?.scenario!==world.scenario ||
-          !posted || beforeHashes?.length!==2 || !isDeepStrictEqual(origins,dnsStates(mode)) ||
+          !posted || beforeHashes?.length!==2 ||
           !isDeepStrictEqual(world.domains.history,[providerHistory(mode)]) ||
-          !isDeepStrictEqual(destinationAudit.matches,dnsStates(choices[mode][3])) ||
-          world.domains.mode!==choices[mode][3] || catalog.screens[id]?.scenario!=='domains-'+world.domains.mode ||
-          world.domains.provider!==(mode==='changed'?'Secondary DNS':'Cloudflare'))
+          world.domains.mode!==dnsMode(choices[mode][3]) || catalog.screens[id]?.scenario!=='domains-'+choices[mode][3] ||
+          world.domains.provider!==(mode==='switch' || secondary(mode)?'Secondary DNS':'Cloudflare'))
         throw Error('Wrong DNS history '+JSON.stringify([left,right,origins,world?.domains.history,destinationAudit]));
       visited.push(source,providerHistory(mode));
-      left.status=right.status='reached';
-      reached=true;
+      if (isDeepStrictEqual(origins,dnsStates(mode)) &&
+          isDeepStrictEqual(destinationAudit.matches,dnsStates(choices[mode][3]))) {
+        left.status=right.status='reached';
+        reached=true;
+      } else {
+        left.status=right.status='unverified DNS presentation';
+      }
     } else if (action.validatePackage) {
       const history=packageHistory(action.validatePackage,id);
       const validations=world?.store.validations;
