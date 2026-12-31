@@ -19279,6 +19279,11 @@ screens:
     evidence:
       - "Private workspace ready for local first sign-in. Inspect the installer pin, team and destination."
     actions:
+      - label: Show temporary password
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-disclosure-3f92f6eb
+        kind: submit
+        discloseOwner: sandbox-runner
+        control: {role: button, name: Show temporary password}
       - label: "Review update"
         destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
         workspacePlan: update
@@ -19491,6 +19496,11 @@ screens:
     scenario: launch-ready
     url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
     actions:
+      - label: Show temporary password
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256
+        kind: submit
+        discloseOwner: sandbox-railway
+        control: {role: button, name: Show temporary password}
       - label: Review update
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
         workspacePlan: railway

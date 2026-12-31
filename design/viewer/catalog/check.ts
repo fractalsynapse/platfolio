@@ -681,6 +681,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]!.url,target);
       assert.deepEqual(action.control,{role:'button',name:button});
     }
+    if (action.discloseOwner) {
+      const railway=action.discloseOwner==='sandbox-railway';
+      assert.equal(id,teamEvents[action.discloseOwner][0]);
+      assert.equal(s.scenario,'launch-ready');
+      assert.equal(screens[action.destination]?.scenario,railway?'launch-reveal':'launch-credential');
+      assert.equal(screens[action.destination]?.url,s.url+'?credential=owner');
+      assert.equal(action.kind,'submit');
+      assert.equal(action.label,'Show temporary password');
+      assert.deepEqual(action.control,{role:'button',name:action.label});
+    }
     if (action.teamEvent) {
       const [target,scenario]=teamEvents[action.teamEvent];
       assert.equal(action.destination,target);

@@ -32,7 +32,7 @@ import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
 import {isDeepStrictEqual} from 'node:util';
-import {sandboxMatches,sandboxVisits} from './sandbox.ts';
+import {sandboxMatches,sandboxVisits,disclosureMatches,revealOwner} from './sandbox.ts';
 import {retainedReceipt} from './workspace-plan.ts';
 import {workspacePair,workspaceProof} from './workspace-plan.ts';
 import { confirmRemoval, removalResult } from './removal.ts';
@@ -154,7 +154,11 @@ export async function paymentDocument(page:Page,control:import('@playwright/test
       submission.redirectedFrom() || (await submission.response())?.status()!==303)
     throw Error('Expected one checkout POST, 303 and successful GET');
 }
-async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>) {
+async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>, opened?:(document:Page)=>void) {
+  if (action.discloseOwner) {
+    const {path,methods,requests}=await revealOwner(page,prefix,opened);
+    return {status:'ambiguous destination',path,methods,requests};
+  }
   async function watch(operation:string, before:URL): Promise<{
     status:string; stage?:string; actual?:unknown;
     heading?:never; path?:never; requests?:never; candidates?:never;
@@ -4561,7 +4565,21 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       !authorizedBinding(world,'requested'))) throw Error('Expected a single pending Workbench binding');
   const priorPair=action.pairingApproval && world?structuredClone(world.admin.pairing):undefined;
   const priorBudget=action.shortlistLink && world?structuredClone(world.commerce.budget):undefined;
-  const webResult=follow(web, '', action, receipt, reports, world);
+  if (action.discloseOwner) {
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
+    const pins=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]?.url===catalog.screens[source!]?.url);
+    if (!source || world?.scenario!=='launch-ready' || compare(...initial).length ||
+        !isDeepStrictEqual(visited,sandboxVisits(action.discloseOwner).slice(0,2))) throw Error('Missing first sign-in history');
+    for (const sample of await lightSamples(web,nav,prefix,initial)) {
+      const hash=semanticHash(sample);
+      if (!siblings.every(k=>pins[k+'/1440/light']?.semantics) ||
+          !sandboxMatches(action.discloseOwner,source,siblings.filter(k=>pins[k+'/1440/light']?.semantics===hash)))
+        throw Error('Wrong initial provider record');
+    }
+    visited.push(source);
+  }
+  const webResult=follow(web, '', action, receipt, reports, world,undefined,document=>{web=document;});
   const [left, right] = await Promise.all([
     webResult,
     follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.saveListing || action.studioPull || action.integrationPlan ? webResult : undefined),
@@ -5067,6 +5085,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           ![left,right].every(r=>r.requests?.join()==='200,200' && 'methods' in r && r.methods?.join()==='GET,GET'))
         throw Error('Unexpected saved marketplace arrival '+JSON.stringify(destinationAudit));
       visited.push(source,'notification:saved-platforms');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.discloseOwner) {
+      const site=world?.spokes.find(s=>s.id==='studio-sandbox');
+      if (!site || site.state!=='succeeded' || site.packageReleaseId!=='studio-release' ||
+          site.site!=='https://sandbox.studio.example' || site.evidence?.length ||
+          !siblings.every(k=>reference[k+'/1440/light']?.semantics) ||
+          !disclosureMatches(action.discloseOwner,id,destinationAudit.matches))
+        throw Error('Unexpected owner disclosure '+JSON.stringify(destinationAudit.matches));
       left.status=right.status='reached';
       reached=true;
     } else if (action.credentialReturn) {

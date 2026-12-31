@@ -28,7 +28,8 @@ import { activeAdministration, mailReturns, latestPoint } from './administration
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
 import {publicationMatches} from './listing.ts';
-import {sandboxMatches,sandboxVisits} from './sandbox.ts';
+import {teamEvents} from '../../../fixtures/operations/team-events.ts';
+import {sandboxMatches,sandboxVisits,disclosureMatches} from './sandbox.ts';
 import {retainedReceipt} from './workspace-plan.ts';
 import {workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
@@ -79,6 +80,24 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.discloseOwner) {
+    const event=edge.action.discloseOwner;
+    const result=edge.result;
+    const source=teamEvents[event][0];
+    if (!edge.contracts || !result?.passed || !result.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[...sandboxVisits(event).slice(0,2),source]) ||
+        !disclosureMatches(event,edge.action.destination,result.destinationAudit.matches)) return false;
+    const reads=['GET getSpoke 200  ','GET getSpokePackage 200  teamId'];
+    for (const lane of ['web','design'] as const) {
+      const proof=result[lane];
+      const history=edge.contracts[lane].filter(line=>!line.startsWith('GET ') ||
+        /^GET (getConnection|getSpoke|getSpokePackage|getSharedServerFleet|getServerRunner) /.test(line));
+      if (!('path' in proof) || proof.path!==catalog.screens[source]!.url || !('methods' in proof) ||
+          !isDeepStrictEqual(proof.methods,['POST']) || !isDeepStrictEqual(proof.requests,[200]) ||
+          !isDeepStrictEqual(history,[...reads,event==='sandbox-railway'?'GET getConnection 200  ':'GET getSharedServerFleet 200  ',
+            ...reads,'POST revealSpokeBootstrap 200  '])) return false;
+    }
+  }
   if (edge.action.credentialReturn) {
     const result=edge.result;
     const id=edge.action.destination;

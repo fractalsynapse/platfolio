@@ -50,3 +50,41 @@ export async function inspectProvider(page:Page,side:string,event:ProviderEvent,
   if (page.url()!==start) throw Error('Lost original dashboard');
   return side+':'+record(event);
 }
+
+const credentialIds=[
+  'dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-disclosure-3f92f6eb',
+  'dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256',
+];
+export function disclosureMatches(event:ProviderEvent,target:string,matches:string[]) {
+  return target===credentialIds[event==='sandbox-runner'?0:1] && isDeepStrictEqual(matches,credentialIds) &&
+    catalog.comparisons.some(group=>group.states.some(row=>isDeepStrictEqual(row,credentialIds)));
+}
+
+// The web gateway deliberately opens an isolated tab. The preview bridge
+// keeps the POST in the iframe. Neither path adds the viewer entry query.
+export async function revealOwner(page:Page,prefix:string,opened?:(document:Page)=>void) {
+  const path=base+'/spokes/studio-sandbox';
+  const url=page.url();
+  const button=page.getByRole('button',{name:'Show temporary password',exact:true});
+  const form=button.locator('xpath=ancestor::form');
+  if (url!==new URL(url).origin+prefix+path || await button.getAttribute('value')!=='first-sign-in' ||
+      await form.getAttribute('method')!=='post' || await form.getAttribute('target')!=='_blank' ||
+      await page.locator('#workspace-temporary-password').count()) throw Error('Unexpected initial owner handoff');
+  const [response,document]=await Promise.all([
+    page.context().waitForEvent('response',{predicate:r=>r.url()===url && r.request().isNavigationRequest(),timeout:5000}),
+    prefix?Promise.resolve(page):page.context().waitForEvent('page',{timeout:5000}),
+    button.click({timeout:3000}),
+  ]);
+  await document.waitForLoadState('load',{timeout:5000});
+  const request=response.request();
+  if (response.status()!==200 || request.method()!=='POST' || request.redirectedFrom() ||
+      request.postData()!=='action=first-sign-in' || request.frame()!==document.mainFrame() ||
+      document.url()!==url || (!prefix && (page.url()!==url || !await button.isVisible() || !opened)) ||
+      !await document.getByRole('heading',{name:'Private workspace first sign-in',exact:true}).isVisible() ||
+      !await document.locator('input#workspace-temporary-password[type=password][readonly][autocomplete=off]').isVisible() ||
+      !await document.getByText('owner@studio.example',{exact:true}).isVisible() ||
+      await document.getByRole('link',{name:'Sign in to private Platfolio',exact:true}).getAttribute('href')!=='https://sandbox.studio.example/sign-in')
+    throw Error('Invalid first sign-in disclosure');
+  opened?.(document);
+  return {path,methods:[request.method()],requests:[response.status()]};
+}
