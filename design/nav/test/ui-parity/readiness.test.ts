@@ -637,3 +637,25 @@ test('review link comparison binds exactly one credit review to its own hub',asy
   assert.deepEqual(web,design);
   assert.equal(web.nodes.other.controls,'href='+hub+'/other');
 });
+
+test('proposal consolidation conserves Harbor allocations and distinguishes the receipt from a bookmark',async()=>{
+  const {world}=await import('../../../fixtures/entities/world.ts');
+  const {ballotMessage,mergeReceipt}=await import('../../../fixtures/runtime/ballot-mail.ts');
+  const before=world('priorities-before-merge','http://localhost');
+  const after=world('priorities-merge-result','http://localhost');
+  const bookmark=world('priorities-merged','http://localhost');
+  const message=()=>ballotMessage(before,after,'merge-result','');
+  assert.equal(message().status,200);
+  assert.equal(ballotMessage(before,bookmark,'merge-result','').status,409);
+  const saved=await ballotMessage(before,bookmark,'merged','').text();
+  assert.ok(saved.includes(mergeReceipt('merged')) && !saved.includes(mergeReceipt('merge-result')));
+  after.priorities.allocations.set('guided-custom-domains',8);
+  assert.equal(message().status,409);
+  after.priorities.allocations.set('guided-custom-domains',9);
+  before.priorities.allocations.delete('keep-dns-verification-status');
+  assert.equal(message().status,409);
+  before.priorities.allocations.set('keep-dns-verification-status',4);
+  assert.equal(message().status,200);
+  after.commerce.budget.usable++;
+  assert.equal(message().status,409);
+});

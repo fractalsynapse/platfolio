@@ -5,7 +5,7 @@ import {connectionNotice,expiredLaunchViews,overviewViews} from '../../../fixtur
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
-import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {merger,publicNotice,mergeReceipt,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
@@ -1441,15 +1441,17 @@ export function accepted(edge: Edge) {
     const {result,contracts}=edge;
     const kind=edge.action.ballotMail;
     const {destination,path}=ballotMail[kind];
+    const expected=merger(kind)?[ballotMail['merge-result'].destination,ballotMail.merged.destination]:[destination];
     if (!contracts || !result?.destinationAudit || edge.action.destination!==destination ||
-        !isDeepStrictEqual(result.destinationAudit.matches,[destination]) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,expected) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':ballot:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-          trace.filter(t=>t==='GET getTeamBallot 200  ').length!==(ownerLink(kind)?1:2) ||
-          !trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 ')) ||
+          (publicNotice(kind) && (!('notice' in side) || side.notice!==(mergeReceipt(kind)||'restore-diff'))) ||
+          trace.filter(t=>t==='GET getTeamBallot 200  ').length!==(ownerLink(kind)||publicNotice(kind)?1:2) ||
+          (merger(kind)?trace.filter(t=>t==='GET getProposal 200  ').length!==3:!trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 '))) ||
           (ownerLink(kind)?!trace.includes('GET resolveTeam 200  '):!trace.some(t=>t==='GET getProposal 200  '))) return false;
     }
   }

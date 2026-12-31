@@ -21793,6 +21793,21 @@ screens:
     evidence:
       - "The selected team’s budget and shortlist reconcile."
     actions:
+      - label: Open the December ballot snapshot with four credits on Keep DNS verification status
+        kind: open
+        ballotMail: before-merge
+        control: {role: link, name: Open the December ballot snapshot with four credits on Keep DNS verification status}
+        destination: proposals-keep-dns-verification-status-duplicate-vote-6e88b909
+      - label: Read the delivered backup comparison proposal
+        kind: open
+        ballotMail: delivered
+        control: {role: link, name: Read the delivered backup comparison proposal}
+        destination: proposals-restore-diff-team-credits-draft-c5dbd1c3
+      - label: Compare the public feedback total with available Harbor Studio team credits
+        kind: open
+        ballotMail: converted
+        control: {role: link, name: Compare the public feedback total with available Harbor Studio team credits}
+        destination: proposals-guided-custom-domains-converted-761a54b9
       - label: Proposals
         kind: open
         exactLink: true
@@ -32488,6 +32503,16 @@ screens:
     evidence:
       - "The original proposal still holds four credits before the merge."
     actions:
+      - label: Follow the original bookmarked proposal after consolidation
+        kind: open
+        ballotMail: merged
+        control: {role: link, name: Follow the original bookmarked proposal after consolidation}
+        destination: proposals-guided-custom-domains-team-credits-draft-merged-4af67d64
+      - label: Read the owner receipt for four transferred credits
+        kind: open
+        ballotMail: merge-result
+        control: {role: link, name: Read the owner receipt for four transferred credits}
+        destination: proposals-guided-custom-domains-merge-result-3a0866ac
       - label: "Back to proposals"
         destination: proposals-team-credits-draft-8eec0ae3
         kind: open

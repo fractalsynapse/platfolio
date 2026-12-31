@@ -5,7 +5,7 @@ import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
-import {teamPriorities,savedLink,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
+import {teamPriorities,savedLink,merger,publicNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
@@ -1561,9 +1561,12 @@ async function runCase(
       }
       if (action.ballotMail && spoke) {
         const kind=action.ballotMail;
-        if (!signedIn || !spoke.signedIn) throw Error('Expected two local ballot sessions');
+        if (!signedIn || spoke.signedIn===publicNotice(kind)) throw Error('Wrong owner or public proposal session');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
           if (ownerLink(kind) ? page.url()!==base+'/dashboard' || await page.getByText(ownerLedger(kind).name,{exact:true}).count()>0 :
+              merger(kind)?page.url()!==base+ballotMail['before-merge'].path ||
+                !await page.getByText('Keep DNS verification status · 4',{exact:true}).isVisible() ||
+                !await page.getByText('Harbor Studio · 137 team credits available',{exact:true}).isVisible():
               page.url()!==base+teamPriorities+(savedLink(kind)?'?saved=1':'') || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
             throw Error('Missing owner ballot');
           const mail=await page.goto(base+'/fixtures/ballot-mail/'+kind,{waitUntil:'load'});
@@ -1571,8 +1574,19 @@ async function runCase(
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
               !await page.getByRole('heading',{name:ownerLedger(kind).name+' · Platfolio priorities',exact:true}).isVisible() ||
+              (merger(kind) && !await page.getByText(mergeReceipt(kind),{exact:true}).isVisible()) ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+ballotMail[kind].path)
             throw Error('Invalid ballot notification on '+side);
+          // Public notices open as a visitor. Both listeners run on the same
+          // loopback host, so the browser otherwise sends the owner's cookie
+          // to the public gateway even on its separate port.
+          if (publicNotice(kind) && side==='web') {
+            if (!(await live.cookies(base)).some(c=>c.name==='platfolio-session' && c.value===handle))
+              throw Error('Missing private owner session before opening notice');
+            await live.clearCookies({name:'platfolio-session',path:'/'});
+            if ((await live.cookies(spoke.origin+ballotMail[kind].path)).some(c=>c.name==='platfolio-session'))
+              throw Error('Public proposal inherited the ballot owner session');
+          }
           anonymousChecks.push(side+':ballot:'+kind);
         }
       }

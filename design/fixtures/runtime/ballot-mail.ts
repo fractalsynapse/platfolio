@@ -1,5 +1,5 @@
 import type {World} from '../entities/world.ts';
-import {guided,alerts} from '../entities/priorities.ts';
+import {guided,alerts,duplicate} from '../entities/priorities.ts';
 
 export const teamPriorities='/dashboard/teams/harbor-studio/projects/platfolio/priorities';
 const guide='/proposals/guided-custom-domains?ballot=';
@@ -32,6 +32,16 @@ export const ballotMail={
     destination:'proposals-guided-custom-domains-vote-saved-3f846b1e'},
   'reallocated':{scenario:'priorities-reallocated',path:guide+'reallocated',label:'Confirm the saved seven and two credit split',
     destination:'proposals-guided-custom-domains-saved-7cffe476'},
+  'converted':{scenario:'priorities-converted',path:'/proposals/guided-custom-domains?ballot=converted',label:'Compare the public feedback total with available Harbor Studio team credits',
+    destination:'proposals-guided-custom-domains-converted-761a54b9'},
+  'delivered':{scenario:'priorities-delivered',path:'/proposals/restore-diff',label:'Read the delivered backup comparison proposal',
+    destination:'proposals-restore-diff-team-credits-draft-c5dbd1c3'},
+  'before-merge':{scenario:'priorities-before-merge',path:'/proposals/keep-dns-verification-status?ballot=before-merge',label:'Open the December ballot snapshot with four credits on Keep DNS verification status',
+    destination:'proposals-keep-dns-verification-status-duplicate-vote-6e88b909'},
+  'merge-result':{scenario:'priorities-merge-result',path:'/proposals/keep-dns-verification-status',label:'Read the owner receipt for four transferred credits',
+    destination:'proposals-guided-custom-domains-merge-result-3a0866ac'},
+  'merged':{scenario:'priorities-merged',path:'/proposals/keep-dns-verification-status',label:'Follow the original bookmarked proposal after consolidation',
+    destination:'proposals-guided-custom-domains-team-credits-draft-merged-4af67d64'},
   'edit':{scenario:'priorities-edit',path:guide+'edit',label:'Inspect the team editor link from the proposal',
     destination:'proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d'},
 } as const;
@@ -40,10 +50,26 @@ export type BallotMail=keyof typeof ballotMail;
 export function ownerLink(kind:BallotMail) {
   return kind==='harbor' || kind==='first' || kind==='north';
 }
+export function merger(kind:BallotMail) {
+  return kind==='merged'||kind==='merge-result';
+}
+export function publicNotice(kind:BallotMail) {
+  return merger(kind)||kind==='delivered';
+}
+export function mergeReceipt(kind:BallotMail) {
+  if (kind==='merged') return 'Saved address · Keep DNS verification status · Now merged into Guide custom domain setup';
+  if (kind==='merge-result') return 'Allocation receipt · 4 transferred · Guide custom domain setup 5 → 9 · Expiry alerts 4 · Available 137';
+  return '';
+}
 export function savedLink(kind:BallotMail) {
   return kind==='saved'||kind==='reallocated'||kind==='vote-saved';
 }
 export function ownerLedger(kind:BallotMail) {
+  if (merger(kind)||kind==='before-merge') {
+    const merged=merger(kind);
+    return {name:'Harbor Studio',team:'harbor-studio',guide:merged?9:5,alert:4,paid:50,allocated:13,usable:137,
+      summary:'December 2026 · Domain guide '+(merged?9:5)+' · DNS status '+(merged?0:4)+' · Expiry alerts 4 · Available 137'};
+  }
   const empty=kind==='first',north=kind==='north';
   const name=north?'Northstar Studio':'Harbor Studio';
   const team=north?'northstar-studio':'harbor-studio';
@@ -59,7 +85,7 @@ export function ownerLedger(kind:BallotMail) {
 // eligibility or applies a draft to the current team.
 export function ballotMessage(source:World,target:World,event:BallotMail,base:string) {
   const reject=()=>new Response(null,{status:409});
-  if (!Object.hasOwn(ballotMail,event) || source.scenario!==(ownerLink(event)?'hub':savedLink(event)?'priorities-ballot-saved':'priorities-compare') ||
+  if (!Object.hasOwn(ballotMail,event) || source.scenario!==(ownerLink(event)?'hub':merger(event)?'priorities-before-merge':savedLink(event)?'priorities-ballot-saved':'priorities-compare') ||
       target.scenario!==ballotMail[event].scenario || target.priorities.personal!==(event==='personal-saved'?1:0))
     return reject();
   const ledger=ownerLedger(event);
@@ -73,17 +99,31 @@ export function ballotMessage(source:World,target:World,event:BallotMail,base:st
       if (w.teams.some(t=>t.id===ledger.team)) return reject();
       continue;
     }
+    const snapshot=w===source && event==='before-merge'?ownerLedger('harbor'):
+      w===source && merger(event)?ownerLedger('before-merge'):ledger;
+    const before=w.scenario==='priorities-before-merge';
+    if (before || merger(event)) {
+      const old=proposals.find(p=>p.id===duplicate);
+      const guide=proposals.find(p=>p.id===guided);
+      if (!old || !guide || old.projectId!=='platfolio' || old.votingOpen!==before ||
+          old.state!==(before?'voting':'merged') || old.canonicalProposalId!==(before?undefined:guided) ||
+          old.totalCredits!==(before?64:0) || guide.totalCredits!==(before?95:99) ||
+          allocations.get(duplicate)!==(before?4:undefined)) return reject();
+    }
+    if (event==='converted' && (w.priorities.personal!==0 ||
+        !proposals.some(p=>p.id===guided && p.feedbackCredits===12 && p.totalCredits===95))) return reject();
+    if (event==='delivered' && !proposals.some(p=>p.id==='restore-diff' && p.state==='delivered' && !p.votingOpen)) return reject();
     if (teamId!==ledger.team || !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
-        budget.periodId!=='december-2026' || budget.projectId!=='platfolio' || budget.allocated!==ledger.allocated || budget.paidCredits!==ledger.paid ||
-        budget.usable!==ledger.usable || budget.reserved || budget.supportUsed || w.writes.size ||
-        allocations.size!==(ledger.allocated?2:0) || (allocations.get(guided)??0)!==ledger.guide || (allocations.get(alerts)??0)!==ledger.alert ||
+        budget.periodId!=='december-2026' || budget.projectId!=='platfolio' || budget.allocated!==snapshot.allocated || budget.paidCredits!==ledger.paid ||
+        budget.usable!==snapshot.usable || budget.reserved || budget.supportUsed || w.writes.size ||
+        allocations.size!==(before?3:snapshot.allocated?2:0) || (allocations.get(guided)??0)!==snapshot.guide || (allocations.get(alerts)??0)!==ledger.alert ||
         ![guided,alerts].every(id=>proposals.some(p=>p.id===id && p.votingOpen && p.projectId==='platfolio')))
       return reject();
   }
   const {path,label}=ballotMail[event];
   return new Response(`<!doctype html><html lang="en"><title>Saved proposal links</title>
     <main><h1>${ledger.name} · Platfolio priorities</h1><p>To adrian@studio.example</p>
-    <p>${ledger.summary}</p>
+    <p>${ledger.summary}</p>${merger(event)?'<p>'+mergeReceipt(event)+'</p>':''}
     <a href="${base+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html;charset=utf-8',
       'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
 }

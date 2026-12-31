@@ -4,7 +4,7 @@ import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-ma
 import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
-import {savedLink,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {savedLink,merger,publicNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1409,7 +1409,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         throw Error('Wrong owner ledger '+kind+' '+await budget.innerText());
       return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
     }
-    if (!await page.getByText('Harbor Studio · 141 team credits available',{exact:true}).isVisible())
+    const details=page.locator('.proposal-details');
+    if (publicNotice(kind)) {
+      const title=merger(kind)?'Keep DNS verification status':'Compare backups before restoring';
+      if (!await page.getByRole('link',{name:'Sign in',exact:true}).isVisible() ||
+          !await page.getByRole('heading',{name:title,exact:true}).isVisible() ||
+          !await details.getByText(merger(kind)?'Merged':'Delivered',{exact:true}).isVisible() ||
+          await page.getByRole('link',{name:'Team priorities',exact:true}).count() ||
+          await details.locator('dt').filter({hasText:'Total credits'}).locator('+ dd').innerText()!==(merger(kind)?'0':'50'))
+        throw Error('Wrong public proposal disposition');
+      const canonical=details.getByRole('link',{name:'Open merged proposal',exact:true});
+      if (merger(kind)?await canonical.getAttribute('href')!=='/proposals/guided-custom-domains':await canonical.count())
+        throw Error('Incorrect surviving proposal');
+      return {status:'ambiguous destination',path,requests:[200],methods:['GET'],notice:mergeReceipt(kind)||'restore-diff'};
+    }
+    if (kind==='converted' && (await details.locator('dt').filter({hasText:'Included from feedback'}).locator('+ dd').innerText()!=='12' ||
+        await details.locator('dt').filter({hasText:'Total credits'}).locator('+ dd').innerText()!=='95'))
+      throw Error('Wrong proposal credit breakdown');
+    if (!await page.getByText('Harbor Studio · '+ownerLedger(kind).usable+' team credits available',{exact:true}).isVisible())
       throw Error('Wrong available balance');
     const {readOnlyBallot}=await import('./ballot.ts');
     const stale=kind==='stale' || kind==='outdated';
@@ -1419,7 +1436,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Expected stale allocation warning');
     if (savedLink(kind) && !await page.getByRole('heading',{name:'Saved team ballot',exact:true}).isVisible())
       throw Error('Expected saved allocation');
-    if (kind.startsWith('personal-')) {
+    if (kind==='before-merge') {
+      for (const line of ['Keep DNS verification status · 4','Notify owners when a custom domain expires · 4'])
+        if (!await page.getByText(line,{exact:true}).isVisible()) throw Error('Missing allocation '+line);
+    } else if (kind.startsWith('personal-')) {
       if (!await page.getByText('Personal ballots are closed. Only eligible teams can allocate credits.',{exact:true}).isVisible())
         throw Error('Historical personal ballot must be closed');
     } else {
@@ -5124,7 +5144,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.retainRecord) {
+    if (action.ballotMail && merger(action.ballotMail)) {
+      const key=action.ballotMail;
+      if (source!==ballotMail['before-merge'].destination || id!==ballotMail[key].destination ||
+          !isDeepStrictEqual(destinationAudit.matches,[ballotMail['merge-result'].destination,ballotMail.merged.destination]) ||
+          ![left,right].every(side=>'notice' in side && side.notice===mergeReceipt(key)))
+        throw Error('Expected the exact merged proposal pair with its original ballot receipt');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.retainRecord) {
       if (!source || id!==source || !beforeHashes || !isDeepStrictEqual(beforeHashes,hashes) ||
           !hashes.every(hash=>uniqueState(source,siblings,reference,hash)) ||
           (action.retainRecord==='payment'?!posted:![left,right].every(r=>'focus' in r && r.focus?.clicked && r.focus.focused)))
