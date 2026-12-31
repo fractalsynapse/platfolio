@@ -18113,7 +18113,9 @@ screens:
       - "Owner credential awaiting verification. Inspect the installer pin, team and destination."
     actions:
       - label: "Return to workspace"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+        credentialReturn: railway
         kind: open
         control: {"role":"link","name":"Back to workspace record"}
     references:
@@ -18154,7 +18156,9 @@ screens:
       - "Server temporary owner password. Inspect the installer pin, team and destination."
     actions:
       - label: "Return to workspace"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+        credentialReturn: railway
         kind: open
         control: {"role":"link","name":"Back to workspace record"}
     references:
@@ -18347,7 +18351,9 @@ screens:
       - "Reveal the temporary owner credential. Inspect the installer pin, team and destination."
     actions:
       - label: "Return to workspace"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+        credentialReturn: railway
         kind: open
         control: {"role":"link","name":"Back to workspace record"}
     references:

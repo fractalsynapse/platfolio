@@ -11,6 +11,7 @@ import { accepted, diagnosis, type readiness } from './readiness.ts';
 const { values } = parseArgs({
   options: {
     graphs: { type: 'boolean' },
+    outcomes: { type:'boolean' },
     selected: { type: 'boolean' },
     paths: { type: 'boolean' },
     focused: { type: 'string', multiple:true },
@@ -185,6 +186,14 @@ for (const [id, s] of Object.entries(catalog.screens)) {
     if ((values.label && values.label !== a.label) || (values.kind && values.kind !== a.kind)) continue;
     const target = catalog.screens[a.destination]!;
     const audit = edge.result?.destinationAudit;
+    if (values.outcomes) {
+      const result=edge.result;
+      const summary=(side:NonNullable<typeof result>['web'|'design'])=>[side.status,side.path,side.requests,side.heading];
+      console.log('Outcome',s.scenario,a.label,JSON.stringify({
+        expected:target.scenario,web:result && summary(result.web),design:result && summary(result.design),
+        matches:audit?.matches.map(id=>catalog.screens[id]?.scenario),errors:edge.errors,
+      }));
+    }
     if (audit) {
       if (audit.explanation) console.log(id, a.label, JSON.stringify(
         Array.isArray(audit.explanation) ? audit.explanation[0] : audit.explanation));

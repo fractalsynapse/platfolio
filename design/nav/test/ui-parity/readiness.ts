@@ -1,3 +1,4 @@
+import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 import {providerHistory,dnsStates} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival,starterTrace} from './starter-hosting.ts';
@@ -60,6 +61,23 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.credentialReturn) {
+    const result=edge.result;
+    const id=edge.action.destination;
+    if (!edge.contracts || !result || !('visited' in result) || !result.visited || !result.destinationAudit ||
+        !sandboxMatches('sandbox-railway',id,result.destinationAudit.matches) ||
+        !isDeepStrictEqual(result.visited.slice(0,-1),sandboxVisits('sandbox-railway').slice(0,2)) ||
+        launchMoves.get(result.visited.at(-1)+'/'+edge.action.label)?.destination!==id) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      const disclosure=catalog.screens[result.visited.at(-1)!]?.scenario==='launch-waiting'?409:200;
+      const read=['GET getSpoke 200  ','GET getSpokePackage 200  teamId'];
+      const history=trace.filter(line=>!line.startsWith('GET ') || /^GET (getSpoke|getSpokePackage|getConnection) /.test(line));
+      if (!isDeepStrictEqual(history,[...read,...read,'POST revealSpokeBootstrap '+disclosure+'  ','GET getConnection 200  ',...read]) ||
+          !isDeepStrictEqual(result[side].requests,[200]) || !('methods' in result[side]) ||
+          !isDeepStrictEqual(result[side].methods,['GET'])) return false;
+    }
+  }
   if (edge.action.dnsChoice) {
     const mode=edge.action.dnsChoice;
     const result=edge.result;

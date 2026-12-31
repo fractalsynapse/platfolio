@@ -2524,6 +2524,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   return {
     status: destination(action, path, heading),
+    ...(action.credentialReturn && {methods}),
     ...(heading ? { heading } : {}),
     path: after.pathname.slice(prefix.length),
     requests,
@@ -3555,7 +3556,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.dnsChoice) {
+    if (action.credentialReturn) {
+      const record=world?.spokes.find(s=>s.id==='studio-sandbox');
+      if (!source || !world || !['launch-waiting','launch-credential','launch-reveal'].includes(world.scenario) ||
+          !sandboxMatches('sandbox-railway',id,destinationAudit.matches) ||
+          !isDeepStrictEqual(visited,sandboxVisits('sandbox-railway').slice(0,2)) ||
+          record?.packageReleaseId!=='studio-release' || record.state!=='succeeded' ||
+          record.site!=='https://sandbox.studio.example' || record.evidence?.some(e=>e.reference==='first-sign-in-password-retired') ||
+          ![left,right].every(r=>r.requests?.join()==='200' && 'methods' in r && r.methods?.join()==='GET'))
+        throw Error('Unexpected credential return '+JSON.stringify([world?.scenario,left.requests,right.requests,destinationAudit.matches,visited]));
+      visited.push(source);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.dnsChoice) {
       const mode=action.dnsChoice;
       const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
       if (!source || world?.scenario!=='domains-'+mode || catalog.screens[source]?.scenario!==world.scenario ||

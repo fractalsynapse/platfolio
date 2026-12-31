@@ -19,7 +19,7 @@ export function sandboxVisits(event:ProviderEvent) {
   return ['web:'+record(event),'design:'+record(event),'team:'+event];
 }
 
-export async function inspectProvider(page:Page,side:string,event:ProviderEvent) {
+export async function inspectProvider(page:Page,side:string,event:ProviderEvent,grant:'Internal Platfolio'|'internal-platfolio'='Internal Platfolio') {
   const start=page.url();
   const history:string[]=[];
   async function open(name:string,path:string) {
@@ -40,8 +40,8 @@ export async function inspectProvider(page:Page,side:string,event:ProviderEvent)
   } else {
     await open('Review Railway access',record(event));
     const body=await page.locator('main').innerText();
-    if (!body.includes('Verified connection for Fractal Synapse') || !body.includes('Internal Platfolio'))
-      throw Error('Missing Railway grant '+body.slice(0,500));
+    if (!body.includes('Verified connection for Fractal Synapse') || !body.includes(grant))
+      throw Error('Missing Railway grant '+body.replace(/\s+/g,' ').slice(0,500));
   }
   for (const url of history.reverse()) {
     await page.goBack({waitUntil:'load',timeout:5000});

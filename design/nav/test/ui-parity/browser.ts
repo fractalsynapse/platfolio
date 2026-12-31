@@ -1143,6 +1143,18 @@ async function runCase(
         if (response.status !== 204 || !publicationEvent(run.state, event))
           throw Error('Publisher event failed');
       }
+      if (action.credentialReturn) {
+        const {inspectProvider}=await import('./sandbox.ts');
+        for (const [page,site,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
+          if (page.url()!==site+s.url || !s.url!.endsWith('?credential=owner')) throw Error('Expected bootstrap document');
+          const auditPage=await page.context().newPage();
+          try {
+            const response=await auditPage.goto(site+'/dashboard',{waitUntil:'load'});
+            if (response?.status()!==200 || auditPage.url()!==site+'/dashboard') throw Error('Missing team dashboard');
+            anonymousChecks.push(await inspectProvider(auditPage,side,'sandbox-railway','internal-platfolio'));
+          } finally { await auditPage.close(); }
+        }
+      }
       if (action.dnsChoice) {
         const event=choices[action.dnsChoice][2];
         if (event!=='local') {
