@@ -1856,7 +1856,7 @@ for (const [id,s] of Object.entries(screens)) {
     if (action.sellerNotice!==undefined) {
       const [from,to,label]=sellerEvents[action.sellerNotice];
       assert.equal(s.scenario,from);
-      assert.equal(s.url,sellerPath);
+      assert.equal(s.url,action.sellerNotice==='seller-pricing'?'/dashboard/teams/fractalsynapse':sellerPath);
       assert.equal(screens[action.destination]?.scenario,to);
       assert.equal(screens[action.destination]?.url,statementPath(action.sellerNotice));
       assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)));

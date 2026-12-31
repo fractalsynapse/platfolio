@@ -998,12 +998,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const link=page.getByRole('link',{name:action.control!.name,exact:true});
     const kind=action.publisherMail;
     if (world?.installation.role!=='hub' || before.pathname!==prefix+'/fixtures/publisher-mail/'+kind ||
-        !await page.getByText(kind==='connections'?'Studio Sandbox · Railway account':kind==='onboarding'?'Ready for the first integration':'Changes requested · @northline/zone-tools@1.0.1',{exact:true}).isVisible())
+        !await page.getByText(kind==='pricing'?'Field Notes 0.2.1 · PF-1042 · $1.00 less $0.10':kind==='connections'?'Studio Sandbox · Railway account':kind==='onboarding'?'Ready for the first integration':'Changes requested · @northline/zone-tools@1.0.1',{exact:true}).isVisible())
       throw Error('Wrong publisher notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+hubPath(kind) ||
-        (kind==='connections' ?
+        (kind==='pricing' ?
+          !await page.getByRole('button',{name:'Review withdrawal',exact:true}).isVisible() ||
+          !await page.getByRole('button',{name:'Review disconnection',exact:true}).isVisible() :
+        kind==='connections' ?
           !await page.getByRole('link',{name:'Review Railway access',exact:true}).isVisible() ||
           !!await page.getByRole('link',{name:'Open marketplace connection',exact:true}).count() :
           !await page.getByRole('link',{name:'Submit integration',exact:true}).isVisible() ||

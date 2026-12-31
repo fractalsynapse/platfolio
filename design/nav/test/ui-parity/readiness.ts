@@ -1,6 +1,6 @@
 import {fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
-import {sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
+import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails,studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
@@ -941,8 +941,9 @@ export function accepted(edge: Edge) {
     const sellerPair=event==='monthly-active' || event==='sale-posted';
     if (statement) {
       const {scope,reference,digest}=result.web.decision;
-      if (scope!==sellerScope || reference!==statement[3] || !/^[a-f0-9]{64}\/[a-f0-9]{64}$/.test(digest) ||
+      if (!edge.action.sellerNotice || digest!==expectedStatement(edge.action.sellerNotice) || scope!==sellerScope || reference!==statement[3] || !/^[a-f0-9]{64}\/[a-f0-9]{64}$/.test(digest) ||
           catalog.screens[result.visited[0]!]?.scenario!==statement[0] ||
+          (event==='seller-pricing' && result.visited[0]!=='dashboard-teams-fractalsynapse-c58a1a61') ||
           (sellerPair && (id!==sellerViews[event==='monthly-active'?0:1] || digest.slice(0,64)===digest.slice(65))) ||
           !proof?.beforeHashes?.[0] || !proof.hashes[0] || proof.hashes[0]===proof.beforeHashes[0]) return false;
     } else if (sellerPair) return false;
@@ -968,7 +969,7 @@ export function accepted(edge: Edge) {
       const trace=edge.contracts[lane];
       const grant=edge.action.providerNotice;
       if (statement && ['getSeller','listSellerSettlements','listSellerOffers'].some(op=>
-        trace.filter(line=>line==='GET '+op+' 200  ').length!==2)) return false;
+        trace.filter(line=>line==='GET '+op+' 200  ').length!==(event==='seller-pricing'?1:2))) return false;
       const operation=statement?'GET getSeller 200  ':grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.history?'GET getDeployment 200  ':setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.recovery?'GET getSpokeBackupStatus 200  ':observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
@@ -1075,7 +1076,9 @@ export function accepted(edge: Edge) {
       const start=trace.indexOf(connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==hubPath(kind) || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
-          (connections ? trace.filter(op=>op==='GET listConnections 200  limit').length!==2 ||
+          (kind==='pricing' ? ['getSeller','listSellerSettlements','listSellerOffers'].some(op=>
+            trace.indexOf('GET '+op+' 200  ')<=start || trace.filter(line=>line==='GET '+op+' 200  ').length!==1) :
+          connections ? trace.filter(op=>op==='GET listConnections 200  limit').length!==2 ||
             trace.indexOf('GET getRegistry 200  ')<=start ||
             trace.indexOf('GET getRegistry 200  ')>=trace.lastIndexOf('GET listConnections 200  limit') :
             trace.indexOf('GET listIntegrationSubmissions 200  limit')<=start)) return false;

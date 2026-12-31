@@ -59,3 +59,15 @@ test('hub connection notices require both owner sessions and verified private ma
   studio.access.byTeam.get('product-engineering')!.find(c=>c.id==='marketplace')!.status='revoked';
   assert.equal(message().status,409);
 });
+
+test('seller notification binds the linked publisher to the first Field Notes sale and fee',async()=>{
+  const studio=world('edition-list','http://127.0.0.1:4328');
+  const origin='http://127.0.0.1:4329';
+  const hub=world('commerce-seller-active-offer',origin);
+  const message=()=>publisherMessage(studio,hub,'pricing',origin);
+  assert.equal(message().status,200);
+  assert.match(await message().text(),/Field Notes 0\.2\.1 · PF-1042/);
+  assert.equal(publisherMessage(studio,world('commerce-seller',origin),'pricing',origin).status,409);
+  hub.commerce.settlements[1]!.amount.amountMinor++;
+  assert.equal(message().status,409);
+});

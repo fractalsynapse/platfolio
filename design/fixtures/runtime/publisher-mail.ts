@@ -1,6 +1,7 @@
 import type {World} from '../entities/world.ts';
 
 export const publisherMail={
+  pricing:{scenario:'commerce-seller-active-offer',label:'Inspect the Field Notes seller and first sale'},
   connections:{scenario:'access-hub',label:'Review connections in the linked Fractal Synapse hub'},
   onboarding:{scenario:'edition-package-empty',label:'Open the new integration publisher account'},
   decisions:{scenario:'edition-package-decisions',label:'Read the integration submission decisions'},
@@ -9,6 +10,7 @@ export type PublisherMail=keyof typeof publisherMail;
 export const publisherPath='/dashboard/teams/fractalsynapse/publishing?view=integrations';
 
 export function hubPath(kind:PublisherMail) {
+  if (kind==='pricing') return '/dashboard/teams/fractalsynapse/seller';
   return kind==='connections'?'/dashboard/teams/fractalsynapse/connections':publisherPath;
 }
 
@@ -36,6 +38,22 @@ export function publisherMessage(studio:World,hub:World,kind:PublisherMail,base:
     return new Response(`<!doctype html><html lang="en"><title>Hub connections</title>
       <main><p>To adrian@studio.example</p><h1>Fractal Synapse · Platfolio Hub</h1>
       <p>Studio Sandbox · Railway account</p>
+      <a href="${base+hubPath(kind)}">${publisherMail[kind].label}</a></main></html>`,
+      {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
+  }
+  if (kind==='pricing') {
+    const {teamId,seller,offers,settlements}=hub.commerce;
+    const [offer]=offers;
+    if (teamId!=='fractalsynapse' || seller.status!=='ready' || seller.commerceMode!=='sandbox' ||
+        !seller.chargesEnabled || !seller.payoutsEnabled || offers.length!==1 ||
+        offer?.id!=='field-notes-021' || offer.listingId!=='field-notes' || offer.seller.handle!==teamId ||
+        offer.state!=='active' || offer.releaseId!=='0.2.1' || offer.price.currency!=='usd' || offer.price.amountMinor!==100 ||
+        !studio.editions.releases.some(r=>r.listingId==='field-notes' && r.version==='0.2.1' && r.status==='published') ||
+        settlements.length!==2 || settlements.some((r,i)=>r.state!=='paid' || r.orderId!=='pf-1042' ||
+          r.kind!==(i?'fee':'sale') || r.amount.currency!=='usd' || r.amount.amountMinor!==(i?10:100))) return reject();
+    return new Response(`<!doctype html><html lang="en"><title>Seller notification</title>
+      <main><p>To adrian@studio.example</p><h1>Fractal Synapse · Platfolio Hub</h1>
+      <p>Field Notes 0.2.1 · PF-1042 · $1.00 less $0.10</p>
       <a href="${base+hubPath(kind)}">${publisherMail[kind].label}</a></main></html>`,
       {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
   }

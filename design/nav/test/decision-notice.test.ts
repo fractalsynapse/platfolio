@@ -159,7 +159,7 @@ test('resource mail is owner-only and keeps existing connections and applied pin
     assert.equal(providerReceipt(w,key),undefined);
   }
 });
-import {sellerEvents,sellerReceipt,notifySeller,type SellerEvent} from '../../fixtures/operations/seller-notice.ts';
+import {expectedStatement,sellerEvents,sellerReceipt,notifySeller,type SellerEvent} from '../../fixtures/operations/seller-notice.ts';
 
 test('seller notices require the owner, original ledger, exact provider state and one delivery',()=>{
   const origin='http://127.0.0.1:4328';
@@ -172,6 +172,7 @@ test('seller notices require the owner, original ledger, exact provider state an
     assert.ok(notifySeller(w,event),event);
     assert.equal(notifySeller(w,event),false);
     assert.equal(sellerReceipt(w,event)?.reference,reference);
+    assert.equal(sellerReceipt(w,event)?.digest,expectedStatement(event),event);
     const target=world(destination,origin).commerce;
     for (const key of ['seller','offers','settlements'] as const)
       assert.deepEqual(w.commerce[key],target[key],event+' '+key);

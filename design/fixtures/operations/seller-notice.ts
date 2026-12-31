@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import type {World} from '../entities/world.ts';
-import {begins,usd} from '../entities/commerce.ts';
+import {begins,usd,commerce} from '../entities/commerce.ts';
 import {outcomes} from '../../../packages/ui/src/content/outcomes.ts';
 
 const manage='commerce-seller-manage-platform-offers';
@@ -11,6 +11,9 @@ export const sellerPath='/dashboard/teams/fractalsynapse/seller';
 export const sellerViews=['dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420',
   'dashboard-teams-fractalsynapse-seller-sales-04692dee'];
 export const sellerEvents={
+  'seller-pricing':['hub',base,'Review both Field Notes pricing plans','Fractal Synapse · Field Notes pricing'],
+  'cedar-sale':[base,'commerce-seller-sales-pf-1048','Inspect the Cedar Studio sale','PF-1048 · $1.00 less $0.10'],
+  'partial-requested':[base,'commerce-seller-partial-pending','Inspect the pending partial return','PF-1064 · $0.40 refund and $0.04 fee pending'],
   'release-form':[base,'commerce-seller-new-offer','Open the Field Notes pricing request','Field Notes · Release 0.2.1'],
   'service-form':[base,'commerce-seller-new-service-offer','Open the Workbench service pricing request','Workbench · Service delivery'],
   'monthly-active':['commerce-seller-active-offer',manage,'Inspect active monthly pricing','field-notes-monthly · $2.00 per month'],
@@ -41,8 +44,13 @@ function authorized(w:World,event:SellerEvent) {
     w.teams.some(t=>t.id===teamId && t.role==='owner') && w.commerce.teamId===teamId &&
     w.commerce.publisher.handle===teamId && !w.writes.size && !w.commerce.pending;
 }
-function snapshot(w:World) {
-  const {seller,offers,settlements}=w.commerce;
+// Compare each observed statement with the independent catalog ledger, including
+// the source ledger when two different histories end at the same presentation.
+export function expectedStatement(event:SellerEvent) {
+  const [from,to]=sellerEvents[event];
+  return [from,to].map(key=>snapshot(commerce(key,'http://127.0.0.1'))).join('/');
+}
+function snapshot({seller,offers,settlements}:World['commerce']) {
   return createHash('sha256').update(JSON.stringify({seller,offers,settlements})).digest('hex');
 }
 export function notifySeller(w:World,event:SellerEvent) {
@@ -52,10 +60,10 @@ export function notifySeller(w:World,event:SellerEvent) {
   const paused=event==='pause-detail';
   const status=event==='stripe-limited'?'requirements_due':event==='stripe-cleared'?'restricted':'ready';
   const partial=event==='partial-paid';
-  const order=partial?'pf-1064':'pf-1042';
+  const order=partial || event==='partial-requested'?'pf-1064':event==='cedar-sale'?'pf-1048':'pf-1042';
   const row=(kind:'sale'|'fee'|'refund'|'dispute'|'payout',amount:number,state:'paid'|'open'|'pending'|'failed'|'reversed')=>({
     id:kind+'-'+(kind==='payout'?'231':order),amount:usd(amount),observedAt:begins,kind,state,...(kind==='payout'?{}:{orderId:order})});
-  const expected=w.scenario===base?[]:[row('sale',100,'paid'),row('fee',10,'paid')];
+  const expected=w.scenario===base || event==='seller-pricing'?[]:[row('sale',100,'paid'),row('fee',10,'paid')];
   if (event==='payout-failed') expected.push(row('dispute',100,'open'));
   if (event==='payout-detail') expected.push(row('payout',90,'paid'));
   if (partial) expected.push(row('refund',40,'pending'),row('fee',4,'pending'));
@@ -65,9 +73,17 @@ export function notifySeller(w:World,event:SellerEvent) {
         o.listingId!=='field-notes' || o.kind!=='release' || o.state!==(paused?'inactive':'active') ||
         o.id!==(i?'field-notes-monthly':'field-notes-021') || o.interval!==(i?'month':'once') ||
         o.price.currency!=='usd' || o.price.amountMinor!==(i?200:100))) return false;
-  const before=snapshot(w);
+  const before=snapshot(w.commerce);
   let summary:string|undefined;
   switch (event) {
+    case 'seller-pricing': break;
+    case 'cedar-sale':
+      settlements.push(row('sale',100,'paid'),row('fee',10,'paid'));
+      summary=outcomes.sale(order);
+      break;
+    case 'partial-requested':
+      settlements.push(row('sale',100,'paid'),row('fee',10,'paid'),row('refund',40,'pending'),row('fee',4,'pending'));
+      break;
     case 'release-form':
     case 'service-form': {
       const listingId=event==='release-form'?'field-notes':'workbench';
@@ -109,12 +125,12 @@ export function notifySeller(w:World,event:SellerEvent) {
       evidence:{source:'platfolio',result:'verified',freshness:'current',observedAt:recordedAt}};
     w.session.recentResult={teamId,eventId:id};
   }
-  book.statement={event,before,after:snapshot(w)};
+  book.statement={event,before,after:snapshot(w.commerce)};
   return true;
 }
 export function sellerReceipt(w:World,event:SellerEvent) {
   const receipt=w.commerce.statement;
-  if (!authorized(w,event) || receipt?.event!==event || receipt.after!==snapshot(w)) return;
+  if (!authorized(w,event) || receipt?.event!==event || receipt.after!==snapshot(w.commerce)) return;
   const [,,label,reference]=sellerEvents[event];
   return {label,reference,scope:sellerScope,subject:'Seller activity',summary:'Review the recorded provider and publisher activity.',
     digest:receipt.before+'/'+receipt.after,path:statementPath(event)};

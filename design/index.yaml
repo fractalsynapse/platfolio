@@ -4684,6 +4684,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-retained-60b45164
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
+      - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
       - dashboard-teams-fractalsynapse-seller-fa206e8b
       - dashboard-teams-fractalsynapse-seller-connect-c977e3c3
@@ -4784,6 +4785,8 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - workspace
+      - team
       - account
       - marketplace-listing
       - marketplace-release
@@ -4832,6 +4835,8 @@ workflows:
       - dashboard-teams-harbor-studio-orders-review-renewing-77e0f208
       - dashboard-teams-harbor-studio-orders-review-workbench-service-4debdba1
       - dashboard-teams-harbor-studio-orders-review-246bc622
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
       - dashboard-teams-fractalsynapse-seller-fa206e8b
       - dashboard-teams-fractalsynapse-seller-connect-c977e3c3
@@ -15479,6 +15484,51 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: "Inspect plan · Field Notes · Harbor · review"
+        destination: dashboard-changes-revoke-field-notes-harbor-grant-39dbc0b1
+        kind: open
+        decisionNotice: review-revoke-field-notes-harbor-grant
+        control: {role: link, name: "Inspect plan · Field Notes · Harbor · review"}
+      - label: "Inspect plan · Field Notes · Offers · review"
+        destination: dashboard-changes-resume-field-notes-offers-ef4339fa
+        kind: open
+        decisionNotice: review-resume-field-notes-offers
+        control: {role: link, name: "Inspect plan · Field Notes · Offers · review"}
+      - label: "Inspect plan · Field Notes · Offers · review"
+        destination: dashboard-changes-pause-field-notes-offers-abc9cf8a
+        kind: open
+        decisionNotice: review-pause-field-notes-offers
+        control: {role: link, name: "Inspect plan · Field Notes · Offers · review"}
+      - label: "Inspect plan · Field Notes · Harbor · review"
+        destination: dashboard-changes-grant-field-notes-harbor-coverage-5950b00b
+        kind: open
+        decisionNotice: review-grant-field-notes-harbor-coverage
+        control: {role: link, name: "Inspect plan · Field Notes · Harbor · review"}
+      - label: "Inspect plan · Field Notes · Marketplace · review"
+        destination: dashboard-changes-field-notes-listing-visibility-unlisted-1b2e01b6
+        kind: open
+        decisionNotice: review-field-notes-listing-visibility-unlisted
+        control: {role: link, name: "Inspect plan · Field Notes · Marketplace · review"}
+      - label: "Inspect plan · Field Notes · Marketplace · review"
+        destination: dashboard-changes-field-notes-listing-visibility-retired-977dd959
+        kind: open
+        decisionNotice: review-field-notes-listing-visibility-retired
+        control: {role: link, name: "Inspect plan · Field Notes · Marketplace · review"}
+      - label: "Inspect plan · Field Notes · Marketplace · review"
+        destination: dashboard-changes-field-notes-listing-visibility-published-c05e554d
+        kind: open
+        decisionNotice: review-field-notes-listing-visibility-published
+        control: {role: link, name: "Inspect plan · Field Notes · Marketplace · review"}
+      - label: "Inspect plan · Field Notes 0.2.1 · blocked"
+        destination: dashboard-changes-activate-field-notes-021-blocked-4529ebad
+        kind: open
+        decisionNotice: review-activate-field-notes-021-blocked
+        control: {role: link, name: "Inspect plan · Field Notes 0.2.1 · blocked"}
+      - label: "Review both Field Notes pricing plans"
+        destination: dashboard-teams-fractalsynapse-seller-fa206e8b
+        kind: open
+        sellerNotice: seller-pricing
+        control: {role: link, name: "Review both Field Notes pricing plans"}
       - label: "Inspect plan · Field Notes · Seller account · review"
         destination: dashboard-changes-disconnect-stripe-seller-d66d45af
         kind: open
@@ -17979,6 +18029,16 @@ screens:
     evidence:
       - "Both one-time and recurring offers are listed."
     actions:
+      - label: "Inspect the pending partial return"
+        destination: dashboard-teams-fractalsynapse-seller-partial-pending-ab13e189
+        kind: open
+        sellerNotice: partial-requested
+        control: {role: link, name: "Inspect the pending partial return"}
+      - label: "Inspect the Cedar Studio sale"
+        destination: dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797
+        kind: open
+        sellerNotice: cedar-sale
+        control: {role: link, name: "Inspect the Cedar Studio sale"}
       - label: "Inspect the new sale and fee"
         destination: dashboard-teams-fractalsynapse-seller-sales-04692dee
         kind: open
@@ -26067,6 +26127,11 @@ screens:
         kind: open
         exactLink: true
         control: {role: link, name: "Manage listing", region: content, record: starterListing}
+      - label: "Inspect the Field Notes seller and first sale"
+        destination: dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
+        kind: open
+        publisherMail: pricing
+        control: {role: link, name: "Inspect the Field Notes seller and first sale"}
       - label: "Read the integration submission decisions"
         destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
         kind: open
