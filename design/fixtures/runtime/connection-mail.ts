@@ -1,0 +1,70 @@
+import type {World} from '../entities/world.ts';
+
+export const connectionSource='dashboard-teams-fractalsynapse-connections-cc0fb4c6';
+export const overviewViews=['dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef','dashboard-teams-product-engineering-connections-bd106fe5'];
+export const connectionMail={
+  'access-enable':{
+    scenario:'access-enable',destination:'dashboard-teams-fractalsynapse-connections-integration-enable-needed-092710ac',
+    path:'/dashboard/teams/fractalsynapse/connections',label:'Check the pending Railway integration in the hub inventory',
+  },
+  'access-new':{
+    scenario:'access-new',destination:'dashboard-teams-fractalsynapse-connections-railway-1d4874de',
+    path:'/dashboard/teams/fractalsynapse/connections/railway',label:'Open the original Railway authorization request',
+  },
+  'access-wrong':{
+    scenario:'access-wrong',destination:'dashboard-teams-fractalsynapse-connections-railway-wrong-scope-c2656575',
+    path:'/dashboard/teams/fractalsynapse/connections/railway',label:'Inspect the rejected Railway workspace return',
+  },
+  'access-consent':{
+    scenario:'access-consent',destination:'dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f',
+    path:'/dashboard/teams/fractalsynapse/connections/railway',label:'Review missing consent for the existing Studio Sandbox',
+  },
+  'access-later':{
+    scenario:'access-later',destination:'dashboard-teams-fractalsynapse-connections-marketplace-connect-later-2c9f1f24',
+    path:'/dashboard/teams/product-engineering/connections/marketplace',label:'Resume the deferred Studio marketplace connection',
+  },
+  'access-overview':{
+    scenario:'access-overview',destination:'dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef',
+    path:'/dashboard/teams/product-engineering/connections',label:'Inspect Studio provider and registry health after linking',
+  },
+} as const;
+type Event=keyof typeof connectionMail;
+export function connectionNotice(kind:string):kind is Event {
+  return Object.hasOwn(connectionMail,kind);
+}
+export function connectionScope(event:Event) {
+  const hub=event!=='access-later' && event!=='access-overview';
+  return {hub,heading:hub?'Fractal Synapse · Railway access':'Product Engineering · Studio connections',
+    status:event==='access-overview'?'Verified':event==='access-wrong'?'Unavailable':'Pending',
+    team:hub?'fractalsynapse':'product-engineering'};
+}
+export function connectionMessage(source:World,target:World,event:Event,origin:string) {
+  const reject=()=>new Response(null,{status:409});
+  const {team,hub,heading,status}=connectionScope(event);
+  const {label,path}=connectionMail[event];
+  if (source.scenario!=='access-hub' || target.scenario!==event ||
+      source.installation.id!=='hub' || source.installation.role!=='hub' ||
+      target.installation.id!==(hub?'hub':'studio') || target.installation.role!==(hub?'hub':'spoke')) return reject();
+  for (const w of [source,target]) {
+    const id=w===target?team:'fractalsynapse';
+    if (w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+        w.session.verifiedPrimaryEmail!=='adrian@studio.example' || w.writes.size ||
+        !w.spokes.some(site=>site.id==='fractal-studio' && site.state==='succeeded' && site.site==='https://studio.example') ||
+        !w.teams.some(t=>t.id===id && t.role==='owner')) return reject();
+    const railway=w.access.byTeam.get(id)?.find(c=>c.id==='railway');
+    const grant=w.access.byTeam.get(id)?.find(c=>c.id==='marketplace');
+    if (w===source || hub) {
+      const expected=w===source?'verified':event==='access-wrong'?'failed':'pending';
+      if (railway?.status!==expected || railway.teamId!==id || railway.railwayAccess?.method!=='oauth' ||
+          railway.evidence?.result!==expected || !railway.usedBy?.some(r=>r.installationId==='hub' &&
+            r.teamId===id && r.spokeId==='studio-sandbox')) return reject();
+    } else if (grant?.status!==(event==='access-later'?'pending':'verified') ||
+        grant.teamId!==id || grant.allowedResources?.[0]!=='Fractal Synapse' ||
+        !grant.usedBy?.some(r=>r.installationId==='studio' && r.teamId===id && r.appId===id+'-workbench' &&
+          r.environment==='staging') || railway?.railwayAccess?.method!=='workspace_token') return reject();
+  }
+  return new Response(`<!doctype html><html lang="en"><title>Saved connection history</title>
+    <main><p>To adrian@studio.example</p><h1>${heading}</h1><p>${team} · ${status}</p>
+    <a href="${origin+path}">${label}</a></main></html>`,
+    {headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+}

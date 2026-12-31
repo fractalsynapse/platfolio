@@ -15830,6 +15830,36 @@ screens:
     evidence:
       - "The hub team sees its own authorized services."
     actions:
+      - label: Check the pending Railway integration in the hub inventory
+        destination: dashboard-teams-fractalsynapse-connections-integration-enable-needed-092710ac
+        kind: open
+        studioMail: access-enable
+        control: {role: link, name: Check the pending Railway integration in the hub inventory}
+      - label: Open the original Railway authorization request
+        destination: dashboard-teams-fractalsynapse-connections-railway-1d4874de
+        kind: open
+        studioMail: access-new
+        control: {role: link, name: Open the original Railway authorization request}
+      - label: Inspect the rejected Railway workspace return
+        destination: dashboard-teams-fractalsynapse-connections-railway-wrong-scope-c2656575
+        kind: open
+        studioMail: access-wrong
+        control: {role: link, name: Inspect the rejected Railway workspace return}
+      - label: Review missing consent for the existing Studio Sandbox
+        destination: dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f
+        kind: open
+        studioMail: access-consent
+        control: {role: link, name: Review missing consent for the existing Studio Sandbox}
+      - label: Resume the deferred Studio marketplace connection
+        destination: dashboard-teams-fractalsynapse-connections-marketplace-connect-later-2c9f1f24
+        kind: open
+        studioMail: access-later
+        control: {role: link, name: Resume the deferred Studio marketplace connection}
+      - label: Inspect Studio provider and registry health after linking
+        destination: dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
+        kind: open
+        studioMail: access-overview
+        control: {role: link, name: Inspect Studio provider and registry health after linking}
       - label: "Railway"
         destination: dashboard-teams-fractalsynapse-connections-railway-ready-2e40a65f
         kind: open

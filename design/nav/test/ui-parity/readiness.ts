@@ -1,3 +1,4 @@
+import {connectionNotice,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
@@ -1236,11 +1237,19 @@ export function accepted(edge: Edge) {
     const {destination,path}=studioMail[kind];
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
-        !isDeepStrictEqual(evidence.matches,[destination]) ||
+        !isDeepStrictEqual(evidence.matches,kind==='access-overview'?overviewViews:[destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (connectionNotice(kind)) {
+        const overview=['GET listConnections 200  limit','GET listServerFabrics 200  limit'];
+        const reads=kind==='access-enable'?overview:kind==='access-overview'?[overview[0],'GET getRegistry 200  ',overview[1]]:['GET getConnection 200  '];
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(op=>/^GET (listConnections|listServerFabrics|getRegistry|getConnection) /.test(op)),[...overview,...reads])) return false;
+        continue;
+      }
       if (packageNotice(kind)) {
         const {hub}=packageContext(kind);
         const inventory=['listIntegrationActivations',hub?'listStagingIntegrationCandidates':'listApps'];

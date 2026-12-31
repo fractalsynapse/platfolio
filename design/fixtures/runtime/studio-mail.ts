@@ -1,3 +1,4 @@
+import {connectionMail,connectionNotice,connectionMessage} from './connection-mail.ts';
 import {integrationMail,packageNotice,integrationMessage} from './integration-mail.ts';
 import {adminMail,adminMessage} from './admin-mail.ts';
 import type {World} from '../entities/world.ts';
@@ -6,11 +7,13 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 export const studioMail={
   ...integrationMail,
+  ...connectionMail,
   preferences:{scenario:'spoke',path:'/dashboard/account/notifications',destination:'dashboard-account-notifications-a46cbb3f',
     label:'Review private sign-in alerts in a personal session'} as const,
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (connectionNotice(event)) return connectionMessage(source,target,event,origin);
   if (packageNotice(event)) return integrationMessage(source,target,event,origin);
   if (event==='preferences') {
     if (source.scenario!=='admin-federation-ready' || !source.owner || target.owner || target.scenario!=='spoke' ||
