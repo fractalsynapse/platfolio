@@ -52,7 +52,9 @@ export function bridge(prefix: string, scenario: Scenario, start: string, replac
         ) {
           link.href = local(link.href);
           // Keep the account window mounted while the local provider asks for consent.
-          if (link.pathname!==base+'/support-authorization' || link.target!=='_blank') link.target = '_self';
+          const separate=link.pathname===base+'/support-authorization' ||
+            link.pathname.startsWith(base+'/priority-credits/feedback/');
+          if (!separate || link.target!=='_blank') link.target = '_self';
         }
       },
       true,

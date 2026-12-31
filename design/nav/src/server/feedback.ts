@@ -29,9 +29,9 @@ export async function feedback(request: Request, state: World) {
       const credits=payload?.credits;
       if (!report || !Number.isInteger(credits) || credits<0 || credits>100 ||
         !['received','clarification_needed','under_review'].includes(report.status)) return missing();
-      const key='review-'+state.intents.size;
+      const key=id==='pf-1047' && !state.intents.has('review-dns')?'review-dns':'review-'+state.intents.size;
       state.intents.set(key,{id:key,reportId:id,credits,confirmed:false,stale:state.mode==='changed'});
-      return Response.json({href:state.installation.origin+'/priority-credits/feedback/'+key});
+      return Response.json({href:state.fundingOrigin+'/priority-credits/feedback/'+key});
     }
     case 'submit': {
       if (state.interrupted) {

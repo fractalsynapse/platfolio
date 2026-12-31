@@ -2,6 +2,8 @@ const dock={world:'spoke'} as const;
 const hub={world:'hub'} as const;
 export const reportScenarios={
   'report-review':hub,
+  'report-review-one':hub,
+  'report-review-two':hub,
   'report-confirmed':hub,
   'report-no-team':hub,
   'report-stale':hub,

@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {world} from '../../fixtures/entities/world.ts';
+import {creditOperation,linkFunding} from '../../fixtures/operations/credits.ts';
+import {feedback} from '../src/server/feedback.ts';
+
+const site='http://127.0.0.1:4330';
+const origin='http://127.0.0.1:4331';
+for(const credits of [1,2,3]) test('PF-1047 requires explicit approval for '+credits+' credits',async()=>{
+  const dock=world('report-allocate',site);
+  const hub=world('report-review',origin);
+  linkFunding(dock,hub);
+  const request=new Request(site,{method:'POST',body:JSON.stringify({action:'priority',id:'pf-1047',payload:{credits}})});
+  const response=await feedback(request,dock);
+  assert.equal((await response.json()).href,origin+'/priority-credits/feedback/review-dns');
+  const key={intentId:'review-dns'};
+  const review=creditOperation(hub,'getFeedbackCreditReview',key,{}).data as {credits:number;teams:{reviewDigest:string}[]};
+  assert.equal(review.credits,credits);
+  const {reviewDigest}=review.teams[0]!;
+  const submit=(teamId:string)=>creditOperation(hub,'approveFeedbackCredit',key,{teamId,reviewDigest});
+  assert.equal(submit('product-engineering').status,403);
+  assert.equal(dock.reports.get('pf-1047')?.priorityCredits,undefined);
+  assert.equal(hub.commerce.budget.usable,150);
+  assert.equal(submit('fractalsynapse').status,200);
+  assert.equal(submit('fractalsynapse').status,409);
+  assert.equal(dock.reports.get('pf-1047')?.priorityCredits?.activeCredits,credits);
+  assert.equal(hub.commerce.budget.usable,150-credits);
+  assert.equal(hub.commerce.budget.reserved,credits);
+  assert.equal(dock.commerce.budget.reserved,0);
+});

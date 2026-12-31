@@ -36,6 +36,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
 import { catalog } from '../../viewer/catalog/index.ts';
 import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
+import {linkFunding} from '../../fixtures/operations/credits.ts';
 import { bridge } from './server/preview.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
@@ -93,7 +94,18 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (mail.ok) run.destination=site;
     return mail;
   }
-  const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  const fundingPath=path.startsWith('/priority-credits/feedback/') && run.state.installation.role==='spoke';
+  if (fundingPath) {
+    const intent=run.state.intents.get(path.slice('/priority-credits/feedback/'.length));
+    if (!intent || !run.state.reports.has(intent.reportId) || run.destination ||
+        !run.state.scenario.startsWith('report-')) return new Response(null,{status:404});
+    if (!run.funding) {
+      const hub=world('report-review',origin);
+      linkFunding(run.state,hub);
+      run.funding=hub;
+    }
+  }
+  const w = fundingPath ? run.funding! : run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
   if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     if (!screen.actions?.some(a=>a.integrationOwner) || run.destination || run.operator ||
@@ -227,7 +239,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     return new Response(null, {status:204});
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
-    http:run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+    http:run.funding ? [...run.state.traces,...run.funding.traces] : run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path==='/events/agent' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply || a.agentStep==='apply'))
       return new Response(null,{status:403});
