@@ -1022,6 +1022,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
+  if (action.exactLink) {
+    const path=catalog.screens[action.destination]!.url!;
+    const href=await control.evaluate(node=>(node as HTMLAnchorElement).href);
+    if (action.control?.role!=='link' || ![before.origin+prefix+path,before.origin+path].includes(href))
+      throw Error('Wrong local link');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
+      throw Error('Wrong destination for '+name);
+    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],link:name};
+  }
   if (action.firstAdministrator) {
     const form=control.locator('xpath=ancestor::form');
     const storage=await form.locator('[name=dependency-storage]').inputValue({timeout:3000});
@@ -3354,6 +3365,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  if (action.exactLink) {
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (!source || compare(...initial).length) throw Error('Unequal link source');
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const signature=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells)[source+'/1440/light']?.semantics;
+    if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unexpected link source '+source);
+  }
   if (action.retainedStep) {
     if (!source) throw Error('No lifecycle source');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
@@ -3858,7 +3876,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

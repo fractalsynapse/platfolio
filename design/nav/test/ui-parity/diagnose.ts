@@ -1,6 +1,9 @@
 // Group missing bindings by task, including the controls offered by both
 // browsers. Diagnostic only. No discovery observation can pass an action.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import {execute,isolatedCapture,supportsIsolation} from './network.ts';
+import {inputs} from './evidence.ts';
+import type {Action} from './transitions.ts';
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { entryQueue, matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
@@ -18,6 +21,7 @@ const { values } = parseArgs({
     focused: { type: 'string', multiple:true },
     bridges: { type: 'boolean' },
     branches: { type: 'boolean' },
+    probe: { type:'string' },
     inventory: { type: 'string' },
     actions: { type: 'string' },
     label: { type: 'string' },
@@ -30,6 +34,8 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
+if(values.probe && (!values.branches || values.paths || values.graphs || existsSync(values.probe)))
+  throw Error('Use --branches with a new probe directory');
 if(values.queue && !values.graphs) throw Error('--queue requires --graphs');
 const focused=new Map<string,string>();
 for(const dir of values.focused??[]) {
@@ -79,6 +85,8 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     }
     edges.set(id,confirmed);
   }
+  const requested=new Map<string,Set<string>>();
+  const linksBySource:Record<string,Action[]>={};
   const cache=new Map<string,Lead[]>();
   function neighbors(key:string) {
     if (!cache.has(key)) {
@@ -146,12 +154,57 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
             sameAddress:from.url===to.url,alternatives:control.targets.filter(k=>k!==target),
           }));
         });
+        if (values.probe) for (const item of links) {
+          if (item.sameAddress || !to.url || !to.url.startsWith('/') || to.url.startsWith('//')) continue;
+          const key=JSON.stringify([item.source,target,item.name,item.region,item.menu]);
+          if (!requested.has(key)) requested.set(key,new Set());
+          requested.get(key)!.add(id);
+          const tasks=linksBySource[item.source]??=[];
+          const control={role:'link' as const,name:item.name,...(item.menu && {menu:item.menu}),...(item.region && {region:item.region})};
+          if (!tasks.some(a=>catalog.screens[a.destination]?.url===to.url && JSON.stringify(a.control)===JSON.stringify(control)))
+            tasks.push({label:item.name,control,kind:'open',exactLink:true,destination:target});
+        }
         console.log(id,target,to.scenario,to.url,links.length,'paired links',JSON.stringify(links));
       }
       continue;
     }
     for (const path of bridges(w.entry,w.screens,key=>edges.get(key)!))
       console.log(id,path.join(' → '));
+  }
+  // Diagnostic only. Never write to actions/ or promote a guessed destination.
+  if (values.probe) {
+    const out=values.probe;
+    const signature=inputs();
+    const selection=Object.keys(linksBySource);
+    if (!selection.length) throw Error('No paired links to probe');
+    mkdirSync(join(out,'probes'),{recursive:true});
+    writeFileSync(join(out,'links.json'),JSON.stringify(linksBySource,null,2),{flag:'wx'});
+    const args=['exec','tsx','design/nav/test/ui-parity/browser.ts',out,'--probe-links'];
+    if (supportsIsolation()) isolatedCapture(args,selection,new Set());
+    else execute([...args,...selection]);
+    if (signature!==inputs()) throw Error('Inputs changed while probing links');
+    const suggestions=[], siblings=[];
+    for(const source of selection) {
+      const rows:Edge[]=JSON.parse(readFileSync(join(out,'probes',source+'.json'),'utf8'));
+      for(const row of rows) {
+        const matches=row.result?.destinationAudit?.matches;
+        if (row.errors.length || row.result?.differences!==0 || matches?.length!==1) continue;
+        const destination=matches[0]!;
+        if (catalog.screens[destination]?.url!==catalog.screens[row.action.destination]?.url) continue;
+        const control=row.action.control!;
+        const workflows=requested.get(JSON.stringify([source,destination,control.name,control.region,control.menu]));
+        if (!workflows) {
+          siblings.push({source,requested:row.action.destination,observed:destination,control});
+          continue;
+        }
+        const action={...row.action,destination};
+        // A sibling may be requested independently. A failed probe still
+        // requires a new authored replay and cannot certify this edge.
+        suggestions.push({source,action,workflows:[...workflows]});
+      }
+    }
+    writeFileSync(join(out,'suggestions.json'),JSON.stringify({signature,suggestions,siblings},null,2)+'\n');
+    console.error('Link candidates for review (not acceptance): '+suggestions.length);
   }
   if (previous) {
     console.error('Action diagnostics across catalog (mixed captures, not a fresh gate) · '+JSON.stringify(coverage));

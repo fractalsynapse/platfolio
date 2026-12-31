@@ -59,7 +59,8 @@ const ballotStudy = options[0] === '--ballot-study' || options[0] === '--ballot-
 const stagingStudy = options[0] === '--staging-study';
 const linkStudy = options[0] === '--link-study';
 const discovering = options[0] === '--inventory';
-const actions = options[0] === '--actions';
+const probing = options[0] === '--probe-links';
+const actions = options[0] === '--actions' || probing;
 const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
@@ -1564,7 +1565,12 @@ try {
         for (let item = jobs.shift(); item; item = jobs.shift()) {
           if (actions) {
             const rows = [];
-            for (const action of catalog.screens[item[0]]?.actions ?? []) {
+            const tasks:Action[]=probing ? JSON.parse(readFileSync(join(output,'links.json'),'utf8'))[item[0]]
+              : catalog.screens[item[0]]?.actions ?? [];
+            for (const action of tasks) {
+              if (probing && (!action.exactLink || action.control?.role!=='link' || action.kind!=='open' ||
+                  Object.keys(action).sort().join()!=='control,destination,exactLink,kind,label'))
+                throw Error('Not a link candidate');
               const result = await runCase(browser, service, design.origin, item, action);
               rows.push({
                 action,
@@ -1573,7 +1579,7 @@ try {
                 result: result.transition,
               });
             }
-            writeFileSync(join(output, 'actions', item[0] + '.json'), JSON.stringify(rows, null, 2));
+            writeFileSync(join(output, probing?'probes':'actions', item[0] + '.json'), JSON.stringify(rows, null, 2));
             if (++count % 50 === 0 || count === total) console.log('UI actions', count, '/', total);
             continue;
           }

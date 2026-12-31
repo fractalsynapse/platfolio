@@ -7446,6 +7446,7 @@ screens:
         kind: open
         inspectRelay: true
         control: {"role":"link","name":"Back to administration"}
+      - {"label": "Hub sign-in", "control": {"role": "link", "name": "Hub sign-in", "menu": "Account menu", "region": "header"}, "kind": "open", "exactLink": true, "destination": "dashboard-administration-identity-ready-a078f5d3"}
     references:
       compact-dark: dashboard/administration/apps-block-removal/compact-dark.webp
       compact-light: dashboard/administration/apps-block-removal/compact-light.webp
@@ -30023,6 +30024,7 @@ screens:
         destination: proposals-dns-alert-team-credits-draft-fb79d261
         kind: open
         control: {"role":"link","name":"Notify owners when a custom domain expires"}
+      - {"label": "Guide custom domain setup", "control": {"role": "link", "name": "Guide custom domain setup", "region": "page"}, "kind": "open", "exactLink": true, "destination": "proposals-guided-custom-domains-team-credits-draft-3cc8784e"}
     references:
       compact-dark: proposals/team-credits-draft/compact-dark.webp
       compact-light: proposals/team-credits-draft/compact-light.webp

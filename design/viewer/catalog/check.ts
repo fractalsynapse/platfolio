@@ -1555,6 +1555,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.expectedHeading,'Prepare secret storage');
       assert.deepEqual(action.control,{role:'button',name:'Verify and save relay'});
     }
+    if (action.exactLink!==undefined) {
+      assert.equal(action.exactLink,true);
+      assert.equal(action.kind,'open');
+      assert.equal(action.control?.role,'link');
+      assert.ok(action.control.name && s.url && screens[action.destination]?.url && s.url!==screens[action.destination]?.url);
+      assert.deepEqual(Object.keys(action).sort(),['control','destination','exactLink','kind','label']);
+    }
     if (action.retainedStep) {
       const step=action.retainedStep;
       assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle');

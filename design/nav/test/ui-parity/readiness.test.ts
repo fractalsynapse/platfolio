@@ -538,3 +538,19 @@ test('identical package receipts require the exact entry path, version and singl
   assert.ok(!accepted({...edge,contracts:{web:trace,design:[...trace,...trace]}}));
   assert.ok(!accepted({...edge,result:{...result,destinationAudit:{...result.destinationAudit,matches:[action.destination]}}}));
 });
+
+test('exact links require a single read-only arrival at the indexed state on both sides', () => {
+  const source=catalog.screens['proposals-team-credits-draft-8eec0ae3']!;
+  const action=source.actions!.find(a=>a.exactLink)!;
+  const path=catalog.screens[action.destination]!.url!;
+  const side={status:'reached',path,requests:[200],methods:['GET'],link:action.control!.name};
+  const destinationAudit={matches:[action.destination],beforeHashes:['a','a'],hashes:['b','b'],width:[1440,1440],theme:['light dark','light dark']};
+  const result={web:side,design:side,destinationAudit,passed:true,differences:0};
+  const edge={action,result,contracts:{web:['GET getProposal 200'],design:['GET getProposal 200']},errors:[]};
+  assert.ok(accepted(edge));
+  assert.ok(!accepted({...edge,contracts:{...edge.contracts,web:['POST updateProposal 200']}}));
+  for (const change of [{path:'/'},{methods:['POST']},{requests:[302,200]},{link:'Other'}])
+    assert.ok(!accepted({...edge,result:{...result,design:{...side,...change}}}));
+  for (const change of [{matches:[action.destination,'other']},{beforeHashes:['a','c']},{hashes:['b','c']}])
+    assert.ok(!accepted({...edge,result:{...result,destinationAudit:{...destinationAudit,...change}}}));
+});

@@ -1710,6 +1710,13 @@ Use `pnpm run ui:diagnose --actions <complete-action-report> --bridges` to
 find potential missing intermediate screens. Suggestions use captured actions
 that still match the index. Review the task and scope before adding a screen.
 Only a fresh in-workflow check establishes reachability.
+Use `pnpm run ui:diagnose --branches --inventory <paired-inventory> --actions <complete-action-report> --probe <new-directory>`
+to click paired local links from reachable screens. The diagnostic groups unique
+arrivals by workflow and separates sibling states sharing an address. Its
+`probes/` and `suggestions.json` never count as verification. Check scope and
+intent before authoring an exactLink action, then capture the indexed journey
+with `ui:repair actions` and recompute the workflow graph.
+
 Use `pnpm run ui:diagnose --paths --workflow <id> --inventory <paired-inventory> --actions <complete-action-report>`
 to look beyond existing actions for shared controls on intermediate screens.
 Optionally supply `--focused <action-directory>` to use a newer diagnostic slice.

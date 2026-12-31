@@ -346,6 +346,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.exactLink) {
+    const result=edge.result;
+    const hashes=result?.destinationAudit?.hashes;
+    if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
+    if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
+        result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for(const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('link' in side) || side.link!==edge.action.control?.name ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
+    }
+  }
   if (edge.action.retainedStep) {
     const result=edge.result;
     const refresh=edge.action.retainedStep==='summary';
