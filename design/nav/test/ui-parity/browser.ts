@@ -1149,6 +1149,22 @@ async function runCase(
     }
     if (action) {
       await Promise.all([settle(web), settle(nav)]);
+      if (action.resumeHub) {
+        const login='/sign-in?intent=launch-private';
+        // Exercise anonymous handling before restoring a previously issued
+        // local operator session. Never follow the external issuer redirect.
+        const challenge=await fetch(origin+login,{redirect:'manual'});
+        const template=await fetch(design+prefix+login,{redirect:'manual'});
+        if (signedIn || role!=='hub' || run.state.session.subjectId!=='adrian' ||
+            challenge.status!==303 || destination()!=='/dashboard' ||
+            !new URL(challenge.headers.get('location')!).pathname.endsWith('/protocol/openid-connect/auth') ||
+            template.status!==200 || !(await template.text()).includes('id="kc-form-login"'))
+          throw Error('Missing anonymous deployment challenge '+JSON.stringify([challenge.status,destination(),template.status]));
+        const response=await fetch(design+prefix+'/fixtures/launch-owner',{method:'POST',headers:{origin:design}});
+        if (response.status!==204) throw Error('Missing hub launch owner');
+        await live.addCookies([{name:'platfolio-session',value:handle,url:origin}]);
+        anonymousChecks.push('issuer:/dashboard','design:kc-form-login','owner:hub:adrian');
+      }
       if (action.searchStep==='unavailable' || action.searchStep==='recover') {
         const event=action.searchStep;
         const response=await fetch(design+prefix+'/events/search',{

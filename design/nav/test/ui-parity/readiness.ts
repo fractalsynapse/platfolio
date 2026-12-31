@@ -940,6 +940,21 @@ export function accepted(edge: Edge) {
             event==='history-synced'?[list,list,list,list]:[get,list,list,list])) return false;
     }
   }
+  if (edge.action.resumeHub) {
+    const {result,contracts}=edge;
+    const proof=result?.destinationAudit;
+    if (!result?.passed || result.differences || !proof || !contracts ||
+        !isDeepStrictEqual(proof.matches,['dashboard-ee4d911e']) || proof.hashes.length!==2 ||
+        !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] || proof.beforeHashes?.length!==2 ||
+        !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes[0]===proof.beforeHashes[0] ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['issuer:/dashboard','design:kc-form-login','owner:hub:adrian'])) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) || !isDeepStrictEqual(side.requests,[303,200]) ||
+          side.path!=='/dashboard' || !contracts[lane].includes('GET listSpokes 200  limit') ||
+          contracts[lane].some(t=>!t.startsWith('GET '))) return false;
+    }
+  }
   if (edge.action.creditDraft) {
     const [source,target,label,before,amount]=creditDrafts[edge.action.creditDraft];
     if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts || edge.action.label!==label ||

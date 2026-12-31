@@ -465,6 +465,7 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
       - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
+      - dashboard-teams-fractalsynapse-connections-marketplace-connect-later-2c9f1f24
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-railway-1d4874de
       - dashboard-teams-fractalsynapse-connections-railway-ready-2e40a65f
@@ -33126,6 +33127,11 @@ screens:
     scenario: public
     url: /run-private
     actions:
+      - label: Resume deployment with an existing hub session
+        destination: dashboard-ee4d911e
+        kind: open
+        resumeHub: true
+        control: {role: link, name: Deploy private Platfolio, region: page}
       - label: "Home"
         destination: home-c14cecec
         kind: open

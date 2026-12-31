@@ -310,6 +310,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
   }
   const w = fundingPath ? run.funding! : run.destination && (!path.startsWith('/marketplace') || run.destination.scenario==='public') ? run.destination : run.state;
+  if (path==='/fixtures/launch-owner' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    if (!screen.actions?.some(a=>a.resumeHub) || run.destination || run.operator || w.scenario!=='public' ||
+        w.installation.role!=='hub' || w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+        !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner')) return new Response(null,{status:409});
+    run.operator=w;
+    return new Response(null,{status:204});
+  }
   if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     if (!screen.actions?.some(a=>a.integrationOwner) || run.destination || run.operator ||
@@ -493,6 +501,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (w.scenario==='destination' && path.endsWith('/deploy') && path===screen.url) run.operator=w;
   const authenticated = operatorSession(run, w, path, url.searchParams) || (path.startsWith('/integrations/') && path+query===screen.url && url.searchParams.has('choose')) ||
     path.startsWith('/priority-credits/') || path==='/feedback-connect' || (path.endsWith('/deploy') && path===screen.url) || path.startsWith('/embed/');
+  if (path==='/sign-in' && authenticated && ctx.request.method==='GET' && query==='?intent=launch-private' &&
+      screen.actions?.some(a=>a.resumeHub)) return ctx.redirect(base+'/dashboard',303);
   if (path==='/' && authenticated) return ctx.redirect(base+'/dashboard',303);
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;

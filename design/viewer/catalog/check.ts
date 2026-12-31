@@ -2029,6 +2029,11 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
 }
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.resumeHub!==undefined) {
+    assert.equal(id,'run-private-9f23d5d1');
+    assert.deepEqual(action,{label:'Resume deployment with an existing hub session',kind:'open',
+      destination:'dashboard-ee4d911e',resumeHub:true,control:{role:'link',name:'Deploy private Platfolio',region:'page'}});
+  }
   if (action.requestWorkerCode!==undefined) {
     assert.equal(action.requestWorkerCode,true);
     assert.equal(s.scenario,'triage-worker');
