@@ -71,3 +71,22 @@ export function observeGrant(w:World, task:string|null, resource:string|null) {
   }
   return true;
 }
+
+// The application reports its resource identity after provider verification.
+// The callback can only enrich the matching completed operation once.
+export type ResourceObservation='signin'|'railway'|'server'|'oidc';
+export function observeResource(w:World,task:ResourceObservation) {
+  const current=providerTask(w);
+  const operation=w.change?.operation;
+  if (!current || current.task!==task || current.phase!=='verified' || !operation ||
+      operation.id!=='provider-'+task || operation.state!=='succeeded' || operation.action!=='verify_'+task ||
+      operation.planId!==w.change?.plan.id || operation.scope.teamId!==teamId ||
+      operation.scope.installationId!==w.installation.id || operation.scope.environment!=='staging' ||
+      w.installation.role!=='spoke' || !w.teams.some(t=>t.id===teamId && t.role==='owner')) return false;
+  const link=w.access.byTeam.get(teamId)?.find(c=>c.id===current.provider);
+  const evidence=operation.evidence.find(e=>e.source==='application');
+  if (link?.status!=='verified' || !link.allowedResources?.includes(current.resource) ||
+      evidence?.result!=='verified' || evidence.reference!==current.proof) return false;
+  evidence.reference=current.proof+' '+current.resource;
+  return true;
+}

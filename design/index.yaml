@@ -26718,6 +26718,10 @@ screens:
     evidence:
       - "The signed-in user returned to Workbench staging with a verified address."
     actions:
+      - label: Refresh after the Workbench sign-in callback
+        kind: open
+        destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-sign-in-verified-27d419d6
+        resourceObservation: signin
       - label: "Back to configuration"
         destination: config-signin
         previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
@@ -26822,6 +26826,10 @@ screens:
     evidence:
       - "The active image digest matches and the HTTPS check passed."
     actions:
+      - label: Refresh after the Railway HTTPS observation
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-railway-verified-fa0a2910
+        resourceObservation: railway
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -26986,6 +26994,10 @@ screens:
     evidence:
       - "Workload identity and the exact GHCR image pull were verified."
     actions:
+      - label: Refresh after the workload identity receipt
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-github-build-verified-deeefeb9
+        resourceObservation: oidc
       - label: "Back to configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -27431,6 +27443,10 @@ screens:
     evidence:
       - "The server reports the expected digest and a healthy worker heartbeat."
     actions:
+      - label: Refresh after the server health observation
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478
+        resourceObservation: server
       - label: "Back to configuration"
         destination: config-server
         previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505

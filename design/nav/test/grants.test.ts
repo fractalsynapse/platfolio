@@ -116,3 +116,28 @@ test('only a matching scoped resource advances a pending Railway grant, without 
   assert.equal(state.change?.approval,undefined);
   assert.equal(state.change?.operation,undefined);
 });
+
+test('an observed resource must match a verified operation, owner and grant exactly once',async()=>{
+  const {observeResource,providerTask}=await import('../../fixtures/operations/providers.ts');
+  for (const task of ['signin','railway','server','oidc'] as const) {
+    const state=world(`provider-${task}-verified`,origin);
+    startProvider(state);
+    const current=providerTask(state)!;
+    const owner=state.teams.find(team=>team.id==='product-engineering')!;
+    const connection=state.access.byTeam.get(owner.id)!.find(c=>c.id===current.provider)!;
+    const plan=structuredClone(state.change!.plan);
+    const job=state.change!.operation!;
+    assert.equal(observeResource(state,task==='signin'?'railway':'signin'),false);
+    owner.role='member';
+    assert.equal(observeResource(state,task),false);
+    owner.role='owner';
+    connection.allowedResources=[];
+    assert.equal(observeResource(state,task),false);
+    connection.allowedResources=[current.resource];
+    assert.equal(observeResource(state,task),true);
+    assert.equal(observeResource(state,task),false);
+    assert.equal(job.evidence.find(e=>e.source==='application')!.reference,current.proof+' '+current.resource);
+    assert.deepEqual(state.change!.plan,plan);
+    assert.equal(state.change!.operation,job);
+  }
+});

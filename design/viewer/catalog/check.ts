@@ -564,6 +564,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/administration',id);
       assert.equal(s.url,screens[action.destination]?.url,id);
     }
+    if (action.resourceObservation!==undefined) {
+      const task=action.resourceObservation;
+      assert.ok(['server','railway','oidc','signin'].includes(task));
+      assert.equal(s.scenario,'provider-'+task+'-verified');
+      assert.equal(screens[action.destination]?.scenario,'provider-'+task+'-observed');
+      assert.equal(s.url,'/dashboard/operations/provider-'+task);
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.equal(action.kind,'open');
+    }
     if (action.refundObservation!==undefined) {
       assert.equal(action.refundObservation,'customer-refunded');
       assert.equal(s.scenario,'job-refund-pf-1048');

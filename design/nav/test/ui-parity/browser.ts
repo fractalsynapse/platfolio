@@ -1241,6 +1241,13 @@ async function runCase(
         });
         if (response.status!==204 || !notifyRelease(run.state)) throw Error('Unexpected marketplace release delivery');
       }
+      if (action.resourceObservation) {
+        const task=action.resourceObservation;
+        const response=await fetch(design+prefix+'/events/resource-observed',{method:'POST',headers:{origin:design},body:task});
+        const {observeResource}=await import('../../../fixtures/operations/providers.ts');
+        if (response.status!==204 || !observeResource(run.state,task)) throw Error('Wrong resource evidence '+task+' '+response.status);
+        anonymousChecks.push(id,'observed:'+task);
+      }
       if (action.refundObservation) {
         const response=await fetch(design+prefix+'/events/refund',{
           method:'POST',headers:{origin:design},body:action.refundObservation,

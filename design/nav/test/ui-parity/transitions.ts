@@ -353,6 +353,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await prepare(page,target,[],async()=>{throw Error('Unexpected ballot mutation')});
     if (new URL(page.url()).pathname!==prefix+target.url) throw Error('Wrong review address');
   }
+  if (action.resourceObservation) {
+    const task=action.resourceObservation;
+    const {providerTasks}=await import('../../../fixtures/scenarios/providers.ts');
+    const {proof,resource}=providerTasks[task];
+    const path='/dashboard/operations/provider-'+task;
+    const before=page.url();
+    const main=page.locator('main');
+    if (new URL(before).pathname!==prefix+path || !await main.getByText(proof,{exact:true}).isVisible())
+      throw Error('Missing verified provider operation '+task);
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (page.url()!==before || response?.status()!==200 || response.request().redirectedFrom() ||
+        response.request().method()!=='GET' || !await main.getByText(proof+' '+resource,{exact:true}).isVisible())
+      throw Error('Wrong application receipt '+task);
+    return {status:'resource observed',path,requests:[200],methods:['GET']};
+  }
   if (action.refundObservation) {
     const before=page.url();
     const main=page.locator('main');
@@ -3812,7 +3827,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.dnsChoice || action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.dnsChoice || action.resourceObservation || action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -4160,6 +4175,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     action.control?.name==='Review and connect' && left.status==='binding verified' && right.status==='binding verified' ||
     action.control?.name==='Retry cold redeploy' && left.status==='renewal recovered' && right.status==='renewal recovered' ||
     action.serviceEvent==='storage-connected' && left.status==='service refreshed' && right.status==='service refreshed' ||
+    action.resourceObservation && left.status==='resource observed' && right.status==='resource observed' ||
     action.refundObservation && left.status==='refund received' && right.status==='refund received' ||
     action.launchConsent && left.status==='launch authorized' && right.status==='launch authorized' ||
     action.dnsProbe && left.status==='domain observed' && right.status==='domain observed' ||

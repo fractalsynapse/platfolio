@@ -1,3 +1,4 @@
+import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
 import {expireImportGrant} from '../../fixtures/operations/apps.ts';
 import {queueOrderEvent,type OrderEvent} from '../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../fixtures/operations/editions.ts';
@@ -129,6 +130,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
         !screen.actions?.some(a=>a.importExpired)) return new Response(null,{status:403});
     return new Response(null,{status:expireImportGrant(run.state)?204:409});
+  }
+  if (path==='/events/resource-observed' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination)
+      return new Response(null,{status:403});
+    const task=await ctx.request.text() as ResourceObservation;
+    if (!task || !screen.actions?.some(a=>a.resourceObservation===task)) return new Response(null,{status:400});
+    return new Response(null,{status:observeResource(run.state,task)?204:409});
   }
   if (path==='/events/order' && ctx.request.method==='POST' && !query) {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination)

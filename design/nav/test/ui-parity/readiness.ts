@@ -170,6 +170,28 @@ export function accepted(edge: Edge) {
             [approve,apply,...Array(side==='web'?7:11).fill(operation)])) return false;
     }
   }
+  if (edge.action.resourceObservation) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    const task=edge.action.resourceObservation;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        !('visited' in result) || result.visited.length!==2 || result.visited[1]!=='observed:'+task ||
+        catalog.screens[result.visited[0]!]?.scenario!=='provider-'+task+'-verified' ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      const operation='GET getOperation 202  ';
+      const plan='GET getPlan 200  ';
+      // The design decision adapter also resolves its plan and job before each page read.
+      const reads=side==='web'?[operation,plan]:[plan,operation,operation,plan];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['GET']) ||
+          !isDeepStrictEqual(trip.requests,[200]) || trip.path!=='/dashboard/operations/provider-'+task ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getOperation|getPlan) /.test(t)),
+            [...reads,...reads])) return false;
+    }
+  }
   if (edge.action.refundObservation) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
