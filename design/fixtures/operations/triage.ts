@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import { outcomes } from '../../../packages/ui/src/content/outcomes.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
@@ -12,18 +13,7 @@ function observation(reference:string,link?:Model['Link']): Model['Observation']
   return {reference,source:'platfolio',observedAt:time,result:'verified',freshness:'current',...(link && {link})};
 }
 
-export function triage(scenario:string,origin:string,draft:Model['ProposalDraft']) {
-  const mode=scenario.replace(/^triage-/,'');
-  const queue:Model['TriageReport'][]=[];
-  const context={origin,path:'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains'};
-  const report:Model['Feedback']={id:dns,kind:'issue',status:mode==='waiting'?'clarification_needed':'received',context,createdAt:time,
-    message:'DNS verification status disappears after I reopen Domains'};
-  const file=mode==='attachment' ? new File(['Redacted DNS report · preview.studio.example\nPrivate values removed.'],'redacted-dns-report.txt',{type:'text/plain'}) : new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
-  if (mode==='text'||mode==='attachment') report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
-  queue.push({report,priority:{severity:'normal',reason:mode==='offline'?'priority_unavailable':mode==='age'?'age':'team_boost',readySince:time,observedAt:time}});
-  queue.push({report:{id:thanks,kind:'other',status:mode==='acknowledged'?'closed':'received',context,createdAt:time,message:'Thanks for the improved setup email'}});
-  const messages:Model['ThreadMessage'][]=[{id:'first-note',authorKind:'reporter',createdAt:time,message:'The DNS record remains valid but the verified status disappears after reloading.'}];
-  if (mode==='waiting') messages.push({id:'reply-1',authorKind:'maintainer',createdAt:time,message:'Does this also happen when you reopen the details without refreshing?'});
+function workerStatus(mode:string) {
   const agent:Model['AgentStatus']={
     state:['expired','authorize','worker','enable'].includes(mode)?'awaiting_auth':mode==='denied'?'failed':mode==='running'?'busy':'ready',
     config:{enabled:mode!=='enable',revision:1,persona:'Triage incoming support reports.',objectives:['Clarify reports before proposing changes.'],
@@ -48,6 +38,61 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
   if (runs[mode]) agent.sources=[runs[mode]!];
   if (mode==='denied'||mode==='tool') agent.tools=[];
   if (mode==='allowed') agent.tools=['readSupportIntake'];
+  return agent;
+}
+
+export const workerEvents={
+  'configuration':['age','configure','Inspect the current worker configuration'],
+  'credentials-needed':['age','worker','Inspect a project awaiting its worker account'],
+  'token-expired':['age','expired','Inspect the expired worker authorization'],
+  'disabled':['age','enable','Inspect blocked triage before automation is enabled'],
+  'account-review':['age','worker-review','Review the connected worker scope'],
+  'draft-permission-verified':['worker-review','worker-ok','Verify the connected worker can prepare drafts'],
+  'claimed-1047':['age','running','Observe the worker inspecting report 1047'],
+  'prepared-014':['running','run','Read the draft receipt for run 1047'],
+  'templates-ready':['run','templates','Inspect the issue and pull request templates'],
+  'issue-preview':['templates','issue','Inspect the unsubmitted DNS issue'],
+  'pull-preview':['templates','pull','Inspect the unsubmitted DNS pull request'],
+  'requested-read':['age','tool','Inspect the pending request to read report 1047'],
+  'declined-read':['tool','denied','Verify denial without sharing report data'],
+  'approved-read':['tool','allowed','Verify read access to report 1047 only'],
+} as const;
+export type WorkerEvent=keyof typeof workerEvents;
+
+// Deliver the worker's observation for the same private support project.
+// The reviewer never executes a tool or authorizes an external account.
+export function observeWorker(w:World,event:WorkerEvent) {
+  if (!Object.hasOwn(workerEvents,event)) return;
+  const [from,to]=workerEvents[event];
+  const {agent}=w.triage;
+  if (w.scenario!=='triage-'+from || w.triage.mode!==from || w.triage.workerEvent ||
+      w.installation.role!=='spoke' || w.installation.id!=='studio' || w.session.installationId!=='studio' ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') || w.writes.size ||
+      w.triage.authorizationPending || w.triage.queue[0]?.report.id!==dns ||
+      !isDeepStrictEqual(agent,workerStatus(from))) return;
+  const next=workerStatus(to);
+  const observation=next.sources?.[0];
+  if (next.config.enabled!==agent.config.enabled && event!=='disabled' ||
+      !isDeepStrictEqual({...next.config,enabled:agent.config.enabled},agent.config) ||
+      next.tools?.some(tool=>!agent.config.allowedActions.includes(tool))) return;
+  w.triage.workerEvent=event;
+  w.triage.agent=next;
+  return [event,'studio','fractalsynapse','platfolio',dns,next.state,next.active,next.queued,observation??to,...next.tools??[]].join('|');
+}
+
+export function triage(scenario:string,origin:string,draft:Model['ProposalDraft']) {
+  const mode=scenario.replace(/^triage-/,'');
+  const queue:Model['TriageReport'][]=[];
+  const context={origin,path:'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains'};
+  const report:Model['Feedback']={id:dns,kind:'issue',status:mode==='waiting'?'clarification_needed':'received',context,createdAt:time,
+    message:'DNS verification status disappears after I reopen Domains'};
+  const file=mode==='attachment' ? new File(['Redacted DNS report · preview.studio.example\nPrivate values removed.'],'redacted-dns-report.txt',{type:'text/plain'}) : new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+  if (mode==='text'||mode==='attachment') report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
+  queue.push({report,priority:{severity:'normal',reason:mode==='offline'?'priority_unavailable':mode==='age'?'age':'team_boost',readySince:time,observedAt:time}});
+  queue.push({report:{id:thanks,kind:'other',status:mode==='acknowledged'?'closed':'received',context,createdAt:time,message:'Thanks for the improved setup email'}});
+  const messages:Model['ThreadMessage'][]=[{id:'first-note',authorKind:'reporter',createdAt:time,message:'The DNS record remains valid but the verified status disappears after reloading.'}];
+  if (mode==='waiting') messages.push({id:'reply-1',authorKind:'maintainer',createdAt:time,message:'Does this also happen when you reopen the details without refreshing?'});
+  const agent=workerStatus(mode);
   if (mode==='compare') draft.content.duplicateOf='guided-custom-domains';
   if (mode==='distinct') {draft.content.title='Warn before a DNS record expires';draft.content.outcome='Send a notification to the current domain owner.';}
   if (scenario.startsWith('triage-')) draft.content.feedbackIds=[dns];
@@ -62,7 +107,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
       ...(mode==='returned'?[stage,observation('Status resets when reopening Domains.')]:state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
   const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
     rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
-  return {mode,agent,authorizationPending:false,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
+  return {mode,agent,workerEvent:undefined as WorkerEvent|undefined,authorizationPending:false,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
 }
 const supported=new Set(['listTriageReports','getTriageReport','listTriageMessages','sendClarification','triageFeedback',
   'getSupportAgent','configureSupportAgent','authorizeSupportAgent','disconnectSupportAgent','listReviewQueue','getReview','setTechnicalReview','trackProposalDelivery']);

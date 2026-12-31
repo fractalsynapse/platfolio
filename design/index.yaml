@@ -19718,6 +19718,11 @@ screens:
         kind: open
         expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
+      - label: Read the draft receipt for run 1047
+        kind: open
+        workerEvent: prepared-014
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-codex-complete-6eaeb396
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/compact-light.webp
@@ -19740,6 +19745,16 @@ screens:
         kind: open
         expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
+      - label: Inspect the unsubmitted DNS issue
+        kind: open
+        workerEvent: issue-preview
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-issue-template-35a30529
+      - label: Inspect the unsubmitted DNS pull request
+        kind: open
+        workerEvent: pull-preview
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-pr-template-2450cce7
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/templates/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/templates/compact-light.webp
@@ -19768,6 +19783,41 @@ screens:
         destination: dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2
         kind: open
         control: {"role":"link","name":"Feedback iframe"}
+      - label: Inspect the current worker configuration
+        kind: open
+        workerEvent: configuration
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-configure-9aeed1a2
+      - label: Inspect a project awaiting its worker account
+        kind: open
+        workerEvent: credentials-needed
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-codex-authorize-ab85bc2e
+      - label: Inspect the expired worker authorization
+        kind: open
+        workerEvent: token-expired
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95
+      - label: Inspect blocked triage before automation is enabled
+        kind: open
+        workerEvent: disabled
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-enable-first-6dd731b2
+      - label: Review the connected worker scope
+        kind: open
+        workerEvent: account-review
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-worker-run-review-736fd89e
+      - label: Observe the worker inspecting report 1047
+        kind: open
+        workerEvent: claimed-1047
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-team-credits-draft-bea689dc
+      - label: Inspect the pending request to read report 1047
+        kind: open
+        workerEvent: requested-read
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-review-4e2bbc74
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/compact-light.webp
@@ -29232,6 +29282,11 @@ screens:
     evidence:
       - "The missing worker identity prevents automatic processing."
     actions:
+      - label: Request a sign-in code for the missing worker
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e
+        kind: submit
+        requestWorkerCode: true
+        control: {role: button, name: Connect support account, region: content}
       - label: "Feedback"
         destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
         kind: open
@@ -29259,6 +29314,11 @@ screens:
         kind: open
         expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
+      - label: Inspect the issue and pull request templates
+        kind: open
+        workerEvent: templates-ready
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-templates-849427a7
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-light.webp
@@ -29325,6 +29385,16 @@ screens:
         kind: open
         expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
+      - label: Verify denial without sharing report data
+        kind: open
+        workerEvent: declined-read
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-declined-80093f0d
+      - label: Verify read access to report 1047 only
+        kind: open
+        workerEvent: approved-read
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-verified-c185cec7
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/compact-light.webp
@@ -29369,6 +29439,11 @@ screens:
         kind: open
         expectedState: supportQueue
         control: {"role":"link","name":"Feedback"}
+      - label: Verify the connected worker can prepare drafts
+        kind: open
+        workerEvent: draft-permission-verified
+        control: {role: link, name: Agent, region: content}
+        destination: dashboard-teams-workspace-support-platfolio-agent-integration-worker-run-verified-e1f21b3a
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/compact-light.webp

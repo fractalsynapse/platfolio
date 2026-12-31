@@ -240,7 +240,7 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
       simulated = mode !== 'entry';
       prepared = false;
       workerConsent=supportAction && path==='/dashboard/teams/fractalsynapse/support/platfolio/agent' &&
-        (scenario==='triage-authorize' || scenario==='triage-expired');
+        (scenario==='triage-authorize' || scenario==='triage-expired' || scenario==='triage-worker');
       providerChoice=dnsAction && path===dnsPath;
       injected = mode === 'inputs';
       if (run) reset(run.id);

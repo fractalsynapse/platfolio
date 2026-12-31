@@ -1,3 +1,4 @@
+import {workerEvents} from '../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../fixtures/runtime/ballot-mail.ts';
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
 import {outcomes} from '../../fixtures/operations/report-settlement.ts';
@@ -1983,6 +1984,21 @@ writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.requestWorkerCode!==undefined) {
+    assert.equal(action.requestWorkerCode,true);
+    assert.equal(s.scenario,'triage-worker');
+    assert.equal(screens[action.destination]?.scenario,'triage-authorize');
+    assert.equal(action.kind,'submit');
+    assert.deepEqual(action.control,{role:'button',name:'Connect support account',region:'content'});
+  }
+  if (action.workerEvent!==undefined) {
+    const [from,to,label]=workerEvents[action.workerEvent];
+    assert.equal(s.scenario,'triage-'+from);
+    assert.equal(screens[action.destination]?.scenario,'triage-'+to);
+    assert.equal(screens[action.destination]?.url,'/dashboard/teams/fractalsynapse/support/platfolio/agent');
+    assert.deepEqual(action,{label,destination:action.destination,kind:'open',workerEvent:action.workerEvent,
+      control:{role:'link',name:'Agent',region:'content'}});
+  }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
     assert.equal(id,scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':

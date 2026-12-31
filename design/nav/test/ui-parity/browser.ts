@@ -493,7 +493,7 @@ async function runCase(
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
   const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
-    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice,!!action?.supportConsent);
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice,!!action?.supportConsent || !!action?.requestWorkerCode);
   if (replay) {
     record.notes.push(
       inputs
@@ -1294,6 +1294,14 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/receipt-event',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
+      }
+      if (action.workerEvent) {
+        const {observeWorker}=await import('../../../fixtures/operations/triage.ts');
+        const event=action.workerEvent;
+        const response=await fetch(design+prefix+'/events/support-worker',{method:'POST',headers:{origin:design},body:event});
+        const receipt=observeWorker(run.state,event);
+        if (!receipt || response.status!==200 || await response.text()!==receipt) throw Error('Invalid worker observation '+event);
+        anonymousChecks.push(id,receipt);
       }
       if (action.studioPull==='missing') {
         const {loseStudioImage}=await import('../../../fixtures/operations/recovery.ts');

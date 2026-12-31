@@ -1,3 +1,4 @@
+import {workerEvents} from '../../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -373,6 +374,20 @@ export function accepted(edge: Edge) {
             ['GET getFeedbackCreditReview '+(stale?409:200)+'  '])) return false;
     }
   }
+  if (edge.action.requestWorkerCode) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts || !result.destinationAudit.beforeHashes?.[0] ||
+        result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('href' in trip) || trip.href!=='/support-authorization' ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          trip.methods?.join()!=='POST' || trip.requests?.join()!=='200' ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('getSupportAgent')),
+            ['GET getSupportAgent 200  ','GET getSupportAgent 200  ','POST authorizeSupportAgent 200 continuation '])) return false;
+    }
+  }
   if (edge.action.supportConsent) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts ||
@@ -627,7 +642,7 @@ export function accepted(edge: Edge) {
           edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
-  if (edge.action.exactLink || edge.action.grantLoss || edge.action.importExpired) {
+  if (edge.action.workerEvent || edge.action.exactLink || edge.action.grantLoss || edge.action.importExpired) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
@@ -636,6 +651,16 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
+      if (edge.action.workerEvent) {
+        const [from,to]=workerEvents[edge.action.workerEvent];
+        const steps=to==='worker'?[]:to==='configure'?['support @content','Focus yaml']:['support @content','Expand task','Scroll to selection'];
+        if (!('visited' in result) || result.visited?.length!==2 ||
+            catalog.screens[result.visited[0]!]?.scenario!=='triage-'+from ||
+            catalog.screens[edge.action.destination]?.scenario!=='triage-'+to ||
+            !result.visited[1]?.startsWith(edge.action.workerEvent+'|studio|fractalsynapse|platfolio|0e256f54-b389-47fe-8920-9ceff2171001|') ||
+            !('steps' in side) || !isDeepStrictEqual(side.steps,steps) ||
+            edge.contracts[lane].filter(t=>t==='GET getSupportAgent 200  ').length!==(from==='age'?1:2)) return false;
+      }
       if (edge.action.grantLoss) {
         if (edge.action.grantLoss==='build') {
           if (edge.action.destination!==expiredGithubViews[1] || !('visited' in result) ||

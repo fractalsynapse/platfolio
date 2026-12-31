@@ -524,6 +524,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (new URL(page.url()).pathname!==prefix+path) throw Error('Unexpected review route');
     return {status:'ambiguous destination',path,requests:[world?.scenario==='report-changed'?409:200],methods:['GET']};
   }
+  if (action.requestWorkerCode) {
+    const {agentPath,consentPath}=await import('./support-consent.ts');
+    const url=page.url();
+    if (new URL(url).pathname!==prefix+agentPath || await page.getByText(/Authorization expired/).count() ||
+        await page.getByRole('link',{name:'Codex sign-in',exact:true}).count()) throw Error('Expected first-time worker setup');
+    const [post]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('button',{name:'Connect support account',exact:true}).click({timeout:3000})]);
+    const link=page.getByRole('link',{name:'Codex sign-in',exact:true});
+    const href=await link.getAttribute('href');
+    if (post?.status()!==200 || post.request().method()!=='POST' || post.request().redirectedFrom() ||
+        page.url()!==url || !await page.getByText('EXAMPLE-ONLY',{exact:true}).isVisible() ||
+        await link.getAttribute('target')!=='_blank' || href!==consentPath ||
+        await page.getByRole('button',{name:'Disconnect support account',exact:true}).count())
+      throw Error('Wrong pending authorization '+href);
+    return {status:'ambiguous destination',path:agentPath,methods:[post.request().method()],requests:[post.status()],href};
+  }
   if (action.supportConsent) {
     const {consentJourney}=await import('./support-consent.ts');
     return {...await consentJourney(page,prefix,action.supportConsent)};
@@ -1562,7 +1578,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !w.editions.receipts.some(r=>r.teamId===team && r.id==='field-021' && r.orderId==='PF-1048') ||
         w.writes.size) throw Error('Missing active Field Notes publication');
   }
-  if (action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
+  if (action.workerEvent || action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='recoveredUpload') {
       const history=world?.deployments.entries.filter(d=>d.scope.appId==='product-engineering-studio-web' &&
@@ -1595,6 +1611,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.workerEvent) {
+      const {follow:prepare}=await import('./reach.ts');
+      const target=catalog.screens[action.destination]!;
+      const steps:string[]=[];
+      if (!world || world.triage.workerEvent!==action.workerEvent || world.writes.size) throw Error('Missing worker history');
+      const agent=world.triage.agent;
+      const content=page.locator('[data-region=content]');
+      if (!await content.getByRole('heading',{name:'Support agent',exact:true}).isVisible() ||
+          !await content.getByRole('button',{name:agent.state==='awaiting_auth'?'Connect support account':'Disconnect support account',exact:true}).isVisible() ||
+          await content.locator('textarea[name=yaml]').inputValue()!==agent.config.yaml)
+        throw Error('Wrong private worker state');
+      if (await content.locator('section.workspace-block details[open]').count()) throw Error('Source disclosure leaked into the new worker report');
+      if (target.parity) await prepare(page,target,steps,async()=>{throw Error('Unexpected ballot')});
+      if (!isDeepStrictEqual(await content.locator('section.workspace-block details li code').allTextContents(),
+          [...agent.sources??[],...agent.tools??[]])) throw Error('Wrong draft tools or observation');
+      return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],link:name,steps};
+    }
     if (action.domainVisit) {
       const d=world?.domains;
       const item=d?.items[0];
@@ -4204,7 +4237,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.requestWorkerCode || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4756,7 +4789,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

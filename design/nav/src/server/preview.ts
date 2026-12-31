@@ -2,7 +2,7 @@ import { initialControls } from '../../../fixtures/runtime/controls.ts';
 import type { Scenario } from '../../../fixtures/scenarios/index.ts';
 
 // Adapt destinations in the design document only. The real gateway always owns its own origin.
-export function bridge(prefix: string, scenario: Scenario, start: string, replacementCancelled=false) {
+export function bridge(prefix: string, scenario: Scenario, start: string, replacementCancelled=false, initialize=true) {
   function install(base: string, state: string) {
     // The HTML can become visible before deferred modules finish loading.
     // Notify the viewer as soon as the new document takes over the frame.
@@ -83,7 +83,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string, replac
     '<script>' +
     // Reproduce the rejection on reload. Cancel and reopen must leave a
     // fresh replacement draft without submitting the rejected token again.
-    initialControls(prefix, scenario==='access-mismatch' && replacementCancelled?'access-replace':scenario, start) +
+    (initialize ? initialControls(prefix, scenario==='access-mismatch' && replacementCancelled?'access-replace':scenario, start) : "") +
     '</script>'
   );
 }

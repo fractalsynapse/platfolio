@@ -139,6 +139,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const proof=settleReport(run.state,run.funding,event);
     return proof?new Response(proof):new Response(null,{status:409});
   }
+  if (path==='/events/support-worker' && ctx.request.method==='POST' && !query) {
+    const {observeWorker,workerEvents}=await import('../../fixtures/operations/triage.ts');
+    const event=await ctx.request.text() as keyof typeof workerEvents;
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
+        !screen.actions?.some(a=>a.workerEvent===event)) return new Response(null,{status:403});
+    const proof=observeWorker(run.state,event);
+    return proof?new Response(proof):new Response(null,{status:409});
+  }
   if (path==='/events/studio-image-missing' && ctx.request.method==='POST' && !query) {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
         !screen.actions?.some(a=>a.studioPull==='missing')) return new Response(null,{status:403});
@@ -615,7 +623,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('content-length');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
-    return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.replacementDraft==='cancelled')).replace('</body>',notice + '</body>'),
+    return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.replacementDraft==='cancelled',!w.triage.workerEvent)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });
 });
