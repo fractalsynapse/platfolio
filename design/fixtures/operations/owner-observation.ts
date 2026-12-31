@@ -6,6 +6,10 @@ import {administration} from './administration.ts';
 // Each observation comes from an independent monitoring interval. No
 // notification can approve an update, unlock a vault or change a credential.
 export const observations={
+  offline:'Investigate the Studio outage on the independent recovery runner',
+  storage:'Inspect the independent Studio storage probe',
+  invalid:'Investigate failed verification of the previous Studio restore point',
+  owner:'Open the recovery runner challenge for the latest Studio restore point',
   'hub-mail':'Review the hub mail health report',
   'relay-status':'Review the Studio mail health report',
   relay:'Prepare a replacement relay host',
@@ -38,8 +42,9 @@ export function observationDetails(key:Observation) {
   const update=Object.hasOwn(statuses,key);
   const mail=['hub-mail','relay-status','relay','relay-down'].includes(key);
   const identity=key==='federation-failed';
-  return {label:observations[key],source:key==='github-hub'||key==='hub-mail'?'admin-hub':'admin-private',
-    path:'/dashboard/administration'+(update?'':mail?'?view=mail':identity?'?view=sign-in':'?inspect='+key),
+  const recovery=['offline','invalid','owner','storage'].includes(key);
+  return {label:observations[key],recovery,source:recovery?'admin-inventory':key==='github-hub'||key==='hub-mail'?'admin-hub':'admin-private',
+    path:'/dashboard/administration'+(recovery?'/recovery'+(key==='invalid'?'?point=previous':'?inspect='+key):update?'':mail?'?view=mail':identity?'?view=sign-in':'?inspect='+key),
     mail,identity,protectedRelay:update||mail,
     scenario:'admin-'+key,update} as const;
 }
@@ -55,7 +60,14 @@ function owner(w:World,key:Observation) {
 export function observeOwner(w:World,key:Observation) {
   if (!owner(w,key) || w.admin.observation || w.writes.size || w.admin.updates.status!=='up_to_date') return false;
   const {scenario,update,mail,identity}=observationDetails(key);
-  if (mail) {
+  if (observationDetails(key).recovery) {
+    if (!inventory(w,false)) return false;
+    if (key==='invalid') {
+      const previous=w.admin.points[1]!;
+      previous.status='invalid';
+      previous.evidence![0]!.result='failed';
+    }
+  } else if (mail) {
     if (w.owner!.relay.host!=='smtp.studio.example' || w.owner!.relay.state!=='ready') return false;
     if (key==='relay-down') w.owner!.relay.state='failed';
   } else if (identity) {
@@ -75,10 +87,34 @@ export function observeOwner(w:World,key:Observation) {
   return true;
 }
 
+function inventory(w:World,invalid:boolean) {
+  const {points,backup}=w.admin;
+  return backup.policy?.enabled && backup.policy.storageConnectionId==='studio-recovery' && !backup.gaps.length &&
+    points.length===2 && points.every((p,i)=>{
+      const failed=i===1 && invalid;
+      return p.id===(i?'previous':'latest') && p.scope.installationId===w.installation.id &&
+        p.capturedAt===(i?'2026-12-24T12:00:00Z':backup.lastVerifiedAt) &&
+        p.status===(failed?'invalid':'verified') && p.evidence?.[0]?.reference==='studio-recovery' &&
+        p.evidence[0].result===(failed?'failed':'verified') &&
+        p.evidence[0].link?.href===w.installation.origin+'/dashboard/administration/recovery?inspect=owner';
+    });
+}
+
 export function ownerReceipt(w:World,key:Observation) {
   if (!owner(w,key) || w.admin.observation!==key) return;
   const {path,label,update,mail,identity}=observationDetails(key);
   const scope=w.installation.name;
+  if (observationDetails(key).recovery) {
+    if (!inventory(w,key==='invalid')) return;
+    const point=w.admin.points[key==='invalid'?1:0]!;
+    const check=installationCheck(w,key);
+    if (key!=='invalid' && (!check || check.blocked!==['offline','owner'].includes(key))) return;
+    const subject=check?.title??'Restore point verification failed';
+    const reference='studio-recovery · '+point.capturedAt+' · '+point.status;
+    const summary=check?.detail??'The latest verified point is retained.';
+    const digest=createHash('sha256').update(JSON.stringify([scope,key,check,w.admin.points,w.admin.backup])).digest('hex');
+    return {path,label,subject,scope,reference,summary,digest};
+  }
   if (mail || identity) {
     const relay=w.owner!.relay;
     const federation=w.account.federation;

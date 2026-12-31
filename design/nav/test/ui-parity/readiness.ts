@@ -896,7 +896,7 @@ export function accepted(edge: Edge) {
       const side=result[lane];
       const trace=edge.contracts[lane];
       const grant=edge.action.providerNotice;
-      const operation=grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const operation=grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.recovery?'GET getSpokeBackupStatus 200  ':observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
           !('prepared' in side) || !isDeepStrictEqual(side.prepared,{
@@ -910,7 +910,14 @@ export function accepted(edge: Edge) {
       if (setting && !setting.inspection && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
         read=>trace.filter(line=>line===read).length!==(setting.source==='app-choose'?1:2))) return false;
       if (observation) {
-        const expected=observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;
+        if (observation.recovery) {
+          const inventory=['GET getSetup 200  ','GET getSpokeBackupStatus 200  ','GET listSpokeRestorePoints 200  '];
+          const reads=trace.filter(line=>/^GET (getSetup|getSpokeBackupStatus|listSpokeRestorePoints) /.test(line));
+          const expected=[...inventory,...inventory];
+          if (event!=='invalid') expected.push('GET getSetup 200  ');
+          if (!isDeepStrictEqual(reads,expected)) return false;
+        }
+        const expected=observation.recovery?2:observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;
         if (trace.filter(line=>line===operation).length!==expected) return false;
       }
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) ||

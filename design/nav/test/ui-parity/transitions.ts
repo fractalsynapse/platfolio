@@ -3854,7 +3854,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
-    if (action.ownerObservation) {
+    if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
       const observation=observationDetails(action.ownerObservation);
       const section=observation.source==='admin-hub'?1:2;
       const expected={path:'@content/div:1/section:'+section+'/form:1/label:3/input:1',field:'controls',

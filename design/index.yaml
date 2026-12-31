@@ -8233,6 +8233,26 @@ screens:
     evidence:
       - "Workspace backup coverage and restore points. Check the installation and the permission required for the next step."
     actions:
+      - label: Investigate the Studio outage on the independent recovery runner
+        destination: dashboard-administration-recovery-offline-owner-entry-d6876d39
+        kind: open
+        ownerObservation: offline
+        control: {role: link, name: Investigate the Studio outage on the independent recovery runner}
+      - label: Inspect the independent Studio storage probe
+        destination: dashboard-administration-recovery-storage-0d7345c4
+        kind: open
+        ownerObservation: storage
+        control: {role: link, name: Inspect the independent Studio storage probe}
+      - label: Investigate failed verification of the previous Studio restore point
+        destination: dashboard-administration-recovery-offline-invalid-point-060dfab4
+        kind: open
+        ownerObservation: invalid
+        control: {role: link, name: Investigate failed verification of the previous Studio restore point}
+      - label: Open the recovery runner challenge for the latest Studio restore point
+        destination: dashboard-administration-recovery-offline-owner-verifying-ea86785f
+        kind: open
+        ownerObservation: owner
+        control: {role: link, name: Open the recovery runner challenge for the latest Studio restore point}
       - label: Open owner recovery instructions
         destination: dashboard-administration-recovery-owner-instructions-c61a8752
         kind: open
