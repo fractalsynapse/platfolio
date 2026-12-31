@@ -970,6 +970,19 @@ export function accepted(edge: Edge) {
           edge.contracts[lane].some(t=>!t.startsWith('GET '))) return false;
     }
   }
+  if (edge.action.creditIntent) {
+    const key=edge.action.creditIntent;
+    if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts ||
+        catalog.screens[edge.action.destination]?.scenario!==(key==='click'?'report-reserve':'report-dock-reserve')) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=edge.result[lane];
+      const expected={key,record:lane==='web'?'00000000-0000-4000-8000-000000001047':'pf-1047',
+        amount:3,path:'/priority-credits/feedback/review-dns',status:200,opened:false};
+      if (!('intent' in side) || !isDeepStrictEqual(side.intent,expected) ||
+          side.path!=='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains' ||
+          edge.contracts[lane].some(t=>!t.startsWith('GET '))) return false;
+    }
+  }
   if (edge.action.creditDraft) {
     const [source,target,label,before,amount]=creditDrafts[edge.action.creditDraft];
     if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts || edge.action.label!==label ||

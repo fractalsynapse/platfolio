@@ -622,3 +622,18 @@ test('failed feedback upload requires one interruption and an intact DNS attachm
     assert.ok(!check(proof,invalid));
   }
 });
+
+test('review link comparison binds exactly one credit review to its own hub',async()=>{
+  const {bindReviewLink,creditPath}=await import('./funding.ts');
+  const hub='http://127.0.0.1:4131';
+  const tree=(base:string)=>({aria:'- link "Open credit review":\n  - /url: '+base+creditPath,
+    nodes:{link:{controls:'href='+base+creditPath},other:{controls:'href='+hub+'/other'}}});
+  const web=tree(hub),design=tree('');
+  assert.throws(()=>bindReviewLink(tree(hub),hub+'1'));
+  assert.throws(()=>bindReviewLink({...web,aria:design.aria},hub));
+  assert.throws(()=>bindReviewLink({...web,nodes:{...web.nodes,copy:web.nodes.link}},hub));
+  bindReviewLink(web,hub);
+  bindReviewLink(design,'');
+  assert.deepEqual(web,design);
+  assert.equal(web.nodes.other.controls,'href='+hub+'/other');
+});

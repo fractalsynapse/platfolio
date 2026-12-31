@@ -119,3 +119,20 @@ export async function toggleReservation(page:Page) {
   assert.equal(await frame.locator('[data-feedback-list] article > p').first().innerText(),
     'clarification needed · reserved · 3 priority credits');
 }
+
+// The hub runs on its own loopback listener in the web lane. In the design
+// lane inspect() already removed the current origin. Bind the single link to
+// its verified hub in both trees, leaving every other URL and field intact.
+export function bindReviewLink(view:{aria:string;nodes:Record<string,{controls:string}>},origin:string) {
+  const href=origin+creditPath;
+  const control=Object.values(view.nodes).filter(n=>n.controls.split(' ').includes('href='+href));
+  assert.equal(control.length,1);
+  const lines=view.aria.split('\n');
+  const row=lines.findIndex(l=>l.trim()==='- /url: '+href);
+  assert.ok(row>0 && lines[row-1]!.trim()==='- link "Open credit review":');
+  assert.equal(lines.filter(l=>l.trim()==='- /url: '+href).length,1);
+  const canonical='hub:'+creditPath;
+  lines[row]=lines[row]!.replace(href,canonical);
+  view.aria=lines.join('\n');
+  control[0]!.controls=control[0]!.controls.split(' ').map(token=>token==='href='+href?'href='+canonical:token).join(' ');
+}

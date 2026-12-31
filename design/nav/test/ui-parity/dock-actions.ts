@@ -363,3 +363,47 @@ export async function exerciseCondition(page:Page,key:DockCondition) {
   assert.equal(await page.locator('main h1').innerText(),heading);
   return {target,requests,draft:key!=='rejected',attachment,screenshot:false};
 }
+
+export async function requestReview(page:Page,key:'click'|'enter',prefix:string,hub:string) {
+  const record=prefix?'pf-1047':'00000000-0000-4000-8000-000000001047';
+  const url=page.url();
+  const widget=page.frameLocator('[data-dock-app=feedback]');
+  const list=widget.locator('[data-feedback-list]');
+  const field=list.getByRole('spinbutton');
+  const link=list.getByRole('link',{name:'Open credit review',exact:true});
+  const button=list.getByRole('button',{name:'Review priority credits',exact:true});
+  const events=reportTraffic.get(page)!;
+  const action=(res:Response)=>res.request().postDataJSON().action as string;
+  await list.getByRole('heading',{name:message,exact:true}).waitFor();
+  const reads=events.filter(r=>action(r)==='detail');
+  assert.equal(reads.length,1);
+  const report=await reads[0]!.json();
+  assert.equal(report.id,record);
+  assert.equal(report.status,'received');
+  assert.equal(report.priorityCredits,undefined);
+  assert.equal(await field.inputValue(),'3');
+  assert.equal(await link.count(),0);
+  assert.equal(await widget.locator('[data-feedback-widget]').getAttribute('data-hub-origin'),hub);
+  const pages=page.context().pages();
+  if (key==='click') await button.click();
+  else await field.press('Enter');
+  await link.waitFor();
+  const writes=events.filter(r=>!['session','list','detail','messages'].includes(action(r)));
+  assert.equal(writes.length,1);
+  const response=writes[0]!;
+  const request=response.request().postDataJSON();
+  assert.equal(request.id,record);
+  assert.equal(request.action,'priority');
+  assert.equal(request.payload.credits,3);
+  assert.match(request.payload.requestId,/^[0-9a-f-]{36}$/);
+  assert.equal(response.status(),200);
+  const path='/priority-credits/feedback/review-dns';
+  assert.equal((await response.json()).href,hub+path);
+  assert.equal(await link.getAttribute('href'),hub+path);
+  assert.equal(await link.getAttribute('target'),'_blank');
+  assert.equal(await field.inputValue(),'3');
+  assert.equal(await list.locator('article > p').first().innerText(),'received');
+  assert.equal(page.url(),url);
+  assert.deepEqual(page.context().pages(),pages);
+  return {key,record,amount:request.payload.credits as number,path,status:response.status(),opened:false};
+}

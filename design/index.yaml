@@ -5501,6 +5501,7 @@ workflows:
       - proposals-guided-custom-domains-personal-saved-c6751067
       - proposals-guided-custom-domains-reallocate-eced3036
       - proposals-guided-custom-domains-reallocation-review-846ef0b5
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
       - proposals-guided-custom-domains-saved-7cffe476
       - proposals-guided-custom-domains-stale-24264035
       - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
@@ -5660,6 +5661,7 @@ workflows:
       - proposals-guided-custom-domains-personal-saved-c6751067
       - proposals-guided-custom-domains-reallocate-eced3036
       - proposals-guided-custom-domains-reallocation-review-846ef0b5
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
       - proposals-guided-custom-domains-saved-7cffe476
       - proposals-guided-custom-domains-stale-24264035
       - proposals-guided-custom-domains-vote-review-8bed9457
@@ -6013,6 +6015,7 @@ workflows:
       - proposals-guided-custom-domains-personal-saved-c6751067
       - proposals-guided-custom-domains-reallocate-eced3036
       - proposals-guided-custom-domains-reallocation-review-846ef0b5
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
       - proposals-guided-custom-domains-saved-7cffe476
       - proposals-guided-custom-domains-stale-24264035
       - proposals-guided-custom-domains-vote-review-8bed9457
@@ -30621,6 +30624,14 @@ screens:
     evidence:
       - "A review is created before any credits are deducted."
     actions:
+      - label: Request a three-credit review by enter
+        kind: submit
+        creditIntent: enter
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-reserve-credits-02525a55
+      - label: Request a three-credit review by click
+        kind: submit
+        creditIntent: click
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
       - label: "Review priority credits"
         destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
         previousDestination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5

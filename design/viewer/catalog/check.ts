@@ -2012,6 +2012,14 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
     assert.equal(screens[action.destination]?.url,s.url,id);
     assert.deepEqual(action,{label,destination:action.destination,kind:'open',dockCondition:action.dockCondition,control:{role:'button',name:'Feedback'}},id);
   }
+  if (action.creditIntent!==undefined) {
+    const creditIntent=action.creditIntent;
+    assert.ok(['click','enter'].includes(creditIntent));
+    assert.equal(s.scenario,'report-allocate',id);
+    assert.equal(screens[action.destination]?.scenario,creditIntent==='click'?'report-reserve':'report-dock-reserve',id);
+    assert.equal(screens[action.destination]?.url,s.url,id);
+    assert.deepEqual(action,{label:'Request a three-credit review by '+creditIntent,destination:action.destination,kind:'submit',creditIntent},id);
+  }
   if (action.creditDraft!==undefined) {
     const [from,to,label]=creditDrafts[action.creditDraft];
     assert.equal(s.scenario,from,id);

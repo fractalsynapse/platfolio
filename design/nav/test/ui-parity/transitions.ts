@@ -27,7 +27,7 @@ import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment,receiveWorkbench} from './workbench.ts';
-import {exerciseCondition,editCreditDraft,enterDock,exerciseDock} from './dock-actions.ts';
+import {requestReview,exerciseCondition,editCreditDraft,enterDock,exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
@@ -835,6 +835,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.dockCondition) {
     const condition=await exerciseCondition(page,action.dockCondition);
     return {status:'reached',path:new URL(page.url()).pathname.slice(prefix.length),condition};
+  }
+  if (action.creditIntent) {
+    const intent=await requestReview(page,action.creditIntent,prefix,prefix?new URL(page.url()).origin:world!.fundingOrigin);
+    return {status:'reached',path:new URL(page.url()).pathname.slice(prefix.length),intent};
   }
   if (action.creditDraft) {
     const draft=await editCreditDraft(page,action.creditDraft,prefix);
@@ -5530,12 +5534,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       reached = true;
     }
   }
-  if (reached && diffs && (action.approvedOrigin || action.settlement || action.creditReturn || action.dockCondition || action.creditDraft || action.dockEntry || action.dockStep || action.control?.frame === 'feedback')) {
+  if (reached && diffs && (action.approvedOrigin || action.settlement || action.creditReturn || action.creditIntent || action.dockCondition || action.creditDraft || action.dockEntry || action.dockStep || action.control?.frame === 'feedback')) {
     const frames = await Promise.all([web,nav].map(async (page,i) => {
       const frame = await (await widget(page).elementHandle())?.contentFrame();
       if (!frame) throw Error('Feedback document disappeared');
       return inspect(frame, i ? prefix : '');
     }));
+    if (action.creditIntent) {
+      const {bindReviewLink}=await import('./funding.ts');
+      bindReviewLink(frames[0]!,world!.fundingOrigin);
+      bindReviewLink(frames[1]!,'');
+    }
     diffs.push(...compare(frames[0]!,frames[1]!).map(d => ({...d, path:'feedback/' + d.path})));
   }
   const differences = diffs?.length ?? null;

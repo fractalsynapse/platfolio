@@ -556,7 +556,7 @@ async function runCase(
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
-  const fundingLane=action?.creditRequest || action?.settlement || action?.creditReturn?await lane():undefined;
+  const fundingLane=action?.creditIntent || action?.creditRequest || action?.settlement || action?.creditReturn?await lane():undefined;
   let funding:Awaited<ReturnType<typeof service.prepare>>|undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
@@ -930,7 +930,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.settlement || action?.creditReturn || action?.creditDraft || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
+    if (action?.settlement || action?.creditReturn || action?.creditIntent || action?.creditDraft || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
@@ -940,7 +940,7 @@ async function runCase(
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
-        if (action?.creditDraft) observeDraft(p);
+        if (action?.creditIntent || action?.creditDraft) observeDraft(p);
         p.on('pageerror', (e) =>
           observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)),
         );
@@ -1711,6 +1711,7 @@ async function runCase(
       }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, sourceID, anonymousChecks, enrollmentPage);
+      if (action.creditIntent) pendingFunding(funding!.run.state,3,false);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;
