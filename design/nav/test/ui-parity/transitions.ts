@@ -1,3 +1,4 @@
+import {olderPinReview} from './workspace-plan.ts';
 import {authorizedBinding} from '../../../fixtures/runtime/access-notification.ts';
 import {providerHistory,dnsStates} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
@@ -3602,7 +3603,37 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.accessStep) {
+    if (action.pinReview) {
+      const reviewing=action.pinReview==='inspect';
+      if (!source || !world || !olderPinReview(world) ||
+          world.scenario!==(reviewing?'launch-current':'launch-previous-review') ||
+          ![left,right].every(r=>r.requests?.join()===(reviewing?'303,200':'200')))
+        throw Error('Unexpected package review '+JSON.stringify([world?.scenario,left.requests,right.requests]));
+      visited.push(source,'installed:0.1.3','proposed:0.1.2');
+      if (reviewing) {
+        const target=catalog.screens[source]!.url!;
+        await Promise.all(([ [web,''],[nav,prefix] ] as const).map(async([page,base])=>{
+          const link=page.getByRole('link',{name:'Back to workspace',exact:true});
+          const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+          if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+              new URL(page.url()).pathname!==base+target || new URL(page.url()).search)
+            throw Error('Lost workspace on leaving package review');
+          await page.mouse.move(0,0);
+          await page.locator('astro-island[client="load"][ssr]').first().waitFor({state:'detached',timeout:5000});
+          await page.evaluate(async()=>{ await document.fonts.ready; });
+        }));
+        const arrivals=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+        const returned=await lightSamples(web,nav,prefix,arrivals);
+        if (!olderPinReview(world) || compare(...arrivals).length || compare(...returned).length ||
+            returned.some(row=>semanticHash(row)!==reference[source+'/1440/light']?.semantics))
+          throw Error('Installed 0.1.3 record changed on return');
+        visited.push('returned:0.1.3');
+      }
+      if (hashes.every(hash=>uniqueState(id,siblings,reference,hash))) {
+        left.status=right.status='reached';
+        reached=true;
+      }
+    } else if (action.accessStep) {
       const approve=action.accessStep==='approve';
       if (!world || !source || !authorizedBinding(world,'approved') ||
           catalog.screens[source]?.scenario!==(approve?'service-review':'service-approve') ||

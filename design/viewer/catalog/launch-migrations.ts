@@ -12,3 +12,8 @@ for (const source of [
     control:{role:'link',name:'Back to workspace record'}},
   destination:'dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6',
 });
+
+launchMoves.set('dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/Review update',{
+  previous:{label:'Review update',kind:'open',destination:'dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8'},
+  destination:'studio-sandbox-previous-review',
+});

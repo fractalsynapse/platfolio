@@ -1116,6 +1116,7 @@ workflows:
       - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053
+      - studio-sandbox-previous-review
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-railway-1d4874de
@@ -18494,6 +18495,23 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/light.webp
+  studio-sandbox-previous-review:
+    page: spoke
+    title: Review the previous Studio Sandbox package without applying it
+    review: draft
+    implementation: interactive
+    scenario: launch-previous-review
+    url: /dashboard/changes/update-studio-sandbox
+    state: previous-release-review
+    evidence:
+      - The proposed pin is 0.1.2. Leaving without approval retains the installed 0.1.3 package.
+    actions:
+      - label: Back to workspace
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053
+        kind: open
+        pinReview: return
+        control: {role: link, name: Back to workspace}
+    references: {}
   dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053:
     page: spoke
     title: Updated workspace record
@@ -18506,7 +18524,10 @@ screens:
       - "Updated workspace record. Inspect the installer pin, team and destination."
     actions:
       - label: "Review update"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        destination: studio-sandbox-previous-review
+        pinReview: inspect
+        control: {role: button, name: Review update}
         kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/compact-dark.webp

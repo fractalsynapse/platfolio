@@ -31,17 +31,19 @@ export function startLaunch(w:World) {
     workspace.site='https://sandbox.studio.example';
     workspace.marketplaceState='connected';
   }
-  if (step==='current') workspace.packageReleaseId='studio-next';
-  if (['signed-in','current','access'].includes(step)) workspace.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
+  const previous=step==='previous-review';
+  if (previous || step==='current') workspace.packageReleaseId='studio-next';
+  if (previous || ['signed-in','current','access'].includes(step)) workspace.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
   if (step==='removing'||step==='retired') {
     workspace.evidence=[evidence(w.installation.origin,'workspace-removal',step==='retired'?'verified':'pending','Remove workspace')];
     if (step==='retired') delete workspace.site;
   }
-  const update=['update','update-review','updated'].includes(step);
+  const update=previous || ['update','update-review','updated'].includes(step);
   if (update||['review','placement','launched','verified','resume'].includes(step)) {
     if (!update && w.spokes.includes(workspace)) w.spokes.splice(w.spokes.indexOf(workspace),1);
     launchOperation(w,'planSpokeChange',{teamId},{name:workspace.id,action:update?'update':'launch',spokeId:workspace.id,
-      packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:originalWorkspace});
+      packageReleaseId:previous?'studio-release':'studio-next',expectedReleaseId:workspace.packageReleaseId,
+      hostingConnectionId:'railway',providerWorkspace:originalWorkspace});
     if (['launched','verified','updated','resume'].includes(step)) {
       // A resumed launch has a project record before the site has verified.
       if (step==='resume') w.spokes.push({id:workspace.id,name:workspace.name,state:'verifying',packageReleaseId:'studio-next'});

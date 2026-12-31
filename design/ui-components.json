@@ -63416,6 +63416,12 @@
     "studio-sandbox-verifying/768/light": 10,
     "studio-sandbox-verifying/768/dark": 10,
     "studio-sandbox-verifying/360/light": 11,
-    "studio-sandbox-verifying/360/dark": 11
+    "studio-sandbox-verifying/360/dark": 11,
+    "studio-sandbox-previous-review/1440/light": 112,
+    "studio-sandbox-previous-review/1440/dark": 112,
+    "studio-sandbox-previous-review/768/light": 113,
+    "studio-sandbox-previous-review/768/dark": 113,
+    "studio-sandbox-previous-review/360/light": 114,
+    "studio-sandbox-previous-review/360/dark": 114
   }
 }

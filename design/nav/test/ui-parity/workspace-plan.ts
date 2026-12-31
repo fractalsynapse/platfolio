@@ -54,3 +54,17 @@ export function retainedReceipt(step:'ready'|'retained',target:string,matches:st
   return target===pair[step==='ready'?1:0] && isDeepStrictEqual(pair,matches) &&
     catalog.comparisons.some(group=>group.states.some(state=>isDeepStrictEqual(state,pair)));
 }
+
+export function olderPinReview(w:World) {
+  const change=w.change;
+  const plan=change?.plan;
+  const sites=w.spokes.filter(row=>row.id==='studio-sandbox');
+  return w.installation.role==='hub' && w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') &&
+    sites.length===1 && sites[0]?.packageReleaseId==='studio-next' && sites[0].state==='succeeded' &&
+    sites[0].site==='https://sandbox.studio.example' &&
+    plan?.id==='update-studio-sandbox' && plan.action==='update_private_workspace' &&
+    plan.scope.teamId==='fractalsynapse' && plan.scope.spokeId==='studio-sandbox' &&
+    plan.approval==='human' && plan.proposed?.releaseId==='studio-release' &&
+    plan.proposed.digest==='sha256:'+'2'.repeat(64) && plan.proposed.sourceCommit==='a'.repeat(40) &&
+    plan.changes[0]==='Install Platfolio 0.1.2 in internal-platfolio.' && !change?.operation && !change?.approval;
+}

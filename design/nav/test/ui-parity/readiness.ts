@@ -743,6 +743,18 @@ export function accepted(edge: Edge) {
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ') || /^GET (getPublishingListing|listPublishingReleases) /.test(line)),
           ['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit'])) return false;
   }
+  if (edge.action.pinReview) {
+    const reviewing=edge.action.pinReview==='inspect';
+    const result=edge.result;
+    if (!edge.contracts || !result || !('visited' in result) || !result.visited ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination]) ||
+        !isDeepStrictEqual(result.visited,[reviewing?'dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053':
+          'studio-sandbox-previous-review','installed:0.1.3','proposed:0.1.2',...(reviewing?['returned:0.1.3']:[])])) return false;
+    for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),reviewing?workspaceWrites('update'):[]) ||
+          !trace.includes('GET getSpokePackage 200  teamId')) return false;
+    }
+  }
   if (edge.action.workspacePlan) {
     const step=edge.action.workspacePlan;
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;

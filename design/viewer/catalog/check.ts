@@ -175,6 +175,13 @@ for (const [key,{previous,destination}] of scopeMoves) {
 }
 for (const [key,{previous,destination}] of launchMoves) {
   const source=screens[key.split('/')[0]!]!;
+  if (destination==='studio-sandbox-previous-review') {
+    assert.equal(source.scenario,'launch-current');
+    assert.equal(screens[destination]?.scenario,'launch-previous-review');
+    assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
+      {...previous,destination,previousDestination:previous.destination,pinReview:'inspect',control:{role:'button',name:'Review update'}});
+    continue;
+  }
   assert.equal(source.url,screens[destination]!.url+'?credential=owner');
   assert.equal(screens[destination]!.scenario,'launch-ready');
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),

@@ -26688,6 +26688,30 @@
     "studio-sandbox-verifying/360/dark": {
       "pixels": "cd5b174acad9dfc8b33aa56796cfe5ceee009c72be2cbd674460844a1a010e72",
       "semantics": "03c27393904cb3e3bb0edb03beb023f5e117e64bd57d2722283ff82db45e876b"
+    },
+    "studio-sandbox-previous-review/1440/light": {
+      "pixels": "8d91955d230dbcb3dad50c8e9815d10d319e92cb6102dde04f5361566637b529",
+      "semantics": "0a4cc08d645ff74fb1bb1903fcf2c4c1dc6b2ece148cbb0fcf24a3d4688f9b23"
+    },
+    "studio-sandbox-previous-review/1440/dark": {
+      "pixels": "af5e5ee0077011686ad922be13a34dbc82ed9ab8f31420756cec637888de1562",
+      "semantics": "a810b857f0d6f85c744bbf92ce98c78f4c19196ff5da3b014a492ebba38a701f"
+    },
+    "studio-sandbox-previous-review/768/light": {
+      "pixels": "2d518550854bcfedcc0f85f8b816fa2a286b2ad215ddd14fcaea7c09fee90387",
+      "semantics": "9ac12500ebee9271dc9a4d625a2c9865feeda25494dce91e0a6963b0b4f98cb5"
+    },
+    "studio-sandbox-previous-review/768/dark": {
+      "pixels": "1aadb10a58542d6da98171c7dd8e51113f90d4915802dffd0a6b6572f5b6159a",
+      "semantics": "092985ecc50300b300d8fe452362e25d535c6be08e0cfab07725618c0f036e28"
+    },
+    "studio-sandbox-previous-review/360/light": {
+      "pixels": "de374a2ae82b1cac3958414cae3df0a13f9e95d581d17089f71524a08d6c8c04",
+      "semantics": "c3d452a66ed48960c5cabf3a37ac05d72f217ef9124294cb7f826c4550773ead"
+    },
+    "studio-sandbox-previous-review/360/dark": {
+      "pixels": "7cf14fc346786b5e8f617b1ef17f2948de40aaa58ddef0f184846785b1e48a7d",
+      "semantics": "8f7d68511d27bf878cd03d6bb7f97b6da4507066d29647dc46c27d3d23675370"
     }
   },
   "semanticRevisions": [
@@ -27396,6 +27420,13 @@
         "studio-sandbox-installation",
         "studio-sandbox-new-pin",
         "studio-sandbox-verifying"
+      ]
+    },
+    {
+      "revision": "46f0c700d46aabc9d1cddad0d3412851c297339f",
+      "reason": "Review the actual 0.1.2 target from installed 0.1.3 and leave without approval.",
+      "screens": [
+        "studio-sandbox-previous-review"
       ]
     }
   ]

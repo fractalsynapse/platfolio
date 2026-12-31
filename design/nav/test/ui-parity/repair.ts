@@ -169,7 +169,7 @@ for (const id of ids) {
         e.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6') &&
       before.screens['dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb']?.actions.some(e=>
         e.action.destination==='dashboard-administration-hub-ed3ec7f5');
-    const newHistory=[...historyMoves,...scopeMoves].some(([key,move])=>move.destination===id &&
+    const newHistory=[...historyMoves,...scopeMoves,...launchMoves].some(([key,move])=>move.destination===id &&
       !Object.hasOwn(before.screens,id) && before.screens[key.split('/')[0]!]?.actions.some(e=>isDeepStrictEqual(e.action,move.previous) && !accepted(e)));
     if(!original && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));

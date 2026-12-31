@@ -1,3 +1,4 @@
+import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 // Verify the original browser arrival against two independent six-cell captures.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -23,6 +24,7 @@ const study=ids.length===hosting.length?{
 }:ids.length===commerce.length?{
   base:'69ae3489f',reason:'Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.',
 }:new Map([
+  ['studio-sandbox-previous-review',{base:'46f0c700d',reason:'Review the actual 0.1.2 target from installed 0.1.3 and leave without approval.'}],
   ['fractal-first-integration-submit',{base:'bb5906158',reason:'Opening the first submission retains the empty publisher history in both applications.'}],
   ['starter-web-production-add-domain',{base:'8611e253c',reason:'The add-domain link retains Starter Web production and its verified DNS records.'}],
 ]).get(ids[0]!);
@@ -33,7 +35,7 @@ const signature=inputs();
 assert.equal(read(journey,'selection.json').signature,signature);
 for (const dir of [prior,out]) assert.deepEqual(read(dir,'selection.json'),{kind:'matrix',ids,signature});
 for (const id of ids) {
-  const moves=[...historyMoves].filter(([,m])=>m.destination===id);
+  const moves=[...historyMoves,...launchMoves].filter(([,m])=>m.destination===id);
   assert.equal(moves.length,1);
   const [key,move]=moves[0]!;
   const rows=read(journey,'actions',key.split('/')[0]+'.json');
