@@ -1208,6 +1208,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (kind==='access-enable' || kind==='access-overview') {
         const issue=await connections(page,world,path,hub?'hub':'spoke');
         if (issue) throw Error('Wrong connection inventory '+issue);
+      } else if (kind==='access-import' || kind==='access-retire' || kind==='access-placement') {
+        const stage=kind.slice(7);
+        const [heading,detail,observation,,action]=(await import('../../../fixtures/scenarios/ssh.ts')).stages[stage]!;
+        if (world.access.enrollment.get('product-engineering')!==stage ||
+            !await page.getByRole('heading',{name:heading,exact:true}).isVisible() ||
+            !await page.getByText(detail,{exact:true}).isVisible() || !await page.getByText(observation,{exact:true}).isVisible() ||
+            !await page.getByRole('button',{name:action!,exact:true}).isVisible()) throw Error('Wrong node credential handoff');
+      } else if (kind==='access-token' || kind==='access-mismatch') {
+        const steps:string[]=[];
+        const grant=world.access.byTeam.get('product-engineering')?.find(c=>c.id==='railway');
+        const original=structuredClone(grant);
+        const {follow:prepare}=await import('./reach.ts');
+        await prepare(page,catalog.screens[action.destination]!,steps,async()=>{throw Error('Unexpected ballot')});
+        if (!grant || !isDeepStrictEqual(grant,original) || world.access.reviews.size ||
+            (kind==='access-mismatch' ? world.access.replacementDraft!=='rejected' ||
+              !await page.getByText('This token belongs to a different Railway workspace.',{exact:true}).isVisible() :
+              await page.locator('form[aria-label="Railway workspace token"] input[type=password]').inputValue()!=='example-only-workspace'))
+          throw Error('Wrong token form or existing Railway grant changed');
+        return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],steps};
       } else if (kind==='access-later') {
         if (!await page.getByRole('link',{name:'Marketplace setup',exact:true}).isVisible()) throw Error('Missing deferred setup');
       } else if (!await page.getByRole('button',{name:'Reconnect Railway',exact:true}).isVisible() ||

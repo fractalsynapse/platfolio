@@ -1244,9 +1244,16 @@ export function accepted(edge: Edge) {
       const listing=studioMail[kind].scenario.startsWith('edition-');
       if (connectionNotice(kind)) {
         const overview=['GET listConnections 200  limit','GET listServerFabrics 200  limit'];
-        const reads=kind==='access-enable'?overview:kind==='access-overview'?[overview[0],'GET getRegistry 200  ',overview[1]]:['GET getConnection 200  '];
+        const credential=kind==='access-mismatch' || kind==='access-token';
+        const mismatch=kind==='access-mismatch';
+        if (credential && (!('steps' in side) || !isDeepStrictEqual(side.steps,
+          ['credential @content','Enter synthetic workspace token',...(mismatch?['Check token']:[])]) ||
+          !isDeepStrictEqual(trace.filter(op=>/^GET (getConnection|getVault) /.test(op)),
+            Array(mismatch?2:1).fill(['GET getConnection 200  ','GET getVault 200  ']).flat()))) return false;
+        const reads=mismatch?['GET getConnection 200  ','GET getConnection 200  ']:kind==='access-enable'?overview:kind==='access-overview'?[overview[0],'GET getRegistry 200  ',overview[1]]:['GET getConnection 200  '];
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
-            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            side.path!==path || !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),kind==='access-mismatch'?
+              ['POST prepareRailwayWorkspaceTokenReview 409 action,encryptedHandoff ']:[]) ||
             !isDeepStrictEqual(trace.filter(op=>/^GET (listConnections|listServerFabrics|getRegistry|getConnection) /.test(op)),[...overview,...reads])) return false;
         continue;
       }

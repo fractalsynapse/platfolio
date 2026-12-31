@@ -3,6 +3,26 @@ import type {World} from '../entities/world.ts';
 export const connectionSource='dashboard-teams-fractalsynapse-connections-cc0fb4c6';
 export const overviewViews=['dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef','dashboard-teams-product-engineering-connections-bd106fe5'];
 export const connectionMail={
+  'access-token':{
+    scenario:'access-token',destination:'dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74',
+    path:'/dashboard/teams/product-engineering/connections/railway',label:'Prepare the first Studio Railway workspace token',
+  },
+  'access-mismatch':{
+    scenario:'access-mismatch',destination:'dashboard-teams-workspace-connections-railway-token-discovery-wrong-workspace-2d14502b',
+    path:'/dashboard/teams/product-engineering/connections/railway?replace=1',label:'Check a replacement from a different Railway workspace',
+  },
+  'access-import':{
+    scenario:'access-import',destination:'dashboard-teams-workspace-connections-server-ssh-key-import-f5dc5437',
+    path:'/dashboard/teams/product-engineering/connections/server?step=import',label:'Inspect the offline key import for Studio node 01',
+  },
+  'access-retire':{
+    scenario:'access-retire',destination:'dashboard-teams-workspace-connections-server-ssh-key-retire-865819de',
+    path:'/dashboard/teams/product-engineering/connections/server?step=retire',label:'Inspect the verified replacement before retiring the previous node key',
+  },
+  'access-placement':{
+    scenario:'access-placement',destination:'dashboard-teams-workspace-connections-server-ssh-keys-82aa8b01',
+    path:'/dashboard/teams/product-engineering/connections/server?step=placement',label:'Review credential placement on Studio node 01',
+  },
   'access-enable':{
     scenario:'access-enable',destination:'dashboard-teams-fractalsynapse-connections-integration-enable-needed-092710ac',
     path:'/dashboard/teams/fractalsynapse/connections',label:'Check the pending Railway integration in the hub inventory',
@@ -33,9 +53,10 @@ export function connectionNotice(kind:string):kind is Event {
   return Object.hasOwn(connectionMail,kind);
 }
 export function connectionScope(event:Event) {
-  const hub=event!=='access-later' && event!=='access-overview';
+  const hub=['access-enable','access-new','access-wrong','access-consent'].includes(event);
   return {hub,heading:hub?'Fractal Synapse · Railway access':'Product Engineering · Studio connections',
-    status:event==='access-overview'?'Verified':event==='access-wrong'?'Unavailable':'Pending',
+    status:event==='access-retire'?'Replacement verified':event==='access-import'?'Offline import':
+      event==='access-placement'?'Credential required':event==='access-mismatch'?'Replacement pending':event==='access-overview'?'Verified':event==='access-wrong'?'Unavailable':'Pending',
     team:hub?'fractalsynapse':'product-engineering'};
 }
 export function connectionMessage(source:World,target:World,event:Event,origin:string) {
@@ -58,6 +79,16 @@ export function connectionMessage(source:World,target:World,event:Event,origin:s
       if (railway?.status!==expected || railway.teamId!==id || railway.railwayAccess?.method!=='oauth' ||
           railway.evidence?.result!==expected || !railway.usedBy?.some(r=>r.installationId==='hub' &&
             r.teamId===id && r.spokeId==='studio-sandbox')) return reject();
+    } else if (event==='access-placement' || event==='access-import' || event==='access-retire') {
+      const host=w.access.byTeam.get(id)?.find(c=>c.id==='server');
+      if (w.access.enrollment.get(id)!==event.slice(7) || host?.status!=='pending' ||
+          host.teamId!==id || host.allowedResources?.[0]!=='studio-node-01') return reject();
+    } else if (event==='access-token' || event==='access-mismatch') {
+      const first=event==='access-token';
+      if (railway?.teamId!==team || railway.status!==(first?'pending':'verified') ||
+          w.access.reviews.size || w.access.replacementDraft!=='initial' ||
+          (first?railway.railwayAccess?.method!=='oauth':railway.railwayAccess?.method!=='workspace_token' ||
+           railway.railwayAccess.workspaceName!=='Internal Platfolio')) return reject();
     } else if (grant?.status!==(event==='access-later'?'pending':'verified') ||
         grant.teamId!==id || grant.allowedResources?.[0]!=='Fractal Synapse' ||
         !grant.usedBy?.some(r=>r.installationId==='studio' && r.teamId===id && r.appId===id+'-workbench' &&

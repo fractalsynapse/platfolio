@@ -15830,6 +15830,31 @@ screens:
     evidence:
       - "The hub team sees its own authorized services."
     actions:
+      - label: Prepare the first Studio Railway workspace token
+        destination: dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74
+        kind: open
+        studioMail: access-token
+        control: {role: link, name: Prepare the first Studio Railway workspace token}
+      - label: Check a replacement from a different Railway workspace
+        destination: dashboard-teams-workspace-connections-railway-token-discovery-wrong-workspace-2d14502b
+        kind: open
+        studioMail: access-mismatch
+        control: {role: link, name: Check a replacement from a different Railway workspace}
+      - label: Inspect the offline key import for Studio node 01
+        destination: dashboard-teams-workspace-connections-server-ssh-key-import-f5dc5437
+        kind: open
+        studioMail: access-import
+        control: {role: link, name: Inspect the offline key import for Studio node 01}
+      - label: Inspect the verified replacement before retiring the previous node key
+        destination: dashboard-teams-workspace-connections-server-ssh-key-retire-865819de
+        kind: open
+        studioMail: access-retire
+        control: {role: link, name: Inspect the verified replacement before retiring the previous node key}
+      - label: Review credential placement on Studio node 01
+        destination: dashboard-teams-workspace-connections-server-ssh-keys-82aa8b01
+        kind: open
+        studioMail: access-placement
+        control: {role: link, name: Review credential placement on Studio node 01}
       - label: Check the pending Railway integration in the hub inventory
         destination: dashboard-teams-fractalsynapse-connections-integration-enable-needed-092710ac
         kind: open
