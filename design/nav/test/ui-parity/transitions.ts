@@ -1,3 +1,4 @@
+import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
@@ -1198,13 +1199,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1260,6 +1261,32 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       for (const name of ['password','confirm']) {
         const field=page.locator('main input[type=password][name='+name+'][required][autocomplete=new-password]');
         if (await field.inputValue() || await field.getAttribute('minlength')!=='12') throw Error('Unexpected password prefill');
+      }
+    } else if (supportNotice(kind)) {
+      const main=page.locator('main');
+      if (kind==='triage-age') {
+        const issue=world.triage.queue[0]!.report;
+        const link=main.getByRole('link',{name:issue.message,exact:true});
+        if (!await link.isVisible() || await link.getAttribute('href')!==path+'/feedback/'+issue.id ||
+            !await main.getByText('received · normal · Queue age',{exact:true}).isVisible())
+          throw Error('Missing age-ranked DNS report');
+      } else {
+        const draft=world.support.drafts[0]!;
+        const decision=main.locator('select[name=disposition]');
+        const proposal=main.locator('input[name=canonicalProposalId]');
+        if (!await main.getByRole('heading',{name:draft.content.title,exact:true}).isVisible() ||
+            await main.locator('input[name=title]').inputValue()!==draft.content.title ||
+            await main.locator('textarea[name=outcome]').inputValue()!==draft.content.outcome ||
+            await decision.inputValue()!=='approve_local' || await proposal.inputValue())
+          throw Error('Incorrect initial proposal version');
+        if (kind==='triage-compare') {
+          await decision.selectOption('merge');
+          await proposal.click();
+          await page.keyboard.type(draft.content.duplicateOf!);
+          if (await decision.inputValue()!=='merge' || !await proposal.evaluate(e=>e===document.activeElement) ||
+              await proposal.inputValue()!=='guided-custom-domains' || world.writes.size || world.change)
+            throw Error('Incorrect unsubmitted merge');
+        }
       }
     } else if (reviewerNotice(kind)) {
       const {artifact,id}=reviewerMail[kind];

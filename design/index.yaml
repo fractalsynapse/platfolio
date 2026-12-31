@@ -5599,6 +5599,8 @@ workflows:
       - record_policy
       - signed_in
     pages:
+      - invitations
+      - app
       - team-proposal-priorities
       - subscriptions
       - order
@@ -5678,6 +5680,10 @@ workflows:
       - dashboard-changes-team-development-credits-team-credits-draft-5e077b55
       - dashboard-operations-team-development-credits-team-credits-draft-28314d2a
       - dashboard-notifications-caught-up-8d57237a
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-notifications-9cb0fcfc
       - dashboard-notifications-hub-a37fefb7
       - dashboard-notifications-unread-marketplace-08168521
@@ -5724,6 +5730,8 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - support
+      - proposal-drafts
       - workspace
       - invitations
       - team
@@ -5885,6 +5893,8 @@ workflows:
       - dashboard-changes-merge-dns-proposals-changed-8378fd69
       - dashboard-changes-merge-dns-proposals-7e9cb7a8
       - dashboard-operations-link-dns-feedback-6ad4f549
+      - dashboard-teams-fractalsynapse-support-platfolio-f7fd851e
+      - dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
       - dashboard-operations-link-dns-feedback-linked-a4736ef9
       - dashboard-operations-merge-dns-proposals-813457ab
       - dashboard-operations-merge-dns-proposals-verified-ac4e6c9a
@@ -5942,6 +5952,7 @@ workflows:
       - signed_in
       - reporter
     pages:
+      - support
       - invitations
       - app
       - environment
@@ -6009,11 +6020,14 @@ workflows:
       - proposals-restore-diff-team-credits-draft-c5dbd1c3
       - proposals-guided-custom-domains-team-credits-draft-3cc8784e
       - proposals-guided-custom-domains-team-credits-draft-merged-4af67d64
+      - dashboard-teams-fractalsynapse-support-platfolio-f7fd851e
+      - dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-attachment-25cee4ee
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-d3ca2c00
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-log-af995d4f
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-acknowledged-7a934b83
+      - dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6
       - dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-d7a2f3da
@@ -11861,6 +11875,10 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label":"Review the original Studio publisher inbox by queue age","destination":"dashboard-teams-fractalsynapse-support-platfolio-f7fd851e","kind":"open","studioMail":"triage-age","control":{"role":"link","name":"Review the original Studio publisher inbox by queue age"}}
+      - {"label":"Review the private DNS refresh draft before publication","destination":"dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-team-credits-draft-71d33c05","kind":"open","studioMail":"triage-draft","control":{"role":"link","name":"Review the private DNS refresh draft before publication"}}
+      - {"label":"Inspect the separate DNS expiry warning proposal","destination":"dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-015-074b94c1","kind":"open","studioMail":"triage-distinct","control":{"role":"link","name":"Inspect the separate DNS expiry warning proposal"}}
+      - {"label":"Compare the suggested duplicate with the canonical proposal","destination":"dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-compare-f482a0c3","kind":"open","studioMail":"triage-compare","control":{"role":"link","name":"Compare the suggested duplicate with the canonical proposal"}}
       - label: Open the original Fractal Studio owner invitation
         destination: server-spoke-owner-setup-preview
         kind: open

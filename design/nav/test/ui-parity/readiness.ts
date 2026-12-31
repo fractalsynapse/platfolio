@@ -1,3 +1,4 @@
+import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
@@ -1311,6 +1312,13 @@ export function accepted(edge: Edge) {
             side.path!==domainContext(kind).path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(calls,['GET resolveApp 200  ','GET listEnvironments 200  limit',
               'GET getHostingMappings 200  ','GET listDomains 200  '])) return false;
+        continue;
+      }
+      if (supportNotice(kind)) {
+        const read=kind==='triage-age'?'GET listTriageReports 200  ':'GET getProposalDraft 200  ';
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/ (listTriageReports|getProposalDraft) /.test(t)),[read])) return false;
         continue;
       }
       if (kind==='owner-invitation') {

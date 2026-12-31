@@ -1,3 +1,4 @@
+import {supportMail,supportNotice,supportMessage} from './support-mail.ts';
 import {domainMail,domainNotice,domainMessage} from './domain-mail.ts';
 import {connectionMail,connectionNotice,connectionMessage} from './connection-mail.ts';
 import {integrationMail,packageNotice,integrationMessage} from './integration-mail.ts';
@@ -8,6 +9,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...supportMail,
   ...domainMail,
   ...reviewerMail,
   'owner-invitation':{scenario:'setup-mail',path:'/setup/server-owner',destination:'server-spoke-owner-setup-preview',
@@ -19,6 +21,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (supportNotice(event)) return supportMessage(source,target,event,origin);
   if (domainNotice(event)) return domainMessage(source,target,event,origin);
   if (event==='owner-invitation') {
     const setup=target.owner?.setup;
