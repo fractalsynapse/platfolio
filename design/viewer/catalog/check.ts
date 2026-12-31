@@ -1101,6 +1101,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.control?.record!==undefined) {
       const [name,target]={
+        recoveredUpload:['View build','dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9'],
         monthlyOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7'],
         extendedOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468'],
         fieldListing:['Manage listing',editionLinks.manage.target],

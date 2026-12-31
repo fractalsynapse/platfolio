@@ -23337,6 +23337,11 @@ screens:
     evidence:
       - "The failed attempt and its successful retry appear separately in chronological history."
     actions:
+      - label: Inspect the verified upload after the registry timeout
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
+        kind: open
+        exactLink: true
+        control: {role: link, name: View build, region: content, record: recoveredUpload}
       - label: "Inspect applied image"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
         kind: open

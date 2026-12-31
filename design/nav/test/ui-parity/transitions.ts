@@ -1281,6 +1281,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.locator('ul.service-results > li').filter({has:page.getByText('Northline Identity',{exact:true})})
     : action.control?.record==='provider'
     ? container.locator('.service-record').filter({has:page.getByText('Northline Identity',{exact:true})})
+    : action.control?.record==='recoveredUpload'
+    ? container.locator('ul.deployment-history > li')
+      .filter({has:page.getByText('9c1f4c2',{exact:true})})
+      .filter({has:page.getByRole('link',{name:'View build',exact:true})})
+      .filter({has:page.locator('.status-chip[data-tone=success]')})
     : action.control?.record==='applied'
     ? container.locator('ul.deployment-history > li')
       .filter({has:page.getByText('9c1f4c2',{exact:true})})
@@ -1349,6 +1354,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
+    if (action.control?.record==='recoveredUpload') {
+      const history=world?.deployments.entries.filter(d=>d.scope.appId==='product-engineering-studio-web' &&
+        d.scope.teamId==='product-engineering' && d.scope.environment==='staging' && d.scope.installationId==='studio');
+      const failed=history?.find(d=>d.id==='build-9c1f4c2');
+      const recovered=history?.find(d=>d.id==='retry-9c1f4c2');
+      const applied=history?.find(d=>d.id==='786bb67b-d5fd-4cce-ab06-129924ff26dd');
+      if (!world || world.scenario!=='source-applied' || world.writes.size ||
+          failed?.state!=='failed' || recovered?.state!=='succeeded' || applied?.state!=='succeeded' ||
+          failed.desired?.sourceCommit!=='9c1f4c2' || recovered.desired?.sourceCommit!=='9c1f4c2' ||
+          !failed.evidence.some(e=>e.source==='registry' && e.result==='failed') ||
+          !recovered.evidence.some(e=>e.source==='registry' && e.result==='verified') ||
+          recovered.desired.digest!==applied.applied?.digest || failed.desired.digest!==recovered.desired.digest ||
+          !path.endsWith('/deployments/retry-9c1f4c2')) throw Error('Wrong retained upload history');
+    }
     if (action.control?.record==='monthlyOrder' || action.control?.record==='extendedOrder') {
       const monthly=action.control.record==='monthlyOrder';
       const id=monthly?'pf-1051':'pf-1059';
