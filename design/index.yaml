@@ -25388,6 +25388,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: "Inspect operation · Fractal Studio · Backups · verifying"
+        destination: dashboard-operations-verify-studio-backup-policy-601ef885
+        kind: open
+        decisionNotice: job-verify-studio-backup-policy
+        control: {role: link, name: "Inspect operation · Fractal Studio · Backups · verifying"}
       - label: "Inspect operation · Fractal Studio · Marketplace · succeeded"
         destination: dashboard-operations-enroll-studio-marketplace-verified-d239b7d2
         kind: open
