@@ -317,6 +317,22 @@ const {
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
   <OperationPlanLink {operation} />
 </Workspace>
+: operation.action === 'disconnect_registry' && team ? <Workspace title="Registry disconnection" {team} teams={teams ?? [team]} navigationPath={base + '/connections/registry'}>
+  <WorkspaceHeading title="Registry disconnection">
+    <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>
+      {ready ? 'Verified' : working ? 'Processing' : 'Not verified'}
+    </StatusChip>
+  </WorkspaceHeading>
+  <section class="workspace-block">
+    <OperationProgress {working} {revision} />
+    {operation.blockers.map(({message}) => <p class="workspace-notice" role="status">{message}</p>)}
+    <VerificationList observations={operation.evidence} label="Upstream registry access" />
+    <div class="workspace-actions">
+      <OperationPlanLink {operation} />
+      <a class="button secondary" href={base + '/connections/registry'}>Container registry</a>
+    </div>
+  </section>
+</Workspace>
 : operation.action==='review_seller_refund' && team ? <Workspace title="Seller refund" {team} teams={teams ?? [team]} navigationPath={base + '/seller'}>
   <WorkspaceHeading title="Seller refund">
     <StatusChip slot="status" tone={ready ? 'success' : working ? 'neutral' : 'attention'}>

@@ -707,6 +707,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'wrong release selector'};
     if (!(await releases.evaluate(el=>el.hasAttribute('open')))) await menu.click({timeout:3000});
   }
+  if (action.label==='Disconnect registry') {
+    const main=page.locator('main');
+    if (!before.pathname.endsWith('/dashboard/changes/disconnect-studio-oci-studio') ||
+        !await main.getByRole('heading',{name:'Review registry disconnection',exact:true}).isVisible() ||
+        !await main.getByText('Remove the upstream credential from this workspace.',{exact:true}).isVisible() ||
+        !await main.getByText('Keep the verified images already copied into the private registry.',{exact:true}).isVisible() ||
+        !prefix && (world?.change?.approval || world?.change?.operation || world?.change?.plan.approval!=='human'))
+      throw Error('Registry disconnection needs a scoped human decision');
+  }
   if (action.label==='Review refund') {
     const summary=page.locator('main details:not([open]) > summary').and(page.getByText('Prepare a refund',{exact:true}));
     if (await summary.count()!==1 || !await summary.isVisible()) throw Error('Missing paid settlement');
@@ -1404,6 +1413,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         new URL(page.url()).pathname !== operation) return {status:'incorrect operation submission',requests,methods};
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (action.label==='Disconnect registry') {
+      const change=world?.change, job=change?.operation;
+      const main=page.locator('main');
+      if (job?.id!=='disconnect-studio-oci-studio' || job.planId!==job.id || job.action!=='disconnect_registry' ||
+          job.state!=='succeeded' || job.scope.teamId!=='product-engineering' || change?.approval?.planId!==job.id ||
+          change.approval.digest!==change.plan.digest || !job.evidence.some(e=>e.source==='application' &&
+            e.result==='verified' && e.reference==='Access to the upstream repository was revoked.') ||
+          !await main.getByRole('heading',{name:'Registry disconnection',exact:true}).isVisible() ||
+          !(await main.innerText()).includes('Access to the upstream repository was revoked.'))
+        throw Error('Missing approved registry revocation evidence');
+      return {status:'ambiguous destination',path:operation.slice(prefix.length),requests,methods};
+    }
     if (operation===prefix+'/dashboard/operations/refund-pf-1048') {
       const note=decisionScenarios['job-refund-pf-1048'].note;
       const job=world?.change?.operation;

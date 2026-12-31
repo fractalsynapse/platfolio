@@ -310,6 +310,11 @@ const providerCheck = plan.action==='deploy' && !expired && !plan.blockers.lengt
     </>}
     <a class="button secondary" href={back}>Back to Publishing</a>
   </form>
+</Workspace> : plan.action === 'disconnect_registry' ? <Workspace title="Review registry disconnection" {team} teams={teams ?? [team]} navigationPath={teamPath + '/connections/registry'}>
+  <ReviewDecision title="Review registry disconnection" {plan} {error} requestKey={randomUUID()}
+    description="Revoke access to the upstream image repository."
+    cancel={teamPath + '/connections/registry'} submit="Disconnect registry"
+    readOnly={expired ? 'This review expired. Prepare a new review.' : team.role !== 'owner' ? 'A team owner must approve this change.' : undefined} />
 </Workspace> : (developmentRenewal || coverageRenewal) ? <Workspace title={title} {team} teams={teams ?? [team]} navigationPath={renewalPath}>
   <ReviewDecision {title} {plan} {error} requestKey={randomUUID()} cancel={renewalPath} submit="Approve renewal change" />
 </Workspace> : (supportDecision || connectedSellerDecision) ? <Workspace title={reviewedTitle} {team} teams={teams ?? [team]} navigationPath={reviewPath}>

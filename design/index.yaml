@@ -9059,6 +9059,7 @@ screens:
       - label: "Disconnect registry"
         destination: dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f
         kind: submit
+        observeThrough: succeeded
       - label: "Back to team"
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open

@@ -143,6 +143,20 @@ export function accepted(edge: Edge) {
             ['GET getOperation 202  ','GET getOperation 202  '])) return false;
     }
   }
+  if (edge.action.label==='Disconnect registry') {
+    const id='dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f';
+    if (edge.action.destination!==id || edge.action.observeThrough!=='succeeded' || !edge.contracts ||
+        !edge.result || !isDeepStrictEqual(edge.result.destinationAudit?.matches,[id])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=edge.result[side];
+      if (!('methods' in trip) || trip.path!==catalog.screens[id]?.url ||
+          !isDeepStrictEqual(trip.methods,['POST','GET','GET','GET','GET']) ||
+          !isDeepStrictEqual(trip.requests,[303,200,200,200,200]) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),
+            ['GET getPlan 200  ','GET getPlan 200  ','POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+             ...Array(7).fill('GET getOperation 202  ')])) return false;
+    }
+  }
   if (edge.action.label==='Review refund' || edge.action.label==='Refund payment') {
     const review=edge.action.label==='Review refund';
     const result=edge.result;

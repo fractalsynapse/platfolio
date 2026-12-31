@@ -1,0 +1,146 @@
+{
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/1440/light": {
+    "before": {
+      "pixels": "f342f48354f17beae6fb39c41089f3caaecd65005247dfbde460f7b38b775672",
+      "semantics": "0751057059a353a009143ae73a50a71098a8297a92aec455f6d7eb1aa21c4410"
+    },
+    "priorProfile": 106,
+    "after": {
+      "pixels": "90013dffc896938dbaf9cb423cc1ebcc243ee097d8ab617d178547538856eb2c",
+      "semantics": "f3980adf237b32b98c7b131f1c417c149605fe1b006aa9649b478e7b0887267f"
+    },
+    "profile": 730
+  },
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/1440/dark": {
+    "before": {
+      "pixels": "0eeb1ff0fd8e23f5ef127825027a397e154341fa97f2ab92d1f2ac06259314f7",
+      "semantics": "790a46e004fb0d46df43563f8b5a3bd994df4bc7e42b81371ba52a1810f25bf9"
+    },
+    "priorProfile": 106,
+    "after": {
+      "pixels": "8f28e2f4453af86711dc5381b2d5249f647656097b173260aba48db3368c535b",
+      "semantics": "1a7fa7a146557f74e76a97ee540617731bd1a7b126ca67db2d7b129fd5c02488"
+    },
+    "profile": 730
+  },
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/768/light": {
+    "before": {
+      "pixels": "ecbdb32eeaafed88882d92330c6e3b554932272dd4476a6685dcdbf59ab31c62",
+      "semantics": "61f819386c6f1f5b49507f1223d5a966be1411bdac1b6484b70acce818d47ae0"
+    },
+    "priorProfile": 107,
+    "after": {
+      "pixels": "ef289cfde057f49a2032c08e1726a1451b7af0f2a4ba6635f5ac15d71e0d430e",
+      "semantics": "d5dd2474fc02e1d5951ba56fe47ebfd3cbca10d6fc7ea828bf76a050dbf71553"
+    },
+    "profile": 731
+  },
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/768/dark": {
+    "before": {
+      "pixels": "5d6de4c55e26e598380254b45c9c287aa333bbca6c46880ad9191b2de78dcc00",
+      "semantics": "17cbd90470b826e03ae66ac9d780d0bd375998bec3155b604aa5360ba2d653b7"
+    },
+    "priorProfile": 107,
+    "after": {
+      "pixels": "a70c1e0591b044c9140b994ce304ed7b1bb94fcc7ff1e5a086cb72549c809577",
+      "semantics": "652ee12a6aa2db32a9f1348fe500410bc9908c1a6ecc0bf8c49b7bfbca6af7c5"
+    },
+    "profile": 731
+  },
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/360/light": {
+    "before": {
+      "pixels": "d875ad4f199f99caf083f46b354521402a6f78a9f4c506a155fc269b4b6d489f",
+      "semantics": "74888014c895a3a1641fe7a8e6e6c95f3f4f0badd2f13a5f32cc29660670ea29"
+    },
+    "priorProfile": 108,
+    "after": {
+      "pixels": "9f5d147745fefad338407f7e6a1d1deacbfd22411655aa35ce4f61508018e3a0",
+      "semantics": "9ee3807922611fe823ef4e80bfd5639e074330edb4bc6b6c43d381a9f889c3b0"
+    },
+    "profile": 732
+  },
+  "dashboard-changes-disconnect-studio-oci-studio-cf2072fe/360/dark": {
+    "before": {
+      "pixels": "eeeb0ab3a7899b564e752bad34d7310fe18a70996022add2adc6c07e357fbd26",
+      "semantics": "932a72d329fa7b51e42d8fada1431c06c0d4c9cbe71936eb5169af0d112787c7"
+    },
+    "priorProfile": 108,
+    "after": {
+      "pixels": "8ef3682b2f0aaec127547c9f5315f2830c1b8973a8f4867bb55f64e47d04a9eb",
+      "semantics": "4df1b6069d3751ccf652d66cb8d4b8a992c8e27cb35003979267f91b9b8d0a6c"
+    },
+    "profile": 732
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/1440/light": {
+    "before": {
+      "pixels": "516f321e4d884f90e2a2285de44f1addc340bab0182664373e1b47daa23b13ce",
+      "semantics": "448e5287dbb2ca65631de8ecfbabe3851cc4cda690d62a89a56760ba2d7b8515"
+    },
+    "priorProfile": 210,
+    "after": {
+      "pixels": "19127960a9835da18f1fcdaf0de08ce3bd53e25137a90ee32953b68793ed5802",
+      "semantics": "d150abb9fe01a3971476eda30d1d2a705c43851ef38a42e445f758657898379f"
+    },
+    "profile": 109
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/1440/dark": {
+    "before": {
+      "pixels": "e488bbbdc02787f3a2ae4a067ee33b9a4413b5bbc461da6ab28d75b1e0b78c26",
+      "semantics": "c6b359389fd0a510a6d56f3b8fc27f6a6738305b02baa84f79d6f0dca2a27c32"
+    },
+    "priorProfile": 210,
+    "after": {
+      "pixels": "27620b73cef7978f4b6b8de2faf84afa433d4c6c2980aded1a027ed6b7ce8a15",
+      "semantics": "6dcde5e2c84cd93981acbbada253c91893a5c483065d17bd856f52fe80fa3b7d"
+    },
+    "profile": 109
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/768/light": {
+    "before": {
+      "pixels": "b6bbae9474858eb807f92a2569fbe7abb03d03eee13154c8ed928b84fbc93f5b",
+      "semantics": "e936d3ee8b733879a267f2ef76fecaab988895a16e6db8ea23db504b49a0b19b"
+    },
+    "priorProfile": 211,
+    "after": {
+      "pixels": "092d41744e4d745f8ed62a36089efb5b4006ecd3c3e07de92f04a6efbbbb0b5d",
+      "semantics": "909114193f502c1e383732b4d64aca78eac17fdddb286d8fb34714e589e4682c"
+    },
+    "profile": 110
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/768/dark": {
+    "before": {
+      "pixels": "285872b8e9e9edeebcee35d587d1370ebea6e3119ca432a7dadaa596ec3bedd3",
+      "semantics": "67608fb578642c8e1d35ca350e07ded7b1d1c34273e86604f1f2ce85c04094ac"
+    },
+    "priorProfile": 211,
+    "after": {
+      "pixels": "6af8c1b496f27b8777a315df1fda34f93aee4b6691db376dee79c2d4ee89e25a",
+      "semantics": "241a230b621a602372c6c3fea6ec733bb00cbb6062240307711bd3ed3c6a6105"
+    },
+    "profile": 110
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/360/light": {
+    "before": {
+      "pixels": "ee1be618479142d2eea507b401f3b2d95db2e658f7c6005ae7900797bf1624ed",
+      "semantics": "86a3ebb72c81d9fd1577e74fad1e15259e42baa6cdeca2c6c393c1bf5261335c"
+    },
+    "priorProfile": 212,
+    "after": {
+      "pixels": "6443f82093364e5761c4bbe19bf871d031701863cba67c02322313a6be96311a",
+      "semantics": "44cc96e0dedec8c757116a0a59297ad00520e57a73997d05d354795238ee839a"
+    },
+    "profile": 111
+  },
+  "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f/360/dark": {
+    "before": {
+      "pixels": "d0ffa51d3e8d65bdf72e89e8f24848457be4bd2edf7593c44de0a804bdc7e084",
+      "semantics": "4501edbd641c9d6bf02f3ab33be5732fa82cf6858a8ee2627a5b3096dee293e3"
+    },
+    "priorProfile": 212,
+    "after": {
+      "pixels": "475455ffdf2f968f7599051797e7ed2b2541d70bf6534e8e8ae9bbf0849f62a8",
+      "semantics": "760fc14bea55db361724f268eda67e5225431515624d9e8d7a22895f6ffb9d19"
+    },
+    "profile": 111
+  }
+}
