@@ -42,10 +42,12 @@ export async function feedback(request: Request, state: World) {
       }
       const attachments = (payload.attachmentIds ?? []).map((key:string)=>state.attachments.get(key)?.metadata);
       if (attachments.some((file:unknown)=>!file) || !payload.message) return missing();
-      const entry: Model['Feedback'] = {id,kind:payload.kind,context:payload.context,message:payload.message,
+      const firstReceipt=state.scenario==='report-sent' && !state.reports.has('pf-1047');
+      const recordId=firstReceipt?'pf-1047':id;
+      const entry: Model['Feedback'] = {id:recordId,kind:payload.kind,context:payload.context,message:payload.message,
         attachments,status:'received',createdAt:timestamp};
-      state.reports.set(id,entry);
-      return Response.json({id});
+      state.reports.set(recordId,entry);
+      return Response.json({id:recordId});
     }
     case 'list': return Response.json({items:[...state.reports.values()]});
     case 'detail': return report ? Response.json(report) : missing();

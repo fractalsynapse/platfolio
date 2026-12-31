@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import type { Page, Response } from '@playwright/test';
-import { dockEntries, type DockEntry, dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
+import { creditDrafts, type CreditDraft, dockEntries, type DockEntry, dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
 import { attachScreenshot, feedbackReady } from './ready.ts';
 
 const message='DNS verification status disappears after I reopen Domains';
@@ -239,4 +239,73 @@ export async function enterDock(page:Page,key:DockEntry,prefix:string) {
   } finally {
     page.off('response',record);
   }
+}
+
+const reportTraffic=new WeakMap<Page,Response[]>();
+export function observeDraft(page:Page) {
+  const events:Response[]=[];
+  reportTraffic.set(page,events);
+  page.on('response',res=>{
+    if (new URL(res.url()).pathname.endsWith('/embed/support/platfolio/transport') &&
+        res.request().method()==='POST') events.push(res);
+  });
+}
+
+export async function editCreditDraft(page:Page,key:CreditDraft,prefix:string) {
+  const [source,target,,before,amount]=creditDrafts[key];
+  const record=prefix?'pf-1047':'00000000-0000-4000-8000-000000001047';
+  const url=page.url();
+  const widget=page.frameLocator('[data-dock-app=feedback]');
+  const list=widget.locator('[data-feedback-list]');
+  const field=list.getByRole('spinbutton');
+  const link=list.getByRole('link',{name:'Open credit review',exact:true});
+  const events=reportTraffic.get(page)!;
+  const action=(res:Response)=>res.request().postDataJSON().action as string;
+  await feedbackReady(page,source);
+  const offset=events.length;
+  if (key==='received') {
+    const submits=events.filter(r=>action(r)==='submit');
+    assert.equal(submits.length,1);
+    const submitted=submits[0]!;
+    assert.equal(submitted.status(),200);
+    assert.equal(submitted.request().postDataJSON().payload.message,message);
+    await widget.getByRole('button',{name:'My feedback',exact:true}).click();
+    const row=list.locator('article').filter({hasText:message});
+    assert.equal(await row.locator('p').innerText(),'received');
+    await row.getByRole('button',{name:message,exact:true}).click();
+  }
+  await list.getByRole('heading',{name:message,exact:true}).waitFor();
+  const reads=events.filter(r=>action(r)==='detail');
+  assert.equal(reads.length,1);
+  const detail=await reads[0]!.json();
+  assert.equal(detail.id,record);
+  assert.equal(detail.status,'received');
+  assert.equal(detail.kind,'issue');
+  assert.equal(detail.message,message);
+  assert.equal(detail.priorityCredits,undefined);
+  assert.equal(detail.proposalId,undefined);
+  for (const r of events) {
+    assert.equal(r.status(),200);
+    const op=action(r);
+    assert.ok(['session','list','detail','messages'].includes(op) || (op==='submit' && key==='received'),op);
+    if (op==='detail'||op==='messages') assert.equal(r.request().postDataJSON().id,record);
+    if (op==='messages') assert.deepEqual((await r.json()).items,[]);
+    if (op==='list') {
+      const items=(await r.json()).items.filter((x:{message:string})=>x.message===message);
+      assert.equal(items.length,1);
+      assert.equal(items[0].id,record);
+    }
+  }
+  assert.equal(await list.locator('article > p').first().innerText(),'received');
+  assert.equal(await field.inputValue(),String(before||1));
+  assert.equal(await link.count(),0);
+  if (before) {
+    await field.fill(String(amount));
+    assert.ok(await field.evaluate(el=>el===document.activeElement));
+  }
+  assert.equal(await field.inputValue(),String(amount));
+  assert.ok(await list.getByRole('button',{name:'Review priority credits',exact:true}).isEnabled());
+  assert.equal(page.url(),url);
+  return {source,target,before,amount:Number(await field.inputValue()),record:detail.id as string,
+    state:detail.status as string,pending:await link.isVisible(),requests:events.slice(offset).map(action).sort()};
 }

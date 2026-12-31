@@ -58,8 +58,12 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
       attachments.set(image.id,{metadata:image,file:screenshot});
       report.attachments=[metadata,image];
     }
-    messages.set(report.id,thread);
-    reports.set(report.id,report);
+    // The receipt journey starts before PF-1047 exists. The real widget
+    // submits it on entry. Older reports stay available in the same list.
+    if (mode!=='sent') {
+      messages.set(report.id,thread);
+      reports.set(report.id,report);
+    }
     const {attachments: _evidence,...summary}=report;
     reports.set('pf-1040',{...summary,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
     reports.set('pf-1024',{id:'pf-1024',kind:'idea',context,createdAt:time,message:'Show the applied version in Deployments',status:'delivered',proposalId:'restore-diff'});

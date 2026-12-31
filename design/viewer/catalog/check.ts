@@ -34,7 +34,7 @@ import {transfers,receiptPath} from '../../fixtures/operations/registry-observat
 import {buyerSource,receiptEvents} from '../../fixtures/operations/editions.ts';
 import {notices as agentNotices} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
-import {dockEntries,dockSteps} from './dock.ts';
+import {creditDrafts,dockEntries,dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
@@ -754,21 +754,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,end==='stale'?'submit':'open',id);
       assert.deepEqual(action.control,control,id);
     }
-    if (action.dockEntry!==undefined) {
-      const [from,to,label,name]=dockEntries[action.dockEntry];
-      assert.equal(s.scenario,from,id);
-      assert.equal(screens[action.destination]?.scenario,to,id);
-      assert.equal(screens[action.destination]?.url,s.url,id);
-      assert.deepEqual(action,{label,destination:action.destination,kind:'open',dockEntry:action.dockEntry,control:{role:'button',name}},id);
-    }
-    if (action.dockStep!==undefined) {
-      const [label,kind,target,name]=dockSteps[action.dockStep];
-      assert.equal(action.dockStep,s.scenario,id);
-      assert.equal(action.label,label,id);
-      assert.equal(action.kind,kind,id);
-      assert.equal(screens[action.destination]?.scenario,target,id);
-      assert.deepEqual(action.control,name==='Files'?undefined:{role:'button',name},id);
-    }
+    checkDock(id,s,action);
     if (action.addressMail) {
       assert.equal(id,'dashboard-account-emails-f6da9b48');
       assert.equal(action.destination,'dashboard-account-emails-verified-8aff5a42');
@@ -2015,6 +2001,31 @@ writeFileSync(output+'/comparisons.md',comparisons.join('\n'));
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
 writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,byOperation,byTool,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
+
+function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.creditDraft!==undefined) {
+    const [from,to,label]=creditDrafts[action.creditDraft];
+    assert.equal(s.scenario,from,id);
+    assert.equal(screens[action.destination]?.scenario,to,id);
+    assert.equal(screens[action.destination]?.url,s.url,id);
+    assert.deepEqual(action,{label,destination:action.destination,kind:'open',creditDraft:action.creditDraft},id);
+  }
+  if (action.dockEntry!==undefined) {
+    const [from,to,label,name]=dockEntries[action.dockEntry];
+    assert.equal(s.scenario,from,id);
+    assert.equal(screens[action.destination]?.scenario,to,id);
+    assert.equal(screens[action.destination]?.url,s.url,id);
+    assert.deepEqual(action,{label,destination:action.destination,kind:'open',dockEntry:action.dockEntry,control:{role:'button',name}},id);
+  }
+  if (action.dockStep!==undefined) {
+    const [label,kind,target,name]=dockSteps[action.dockStep];
+    assert.equal(action.dockStep,s.scenario,id);
+    assert.equal(action.label,label,id);
+    assert.equal(action.kind,kind,id);
+    assert.equal(screens[action.destination]?.scenario,target,id);
+    assert.deepEqual(action.control,name==='Files'?undefined:{role:'button',name},id);
+  }
+}
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
   if (action.requestWorkerCode!==undefined) {

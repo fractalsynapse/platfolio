@@ -570,3 +570,39 @@ test('app-only registration requires a member role review, approval, application
   for (const lane of ['web','design']) for (const index of trace.keys())
     assert.ok(!accepted({...edge,contracts:{...edge.contracts,[lane]:trace.toSpliced(index,1)}}));
 });
+
+test('credit draft evidence binds both reporter IDs and rejects early reservation or mismatched amounts',()=>{
+  const action=Object.values(catalog.screens).flatMap(s=>s.actions??[]).find(a=>a.creditDraft==='choose')!;
+  const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
+  const proof=(record:string)=>({status:'reached',path,draft:{
+    source:'report-after-send' as const,target:'report-choose' as const,before:1 as 1|2,amount:2,record,
+    requests:[] as string[],state:'received',pending:false,
+  }});
+  const web=proof('00000000-0000-4000-8000-000000001047');
+  const design=proof('pf-1047');
+  const check=(left=web,right=design)=>accepted({action,errors:[],contracts:{web:[],design:[]},
+    result:{web:left,design:right,passed:true,differences:0}});
+  assert.ok(check());
+  assert.ok(!check(design,web));
+  for (const change of [{amount:3},{before:2 as const},{state:'proposed'},{requests:['priority']},{pending:true},{record:'pf-1040'}]) {
+    assert.ok(!check({...web,draft:{...web.draft,...change}}));
+    assert.ok(!check(web,{...design,draft:{...design.draft,...change}}));
+  }
+});
+
+test('combined attachment proof requires the approved screenshot and original file in both documents',()=>{
+  const action=Object.values(catalog.screens).flatMap(s=>s.actions??[]).find(a=>a.dockEntry==='together')!;
+  const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
+  const entry={source:'report-files' as const,target:'report-dock-attachment' as const,name:'Capture page' as const,
+    requests:[] as number[],reports:[] as string[],attached:true,file:true,preview:false};
+  const side={status:'reached',path,entry};
+  const check=(web=side,design=side)=>accepted({action,errors:[],contracts:{web:[],design:[]},
+    result:{web,design,passed:true,differences:0}});
+  assert.ok(check());
+  for (const change of [{attached:false},{file:false},{preview:true},{requests:[200]}]) {
+    const invalid={...side,entry:{...entry,...change}};
+    assert.ok(!check(invalid,side));
+    assert.ok(!check(side,invalid));
+    assert.ok(!check(invalid,invalid));
+  }
+});

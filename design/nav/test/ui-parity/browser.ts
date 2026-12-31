@@ -1,3 +1,4 @@
+import {observeDraft} from './dock-actions.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope} from '../../../fixtures/runtime/connection-mail.ts';
@@ -920,7 +921,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.settlement || action?.creditReturn || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
+    if (action?.settlement || action?.creditReturn || action?.creditDraft || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
@@ -930,6 +931,7 @@ async function runCase(
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
+        if (action?.creditDraft) observeDraft(p);
         p.on('pageerror', (e) =>
           observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)),
         );

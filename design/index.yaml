@@ -17297,6 +17297,7 @@ screens:
     evidence:
       - "A sent message appears under My feedback."
     actions:
+      - {"label":"Read my new DNS report","destination":"embed-support-platfolio-feedback-pf-1047-received-e7d48f61","kind":"open","creditDraft":"received"}
       - label: "My feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
         kind: open
@@ -30280,6 +30281,7 @@ screens:
     evidence:
       - "The new report can be prioritized after it has been sent."
     actions:
+      - {"label":"Propose two credits","destination":"embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab","kind":"open","creditDraft":"choose"}
       - label: "Review priority credits"
         destination: review-one-feedback-credit
         previousDestination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
@@ -30302,6 +30304,7 @@ screens:
     evidence:
       - "The proposed amount is editable before review."
     actions:
+      - {"label":"Reduce the draft to one credit","destination":"embed-support-platfolio-feedback-pf-1047-reserve-888b8a2b","kind":"open","creditDraft":"free"}
       - label: "Review priority credits"
         destination: review-two-feedback-credits
         previousDestination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
@@ -30325,6 +30328,7 @@ screens:
     evidence:
       - "One credit can be requested for review."
     actions:
+      - {"label":"Change the draft to three credits","destination":"embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb","kind":"open","creditDraft":"allocate"}
       - label: "Review priority credits"
         destination: review-one-feedback-credit
         previousDestination: embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde

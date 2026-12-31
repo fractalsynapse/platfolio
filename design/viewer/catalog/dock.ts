@@ -85,3 +85,13 @@ export const dockEntries={
   together:['report-files','report-dock-attachment','Add a redacted image while retaining the DNS file','Capture page'],
 } as const;
 export type DockEntry=keyof typeof dockEntries;
+
+// Draft edits do not create a funding intent. The separate creditRequest
+// actions are responsible for proving that boundary.
+export const creditDrafts={
+  received:['report-sent','report-after-send','Read my new DNS report',0,1],
+  choose:['report-after-send','report-choose','Propose two credits',1,2],
+  free:['report-choose','report-free','Reduce the draft to one credit',2,1],
+  allocate:['report-free','report-allocate','Change the draft to three credits',1,3],
+} as const;
+export type CreditDraft=keyof typeof creditDrafts;
