@@ -26592,6 +26592,102 @@
     "workbench-hosting-from-repository/360/dark": {
       "pixels": "ba0370df3463b1c181216edbf2e546644229965412983a1c4d9b819cc70851d9",
       "semantics": "ca249a2e4e19231b818c1dbf15395b8f3263b1f52a423dc45de655d3426b11a5"
+    },
+    "workbench-team-restore-points/1440/light": {
+      "pixels": "156c7d98d0fa3ee29827f2334ca9ef02d0f156ab51dce863a8bd71ee8f4e39f8",
+      "semantics": "95f2d8090ac10f7a5a500574d06bd7bed78f5941bb96a5303055c356d1f8a39c"
+    },
+    "workbench-team-restore-points/1440/dark": {
+      "pixels": "260fde535b68a8580e8be9ce90444fba38e4f97c84acef819b20f7e20995f70b",
+      "semantics": "7a81c25227282a7028aeab0237944d6464d329b977dfe0b248f2e8dd39a191dc"
+    },
+    "workbench-team-restore-points/768/light": {
+      "pixels": "07e7cf287d23564cde99478137de2fa93e96609a40b3d13a1f385007780fba37",
+      "semantics": "9fc8d398128ac56541dfa8ee383129d25c2aab76b769d7c50d59cc880e7dadcd"
+    },
+    "workbench-team-restore-points/768/dark": {
+      "pixels": "be0ba390149d4626b1c44fd70e435f329ce7149219d1d734ad8dcc438035156d",
+      "semantics": "54e4b5183d5cccebd4ed876bbc96362c49a38fd3e490aa12daa5e3773c785b69"
+    },
+    "workbench-team-restore-points/360/light": {
+      "pixels": "f6c360b4cf80878c21bb31fe57199de3611c78fa0089ec512d77620b64502f0c",
+      "semantics": "349192951ef04524b7227948822b34bad1b578a27ac95bacccbe32a39b14181e"
+    },
+    "workbench-team-restore-points/360/dark": {
+      "pixels": "47558ef7e6b29ee48bd8d5b3c8a12838efbd502373c6d7baee5040134a4373ec",
+      "semantics": "cabda6f83092035b3ac7e4aad0d664648b64dca5d9fa2dc4511ca2cc8b4ba3ad"
+    },
+    "studio-sandbox-installation/1440/light": {
+      "pixels": "8b564a4b12eedcd91aec01ab6f8eba0c19b1c6b16b678c78e58e0d1add2a7261",
+      "semantics": "807c9d9608875a187d09174d573eae7878a74f4984f6af185381a81781193057"
+    },
+    "studio-sandbox-installation/1440/dark": {
+      "pixels": "de1a46ee757a8c64cefeaa14fd39c41b5ee1b6aa890ef957d4ef86a4fbc42631",
+      "semantics": "6d95bfd7ede8acc71d5f1d1319c8e4940294859db5f7e809944bbd35104c5886"
+    },
+    "studio-sandbox-installation/768/light": {
+      "pixels": "09315a0bbc7e1f95c0399b1641c944a109379b6a88cb3fa335089bd773a0432a",
+      "semantics": "d408dd4eb350fc688f61db16336593ca12cc2ac86d3eeaf0f48ae2e39d565100"
+    },
+    "studio-sandbox-installation/768/dark": {
+      "pixels": "fc7f2c467925565fff8e0f88f244812c73f450913b1895163708c830700ddb01",
+      "semantics": "ad1c93a53ae7df72c910a9aca59a701249b79cbae9ea2e1c889967d121fa9ed7"
+    },
+    "studio-sandbox-installation/360/light": {
+      "pixels": "65d749e505b2d7bbb3337d8e0262b5e9575e223cbedabd9359923c9c759985c9",
+      "semantics": "5463236854cf380a563a294122a6139a6742da9ff90c0e9f9acad27904756e6f"
+    },
+    "studio-sandbox-installation/360/dark": {
+      "pixels": "b673c0371b1f1e05d7c55bb33c72413ffed6f75c1338246041604ed36c6db230",
+      "semantics": "ade8942f71deb43bad65e33dde4a89095a07dbacde80b9a5e4903e0aab754ebe"
+    },
+    "studio-sandbox-new-pin/1440/light": {
+      "pixels": "667da3f2fa5fea26d874218cf452fd4acce59474e81534131b6416f394ef8bba",
+      "semantics": "6b35746f99cf39a1a5f55a269f0cae95f021bfcf1af5b2e494ada554d981153e"
+    },
+    "studio-sandbox-new-pin/1440/dark": {
+      "pixels": "65063102cba6d1cbb2ab29ddabbcb91d63a982b705865aed951f705f8549a11d",
+      "semantics": "a25f1c0381549a21d6cc883608492f02bf6adbcbf086706be91c422b58bd9baf"
+    },
+    "studio-sandbox-new-pin/768/light": {
+      "pixels": "c277b4f14902ca211c54b8b615889eab635dd155606acf3409f6772a0a9d3430",
+      "semantics": "abc75860926bdcd06b68aff4d9804be103a0705548f86e593fff555a5804ab28"
+    },
+    "studio-sandbox-new-pin/768/dark": {
+      "pixels": "84b49d4592880b0715251ae1daa04ebb678a367672ff3d9e687fbe66d15536e3",
+      "semantics": "e80352e63778c3de17a9218ee95eb9316a1d94adfb613de2e1dacff21378353a"
+    },
+    "studio-sandbox-new-pin/360/light": {
+      "pixels": "c4fb1a1c8a1a7b9c13ced9aa054556c6e1a0df8a80bdecf8c314cf121813bfb1",
+      "semantics": "91265074e848e6519f977d27fc9e9f91704fafe69fcc5842c3ae2fa1fa087c2c"
+    },
+    "studio-sandbox-new-pin/360/dark": {
+      "pixels": "f76804e8bade1c41192d90316f5009591ce6a3c7b5f85a9e3623e12ef6669be5",
+      "semantics": "cafdb181a45eddb7f39c2cc4dbcd3d60ade23c9e3ec69f03e1298e69e766e856"
+    },
+    "studio-sandbox-verifying/1440/light": {
+      "pixels": "22c77fad102e41330f6e0fbe1a8e430e8e9db02b2dfbbb773e0ccfb039f495f1",
+      "semantics": "b502d97ee8bce1a02fa460dce3b70ad4177fc3b59fbc7c95c4b3ba9450d04400"
+    },
+    "studio-sandbox-verifying/1440/dark": {
+      "pixels": "00e7beb1077cae297f7acee58fe14ed5d2888956f1b4ad19c7392b0b6e6d7d4a",
+      "semantics": "6165b20dfc9211b6b5dbb8551ac132fa57fb8d3ebcafa844b4fcac3c78aa767e"
+    },
+    "studio-sandbox-verifying/768/light": {
+      "pixels": "37785387c078bc8c007c4740cf703bc250e7c38d0753092f947315961feded4f",
+      "semantics": "ca9dd5fe79c2669c3d31a2946befb6debc48ba6e3e4716f4caf30edfbd704f89"
+    },
+    "studio-sandbox-verifying/768/dark": {
+      "pixels": "5a954ad9208666a05b7c9abd5b59bb1e77fba7a47b61ab964535eb7b2aeb66d8",
+      "semantics": "cf6e2564eb0717483347b82278172ecc28c4fb68ba3eca842a681db6867f610e"
+    },
+    "studio-sandbox-verifying/360/light": {
+      "pixels": "bad7dbac2773167082df31292410b82ee823e42a5af472fef3ca065d5e3c9137",
+      "semantics": "b98bd0f8f1607ecfd1f22b6cec8df24ce0ba64b88ba393484f3b22c45a4ff32f"
+    },
+    "studio-sandbox-verifying/360/dark": {
+      "pixels": "cd5b174acad9dfc8b33aa56796cfe5ceee009c72be2cbd674460844a1a010e72",
+      "semantics": "03c27393904cb3e3bb0edb03beb023f5e117e64bd57d2722283ff82db45e876b"
     }
   },
   "semanticRevisions": [
@@ -27291,6 +27387,16 @@
         "dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f"
       ],
       "reason": "Review upstream registry disconnection and verify revocation without workspace launch actions."
+    },
+    {
+      "revision": "7f803d6a89cbc149bcc0d1903c26a654209efd51",
+      "reason": "Keep team backup access, installed and updated Railway pins, and uncertain verification distinct from hub administration or completed first sign-in.",
+      "screens": [
+        "workbench-team-restore-points",
+        "studio-sandbox-installation",
+        "studio-sandbox-new-pin",
+        "studio-sandbox-verifying"
+      ]
     }
   ]
 }

@@ -1,3 +1,4 @@
+import {scopeMoves} from './scope-migrations.ts';
 import {launchMoves} from './launch-migrations.ts';
 import {dnsMoves,choices} from './dns.ts';
 import {historyMoves} from './history-migrations.ts';
@@ -158,6 +159,19 @@ for (const [id,action] of ballotMigrations) {
   assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
   assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
 }
+for (const [key,{previous,destination}] of scopeMoves) {
+  const source=screens[key.split('/')[0]!]!;
+  if (source.scenario==='admin-backups') {
+    assert.equal(source.url,'/dashboard/teams/product-engineering/backups');
+    assert.equal(screens[destination]?.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle');
+  } else {
+    assert.ok(['launch-verified','launch-launched','launch-updated','launch-resume'].includes(source.scenario!));
+    assert.equal(screens[destination]?.url,'/dashboard/teams/fractalsynapse/spokes/studio-sandbox');
+  }
+  assert.equal(screens[destination]?.scenario,source.scenario==='launch-verified'?'launch-launched':source.scenario);
+  assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
+    {...previous,destination,previousDestination:previous.destination});
+}
 for (const [key,{previous,destination}] of launchMoves) {
   const source=screens[key.split('/')[0]!]!;
   assert.equal(source.url,screens[destination]!.url+'?credential=owner');
@@ -317,7 +331,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? scopeMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);

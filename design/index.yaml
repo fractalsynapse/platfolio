@@ -468,6 +468,7 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-reconnect-9a122723
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-resume-7e8efe75
+      - studio-sandbox-verifying
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-d3b10720
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
@@ -491,6 +492,7 @@ workflows:
       - server-runner-rollout-target-preview
       - dashboard-teams-fractalsynapse-spokes-new-integration-launch-review-71db9876
       - dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+      - studio-sandbox-installation
       - dashboard-teams-fractalsynapse-spokes-new-integration-railway-needed-da080924
       - dashboard-teams-fractalsynapse-spokes-new-server-runner-needed-02a124f5
       - dashboard-teams-fractalsynapse-spokes-new-server-runner-review-fc87d0b1
@@ -775,6 +777,7 @@ workflows:
       - configuration
       - dependencies
       - team-backups
+      - lifecycle
       - review-plan
       - operation
       - team-marketplace
@@ -864,6 +867,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
       - dashboard-teams-product-engineering-backups-26e659aa
+      - workbench-team-restore-points
       - dashboard-teams-fractalsynapse-connections-integration-enable-needed-092710ac
       - dashboard-teams-fractalsynapse-marketplace-integrations-cloudflare-open-workspace-0b4f0b95
       - dashboard-teams-fractalsynapse-marketplace-integrations-codex-spoke-handoff-5aee6f4c
@@ -1166,6 +1170,7 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59
+      - studio-sandbox-new-pin
       - dashboard-ee4d911e
       - dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622
     operations:
@@ -3650,6 +3655,7 @@ workflows:
       - dashboard-administration-recovery-policy-74185e0c
       - dashboard-administration-recovery-storage-0d7345c4
       - dashboard-teams-product-engineering-backups-26e659aa
+      - workbench-team-restore-points
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
@@ -17939,7 +17945,8 @@ screens:
       - "Railway hub launch · Verified result. Inspect the installer pin, team and destination."
     actions:
       - label: "Workspace record"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: studio-sandbox-installation
         kind: open
         control: {"role":"link","name":"View private workspace"}
     references:
@@ -18071,7 +18078,8 @@ screens:
       - "Hub launch · Spoke verified. Inspect the installer pin, team and destination."
     actions:
       - label: "Workspace record"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: studio-sandbox-installation
         kind: open
         control: {"role":"link","name":"View private workspace"}
     references:
@@ -18394,7 +18402,8 @@ screens:
       - "Railway hub workspace update · Verified result. Inspect the installer pin, team and destination."
     actions:
       - label: "Workspace record"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: studio-sandbox-new-pin
         kind: open
         control: {"role":"link","name":"Back to workspace record"}
     references:
@@ -18455,7 +18464,8 @@ screens:
       - "Resume after confirmation. Inspect the installer pin, team and destination."
     actions:
       - label: "Workspace record"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        destination: studio-sandbox-verifying
         kind: open
         control: {"role":"link","name":"Open launch record"}
     references:
@@ -23347,6 +23357,70 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/stopped/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/stopped/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/stopped/light.webp
+  workbench-team-restore-points:
+    page: lifecycle
+    title: Workbench staging restore points under the team backup policy
+    review: draft
+    implementation: interactive
+    scenario: admin-backups
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
+    state: workbench-team-restore-points
+    evidence:
+      - The owner retains Product Engineering and sees Workbench staging coverage.
+    actions:
+      - label: Backups
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
+        control: {role: link, name: Manage backup policy, region: content}
+    references: {}
+  studio-sandbox-installation:
+    page: spoke
+    title: Studio Sandbox after Railway installation before first sign-in
+    review: draft
+    implementation: interactive
+    scenario: launch-launched
+    url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
+    state: studio-sandbox-installation
+    evidence:
+      - The newly installed site retains the 0.1.3 pin without assuming first sign-in.
+    actions:
+      - label: Emails
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {role: link, name: Emails, menu: Account menu}
+    references: {}
+  studio-sandbox-new-pin:
+    page: spoke
+    title: Studio Sandbox after the 0.1.3 update
+    review: draft
+    implementation: interactive
+    scenario: launch-updated
+    url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
+    state: studio-sandbox-new-pin
+    evidence:
+      - The existing site keeps its address with the new installer pin.
+    actions:
+      - label: Emails
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {role: link, name: Emails, menu: Account menu}
+    references: {}
+  studio-sandbox-verifying:
+    page: spoke
+    title: Studio Sandbox launch awaiting verification
+    review: draft
+    implementation: interactive
+    scenario: launch-resume
+    url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
+    state: studio-sandbox-verifying
+    evidence:
+      - The launch record has no verified site while the provider is uncertain.
+    actions:
+      - label: Emails
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {role: link, name: Emails, menu: Account menu}
+    references: {}
   dashboard-teams-product-engineering-backups-26e659aa:
     page: team-backups
     title: Backups and restore points
@@ -23359,7 +23433,8 @@ screens:
       - "Backups and restore points. Check the installation and the permission required for the next step."
     actions:
       - label: "View restore points"
-        destination: dashboard-administration-recovery-9fed4866
+        previousDestination: dashboard-administration-recovery-9fed4866
+        destination: workbench-team-restore-points
         kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/backups/compact-dark.webp

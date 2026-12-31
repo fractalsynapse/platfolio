@@ -1,3 +1,4 @@
+import {scopeMoves} from '../../../viewer/catalog/scope-migrations.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 import {dnsMoves} from '../../../viewer/catalog/dns.ts';
 import {historyMoves} from '../../../viewer/catalog/history-migrations.ts';
@@ -167,13 +168,13 @@ for (const id of ids) {
         e.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6') &&
       before.screens['dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb']?.actions.some(e=>
         e.action.destination==='dashboard-administration-hub-ed3ec7f5');
-    const newHistory=[...historyMoves].some(([key,move])=>move.destination===id &&
+    const newHistory=[...historyMoves,...scopeMoves].some(([key,move])=>move.destination===id &&
       !Object.hasOwn(before.screens,id) && before.screens[key.split('/')[0]!]?.actions.some(e=>isDeepStrictEqual(e.action,move.previous) && !accepted(e)));
     if(!original && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
-      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? launchMoves.get(id+'/'+edge.action.label) ?? dnsMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
+      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? launchMoves.get(id+'/'+edge.action.label) ?? scopeMoves.get(id+'/'+edge.action.label) ?? dnsMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
       if(edge.action.previousDestination && !previous.has(priorKey)){
         if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
           throw Error('Unexpected migrated destination '+id);
