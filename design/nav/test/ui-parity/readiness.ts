@@ -353,6 +353,22 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.repositoryConflict) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('conflict' in side) || side.conflict!=='studio-web' || !('methods' in side) ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['POST']) || !isDeepStrictEqual(side.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(x=>!x.startsWith('GET ') || x.includes(' getReceipt ')),
+            ['GET getReceipt 200  ','GET getReceipt 200  ','POST prepareApp 409 displayName,slug,source '])) return false;
+    }
+  }
   if (edge.action.packageDraft) {
     const result=edge.result;
     const proof=result?.destinationAudit;
@@ -440,7 +456,7 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(writes,edit?[]:[step==='save-brand'?'PUT setConfiguration 200 nonsecretValues ':'PUT placeSecret 204 value '])) return false;
     }
   }
-  if (edge.action.exactLink) {
+  if (edge.action.exactLink || edge.action.importExpired) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
@@ -449,6 +465,9 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
+      if (edge.action.importExpired && (!('visited' in result) ||
+          !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-new-d5ae839b','github:expired']) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(line=>/listConnections|Github/.test(line)),['GET listConnections 200  integrationId']))) return false;
       if (edge.action.control?.record==='starterListing' &&
           (!('visited' in result) || !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-publishing-d39e0da2','starter-source:v0.2.0']) ||
            !('steps' in side) || !isDeepStrictEqual(side.steps,['edition @content','Edit changes']) ||
@@ -814,7 +833,7 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?'GET getConfiguration 200  ':observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const operation=publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
           !('prepared' in side) || !isDeepStrictEqual(side.prepared,{
@@ -823,7 +842,9 @@ export function accepted(edge: Edge) {
             'app-starter':['app @content','Edit displayName','Edit repository','Edit slug'],
             'app-organization':['app @content','Edit displayName','Edit repositoryName','Expand options','Edit slug','Close options'],
           }[publication.scenario]))) return false;
-      if (setting && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
+      if (setting?.inspection && ['GET getApp 200  ','GET getAppDeploymentDefinition 200  ','GET getAppComposeSource 200  '].some(
+        read=>trace.filter(line=>line===read).length!==1)) return false;
+      if (setting && !setting.inspection && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
         read=>trace.filter(line=>line===read).length!==(setting.source==='app-choose'?1:2))) return false;
       if (observation) {
         const expected=observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;

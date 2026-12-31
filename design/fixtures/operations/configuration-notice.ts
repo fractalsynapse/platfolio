@@ -5,6 +5,8 @@ import {appConfiguration,includeAppliedSecret} from './apps.ts';
 const team='product-engineering';
 const base='/dashboard/teams/'+team+'/apps/';
 export const settingNotices={
+  'hosting-inspection':['Inspect the Workbench repository definition','workbench','production','','app-inspect'],
+  'hosting-document':['Inspect the Workbench Compose document','workbench','production','','app-inspect-file'],
   'hosting-missing':['Resolve the missing Studio Web database mapping','studio-web','staging','?hosting=edit','app-unmapped'],
   'hosting-blocked':['Inspect the unsupported database service','studio-web','staging','?hosting=edit','app-unsupported'],
   'hosting-expired':['Inspect lost Railway access for Studio Web','studio-web','staging','?hosting=edit','app-railway'],
@@ -20,8 +22,9 @@ export type SettingNotice=keyof typeof settingNotices;
 export function settingDetails(key:SettingNotice) {
   const [label,slug,environment,query,scenario]=settingNotices[key];
   const appId=team+'-'+slug;
-  return {label,slug,environment,scenario,appId,source:key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
-    path:base+slug+'/environments/'+environment+'/configuration'+query};
+  const inspection=key==='hosting-inspection' || key==='hosting-document';
+  return {label,slug,environment,scenario,appId,inspection,source:key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
+    path:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query};
 }
 
 function observedApp(w:World,key:SettingNotice) {
@@ -41,7 +44,21 @@ export function observeSetting(w:World,key:SettingNotice) {
   if (!item || w.writes.size || w.appRecords.notice) return false;
   const {slug,record,environment}=settingDetails(key);
   const {settings}=w.appRecords;
-  if (slug==='workbench') {
+  if (settingDetails(key).inspection) {
+    if (settings.has(record) || w.appRecords.sources.has(item.app.id) ||
+        item.app.environments[0]!==environment) return false;
+    const mode=key==='hosting-document'?'inspect-file':'inspect';
+    const data=appConfiguration(mode,item.app,environment);
+    if (data.reference.digest!==data.definition.definitionDigest || data.definition.issues.length) return false;
+    if (key==='hosting-document') {
+      w.appRecords.sources.set(item.app.id,{kind:'compose_document',filename:data.reference.filename,text:data.text});
+    } else {
+      if (!data.reference.repository || !data.reference.tag) return false;
+      w.appRecords.sources.set(item.app.id,{kind:'compose',composePath:data.reference.filename,
+        repository:data.reference.repository,tag:data.reference.tag});
+    }
+    settings.set(record,data);
+  } else if (slug==='workbench') {
     // Only the provider observation changes. No secret value is generated.
     const field=settings.get(record)?.config.secrets.find(row=>row.name==='SESSION_KEY');
     if (field?.status!=='set') return false;
@@ -70,7 +87,11 @@ export function settingReceipt(w:World,key:SettingNotice) {
   if (!data || data.scope.teamId!==team || data.scope.appId!==appId || data.scope.environment!==environment ||
       data.definition.definitionDigest!==data.hosting.mappings?.definitionDigest) return;
   const session=data.config.secrets.find(s=>s.name==='SESSION_KEY');
-  if (slug==='workbench' && session?.status!==(key==='vault-unreachable'?'unverifiable':'missing')) return;
+  const inspection=settingDetails(key).inspection;
+  if (inspection && (data.definition.sourceKind!==(key==='hosting-document'?'compose_document':'compose') ||
+      data.definition.definitionDigest!==data.reference.digest || (key==='hosting-document'?
+        !!data.reference.repository || !!data.reference.tag : !data.reference.repository || data.reference.tag!=='v0.1.0'))) return;
+  if (!inspection && slug==='workbench' && session?.status!==(key==='vault-unreachable'?'unverifiable':'missing')) return;
   if (key==='field-applied' && !data.config.secrets.some(s=>s.name==='EXCHANGE_SECRET' && s.status==='missing')) return;
   if (key==='hosting-expired' && !w.access.byTeam.get(team)?.some(a=>a.id==='railway' && a.status==='expired')) return;
   if ((key==='hosting-missing' || key==='hosting-blocked') &&
@@ -79,7 +100,7 @@ export function settingReceipt(w:World,key:SettingNotice) {
   const scope='Product Engineering · '+environment;
   const reference=record+' · '+data.definition.definitionDigest;
   const subject=item.app.displayName;
-  const summary=data.hosting.issues[0]?.message??(slug==='workbench'?'SESSION_KEY · '+session!.status:'Hosting revision '+data.hosting.revision+' · '+item.app.state);
+  const summary=inspection?data.reference.filename+' · '+(data.reference.tag??'Uploaded document'):data.hosting.issues[0]?.message??(slug==='workbench'?'SESSION_KEY · '+session!.status:'Hosting revision '+data.hosting.revision+' · '+item.app.state);
   const digest=createHash('sha256').update(JSON.stringify([key,data.scope,data.definition,data.hosting,data.config,item.env.applied])).digest('hex');
   return {path,label,scope,subject,reference,summary,digest};
 }

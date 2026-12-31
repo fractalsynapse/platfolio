@@ -48,6 +48,16 @@ export function appRecords(scenario:string) {
   const mode=scenario.slice(4);
   return {mode,sourceMail:undefined as string|undefined,notice:undefined as import('./configuration-notice.ts').SettingNotice|undefined,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
 }
+export function expireImportGrant(w:World) {
+  const account=w.access.byTeam.get(teamId)?.find(c=>c.id==='github');
+  if (w.scenario!=='app-choose' || w.installation.id!=='studio' || w.installation.role!=='spoke' ||
+      w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+      !w.teams.some(t=>t.id===teamId && t.role==='owner') || account?.status!=='verified' ||
+      !account.allowedResources?.includes(repo) || w.writes.size) return false;
+  account.status='expired';
+  return true;
+}
+
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
   const {mode}=w.appRecords;

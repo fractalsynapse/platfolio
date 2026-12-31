@@ -1257,7 +1257,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
-  if (action.exactLink) {
+  if (action.exactLink || action.importExpired) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='monthlyOrder' || action.control?.record==='extendedOrder') {
       const monthly=action.control.record==='monthlyOrder';
@@ -1276,6 +1276,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.importExpired && (!await page.getByRole('link',{name:'Connect GitHub',exact:true}).isVisible() ||
+        await page.getByRole('button',{name:'Inspect Compose',exact:true}).count())) throw Error('Missing import blocker');
     if (action.control.record==='starterListing') {
       const {follow:prepare}=await import('./reach.ts');
       const steps:string[]=[];
@@ -1338,6 +1340,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.repositoryConflict) {
+    const form=control.locator('xpath=ancestor::form');
+    const input=form.locator('[name=repositoryName]');
+    const path=catalog.screens[action.destination]!.url!;
+    if (before.href!==before.origin+prefix+path || await input.inputValue()!=='studio-notes' ||
+        !world?.editions.receipts.some(row=>row.teamId==='product-engineering' && row.id==='starter-010' &&
+          row.pin.kind==='source' && row.pin.sourceTag==='v0.1.0')) throw Error('Missing organization draft');
+    await input.fill('studio-web');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (page.url()!==before.href || !await page.getByText('This repository name is taken.',{exact:true}).isVisible() ||
+        await input.inputValue()!=='studio-web') throw Error('Wrong repository conflict');
+    return {status:'ambiguous destination',methods,requests,path,conflict:'studio-web'};
+  }
   if (action.packageDraft) {
     const {follow:prepare}=await import('./reach.ts');
     const target=catalog.screens[action.destination]!;
@@ -3803,7 +3818,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.importExpired || action.exactLink || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation) {
@@ -4347,7 +4362,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

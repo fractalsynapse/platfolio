@@ -1,3 +1,4 @@
+import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
 import {queueOrderEvent} from '../../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage,publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
@@ -1253,6 +1254,11 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/receipt-event',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
+      }
+      if (action.importExpired) {
+        const response=await fetch(design+prefix+'/events/github-expired',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !expireImportGrant(run.state)) throw Error('Missing import grant '+response.status);
+        anonymousChecks.push(id,'github:expired');
       }
       if (action.orderEvent) {
         const response=await fetch(design+prefix+'/events/order',{method:'POST',headers:{origin:design},body:action.orderEvent});

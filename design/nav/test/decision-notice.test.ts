@@ -78,7 +78,7 @@ test('configuration notifications preserve pins, enforce membership and never re
     team.role='member';
     assert.equal(observeSetting(w,key),false);
     team.role='owner';
-    if (slug!=='workbench') {
+    if (slug!=='workbench' || settingDetails(key).inspection) {
       w.appRecords.settings.set(record,current);
       assert.equal(observeSetting(w,key),false);
       w.appRecords.settings.delete(record);
@@ -111,4 +111,18 @@ test('Add app invitations bind one published release or exact team receipt witho
     else w.editions.receipts.splice(0);
     assert.equal(sourceReceipt(w,key),undefined);
   }
+});
+
+test('GitHub expiry is scoped to the importing owner and cannot be replayed',async()=>{
+  const {expireImportGrant}=await import('../../fixtures/operations/apps.ts');
+  const w=world('app-choose',origin);
+  startApps(w);
+  const team=w.teams.find(t=>t.id==='product-engineering')!;
+  team.role='member';
+  assert.equal(expireImportGrant(w),false);
+  team.role='owner';
+  assert.ok(expireImportGrant(w));
+  assert.equal(expireImportGrant(w),false);
+  assert.equal(w.access.byTeam.get(team.id)?.find(c=>c.id==='github')?.status,'expired');
+  assert.equal(w.writes.size,0);
 });

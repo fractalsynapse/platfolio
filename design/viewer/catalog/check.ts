@@ -1607,6 +1607,21 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
     }
+    if (action.repositoryConflict!==undefined) {
+      assert.equal(action.repositoryConflict,true);
+      assert.equal(s.scenario,'app-organization');
+      assert.equal(screens[action.destination]?.scenario,'app-taken');
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Review repository creation',region:'content'});
+    }
+    if (action.importExpired!==undefined) {
+      assert.equal(action.importExpired,true);
+      assert.equal(s.scenario,'app-choose');
+      assert.equal(screens[action.destination]?.scenario,'app-github-required');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Import Docker Compose',region:'content'});
+    }
     if (action.orderEvent!==undefined) {
       const [start,end]=orderEvents[action.orderEvent];
       assert.equal(s.scenario,'commerce-orders-pf-'+start);

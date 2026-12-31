@@ -22220,6 +22220,21 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Import after the GitHub grant expires
+        destination: dashboard-teams-workspace-apps-new-integration-github-repository-38b1b11b
+        kind: open
+        importExpired: true
+        control: {role: link, name: Import Docker Compose, region: content}
+      - label: "Inspect the Workbench Compose document"
+        destination: dashboard-teams-product-engineering-apps-new-inspect-file-781f5b2c
+        kind: open
+        settingNotice: hosting-document
+        control: {role: link, name: "Inspect the Workbench Compose document"}
+      - label: "Inspect the Workbench repository definition"
+        destination: dashboard-teams-product-engineering-apps-new-inspect-ef88add0
+        kind: open
+        settingNotice: hosting-inspection
+        control: {role: link, name: "Inspect the Workbench repository definition"}
       - label: Prepare an existing repository for the starter
         destination: dashboard-teams-product-engineering-apps-new-starter-e0391fbd
         kind: open
@@ -31685,6 +31700,11 @@ screens:
     evidence:
       - "Choose a repository name in the team organization. Confirm the application, deployment source and target environment."
     actions:
+      - label: Review an existing repository name
+        destination: starter-organization-repository-taken
+        kind: submit
+        repositoryConflict: true
+        control: {role: button, name: Review repository creation, region: content}
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
