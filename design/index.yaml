@@ -3578,6 +3578,8 @@ workflows:
       - record_policy
     pages:
       - app
+      - app-dependencies
+      - dependencies
       - environment
       - deployments
       - deployment
@@ -3587,6 +3589,8 @@ workflows:
     entry: dashboard-teams-product-engineering-apps-workbench-9c521e1f
     screens:
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
@@ -23141,6 +23145,21 @@ screens:
     evidence:
       - "Dependencies overview. Verify the selected application and environment."
     actions:
+      - label: "Review Starter Worker rollback"
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-review-43bdd114
+        recoveryAlert: worker-image
+        control: {role: link, name: "Review Starter Worker rollback"}
+      - label: "Inspect the missing Starter Worker image"
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af
+        recoveryAlert: worker-missing
+        control: {role: link, name: "Inspect the missing Starter Worker image"}
+      - label: "Inspect the verified Starter Worker rollback"
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
+        recoveryAlert: worker-verified
+        control: {role: link, name: "Inspect the verified Starter Worker rollback"}
       - label: "Find a shared service"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open

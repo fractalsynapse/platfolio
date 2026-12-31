@@ -638,7 +638,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const {recoveryAlerts}=await import('../../../fixtures/operations/rollback-alert.ts');
     const [label,path]=recoveryAlerts[action.recoveryAlert];
     const base=new URL(page.url()).origin+prefix;
-    if (page.url()!==base+'/dashboard/teams/product-engineering/apps/workbench')
+    const start='/dashboard/teams/product-engineering/apps/workbench'+
+      (action.recoveryAlert.startsWith('worker-')?'/environments/staging/dependencies':'');
+    if (page.url()!==base+start)
       throw Error('Wrong team application at recovery entry');
     const message=await page.goto(base+'/fixtures/recovery-alert?event='+action.recoveryAlert,{timeout:5000});
     const link=page.getByRole('link',{name:label,exact:true});

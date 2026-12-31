@@ -66,6 +66,9 @@ export function services(scenario:string) {
 export function startMaintenance(w:World) {
   const mode=w.services.mode;
   if (!w.scenario.startsWith('service-')||!['backup','backed-up','rollback','rolled-back','checkpoint','recovered','restore','restored','blocked','verified'].includes(mode)) return;
+  w.change=maintenanceRecord(w,mode);
+}
+export function maintenanceRecord(w:World,mode:string) {
   const backup=['backup','backed-up','checkpoint'].includes(mode);
   const restore=['recovered','restore','restored'].includes(mode);
   const server=['blocked','verified','rollback','rolled-back'].includes(mode);
@@ -88,8 +91,8 @@ export function startMaintenance(w:World) {
         target.applied=w.backups.points[backup?0:1]!.pin!;
       }
     }});
-  w.change=change;
   if (!['backup','rollback','restore','blocked'].includes(mode)) recordDecision(change,change.decision!,'succeeded');
+  return change;
 }
 const operations=new Set(['listProvidedServices','discoverServices','getService','draftService','listBindings','listServiceRequests','requestBinding',
   'decideBindingRequest','planBindingChange','planServicePublication','getIdentityProviderSetup','configureIdentityProvider']);

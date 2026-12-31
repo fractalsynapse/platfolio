@@ -28,6 +28,7 @@ export function recordedDecision(w: World) {
     !change ||
     !seed ||
     w.scenario === 'managed' ||
+    (change.plan.action==='rollback_images' && w.incidentPlans.get(change.plan.id)===change) ||
     gatewayDecision(w.scenario,w.change?.plan.action) ||
     change.plan.publication?.taggedCompose ||
     (change.plan.action === 'redeploy' && change.plan.expected)

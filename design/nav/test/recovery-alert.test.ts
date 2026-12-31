@@ -5,7 +5,7 @@ import {receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} 
 
 for(const event of Object.keys(recoveryAlerts) as RecoveryAlert[]) test('scoped recovery notification '+event,async()=>{
   const origin='http://127.0.0.1:5000';
-  const w=world('spoke',origin);
+  const w=world(event.startsWith('worker-')?'service-overview':'spoke',origin);
   const existing=w.change;
   const before=structuredClone(w.deployments.environments.get('product-engineering-workbench'));
   const permissions=structuredClone(w.teams);
@@ -18,10 +18,22 @@ for(const event of Object.keys(recoveryAlerts) as RecoveryAlert[]) test('scoped 
   assert.equal(receiveRecoveryAlert(w,event),false);
   assert.deepEqual(w.teams,permissions);
   assert.deepEqual(w.deployments.environments.get('product-engineering-workbench'),before);
+  const link=recoveryMessage(w,event,'/preview');
+  assert.equal(link.status,200);
+  assert.ok((await link.text()).includes('href="/preview'+recoveryAlerts[event][1]+'"'));
+  assert.equal(w.change,existing);
+  if (event.startsWith('worker-')) {
+    const record=[...w.incidentPlans.values()][0]!;
+    assert.equal(record.plan.scope.appId,'product-engineering-starter-worker');
+    assert.equal(record.plan.scope.environment,'staging');
+    assert.equal(record.plan.blockers.length,event==='worker-missing'?1:0);
+    assert.equal(record.operation?.state,event==='worker-verified'?'succeeded':undefined);
+    if (event!=='worker-verified') assert.equal(record.approval,undefined);
+    return;
+  }
   const environment=w.deployments.environments.get('product-engineering-field-notes')!.find(e=>e.name==='production')!;
   assert.equal(environment.state,'degraded');
   assert.equal(environment.applied?.releaseId,'0.2.2');
-  assert.equal(w.change,existing);
   const plan=w.incidentPlans.get('rollback-field-notes-021');
   assert.equal(plan?.approval,undefined);
   assert.equal(plan?.operation,undefined);
@@ -30,7 +42,4 @@ for(const event of Object.keys(recoveryAlerts) as RecoveryAlert[]) test('scoped 
     assert.equal(plan?.plan.proposed?.releaseId,'0.2.1');
     assert.equal(plan?.plan.blockers.length,event==='compatible-schema'?0:1);
   }
-  const link=recoveryMessage(w,event,'/preview');
-  assert.equal(link.status,200);
-  assert.ok((await link.text()).includes('href="/preview'+recoveryAlerts[event][1]+'"'));
 });

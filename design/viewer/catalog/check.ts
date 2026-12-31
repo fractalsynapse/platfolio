@@ -1591,7 +1591,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.recoveryAlert) {
       const [label,path,scenario]=recoveryAlerts[action.recoveryAlert];
-      assert.equal(id,alertSource);
+      assert.equal(id,alertSource(action.recoveryAlert));
       assert.equal(action.label,label);
       assert.deepEqual(action.control,{role:'link',name:label});
       assert.equal(screens[action.destination]?.url,path);

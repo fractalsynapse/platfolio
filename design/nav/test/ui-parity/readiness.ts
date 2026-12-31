@@ -563,7 +563,8 @@ export function accepted(edge: Edge) {
   if (edge.action.recoveryAlert) {
     const result=edge.result;
     if (!result || !edge.contracts || !('visited' in result) ||
-        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-workbench-9c521e1f','recovery:'+edge.action.recoveryAlert]) ||
+        !isDeepStrictEqual(result.visited,[edge.action.recoveryAlert.startsWith('worker-')?
+          'dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1':'dashboard-teams-product-engineering-apps-workbench-9c521e1f','recovery:'+edge.action.recoveryAlert]) ||
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];
