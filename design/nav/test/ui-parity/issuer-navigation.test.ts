@@ -146,3 +146,28 @@ test('private issuer return uses only the signed-in local dashboard and keeps re
     site.close();
   }
 });
+
+test('installation notices require the matching issuer challenge and stay local', async () => {
+  const mock = createServer((_req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end('<body>Login</body>');
+  });
+  const origin = await listen(mock);
+  const broker = await issuerNavigation(origin, async () => { throw Error('unexpected gateway'); });
+  const mail = broker.origin + '/fixtures/issuer-mail/';
+  try {
+    assert.equal((await fetch(mail + 'linked-hub')).status, 409);
+    await fetch(broker.origin + '/realms/platfolio/design/login');
+    assert.equal((await fetch(mail + 'linked-hub')).status, 409);
+    assert.equal((await fetch(mail + 'unknown')).status, 404);
+    assert.match(await (await fetch(mail + 'hub-github')).text(), /href="\/sign-in\?step=github"/);
+    await fetch(broker.origin + '/realms/platfolio/design/private');
+    assert.equal((await fetch(mail + 'owner-bootstrap')).status, 409);
+    const hub = await (await fetch(mail + 'linked-hub')).text();
+    const query = new URLSearchParams({step:'hub',platfolio_hub_sign_in:'1',state:'x'.repeat(43),redirect_uri:broker.origin+'/callback'});
+    assert.ok(hub.includes('href="/sign-in?'+query+'"'));
+  } finally {
+    broker.stop();
+    mock.close();
+  }
+});

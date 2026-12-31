@@ -1,3 +1,4 @@
+import {issuerNotice} from '../../../fixtures/runtime/issuer-notices.ts';
 import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset,type IdentityMailbox} from '../../../fixtures/runtime/identity-mail.ts';
 import { createServer } from 'node:http';
 import { listen } from '../server.ts';
@@ -47,6 +48,7 @@ function bindSubmission(path: string, html: string, event?:string) {
   </script></body>`);
 }
 export async function issuerNavigation(issuer: string, publicSite: () => Promise<string>, consentPreview?: string, owner?: {origin:string;handle:string}, privateRealm=false) {
+  let challenge='';
   const mailbox:IdentityMailbox={};
   const server = createServer(async (req, res) => {
     try {
@@ -66,6 +68,10 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
       if (req.method !== 'GET' || !req.url?.startsWith('/')) return void res.writeHead(405).end();
       const url = new URL(req.url, origin);
       if (url.origin !== origin) return void res.writeHead(403).end();
+      if (!url.search && url.pathname.startsWith('/fixtures/issuer-mail/')) {
+        const mail=issuerNotice(url.pathname.slice('/fixtures/issuer-mail/'.length),challenge,'',origin);
+        return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
+      }
       const mail=!url.search && (readVerification(mailbox,url.pathname,'',req.headers.cookie??'') ?? readReset(mailbox,url.pathname,''));
       if (mail) return void res.writeHead(mail.status,Object.fromEntries(mail.headers)).end(await mail.text());
       if (privateRealm && req.url==='/sign-in')
@@ -112,6 +118,8 @@ export async function issuerNavigation(issuer: string, publicSite: () => Promise
         ? bindSubmission(path.split('?')[0]!, (await response.text()).replaceAll(upstream, origin),
             req.headers.cookie?.match(/(?:^|; )local_login_event=([a-z-]+)(?:;|$)/)?.[1])
         : Buffer.from(await response.arrayBuffer());
+      if (path.startsWith('/realms/platfolio/design/') && response.ok && typeof body==='string')
+        challenge=path.slice('/realms/platfolio/design/'.length);
       if (path==='/realms/platfolio/design/verify' && response.ok && typeof body==='string' &&
           body.includes('reviewer@example.test') && body.includes('Verify your email')) {
         deliverVerification(mailbox);

@@ -634,6 +634,40 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
+  if (action.issuerNotice) {
+    const {notices,noticePath}=await import('../../../fixtures/runtime/issuer-notices.ts');
+    const [required,site,label,step]=notices[action.issuerNotice];
+    const path=noticePath(action.issuerNotice);
+    const base=new URL(page.url()).origin+prefix;
+    const address=base+path+(step==='hub' && !prefix?'&'+new URLSearchParams({
+      platfolio_hub_sign_in:'1',state:'x'.repeat(43),redirect_uri:base+'/callback',
+    }):'');
+    const start=prefix?'/sign-in'+(required==='private'?'?step=private':''):'/realms/platfolio/design/'+required;
+    if (page.url()!==base+start || !await page.locator('#kc-form-login #kc-login').isVisible() ||
+        await page.locator('#social-github:visible,#platfolio-hub-link:visible').count()) throw Error('Wrong initial realm');
+    const mail=await page.goto(base+'/fixtures/issuer-mail/'+action.issuerNotice,{timeout:5000});
+    const link=page.getByRole('link',{name:label,exact:true});
+    if (mail?.status()!==200 || mail.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:site,exact:true}).isVisible() ||
+        !await page.getByText('To reviewer@example.test',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==address)
+      throw Error('Invalid installation notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==address ||
+        !await page.locator('#kc-page-title').isVisible()) throw Error('Wrong realm destination');
+    if (step==='unavailable') {
+      if (!await page.getByText('This workspace cannot send recovery mail. Contact the local owner to restore mail delivery.',{exact:true}).isVisible() ||
+          await page.locator('input[type=password],#kc-reset-password-form').count()) throw Error('Missing recovery outage');
+    } else if (!await page.locator('#kc-form-login #kc-login').isVisible() ||
+        await page.locator('#social-github').isVisible()!==['github','provider'].includes(step) ||
+        await page.locator('#platfolio-hub-link').isVisible()!==(step==='hub') ||
+        await page.locator('#kc-form-login input[type=password]').inputValue()!=='' ||
+        step!=='github' && await page.locator('#kc-register').count()) throw Error('Wrong provider options '+step);
+    if (step==='hub' && await page.locator('#platfolio-hub-link').evaluate(el=>(el as HTMLAnchorElement).href)!==
+        new URL(page.url()).origin+'/sign-in?method=hub&state='+'x'.repeat(43)) throw Error('Invalid hub callback');
+    return {status:'ambiguous destination',path,issuerNotice:action.issuerNotice,requests:[mail.status(),response.status()],
+      methods:[mail.request().method(),response.request().method()]};
+  }
   if (action.recoveryAlert) {
     const {recoveryAlerts}=await import('../../../fixtures/operations/rollback-alert.ts');
     const [label,path]=recoveryAlerts[action.recoveryAlert];
@@ -2214,7 +2248,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const enroll=action.setupChoice!=='defer';
     const next=enroll?'/dashboard/operations/enroll-marketplace-1?from=setup':'/dashboard/setup';
     if (methods.join()!=='POST,GET' || requests.join()!=='303,200' || path!==next ||
-        heading!==(enroll?'Marketplace connected':'Your workspace is ready'))
+        heading!==(action.setupChoice==='outage'?'Connect marketplace':enroll?'Marketplace connected':'Your workspace is ready'))
       throw Error('Incorrect setup submission '+JSON.stringify([path,heading,methods,requests]));
     return {status:'setup saved',path,heading,methods,requests};
   }
@@ -3481,26 +3515,37 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   if (action.setupChoice) {
     const enroll=action.setupChoice!=='defer';
     const setup=world?.owner?.setup;
-    if (!beforeHashes || !url || !source || !setup || setup.currentStep!=='ready' || setup.required ||
+    const outage=action.setupChoice==='outage';
+    if (!beforeHashes || !url || !source || !setup || setup.currentStep!==(outage?'connect_services':'ready') || setup.required!==outage ||
         setup.vault!=='ready' || setup.registry!=='ready' || setup.mail!=='ready' ||
-        setup.marketplace!==(enroll?'connected':'unconnected') || world?.owner?.jobs.size!==Number(enroll) ||
+        setup.marketplace!==(outage?'failed':enroll?'connected':'unconnected') || world?.owner?.jobs.size!==Number(enroll) ||
         ![left,right].every(r=>r.status==='setup saved') || compare(await inspect(web,''),await inspect(nav,prefix)).length)
       throw Error('Unexpected service settings or receipt');
     if (enroll) {
       const job=world?.owner?.jobs.get('enroll-marketplace-1');
-      if (job?.action!=='enroll_marketplace' || job.state!=='succeeded' || job.scope.installationId!=='studio')
+      if (job?.action!=='enroll_marketplace' || job.state!==(outage?'failed':'succeeded') || job.scope.installationId!=='studio' ||
+          job.evidence.length!==1 || job.evidence[0]?.source!=='provider' || job.evidence[0]?.result!==(outage?'failed':'verified'))
         throw Error('Missing enrollment operation');
       await pairedLink('Return to setup',url);
     }
-    for (const page of [web,nav]) {
-      const team=page.locator('.setup-marketplace-team');
-      if (enroll ? !(await team.innerText({timeout:3000})).includes('fractalsynapse') : await team.count()!==0)
-        throw Error('Wrong connected hub team');
+    if (outage) {
+      for (const page of [web,nav]) {
+        if (!await page.getByRole('button',{name:'Retry marketplace connection',exact:true}).isVisible() ||
+            !await page.getByText('Platfolio could not verify the marketplace connection. Retry from setup or connect later.',{exact:true}).isVisible())
+          throw Error('Missing actionable enrollment failure');
+      }
+      left.heading=right.heading=await web.locator('main h1').innerText();
+    } else {
+      for (const page of [web,nav]) {
+        const team=page.locator('.setup-marketplace-team');
+        if (enroll ? !(await team.innerText({timeout:3000})).includes('fractalsynapse') : await team.count()!==0)
+          throw Error('Wrong connected hub team');
+      }
+      for (const page of [web,nav]) {
+        if (await page.locator('main h1').innerText()!=='Your workspace is ready') throw Error('Setup did not finish');
+      }
+      left.heading=right.heading='Your workspace is ready';
     }
-    for (const page of [web,nav]) {
-      if (await page.locator('main h1').innerText()!=='Your workspace is ready') throw Error('Setup did not finish');
-    }
-    left.heading=right.heading='Your workspace is ready';
     visited.push('setup:'+action.setupChoice);
     left.path=right.path=url;
   }

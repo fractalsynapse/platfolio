@@ -8,6 +8,7 @@ import {historyMoves} from './history-migrations.ts';
 import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
+import {notices,noticePath} from '../../fixtures/runtime/issuer-notices.ts';
 import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
 import {dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
@@ -569,6 +570,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(packageHistory(action.validatePackage,action.destination).source,id);
       assert.equal(action.kind,'open');
       assert.deepEqual(action.control,{role:'link',name:'Add from npm'});
+    }
+    if (action.issuerNotice!==undefined) {
+      const [required,,name,step]=notices[action.issuerNotice];
+      assert.equal(id,required==='login'?'keycloak-sign-in':'realms-platfolio-protocol-openid-connect-auth-spoke-07343792');
+      assert.equal(screens[action.destination]?.url,noticePath(action.issuerNotice));
+      assert.equal(screens[action.destination]?.scenario,step==='github'?'identity-hub':step==='first'?'identity-owner':'identity-private');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name});
     }
     if (action.loginFailure!==undefined) {
       const resume=id==='realms-platfolio-login-actions-authenticate-invalid-credentials-8b9c1bfe';
@@ -1548,10 +1557,10 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.setupChoice!==undefined) {
       const choice=action.setupChoice;
-      assert.ok(['connect','retry','defer'].includes(choice));
+      assert.ok(['connect','retry','defer','outage'].includes(choice));
       assert.equal(s.scenario,choice==='retry'?'setup-retry':'setup-services');
       assert.equal(action.kind,'submit');
-      assert.equal(screens[action.destination]?.scenario,choice==='defer'?'setup-ready':'setup-connected');
+      assert.equal(screens[action.destination]?.scenario,choice==='outage'?'setup-retry':choice==='defer'?'setup-ready':'setup-connected');
       assert.deepEqual(action.control,{role:'button',name:choice==='retry'?'Retry marketplace connection':'Finish setup'});
       assert.equal(s.url,'/dashboard/setup');
       assert.equal(s.url,screens[action.destination]?.url);

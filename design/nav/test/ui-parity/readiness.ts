@@ -346,6 +346,15 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.issuerNotice) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of [result.web,result.design]) {
+      if (!('issuerNotice' in side) || side.issuerNotice!==edge.action.issuerNotice ||
+          side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,['GET','GET']) || !isDeepStrictEqual(side.requests,[200,200])) return false;
+    }
+  }
   if (edge.action.loginFailure) {
     const result=edge.result;
     if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
@@ -1448,6 +1457,9 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.setupChoice) {
     const choice=edge.action.setupChoice;
+    if (choice==='outage' && (!edge.result?.destinationAudit?.beforeHashes ||
+        !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,['/dashboard/setup','setup:outage']))) return false;
     const writes=['PUT setSetupChoice 200 marketplace,registry '];
     if (choice!=='defer') writes.push('POST enrollMarketplace 202 enable,hubTeamId ');
     if (!edge.contracts || !edge.result || !('visited' in edge.result) ||

@@ -31,6 +31,8 @@ import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { notifyRelease } from '../../fixtures/entities/world.ts';
+import {failNextEnrollment} from '../../fixtures/operations/setup.ts';
+import {issuerNotice} from '../../fixtures/runtime/issuer-notices.ts';
 import {loginFailure,standaloneAddress} from '../../fixtures/scenarios/identity.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
@@ -71,6 +73,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (ctx.request.method==='POST' && path==='/fixtures/reset-mail/advance' && !query)
     return ctx.request.headers.get('origin')===origin ? advanceReset(run) : new Response(null,{status:403});
   if (ctx.request.method==='GET' && !query) {
+    if (path.startsWith('/fixtures/issuer-mail/')) {
+      const event=path.slice('/fixtures/issuer-mail/'.length);
+      if (!screen.actions?.some(a=>a.issuerNotice===event)) return new Response(null,{status:409});
+      return issuerNotice(event,run.state.scenario==='identity-private'?'private':'login',base);
+    }
     const mail=readVerification(run,path,base,ctx.request.headers.get('cookie')??'') ?? readReset(run,path,base);
     if (mail) return mail;
   }
@@ -192,6 +199,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const slug=await ctx.request.text();
     if (!slug || !screen.actions?.some(a=>a.revokeMembership===slug)) return new Response(null,{status:400});
     return new Response(null,{status:revokeMembership(w,slug)?204:409});
+  }
+  if (path==='/events/enrollment-outage' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.setupChoice==='outage'))
+      return new Response(null,{status:403});
+    return new Response(null,{status:failNextEnrollment(w)?204:409});
   }
   if (path === '/events/progress' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

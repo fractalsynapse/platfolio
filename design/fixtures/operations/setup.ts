@@ -34,7 +34,16 @@ export function ownerSetup(scenario:Scenario, installation:Model['Installation']
     jobs.set(id,job);
     return job;
   }
-  return {setup,relay,jobs,finish};
+  return {setup,relay,jobs,finish,enrollmentOutage:false};
+}
+
+export function failNextEnrollment(w:World) {
+  const owner=w.owner;
+  if (w.scenario!=='setup-services' || !owner || owner.enrollmentOutage || owner.jobs.size ||
+      owner.setup.currentStep!=='connect_services' || owner.setup.marketplace!=='unconnected' ||
+      owner.setup.vault!=='ready' || owner.setup.mail!=='ready' || owner.setup.registry!=='ready') return false;
+  owner.enrollmentOutage=true;
+  return true;
 }
 
 export function setupOperation(w:World, operation:string, path:Record<string,string>, body:Record<string,string>) {
@@ -92,6 +101,14 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       return ok(setup);
     case 'enrollMarketplace':
       if (setup.vault!=='ready' || path.teamId!=='product-engineering' || body.hubTeamId!=='fractalsynapse') return invalid;
+      if (owner.enrollmentOutage) {
+        owner.enrollmentOutage=false;
+        setup.marketplace='failed';
+        const job=finish('enroll_marketplace');
+        job.state='failed';
+        job.evidence[0]!.result='failed';
+        return ok(job,202);
+      }
       setup.marketplace='connected';
       setup.currentStep='ready';
       setup.required=false;

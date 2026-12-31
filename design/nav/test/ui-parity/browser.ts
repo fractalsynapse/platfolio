@@ -1,4 +1,5 @@
 import {accessNotification} from '../../../fixtures/runtime/access-notification.ts';
+import {failNextEnrollment} from '../../../fixtures/operations/setup.ts';
 import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
 import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
@@ -1071,6 +1072,10 @@ async function runCase(
         }
         const response=await fetch(design+prefix+'/events/revoke-membership',{method:'POST',headers:{origin:design},body:slug});
         if (response.status!==204 || !revokeMembership(run.state,slug)) throw Error('Expected active team member');
+      }
+      if (action.setupChoice==='outage') {
+        const response=await fetch(design+prefix+'/events/enrollment-outage',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !failNextEnrollment(run.state)) throw Error('Invalid marketplace enrollment outage');
       }
       if (action.reviewObservation) {
         const event=action.reviewObservation;

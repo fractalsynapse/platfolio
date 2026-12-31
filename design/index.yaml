@@ -239,6 +239,8 @@ workflows:
       - verified_handoff
       - signed_in
       - local_owner
+      - team_member
+      - team_owner
     pages:
       - sign-in
       - keycloak-sign-in
@@ -255,6 +257,9 @@ workflows:
       - owner-setup
       - account-emails
       - account-password
+      - account-sign-in
+      - team
+      - members
       - marketplace-release
       - account
     entry: keycloak-sign-in
@@ -270,6 +275,10 @@ workflows:
       - dashboard-ee4d911e
       - dashboard-invitations-empty-7b89d768
       - dashboard-first-sign-in-6b2cc83d
+      # Recover access after a change of ownership and a new invitation.
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-teams-fractalsynapse-members-member-1be8e999
+      - dashboard-invitations-4727bc95
       - dashboard-invited-cc4c4a25
       - dashboard-private-workspace-d07e59d2
       - dashboard-workspace-switcher-0ff5f0a5
@@ -285,6 +294,7 @@ workflows:
       - dashboard-account-emails-verified-8aff5a42
       - dashboard-account-password-250f4127
       - dashboard-account-password-no-verified-primary-db334fd6
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
       - dashboard-account-password-relay-unavailable-2f75a763
       - dashboard-account-password-reset-requested-5d15f05f
       - realms-platfolio-login-actions-action-token-email-verified-b83dcbd1
@@ -14451,6 +14461,10 @@ screens:
     scenario: spoke
     url: /dashboard
     actions:
+      - label: Review private sign-in methods
+        destination: dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+        kind: open
+        control: {role: link, name: Sign-in methods, menu: Account menu}
       - label: Open team Product Engineering
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
@@ -14765,6 +14779,11 @@ screens:
     evidence:
       - "The owner can select marketplace and registry services for this installation."
     actions:
+      - label: Inspect failed marketplace verification
+        destination: dashboard-setup-marketplace-blocked-55eaf581
+        kind: submit
+        setupChoice: outage
+        control: {role: button, name: Finish setup}
       - label: Finish setup with marketplace enrollment
         destination: dashboard-setup-marketplace-connected-779343f2
         kind: submit
@@ -30474,6 +30493,16 @@ screens:
     evidence:
       - "Local sign-in does not advertise public registration."
     actions:
+      - label: "Open private GitHub sign-in notice"
+        kind: open
+        destination: realms-platfolio-protocol-openid-connect-auth-spoke-github-sign-in-2846b076
+        issuerNotice: private-github
+        control: {role: link, name: "Use private GitHub sign-in"}
+      - label: "Open federation notice"
+        kind: open
+        destination: realms-platfolio-protocol-openid-connect-auth-spoke-linked-hub-option-3306ee21
+        issuerNotice: linked-hub
+        control: {role: link, name: "Use linked hub sign-in"}
       - label: Sign in to the private workspace
         destination: dashboard-private-workspace-d07e59d2
         previousDestination: dashboard-ee4d911e
@@ -32780,6 +32809,21 @@ screens:
     evidence:
       - Show Forgot password. Offer registration on the hub and on spokes with public registration enabled. Offer linked hub sign-in only when the spoke enabled it. Keep local sign-in available.
     actions:
+      - label: "Open hub GitHub sign-in notice"
+        kind: open
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-github-sign-in-ea54a006
+        issuerNotice: hub-github
+        control: {role: link, name: "GitHub sign-in is available"}
+      - label: "Open private owner welcome notice"
+        kind: open
+        destination: realms-platfolio-login-actions-authenticate-first-owner-49daabd2
+        issuerNotice: owner-bootstrap
+        control: {role: link, name: "Start first owner sign-in"}
+      - label: "Check the private recovery incident"
+        kind: open
+        destination: realms-platfolio-login-actions-reset-credentials-spoke-mail-unavailable-fb531587
+        issuerNotice: recovery-outage
+        control: {role: link, name: "Check private password recovery"}
       - label: "Start standalone password recovery"
         destination: keycloak-forgot-password
         kind: open
