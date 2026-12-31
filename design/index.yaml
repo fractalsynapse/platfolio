@@ -18363,9 +18363,11 @@ screens:
     evidence:
       - "The site and sign-in checks both resolve to the verified domain."
     actions:
-      - label: "Add custom domain"
-        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4
+      - label: "Focus hostname"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6
+        previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4
         kind: open
+        retainRecord: hostname
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-light.webp
@@ -20033,9 +20035,12 @@ screens:
     evidence:
       - "The next term is visible on the confirmed order."
     actions:
-      - label: "Review stopping renewal"
-        destination: dashboard-changes-cancel-field-notes-renewal-9e476ff7
+      - label: "Check payment status"
+        destination: dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468
+        previousDestination: dashboard-changes-cancel-field-notes-renewal-9e476ff7
         kind: submit
+        retainRecord: payment
+        control: {role: button, name: Check payment status}
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
         kind: open

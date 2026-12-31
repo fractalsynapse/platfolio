@@ -17,4 +17,12 @@ export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>
     previous:{label:'Compare restore points',kind:'open',destination:'proposals-restore-diff-team-credits-draft-c5dbd1c3'},
     destination:'restore-comparison-delivered',
   }],
+  ['dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6/Focus hostname',{
+    previous:{label:'Add custom domain',kind:'open',destination:'dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4'},
+    destination:'dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6',
+  }],
+  ['dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/Check payment status',{
+    previous:{label:'Review stopping renewal',kind:'submit',destination:'dashboard-changes-cancel-field-notes-renewal-9e476ff7'},
+    destination:'dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468',
+  }],
 ]);

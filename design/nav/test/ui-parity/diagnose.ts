@@ -211,6 +211,8 @@ for (const [id, s] of Object.entries(catalog.screens)) {
         .map(c=>[c.region,c.name,c.targets.includes(a.destination)?'target':''].filter(Boolean).join('/')).join(' · '));
     if (selected) {
       const options=shared.filter(c=>!c.disabled && !['header','footer','navigation','sidebar'].includes(c.region));
+      for (const c of options) if (c.href && design.controls.some(d=>d.href===c.href && d.name===c.name && d.region===c.region && d.role===c.role && !d.disabled))
+        console.log("Paired link",s.scenario,c.region,c.name,c.href,c.targets.map(id=>catalog.screens[id]?.scenario).join(","));
       console.log(s.scenario,'·',a.label,'→',target.scenario,'·',options.map(c=>c.name).join(' / '));
     }
     const controls = shared

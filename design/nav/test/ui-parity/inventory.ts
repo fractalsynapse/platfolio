@@ -27,6 +27,7 @@ export async function inventory(page: Page, prefix: string) {
     const headings: string[] = [];
     const controls: {
       menu?: string;
+      href?: string;
       region: string;
       role: string;
       name: string;
@@ -40,6 +41,7 @@ export async function inventory(page: Page, prefix: string) {
       if (role === 'heading') headings.push(name);
       if (!['link', 'button', 'menuitem', 'tab'].includes(role)) continue;
       let ids: string[] = [];
+      let href: string | undefined;
       const url = node.properties?.find((p) => p.name === 'url')?.value.value;
       if (typeof url === 'string') {
         const destination = URL.parse(url);
@@ -48,6 +50,7 @@ export async function inventory(page: Page, prefix: string) {
           // therefore have application-relative URLs until activation.
           const path = destination.pathname;
           const raw = path.startsWith(prefix + '/') ? path.slice(prefix.length) : path;
+          href = raw + destination.search;
           ids = targets.get(raw + destination.search) ?? [];
         }
       }
@@ -56,6 +59,7 @@ export async function inventory(page: Page, prefix: string) {
         role,
         name,
         targets: ids,
+        ...(href ? {href} : {}),
         disabled: node.properties?.some((p) => p.name === 'disabled' && p.value.value === true) ?? false,
       });
     }
@@ -80,7 +84,7 @@ export async function inventory(page: Page, prefix: string) {
     for (const { path, ...control } of menus) {
       const raw = path.startsWith(prefix + '/') ? path.slice(prefix.length) : path;
       const ids = targets.get(raw);
-      if (ids) controls.push({ ...control, role: 'link', targets: ids, disabled: false });
+      if (ids) controls.push({ ...control, href:raw, role: 'link', targets: ids, disabled: false });
     }
     return { headings, controls };
   } finally {

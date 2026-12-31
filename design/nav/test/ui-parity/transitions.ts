@@ -360,6 +360,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         world.change?.operation?.state!=='uncertain') throw Error('Wrong fee-pending receipt');
     return {status:'refund received',path:new URL(before).pathname.slice(prefix.length),requests:[200],methods:['GET']};
   }
+  if (action.retainRecord==='hostname') {
+    const path='/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains';
+    const address=new URL(page.url());
+    const field=page.getByRole('textbox',{name:'Hostname',exact:true});
+    const ready=async()=>await field.isEditable() && await field.inputValue()==='' &&
+      await page.getByRole('button',{name:'Review domain',exact:true}).isEnabled() &&
+      await page.getByRole('button',{name:'Review removal',exact:true}).isVisible();
+    if (address.pathname!==prefix+path || address.search || address.hash || !await ready() ||
+        await field.evaluate(el=>el===document.activeElement)) throw Error('Wrong verified domain entry');
+    const click=await field.evaluateHandle(el=>{
+      const proof={clicked:false,focused:false};
+      el.addEventListener('focus',e=>proof.focused=e.isTrusted,{once:true});
+      el.addEventListener('click',e=>proof.clicked=e.isTrusted,{once:true});
+      return proof;
+    });
+    await field.click({timeout:3000});
+    const focus=await click.jsonValue();
+    if (!focus.clicked || !focus.focused || page.url()!==address.href || !await ready() ||
+        !await field.evaluate(el=>el===document.activeElement)) throw Error('Missing trusted hostname focus');
+    return {status:'ambiguous destination',path,focus};
+  }
   if (action.focusDraftTitle) {
     const path='/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014';
     const address=new URL(page.url());
@@ -3166,6 +3187,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  if (action.retainRecord) {
+    if (!source || source!==action.destination || !url) throw Error('Wrong retained record');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (compare(...initial).length) throw Error('Different starting records');
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    if (action.retainRecord==='payment') for (const page of [web,nav]) {
+      if (!await page.getByText('pf-1059',{exact:true}).isVisible() ||
+          !await page.getByText('active · Through 2027-04-01 UTC',{exact:true}).isVisible())
+        throw Error('Missing renewed PF-1059 term');
+    }
+  }
   if (action.dnsProbe && world?.domains.workspace && action.dnsProbe==='issuing') {
     if (!source) throw Error('Missing DNS source');
     await Promise.all([checkPending(web,world,source),checkPending(nav,world,source)]);
@@ -3589,7 +3621,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
     let entryTrees=trees;
-    if (partial) {
+    if (action.retainRecord==='hostname') {
+      // The live focused trees were compared above. Clear only focus and
+      // scroll for the separate comparison to the unfocused entry capture.
+      await Promise.all([web,nav].map(page=>page.getByRole('textbox',{name:'Hostname',exact:true}).evaluate(el=>{
+        if (document.activeElement!==el) throw Error('Hostname lost focus');
+        el.blur();
+      })));
+    }
+    if (partial || action.retainRecord==='hostname') {
       // Compare the actual scroll after editing first, then return to the
       // top of the document for the independently approved entry sample.
       await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
@@ -3615,7 +3655,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((removalRead || posted || refreshed || drafted || edited) && {beforeHashes}),
+      ...((removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
@@ -3626,7 +3666,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.pinReview) {
+    if (action.retainRecord) {
+      if (!source || id!==source || !beforeHashes || !isDeepStrictEqual(beforeHashes,hashes) ||
+          !hashes.every(hash=>uniqueState(source,siblings,reference,hash)) ||
+          (action.retainRecord==='payment'?!posted:![left,right].every(r=>'focus' in r && r.focus?.clicked && r.focus.focused)))
+        throw Error('Retained record proof failed '+JSON.stringify({posted,beforeHashes,hashes,matches:destinationAudit.matches}));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.pinReview) {
       const reviewing=action.pinReview==='inspect';
       if (!source || !world || !olderPinReview(world) ||
           world.scenario!==(reviewing?'launch-current':'launch-previous-review') ||

@@ -206,6 +206,23 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.retainRecord) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      const trace=edge.contracts[side];
+      if (trip.path!==catalog.screens[edge.action.destination]?.url) return false;
+      if (edge.action.retainRecord==='hostname') {
+        if (!('focus' in trip) || !trip.focus?.clicked || !trip.focus.focused ||
+            trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>t.includes('listSpokeDomains')),['GET listSpokeDomains 200  '])) return false;
+      } else if (!('methods' in trip) || trip.methods?.join()!=='POST,GET' || trip.requests?.join()!=='303,200' ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOrder ')),
+            ['GET getOrder 200  ','POST reconcileOrder 200  ','GET getOrder 200  '])) return false;
+    }
+  }
   if (edge.action.focusDraftTitle) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts ||
