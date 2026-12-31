@@ -46,7 +46,7 @@ export function appConfiguration(mode:string,app:Model['App'],environment:string
 }
 export function appRecords(scenario:string) {
   const mode=scenario.slice(4);
-  return {mode,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
+  return {mode,notice:undefined as import('./configuration-notice.ts').SettingNotice|undefined,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
 }
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
@@ -139,13 +139,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     if (key==='product-engineering-field-notes/staging' && (mode==='applied' || mode.startsWith('optional-vault-'))) {
       const pin=w.deployments.environments.get(app.id)?.find(row=>row.name===name)?.applied;
       if (pin?.releaseId==='0.2.2') {
-        record.definition.releaseId=pin.releaseId;
-        const field='EXCHANGE_SECRET';
-        const saved=mode.startsWith('optional-vault-');
-        record.definition.services.find(row=>row.name==='web')!.inputs.push(field);
-        record.hosting.mappings!.services.find(row=>row.service==='web')!.inputs.push({input:field,name:field,source:'secret'});
-        for (const secret of record.config.secrets) secret.restartRequired=false;
-        record.config.secrets.push({name:field,status:saved?'set':'missing',destination:'Railway · web',restartRequired:saved});
+        includeAppliedSecret(record,mode.startsWith('optional-vault-'));
       }
     }
     if (w.enrollment && key==='product-engineering-workbench/staging') {
@@ -296,4 +290,13 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   w.change=change;
   if (op==='requestBuild') return ok(recordDecision(change,change.decision!,'applying'),202);
   return ok(change.plan,201);
+}
+
+export function includeAppliedSecret(record:ReturnType<typeof appConfiguration>,saved:boolean) {
+  record.definition.releaseId='0.2.2';
+  const field='EXCHANGE_SECRET';
+  record.definition.services.find(row=>row.name==='web')!.inputs.push(field);
+  record.hosting.mappings!.services.find(row=>row.service==='web')!.inputs.push({input:field,name:field,source:'secret'});
+  for (const secret of record.config.secrets) secret.restartRequired=false;
+  record.config.secrets.push({name:field,status:saved?'set':'missing',destination:'Railway · web',restartRequired:saved});
 }

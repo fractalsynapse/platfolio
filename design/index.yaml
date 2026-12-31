@@ -23471,6 +23471,36 @@ screens:
     evidence:
       - "Variables and secret presence. Confirm the application, deployment source and target environment."
     actions:
+      - label: Inspect the deployed Field Notes configuration
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
+        kind: open
+        settingNotice: field-applied
+        control: {role: link, name: "Inspect the deployed Field Notes configuration"}
+      - label: Inspect Shared Identity production services
+        destination: dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
+        kind: open
+        settingNotice: identity-services
+        control: {role: link, name: "Inspect Shared Identity production services"}
+      - label: Inspect Field Notes hosting mappings
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-hosting-03485218
+        kind: open
+        settingNotice: field-hosting
+        control: {role: link, name: "Inspect Field Notes hosting mappings"}
+      - label: Inspect Studio Web header settings
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        kind: open
+        settingNotice: studio-display
+        control: {role: link, name: "Inspect Studio Web header settings"}
+      - label: Replace the missing Workbench session key
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-set-secret-501d1632
+        kind: open
+        settingNotice: vault-missing
+        control: {role: link, name: "Replace the missing Workbench session key"}
+      - label: Workbench secret verification unavailable
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-unverified-0f0f011f
+        kind: open
+        settingNotice: vault-unreachable
+        control: {role: link, name: "Workbench secret verification unavailable"}
       - label: Replace SESSION_KEY
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-rotate-secret-4f107dfb
         kind: open

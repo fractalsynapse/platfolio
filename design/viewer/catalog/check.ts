@@ -1,3 +1,4 @@
+import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../fixtures/operations/owner-observation.ts';
 import {details as decisionNoticeDetails} from '../../fixtures/operations/decision-notice.ts';
 import {teamScopeMoves} from './team-scope-migrations.ts';
@@ -1713,6 +1714,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'link',name:label});
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(screens[action.destination]?.scenario,scenario);
+    }
+    if (action.settingNotice!==undefined) {
+      const {label,path,scenario}=settingDetails(action.settingNotice);
+      assert.equal(s.scenario,'app-variables');
+      assert.equal(screens[action.destination]?.scenario,scenario);
+      assert.equal(screens[action.destination]?.url,path);
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,label);
+      assert.deepEqual(action.control,{role:'link',name:label});
+      assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','settingNotice']);
     }
     if (action.ownerObservation!==undefined) {
       const {label,path,scenario,source}=observationDetails(action.ownerObservation);

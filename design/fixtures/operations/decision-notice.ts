@@ -1,6 +1,7 @@
 import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
 import {decisionScenarios,decisions} from '../scenarios/decisions.ts';
 import {observeOwner,ownerReceipt,observations,type Observation} from './owner-observation.ts';
+import {observeSetting,settingReceipt,settingNotices,type SettingNotice} from './configuration-notice.ts';
 import {decisionFor} from './decisions.ts';
 
 export type DecisionNotice=keyof typeof decisionScenarios;
@@ -60,14 +61,19 @@ export function decisionReceipt(w:World,key:DecisionNotice) {
 }
 
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export type Activity=DecisionNotice|Observation;
+export type Activity=DecisionNotice|Observation|SettingNotice;
+function isSetting(key:Activity):key is SettingNotice {
+  return Object.hasOwn(settingNotices,key);
+}
 export function isObservation(key:Activity):key is Observation {
   return Object.hasOwn(observations,key);
 }
 export function receiveActivity(w:World,key:Activity) {
+  if (isSetting(key)) return observeSetting(w,key);
   return isObservation(key)?observeOwner(w,key):receiveDecision(w,key);
 }
 export function activityReceipt(w:World,key:Activity) {
+  if (isSetting(key)) return settingReceipt(w,key);
   return isObservation(key)?ownerReceipt(w,key):decisionReceipt(w,key);
 }
 export function decisionMail(w:World,key:Activity,prefix:string) {

@@ -62,3 +62,34 @@ test('worker diagnostics require the installation owner and retain the session a
     assert.equal(ownerReceipt(w,key),undefined);
   }
 });
+
+import {appConfiguration} from '../../fixtures/operations/apps.ts';
+import {observeSetting,settingReceipt,settingNotices,settingDetails} from '../../fixtures/operations/configuration-notice.ts';
+
+test('configuration notifications preserve pins, enforce membership and never replace an existing editor',()=>{
+  for (const key of Object.keys(settingNotices) as (keyof typeof settingNotices)[]) {
+    const w=world('app-variables',origin);
+    const {record,slug,path}=settingDetails(key);
+    const workbench=w.apps.find(a=>a.id==='product-engineering-workbench')!;
+    const current=appConfiguration('variables',workbench,'staging');
+    const pin=structuredClone(w.deployments.environments);
+    const team=w.teams.find(t=>t.id==='product-engineering')!;
+    w.appRecords.settings.set(workbench.id+'/staging',current);
+    team.role='member';
+    assert.equal(observeSetting(w,key),false);
+    team.role='owner';
+    if (slug!=='workbench') {
+      w.appRecords.settings.set(record,current);
+      assert.equal(observeSetting(w,key),false);
+      w.appRecords.settings.delete(record);
+    }
+    assert.equal(observeSetting(w,key),true);
+    assert.equal(settingReceipt(w,key)?.path,path);
+    assert.equal(observeSetting(w,key),false);
+    assert.deepEqual(w.deployments.environments,pin);
+    assert.equal(w.appRecords.settings.get(workbench.id+'/staging'),current);
+    assert.equal(w.writes.size,0);
+    team.role='member';
+    assert.equal(settingReceipt(w,key),undefined);
+  }
+});

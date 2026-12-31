@@ -1,3 +1,4 @@
+import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource} from '../../../fixtures/operations/editions.ts';
@@ -713,16 +714,17 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
-  if (edge.action.decisionNotice || edge.action.ownerObservation) {
+  if (edge.action.decisionNotice || edge.action.ownerObservation || edge.action.settingNotice) {
     const result=edge.result;
-    const event=(edge.action.decisionNotice??edge.action.ownerObservation)!;
+    const event=(edge.action.decisionNotice??edge.action.ownerObservation??edge.action.settingNotice)!;
+    const setting=edge.action.settingNotice && settingDetails(edge.action.settingNotice);
     const observation=edge.action.ownerObservation && observationDetails(edge.action.ownerObservation);
     const id=edge.action.destination;
     const proof=result?.destinationAudit;
     if (!result || !edge.contracts || !('visited' in result) || !result.visited ||
         result.visited.length!==2 || result.visited[1]!=='decision:'+event ||
-        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation)===event && a.destination===id) ||
-        catalog.screens[id]?.scenario!==(observation?.scenario??event) ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice)===event && a.destination===id) ||
+        catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
     if (observation?.protectedRelay) {
@@ -739,8 +741,10 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const operation=setting?'GET getConfiguration 200  ':observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
+      if (setting && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
+        read=>trace.filter(line=>line===read).length!==2)) return false;
       if (observation) {
         const expected=observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;
         if (trace.filter(line=>line===operation).length!==expected) return false;
