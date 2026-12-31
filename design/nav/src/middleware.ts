@@ -1,3 +1,4 @@
+import {registryObservation,type Transfer} from '../../fixtures/operations/registry-observation.ts';
 import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
 import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
@@ -95,6 +96,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.reporterGrant=new ReporterGrant(site);
     return new Response(null,{status:204});
+  }
+  if (path==='/events/receipt-copy' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination)
+      return new Response(null,{status:403});
+    const event=await ctx.request.text() as Transfer;
+    if (!screen.actions?.some(a=>a.receiptCopy===event)) return new Response(null,{status:400});
+    return new Response(null,{status:registryObservation(run.state,event)?204:409});
   }
   if (path==='/events/agent-notice' || path==='/fixtures/agent-notice') {
     if (run.operator!==run.state || run.destination) return new Response(null,{status:409});

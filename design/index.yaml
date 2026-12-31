@@ -24452,6 +24452,7 @@ screens:
         previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
+      - {"label": "Sync when the private registry denies the pull", "receiptCopy": "private-denied", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b", "kind": "submit", "control": {"role": "button", "name": "Sync to spoke registry"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/compact-light.webp
@@ -24474,6 +24475,7 @@ screens:
         previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
+      - {"label": "Copy after registry recovery", "receiptCopy": "recovered", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348", "kind": "submit", "control": {"role": "button", "name": "Retry registry copy"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/origin-unavailable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/origin-unavailable/compact-light.webp
@@ -24518,6 +24520,8 @@ screens:
         previousDestination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
+      - {"label": "Sync while the public registry is unavailable", "receiptCopy": "origin-down", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-origin-unavailable-cba6f7d8", "kind": "submit", "control": {"role": "button", "name": "Sync to spoke registry"}}
+      - {"label": "Verify the local registry copy", "receiptCopy": "copy-verified", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-retained-2570c348", "kind": "submit", "control": {"role": "button", "name": "Sync to spoke registry"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/public-upstream/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/public-upstream/compact-light.webp

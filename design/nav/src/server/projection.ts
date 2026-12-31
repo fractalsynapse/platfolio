@@ -67,7 +67,10 @@ export async function projection(
     if (enabled) return { choice: { mode: dns.mode, hostname: dns.hostname, provider: dns.provider } };
   }
   const pinned = w.change?.plan.action === 'redeploy' && w.change.plan.expected;
-  if (w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario,w.change?.plan.action)) {
+  // A receipt POST already returns a complete linked operation and plan.
+  // Let the normal gateway read them once and build the decision record.
+  const receiptJob=w.change?.plan.action==='retain_release' && w.change.decision && 'record' in w.change.decision;
+  if (!receiptJob && w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario,w.change?.plan.action)) {
     const id = w.change.plan.id;
     const progress = path === '/dashboard/operations/' + id;
     if (progress || path === '/dashboard/changes/' + id) {

@@ -603,6 +603,29 @@ export function accepted(edge: Edge) {
           (!approve && !trace.includes('GET listBindings 200  limit'))) return false;
     }
   }
+  if (edge.action.receiptCopy) {
+    const result=edge.result;
+    const audit=result?.destinationAudit;
+    if (!result || !audit || !edge.contracts || audit.beforeHashes?.length!==2 ||
+        audit.beforeHashes[0]!==audit.beforeHashes[1] || audit.hashes.length!==2 ||
+        audit.hashes[0]!==audit.hashes[1] || audit.beforeHashes.includes(audit.hashes[0]!) ||
+        !isDeepStrictEqual(audit.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const trip=result[lane];
+      const trace=edge.contracts[lane];
+      if (!('registry' in trip) || trip.registry!==edge.action.receiptCopy ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(trip.methods,['POST','GET','GET','GET']) ||
+          !isDeepStrictEqual(trip.requests,[303,200,200,200]) ||
+          !isDeepStrictEqual(trace.filter(op=>!op.startsWith('GET ') ||
+            /^GET (getReceipt|getRetainedRelease|getOperation|getPlan) /.test(op)),[
+              'GET getReceipt 200  ','GET getRetainedRelease 200  ','GET getReceipt 200  ',
+              'POST retainRelease 202 registryMode ',
+              'GET getOperation 202  ','GET getPlan 200  ','GET getOperation 202  ','GET getPlan 200  ',
+              'GET getReceipt 200  ','GET getRetainedRelease 200  ',
+            ])) return false;
+    }
+  }
   if (edge.action.agentNotice) {
     const result=edge.result;
     const audit=result?.destinationAudit;

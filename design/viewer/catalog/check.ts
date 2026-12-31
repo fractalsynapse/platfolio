@@ -9,6 +9,7 @@ import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
 import {notices,noticePath} from '../../fixtures/runtime/issuer-notices.ts';
+import {transfers,receiptPath} from '../../fixtures/operations/registry-observation.ts';
 import {notices as agentNotices} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
 import {dockSteps} from './dock.ts';
@@ -1621,6 +1622,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'unread-marketplace');
       assert.equal(screens[action.destination]?.url,'/dashboard/notifications?view=unread&event=release_published');
       assert.deepEqual(action.control,{role:'link',name:'Unread',navigation:'Read status'});
+    }
+    if (action.receiptCopy!==undefined) {
+      const [from,to]=transfers[action.receiptCopy];
+      assert.equal(s.url,receiptPath);
+      assert.equal(s.scenario,from);
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:action.receiptCopy==='recovered'?'Retry registry copy':'Sync to spoke registry'});
+      assert.equal(screens[action.destination]?.url,receiptPath);
+      assert.equal(screens[action.destination]?.scenario,to);
     }
     if (action.agentNotice!==undefined) {
       const {source,label,path,scenario}=agentNotices[action.agentNotice];

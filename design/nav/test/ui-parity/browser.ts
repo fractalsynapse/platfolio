@@ -578,7 +578,7 @@ async function runCase(
     // clock on both sides until the queued response has been measured.
     // Setup and service approval visit an operation before returning to a
     // non-operation destination. Hold automatic redirects until link clicks.
-    const operation = path.startsWith('/dashboard/operations/') || action?.returnAfterRedeploy ||
+    const operation = path.startsWith('/dashboard/operations/') || action?.receiptCopy || action?.returnAfterRedeploy ||
       action?.setupChoice==='connect' || action?.setupChoice==='retry' || action?.control?.name==='Review and connect' ||
       !!(action && catalog.screens[action.destination]?.url?.startsWith('/dashboard/operations/'));
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
