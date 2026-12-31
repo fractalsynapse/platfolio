@@ -183,6 +183,20 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual([...trace].sort(),reads.sort())) return false;
     }
   }
+  if (catalog.screens[edge.action.destination]?.scenario==='provider-bucket-progress') {
+    const result=edge.result;
+    if (edge.action.observeThrough!=='verifying' || edge.action.kind!=='submit' || edge.action.control?.name!=='Attach bucket' ||
+        !result?.destinationAudit || !edge.contracts || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const trip=result[lane],trace=edge.contracts[lane];
+      const approve='POST approvePlan 200 digest ';
+      if (!('methods' in trip) || trip.path!=='/dashboard/operations/provider-bucket' ||
+          !isDeepStrictEqual(trip.methods,['POST','GET','GET','GET']) || !isDeepStrictEqual(trip.requests,[303,200,200,200]) ||
+          !trace.slice(0,trace.indexOf(approve)).includes('GET getPlan 200  ') ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOperation ')),
+            [approve,'POST applyPlan 202 approvalId,digest ',...Array(lane==='web'?5:8).fill('GET getOperation 202  ')])) return false;
+    }
+  }
   if (edge.action.kind==='submit' && /^provider-.*-verified$/.test(catalog.screens[edge.action.destination]?.scenario??'')) {
     const result=edge.result;
     const target=catalog.screens[edge.action.destination]!.url;

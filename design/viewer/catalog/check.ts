@@ -1474,6 +1474,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'button',name:'Redeploy the current pin'});
       assert.equal(action.destination,'dashboard-teams-product-engineering-deployments-studio-web-staging-verified-aaa9e7c6');
       assert.equal(s.url,screens[action.destination]?.url);
+    } else if (s.scenario==='provider-bucket-review' && action.observeThrough==='verifying') {
+      assert.equal(s.url,'/dashboard/changes/provider-bucket');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Attach bucket'});
+      assert.equal(screens[action.destination]?.scenario,'provider-bucket-progress');
+      assert.equal(screens[action.destination]?.url,'/dashboard/operations/provider-bucket');
+      assert.ok(s.actions?.some(a=>a.observeThrough==='succeeded' && screens[a.destination]?.scenario==='provider-bucket-verified'));
     } else if (/^provider-(signin|railway|bucket|oidc|server|import|registry)-review$/.test(s.scenario!) && action.kind==='submit') {
       const task=s.scenario!.split('-')[1];
       assert.equal(s.url,'/dashboard/changes/provider-'+task);

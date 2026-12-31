@@ -28268,6 +28268,11 @@ screens:
     evidence:
       - "Give the staging service read and write access to this bucket only."
     actions:
+      - label: Observe R2 verification before application confirmation
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-verifying-c18fa795
+        kind: submit
+        control: {role: button, name: Attach bucket}
+        observeThrough: verifying
       - label: "Attach bucket"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-verified-064b338d
         kind: submit
