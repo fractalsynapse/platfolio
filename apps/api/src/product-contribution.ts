@@ -2,11 +2,14 @@ import { approvedProductContribution, type ProductContract } from '@platfolio/ap
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 
 const serverBeforeAppPlacementReview = 'sha256:9af213d8cb4444dec891947f3c07fd753a2557be21a91b21f2a2268a55cf1033';
+const serverBeforeFleetRemovalPlanResponse = 'sha256:683ed9acec9c70988d95138284f78e8e57083414938aa6b79b9d074be9073e8c';
 const stagingServerPredecessors = new Map([
   ['0.0.0-staging.51873337855.1', 'sha256:3e5678eb7e37d8b4cee58acdfe19bfb51fab312771e994d15ef71f9b5603edf6'],
   ['0.0.0-staging.51924299736.1', 'sha256:eaa5e899507d1f8ce69789aaca67a29285fde56f145107d6199d82702d0f928b'],
   ['0.0.0-staging.52140527958.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
   ['0.0.0-staging.52153894768.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
+  ['0.0.0-staging.52184769118.1', 'sha256:0dcad487d4cf19d687545087b435d53d1de532a931383b2638f09440445e589c'],
+  ['0.0.0-staging.52903765089.2', serverBeforeFleetRemovalPlanResponse],
 ]);
 const serverBeforePrivateRegistryPulls = 'sha256:ec7df976cb84cba7a8adb4ff7e1474051ccc8522b9f51f45cd0850d2a93c88ac';
 const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
@@ -58,9 +61,14 @@ export function productContributionPolicy(contract: ProductContract) {
     // Retain the exact installed staging predecessors while they report readiness and receive the next signed update.
     const acceptsStagingServerPredecessor = manifest.name === '@platfolio/server' &&
       stagingServerPredecessors.get(manifest.version) === candidate.schemaDigest;
-    const expectedOperations = acceptsPreviousServerUpdater
-      ? approved?.operationIds.filter(name => name !== 'downloadSharedServerFleetUpdateArtifact')
-      : approved?.operationIds;
+    // Installed predecessors can finish their work before the new Server package
+    // advertises the owner-reviewed removal capability.
+    const predecessorWithoutRemoval = manifest.name === '@platfolio/server' &&
+      candidate.schemaDigest !== approved?.schemaDigest && candidate.schemaDigest !== serverBeforeFleetRemovalPlanResponse &&
+      !candidate.operationIds.includes('getDelegatedServerFleetRemovalCapacity');
+    const expectedOperations = approved?.operationIds.filter(name =>
+      !(acceptsPreviousServerUpdater && name === 'downloadSharedServerFleetUpdateArtifact') &&
+      !(predecessorWithoutRemoval && name === 'getDelegatedServerFleetRemovalCapacity'));
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
       (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater ||
         acceptsServerBeforeSharedBootstrap || acceptsServerBeforeIdleSessions || acceptsServerBeforeAppPlacementReview ||

@@ -2215,8 +2215,9 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 
 ### Subscription behavior acceptance
 
-The rollout remains pending staging and production acceptance. Prior staging and
-live pilot results remain recorded below. [Subscription design](../design/reference/24-production-commerce-rollout.md#subscription-design)
+The reconciled build is deployed to staging. Full hosted acceptance and
+production activation remain open. Prior staging and live pilot results remain
+recorded below. [Subscription design](../design/reference/24-production-commerce-rollout.md#subscription-design)
 
 The local PostgreSQL gateway tests verified the current UTC quote, buyer scope,
 lost Stripe response recovery, one signed invoice grant, stale ballot rejection,
@@ -2229,28 +2230,184 @@ invoice for two current-month units with the subscription anchored at the next U
 month. That provider request verified the payment handoff and dates, and its
 disposable customer was removed without a charge.
 
-- [ ] **Immediate priority-credit funding.** From the team menu, purchase 50 credits
-  mid-month in the existing Stripe sandbox. Verify $25 due now, the UTC expiry, and
-  the next charge and date in the review. Pending or failed payment leaves the
-  100-credit free allowance. Verified first payment yields 150 total in the same
-  month. Allocate a vote and reserve support credits from the paid units through the
-  normal UI and confirm one shared balance. Replay the signed event and retry the
-  checkout after a lost return. Confirm one invoice, one grant, and no duplicate charge.
-- [ ] **Credit rollover and renewal.** Requote a current-month review after UTC
-  rollover. A late payment for the old month stays in reconciliation. Use the same
-  invoice to recover a failure while the period is open. Verify a single next-month
-  renewal at the reviewed quantity, cancellation through the funded period, and
-  invoice-specific refund reversals that leave free units and unrelated invoices intact.
-- [ ] **Platform subscription and retained recovery.** Publish and activate a reviewed
-  recurring offer through Platfolio. Verify a reusable Stripe product and price and
-  a single exact first receipt after signed payment and read-back. Acquire a successor
-  while covered. Stop renewal and advance beyond the paid-through date. Confirm the
-  running deployment, both acquired version receipts, and their exact digests remain.
-  Restore an acquired version with representative data from the buyer's verified
-  retained copy while the hub is unavailable. Deny an eligible paid version the team
-  never acquired after coverage expires. Verify invoice failure and replay preserve
-  the same receipt and deployment pin, and that the one-time pilot receipt keeps its
-  original terms.
+On December 30, 2026, staging ran the reconciled Hub at `01f71436` with the existing
+Stripe sandbox and Fleet spoke. Platfolio synchronized the reusable $0.50 first
+invoice and monthly prices and the $1 monthly price for the approved Starter Web
+offer. The Hub was healthy. After the sandbox checkout window, the staging offer
+review showed checkout unavailable and production checkout was still paused.
+[Staging Integration run](https://github.com/fractalsynapse/platfolio/actions/runs/52860525442)
+
+- **Initial priority credits.** The owner of Platfolio Staging Coverage reviewed
+  $25 due now, 50 credits available after payment, and a separate $25 renewal on
+  January 1 UTC. Stripe's hosted invoice opened for the reviewed amount. The
+  browser submit stalled before Stripe registered a payment attempt. Payment
+  through Stripe's sandbox API completed the same invoice
+  `in_1UsWKhHPG9ftOCV3PPKML4ou`. Platfolio showed 50 paid credits and 150 available
+  immediately. Stripe accepted redelivery of the original signed invoice event.
+- **Renewal, failure, and refunds.** The owner scheduled 40 credits on the next
+  invoice at $20 and kept the existing funded period. The simulated January
+  renewal `in_1UsWTyHPG9ftOCV3b6SM8G7z` failed and Platfolio showed payment due
+  with 100 free credits and no paid credits for that cycle. The original invoice
+  recovery link stayed available. Paying that same invoice restored 40 credits and
+  left 140 total. Stopping renewal left the funded period in place. A $5 sandbox
+  refund brought the paid balance to 30 and the total to 130. Refunding the
+  remaining $15 returned the balance to 100 free credits and left the first
+  invoice's $25 payment intact. Redelivery of the January payment event left the
+  refunded invoice and free balance unchanged.
+- **Platform subscription.** Fractal Synapse purchased the existing $1 monthly
+  Starter Web maintenance offer, revision 2. Platfolio fulfilled
+  `b65688fa-3ff0-4520-b968-63dae4ee4559` and issued `acquisition-60ceb0eb8925bb8d3e`
+  for release `release-4996edb43734efa597` (`0.1.1-staging.4`). The next verified
+  $1 invoice extended coverage through December 31 at 00:35 UTC. Stripe accepted
+  redelivery of the first invoice event. After the team stopped renewal and the
+  Stripe clock ended the subscription, Platfolio still showed active coverage
+  through the verified date. Fleet claimed the same receipt and verified its
+  offline copy with image digest
+  `sha256:6d6d06274dc3ced6c703b216251e160ebb11e90627f39911c4c1af0d11e2777d`.
+  After 00:35 UTC, the order showed expired coverage and retained the same
+  fulfilled receipt. Fleet still showed the exact release available offline and
+  ready to deploy. [Hub order](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/orders/b65688fa-3ff0-4520-b968-63dae4ee4559) · [Fleet receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-60ceb0eb8925bb8d3e)
+- **Fleet deployment from the retained receipt.** Fleet verified the retained
+  images after coverage expired and prepared `starter-web-subscription-recovery`
+  for the same release and digest. Selecting the verified Server Fleet connection
+  reached deployment review `7bc612b7-dc32-4d36-938c-536729e7d3b8`. The review
+  required an approved Fleet with eligible capacity for the app environment.
+  The spoke showed its Hub Fleet grant as active, and the Hub listed cp1, cp2,
+  and cp3 as verified and ready. After SSH renewal, each host confirmed sudo,
+  fresh runner evidence and the same installed build `0.52184769118.1`. Review
+  `9d2fa17c-e00c-498e-b8f6-3fb345407a06` selected the spoke's empty local Fleet.
+  The reconciled Hub rejected the installed Server contribution's exact prior
+  schema digest. The regression check reproduced that rejection before adding
+  the verified build and digest to the compatibility policy.
+  [Fleet access](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/connections/server-runners/access) · [Compatibility fix](https://github.com/fractalsynapse/platfolio/pull/779)
+- [x] **Verify native Fleet placement review and draft cleanup.** After both
+  Development runs and Server candidate checks passed, PR #779 merged to
+  staging as `abc4ca42c4f551735a9c66eaada28bea46bb2a20`. The Hub-only Integration
+  run passed, and both staging gateways reported that commit. A fresh review from the
+  paid receipt selected the delegated Hub Fleet `fleet-6a5b6e72e202162661d638275c8d07bf`,
+  showed all three runners eligible and scoped private registry access to the
+  assigned runner and the exact image digest. The saved review had no blockers.
+  Platfolio removed the unused test environment. The only operation on that app
+  was the successful removal, with zero provider attempts. The existing Starter
+  Web and Shared Identity endpoints both returned HTTP 200. Production checkout
+  remained paused. [Hub-only rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52887007156) · [Placement review](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/changes/ddd1e22e-8620-4374-86e8-04f087b39a3d) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/8d52c271-4ced-4b23-8a02-b93f5b042174)
+- [x] **Verify a new native deployment and removal.** On December 31 ET, PR #780
+  passed both Development runs and the Server candidate checks. Its staging
+  build `e570413fc` rolled out to the Hub, all three runners on `0.52903765089.2`,
+  and the existing Fleet spoke. Reusing the paid receipt, Platfolio deployed
+  Starter Web `0.1.1-staging.4` to cp2 in placement
+  `ae99e753-e16e-419d-b49a-52630c47865e`. The running image matched the retained
+  digest and HTTPS health returned 200. The placement had one web container and
+  no volumes. The initial removal review failed response validation. PR #783
+  corrected the Fleet `remove` action and spoke integration pin schemas and
+  validated both review responses against the exact saved staging plan. Both
+  Development runs passed, and the signed rollout verified `4523af170` on the
+  existing spoke with runner build `0.52914620880.1`.
+  The owner reviewed the same placement, one workload and its hostname, then
+  confirmed removal in Lifecycle. Platfolio recorded signed resource absence,
+  released the Fleet reservation and confirmed the HTTPS route was gone. The
+  spoke recorded one successful deploy and one successful removal, each with one
+  provider attempt. At 1:47 a.m. ET, cp2 had no containers, volumes, network or
+  placement directory for the test app. Its HTTPS health route returned 404.
+  The test app left the Portfolio, the paid receipt still showed **Ready to deploy**,
+  and the existing Starter Web and Shared Identity endpoints both returned 200.
+  Production checkout remained paused. Local tests also covered interrupted
+  cleanup, foreign disk attachments and removal of a managed PostgreSQL disk.
+  [Deployment rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52903765089/attempts/2) ·
+  [Verified deployment](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/a941b7d8-68a0-4658-a04c-a35485429da7) ·
+  [Contract correction](https://github.com/fractalsynapse/platfolio/pull/783) ·
+  [Verified corrective rollout](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52914620880-1) ·
+  [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/534f23b6-bf88-41d2-a299-c96790c8e132)
+- [x] **Recover the paid release with Hub access blocked.** At 8:43 p.m. ET on
+  December 30, cp3 cold-pulled the exact retained Starter Web image above from
+  Fleet's private registry using a 30-minute pull-only key issued for the paid
+  receipt. The Podman test started with an empty image store. The isolated unit
+  could reach neither the staging Hub API nor the Hub registry before or after
+  the pull and launch. An independent host probe confirmed both endpoints
+  answered. The new app process served `/` and `/healthz` with HTTP 200 and
+  reported no database. The test used a disposable runner runtime and verified
+  removal of the container, image store, auth files and isolation unit. The spoke
+  revoked the pull-only key. Platfolio removed the unused draft environment and
+  the temporary app disappeared from Portfolio. The original Starter Web and
+  Shared Identity remained listed. Production checkout remained paused.
+  [Paid receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-60ceb0eb8925bb8d3e) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/3ed925ff-4170-4d9e-b67c-853d96e98763)
+- [x] **Deny a new paid release after coverage expires.** On December 31 ET,
+  the owner published Starter Web `0.1.1-staging.6` from the existing verified
+  Fleet deployment. Coverage was required. The original order showed expired
+  coverage, and Fleet denied the acquisition of `release-2743375a45651080b9`.
+  The original paid `0.1.1-staging.4` receipt remained usable.
+  [Published successor](https://preview.platfolio.dev/marketplace/platform-2a9b2d0f1423a1d9585545626c2713401/releases/release-2743375a45651080b9)
+- [x] **Acquire and retain the successor under active coverage.** Fractal Synapse
+  restarted coverage on the existing revision 2 maintenance offer in the same
+  Stripe sandbox. Stripe showed one successful $1 payment
+  `pi_3Usm5xHPG9ftOCV30C91aOHP`, and Platfolio fulfilled order
+  `0456ae11-724b-46b9-871d-a0c9d6a79a83` using the existing `.4` receipt.
+  Fleet then issued a distinct `.6` receipt `acquisition-8a06da308e0098a33d`
+  without a second checkout. Fleet verified the successor recipe and image in
+  its private registry, then marked it **Ready to deploy** and **Available
+  offline**. Both versions use the verified Starter Web image digest above.
+  The successor's release digest is
+  `sha256:c0448f07f3c45084e93d1cb35b715329961f85521a4f49758c2e0bf7e957c5f3` and
+  its recipe digest is
+  `sha256:42691b094768cb58d80b205ceb23bbe904617fcef975358d790adaee288c5951`.
+  The owner stopped renewal, leaving coverage active through January 31 UTC.
+  Stripe invoice `in_1Usm5wHPG9ftOCV3XY371WDZ` identified the paid period. After
+  advancing its existing sandbox clock to January 31 at 00:38 UTC, Platfolio
+  showed renewal **Ended** and Fleet listed both exact receipts. The Hub was
+  still on December 31 and showed coverage through the same paid-through date.
+  The staging offer review rejected new checkout after the pause was restored.
+  [Hub order](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/orders/0456ae11-724b-46b9-871d-a0c9d6a79a83) ·
+  [Fleet receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-8a06da308e0098a33d) ·
+  [Registry verification](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/17b522b4-d20a-404a-9dba-40be220cc7ab)
+
+- [x] **Spend paid credits from the same budget.** On December 31 ET, Fleet
+  resumed private intake on the existing spoke and the staging Hub verified its
+  scoped publisher. The Fleet owner submitted an idea and the publisher opened
+  one reviewed staging proposal `060da795-6bf7-40f0-b590-5b75dc20e2ef` with a
+  public edition referencing issue #288. For the spending test, a Hub-verified
+  reporter connected through Fleet's widget for the approved Starter Web origin
+  and submitted a private question. The existing Stripe sandbox paid the exact
+  $1 invoice `in_1UsomzHPG9ftOCV3WivEeXZY` for the Fleet Feedback Sandbox team.
+  The December UTC budget showed 100 free plus two invoice-funded credits.
+  The team saved a 101-credit ballot, using the 100 free credits and one paid
+  unit. The Hub's support review showed one available credit for that same
+  team and month. Reserving it reduced the balance to zero with 101 still
+  allocated. Fleet displayed **Team credit boost** on the question. The
+  maintainer's substantive reply settled the one-credit reservation as
+  `support_used` at revision 1. The owner stopped renewal at the end of December
+  UTC and the staging offer review confirmed checkout was paused again.
+  Fleet uses a local Compose override for its staging support settings. A signed
+  workspace update can replace that API configuration. Preserve the original
+  signed deployment definition and recheck the publisher after a Fleet update.
+  [Staging proposal](https://preview.platfolio.dev/proposals/060da795-6bf7-40f0-b590-5b75dc20e2ef) ·
+  [Staging ballot](https://preview.platfolio.dev/dashboard/teams/fleet-feedback-sandbox/projects/platfolio/priorities) ·
+  [Sandbox invoice](https://dashboard.stripe.com/acct_1UhyvIHPG9ftOCV3/test/invoices/in_1UsomzHPG9ftOCV3WivEeXZY)
+- [x] **Late priority-credit payment.** A controlled Hub gateway test with
+  PostgreSQL first received a signed, paid sandbox fixture invoice at the exact
+  UTC cutoff. The original invoice read **Reconciliation required**, the new
+  month had zero paid credits and 100 free credits, and redelivery kept the same
+  result. The old quote was rejected and the invoice kept its original funding
+  dates. Separately, on December 31 ET, Platfolio Staging Commerce
+  opened the reviewed $0.50 invoice `in_1UsmL8HPG9ftOCV3PbUCZguE` for one
+  December credit. At January 1 00:02 UTC on the isolated Stripe test clock,
+  Stripe refused payment because the invoice was void. Provider read-back showed
+  zero paid and Platfolio showed **No credits granted**. Platfolio's invoice
+  message still requested payment.
+  [Gateway test](../apps/api/test/priority-subscription.test.ts) ·
+  [Staging invoice](https://preview.platfolio.dev/dashboard/teams/platfolio-staging-commerce/development?invoice=in_1UsmL8HPG9ftOCV3PbUCZguE)
+- [x] **Retain both versions after the coverage date passes.** The hosted
+  subscription ended and Fleet kept both receipts. Controlled Hub-clock checks
+  showed coverage active one millisecond before the paid-through time and
+  expired at the boundary, with the same order receipt. After expiry,
+  PostgreSQL returned both existing maintenance receipts and denied the next
+  unacquired release. The verified deployment pin remained unchanged through
+  checkout and renewal.
+  [Coverage clock test](../apps/api/test/monthly-coverage.test.ts) ·
+  [Acquisition and release-pin test](../packages/contracts/test/postgres-store.test.ts)
+- [ ] **Restore representative persisted data with the Hub unavailable.**
+  Existing `.4` recovery proved a cold start without the Hub. Starter Web has
+  no app data volume. This check needs an approved stateful release and a
+  retained restore point.
 
 ### Team priority credits acceptance
 

@@ -263,7 +263,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }
         return { ...selected, evidence: { ...selected?.evidence, r2: bucket } };
       };
-      async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget, plan: InfraPlan, review?: DeploymentReview) {
+      async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback' | 'remove', target: HostingTarget, plan: InfraPlan, review?: DeploymentReview) {
         return fleetApps?.execute(mode, target, plan, review);
       }
       const processing = customer && workerProcessing(context.store, id, customer.teamId, customer.workerKey);
@@ -442,6 +442,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const localIdentityReady = worker && identityProviderReadiness(contract, context, worker);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes, serverApp, checkFleetVault, dependencyCapabilities: context.deploymentDependencies,
+        reviewServerRemoval: (target, plan, previous) => fleetApps?.reviewRemoval(target, plan, previous) ?? Promise.resolve(undefined),
         ...(localIdentityReady ? { localIdentityReady } : {}),
         ...(appAccess ? { inviteFirstAdministrator: appAccess.inviteFirstAdministrator } : {}),
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),

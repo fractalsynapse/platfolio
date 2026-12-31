@@ -3877,6 +3877,7 @@ workflows:
       - getOperation
       - retryOperation
       - confirmRailwayAppProjectRemoval
+      - getDelegatedServerFleetRemovalCapacity
     tools:
       - platfolio_get_spoke
       - platfolio_list_service_bindings
@@ -3884,7 +3885,7 @@ workflows:
       - platfolio_plan_spoke_change
       - platfolio_plan_deployment
       - platfolio_apply_approved_change
-    acceptance: Provider inventory confirms targeted removal. Dependants, retained data, and interrupted work remain explicit.
+    acceptance: Provider inventory or the assigned Server Fleet runner confirms targeted removal. Dependants, retained data, and interrupted work remain explicit.
     handoffs:
       - dashboard-changes-remove-studio-sandbox-3e07d9b6
       - dashboard-changes-remove-studio-sandbox-confirm-000d304d
