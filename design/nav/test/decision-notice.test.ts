@@ -68,7 +68,7 @@ import {observeSetting,settingReceipt,settingNotices,settingDetails} from '../..
 
 test('configuration notifications preserve pins, enforce membership and never replace an existing editor',()=>{
   for (const key of Object.keys(settingNotices) as (keyof typeof settingNotices)[]) {
-    const w=world('app-variables',origin);
+    const w=world(key.startsWith('hosting-')?'app-choose':'app-variables',origin);
     const {record,slug,path}=settingDetails(key);
     const workbench=w.apps.find(a=>a.id==='product-engineering-workbench')!;
     const current=appConfiguration('variables',workbench,'staging');
@@ -91,5 +91,24 @@ test('configuration notifications preserve pins, enforce membership and never re
     assert.equal(w.writes.size,0);
     team.role='member';
     assert.equal(settingReceipt(w,key),undefined);
+  }
+});
+
+import {startApps} from '../../fixtures/operations/apps.ts';
+import {notifySource,sourceReceipt,sourceNotices} from '../../fixtures/operations/source-notice.ts';
+
+test('Add app invitations bind one published release or exact team receipt without acquiring a new one',()=>{
+  for (const key of Object.keys(sourceNotices) as (keyof typeof sourceNotices)[]) {
+    const w=world('app-choose',origin);
+    startApps(w);
+    const before=structuredClone(w.editions.receipts);
+    assert.equal(sourceReceipt(w,key),undefined);
+    assert.equal(notifySource(w,key),true);
+    assert.equal(notifySource(w,key),false);
+    assert.equal(sourceReceipt(w,key)?.path,sourceNotices[key].path);
+    assert.deepEqual(w.editions.receipts,before);
+    if (key==='field-published') w.editions.releases.splice(0);
+    else w.editions.receipts.splice(0);
+    assert.equal(sourceReceipt(w,key),undefined);
   }
 });

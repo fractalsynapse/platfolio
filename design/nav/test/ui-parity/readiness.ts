@@ -1,3 +1,4 @@
+import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
@@ -349,6 +350,25 @@ export function accepted(edge: Edge) {
         edge.action.control?.role==='link' && key==='web'?[303,303,200]:[303,200];
       if (!('standalone' in side) || !side.standalone || side.path!==catalog.screens[id]?.url ||
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
+    }
+  }
+  if (edge.action.composeDraft) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    const invalid=edge.action.composeDraft==='invalid';
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('steps' in side) || !('methods' in side) || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.steps,['app @content','Edit displayName','Edit repository','Edit tag','Edit composePath',
+            'Expand options','Edit slug',edge.action.composeDraft==='tag'?'Close options':'Edit hostingDefaultsPath',
+            ...(invalid?['Submit displayName']:[])]) ||
+          !isDeepStrictEqual(side.methods,invalid?['POST']:[]) ||
+          !isDeepStrictEqual(side.requests,invalid?[200]:[]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(x=>!x.startsWith('GET ')),invalid?['POST prepareApp 422 displayName,slug,source ']:[])) return false;
     }
   }
   if (edge.action.settingReview) {
@@ -741,17 +761,18 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
-  if (edge.action.decisionNotice || edge.action.ownerObservation || edge.action.settingNotice) {
+  if (edge.action.decisionNotice || edge.action.ownerObservation || edge.action.settingNotice || edge.action.sourceNotice) {
     const result=edge.result;
-    const event=(edge.action.decisionNotice??edge.action.ownerObservation??edge.action.settingNotice)!;
+    const event=(edge.action.decisionNotice??edge.action.ownerObservation??edge.action.settingNotice??edge.action.sourceNotice)!;
+    const publication=edge.action.sourceNotice && sourceNotices[edge.action.sourceNotice];
     const setting=edge.action.settingNotice && settingDetails(edge.action.settingNotice);
     const observation=edge.action.ownerObservation && observationDetails(edge.action.ownerObservation);
     const id=edge.action.destination;
     const proof=result?.destinationAudit;
     if (!result || !edge.contracts || !('visited' in result) || !result.visited ||
         result.visited.length!==2 || result.visited[1]!=='decision:'+event ||
-        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice)===event && a.destination===id) ||
-        catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??event) ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice??a.sourceNotice)===event && a.destination===id) ||
+        catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
     if (observation?.protectedRelay) {
@@ -768,10 +789,17 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=setting?'GET getConfiguration 200  ':observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const operation=publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?'GET getConfiguration 200  ':observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
+      if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
+          !('prepared' in side) || !isDeepStrictEqual(side.prepared,{
+            'app-acquire':[],
+            'app-paid':['app @content','Edit displayName','Edit slug'],
+            'app-starter':['app @content','Edit displayName','Edit repository','Edit slug'],
+            'app-organization':['app @content','Edit displayName','Edit repositoryName','Expand options','Edit slug','Close options'],
+          }[publication.scenario]))) return false;
       if (setting && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
-        read=>trace.filter(line=>line===read).length!==2)) return false;
+        read=>trace.filter(line=>line===read).length!==(setting.source==='app-choose'?1:2))) return false;
       if (observation) {
         const expected=observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;
         if (trace.filter(line=>line===operation).length!==expected) return false;

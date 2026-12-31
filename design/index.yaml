@@ -22119,6 +22119,46 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Prepare an existing repository for the starter
+        destination: dashboard-teams-product-engineering-apps-new-starter-e0391fbd
+        kind: open
+        sourceNotice: starter-existing
+        control: {role: link, name: "Prepare an existing repository for the starter"}
+      - label: Choose a repository for the acquired starter
+        destination: starter-organization-repository
+        kind: open
+        sourceNotice: starter-repository
+        control: {role: link, name: "Choose a repository for the acquired starter"}
+      - label: Prepare the purchased Field Notes app
+        destination: dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
+        kind: open
+        sourceNotice: field-purchased
+        control: {role: link, name: "Prepare the purchased Field Notes app"}
+      - label: Inspect the published Field Notes release
+        destination: dashboard-teams-product-engineering-apps-new-market-d77fa156
+        kind: open
+        sourceNotice: field-published
+        control: {role: link, name: "Inspect the published Field Notes release"}
+      - label: Review the Field Notes deployment target
+        destination: dashboard-teams-product-engineering-apps-new-configure-market-532e33b4
+        kind: open
+        settingNotice: hosting-target
+        control: {role: link, name: "Review the Field Notes deployment target"}
+      - label: Inspect lost Railway access for Studio Web
+        destination: dashboard-teams-product-engineering-apps-new-hosting-57327853
+        kind: open
+        settingNotice: hosting-expired
+        control: {role: link, name: "Inspect lost Railway access for Studio Web"}
+      - label: Inspect the unsupported database service
+        destination: dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
+        kind: open
+        settingNotice: hosting-blocked
+        control: {role: link, name: "Inspect the unsupported database service"}
+      - label: Resolve the missing Studio Web database mapping
+        destination: dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
+        kind: open
+        settingNotice: hosting-missing
+        control: {role: link, name: "Resolve the missing Studio Web database mapping"}
       - label: "Inspect plan · Field Notes · Production · review"
         destination: dashboard-changes-deploy-field-notes-23a8e93c
         kind: open
@@ -22179,6 +22219,21 @@ screens:
     evidence:
       - "Select a GitHub repository and Compose file. Confirm the application, deployment source and target environment."
     actions:
+      - label: Choose the Starter Web tag
+        destination: dashboard-teams-fractalsynapse-apps-new-compose-to-release-33051856
+        kind: open
+        composeDraft: tag
+        control: {role: button, name: "Inspect Compose"}
+      - label: Select the hosting file for this tag
+        destination: dashboard-teams-fractalsynapse-apps-new-hosting-defaults-71483fb8
+        kind: open
+        composeDraft: detected
+        control: {role: button, name: "Inspect Compose"}
+      - label: Inspect an invalid hosting file
+        destination: dashboard-teams-fractalsynapse-apps-new-hosting-defaults-invalid-3ca899a7
+        kind: submit
+        composeDraft: invalid
+        control: {role: button, name: "Inspect Compose"}
       - label: "Choose a source"
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open

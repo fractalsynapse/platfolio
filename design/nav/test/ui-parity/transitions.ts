@@ -829,8 +829,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
-  if (action.decisionNotice || action.ownerObservation || action.settingNotice) {
-    const event=(action.decisionNotice??action.ownerObservation??action.settingNotice)!;
+  if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.sourceNotice) {
+    const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.sourceNotice)!;
     const record=world && activityReceipt(world,event);
     if (!record || !world || world.writes.size) throw Error('Missing independent decision');
     const {label,path,scope,subject,reference,summary,digest}=record;
@@ -850,6 +850,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         page.url()!==base+path || await page.locator('[data-preview-error]').count() ||
         activityReceipt(world,event)?.digest!==digest || world.writes.size)
       throw Error('Invalid decision arrival '+event+' '+response?.status());
+    const prepared:string[]=[];
+    if (action.sourceNotice && action.sourceNotice!=='field-published') {
+      const {follow:prepare}=await import('./reach.ts');
+      await prepare(page,catalog.screens[action.destination]!,prepared,async()=>{throw Error('Unexpected ballot')});
+      if (!prepared.includes('Edit displayName') || page.url()!==base+path || world.writes.size)
+        throw Error('Expected unsaved source draft '+prepared);
+    }
     const checks:string[]=[];
     if (/^job-export-workbench-staging-(destination-checklist|cutover-checklist|destination-checks-complete)$/.test(event)) {
       const form=page.locator('#handover-verification');
@@ -875,7 +882,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       });
     }
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
-      methods:[message.request().method(),response.request().method()],decision:{digest,reference,scope,checks}};
+      methods:[message.request().method(),response.request().method()],prepared,decision:{digest,reference,scope,checks}};
   }
   if (action.agentNotice) {
     const {label,path,source}=notices[action.agentNotice];
@@ -1286,6 +1293,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.composeDraft) {
+    const {follow:prepare}=await import('./reach.ts');
+    const target=catalog.screens[action.destination]!;
+    const steps:string[]=[];
+    const path=target.url!;
+    const invalid=action.composeDraft==='invalid';
+    const form=control.locator('xpath=ancestor::form');
+    if (page.url()!==before.origin+prefix+path || await form.locator('input[name=displayName]').inputValue()!=='')
+      throw Error('Expected an empty GitHub import');
+    await prepare(page,target,steps,async()=>{throw Error('Unexpected ballot')});
+    if (page.url()!==before.href || !steps.includes('Edit tag') || steps.includes('Submit displayName')!==invalid ||
+        (!invalid && methods.length) || (invalid && (methods.join()!=='POST' ||
+          !await page.getByText('The hosting file refers to a missing service.',{exact:true}).isVisible())))
+      throw Error('Wrong Compose draft '+JSON.stringify([steps,requests,methods,page.url()]));
+    return {status:'ambiguous destination',methods,requests,path,steps};
+  }
   if (action.settingReview) {
     const label=action.settingReview==='label';
     const path=catalog.screens[action.destination]!.url!;
@@ -3719,7 +3742,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingReview || action.settingStep || action.exactLink || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation) {
@@ -4263,7 +4286,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

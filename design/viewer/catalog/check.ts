@@ -1,3 +1,4 @@
+import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../fixtures/operations/owner-observation.ts';
 import {details as decisionNoticeDetails} from '../../fixtures/operations/decision-notice.ts';
@@ -1600,6 +1601,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
     }
+    if (action.composeDraft!==undefined) {
+      assert.equal(s.scenario,'app-github');
+      assert.ok(['tag','detected','invalid'].includes(action.composeDraft));
+      const target=screens[action.destination]!;
+      assert.equal(target.scenario,'app-'+action.composeDraft);
+      assert.equal(target.url,s.url);
+      assert.deepEqual(action.control,{role:'button',name:'Inspect Compose'});
+      assert.equal(action.kind,action.composeDraft==='invalid'?'submit':'open');
+    }
     if (action.settingReview!==undefined) {
       const label=action.settingReview==='label';
       assert.ok(label || action.settingReview==='registration');
@@ -1723,9 +1733,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(screens[action.destination]?.scenario,scenario);
     }
+    if (action.sourceNotice!==undefined) {
+      const {label,path,scenario}=sourceNotices[action.sourceNotice];
+      assert.equal(s.scenario,'app-choose');
+      assert.equal(screens[action.destination]?.scenario,scenario);
+      assert.equal(screens[action.destination]?.url,path);
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,label);
+      assert.deepEqual(action.control,{role:'link',name:label});
+      assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','sourceNotice']);
+    }
     if (action.settingNotice!==undefined) {
       const {label,path,scenario}=settingDetails(action.settingNotice);
-      assert.equal(s.scenario,'app-variables');
+      assert.equal(s.scenario,settingDetails(action.settingNotice).source);
       assert.equal(screens[action.destination]?.scenario,scenario);
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(action.kind,'open');

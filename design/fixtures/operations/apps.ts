@@ -46,7 +46,7 @@ export function appConfiguration(mode:string,app:Model['App'],environment:string
 }
 export function appRecords(scenario:string) {
   const mode=scenario.slice(4);
-  return {mode,notice:undefined as import('./configuration-notice.ts').SettingNotice|undefined,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
+  return {mode,sourceMail:undefined as string|undefined,notice:undefined as import('./configuration-notice.ts').SettingNotice|undefined,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
 }
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;

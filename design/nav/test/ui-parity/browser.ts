@@ -644,7 +644,7 @@ async function runCase(
             const message=receiptNotice(run.state,action.receiptEvent,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
-          const activity=action?.decisionNotice??action?.ownerObservation??action?.settingNotice;
+          const activity=action?.decisionNotice??action?.ownerObservation??action?.settingNotice??action?.sourceNotice;
           if (activity && ctx===live && url.href===origin+'/fixtures/team-activity?event='+activity &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=decisionMail(run.state,activity,'');
@@ -1244,8 +1244,8 @@ async function runCase(
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
       }
-      if (action.decisionNotice || action.ownerObservation || action.settingNotice) {
-        const event=(action.decisionNotice??action.ownerObservation??action.settingNotice)!;
+      if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.sourceNotice) {
+        const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.sourceNotice)!;
         const response=await fetch(design+prefix+'/events/team-activity',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveActivity(run.state,event)) throw Error('Invalid team activity '+event+' '+response.status);
         anonymousChecks.push(id,'decision:'+event);
