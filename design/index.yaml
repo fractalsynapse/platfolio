@@ -4711,6 +4711,9 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-sales-04692dee
       - dashboard-teams-fractalsynapse-seller-sales-pf-1042-af4e7cf8
       - dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797
+      - dashboard-changes-refund-pf-1048-39a8db45
+      - dashboard-operations-refund-pf-1048-dc0b23ba
+      - dashboard-operations-refund-pf-1048-fee-pending-999d3fcf
       - dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be
       - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
       - dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a
@@ -4863,6 +4866,9 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-sales-04692dee
       - dashboard-teams-fractalsynapse-seller-sales-pf-1042-af4e7cf8
       - dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797
+      - dashboard-changes-refund-pf-1048-39a8db45
+      - dashboard-operations-refund-pf-1048-dc0b23ba
+      - dashboard-operations-refund-pf-1048-fee-pending-999d3fcf
       - dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
@@ -13658,6 +13664,11 @@ screens:
       - "Field Notes · Order PF-1048 · review seller refund"
       - "Stripe confirmed the customer refund. The marketplace fee is still pending."
     actions:
+      - label: Inspect PF-1048 after the fee reversal
+        destination: dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be
+        kind: open
+        feeSettlement: true
+        control: {role: link, name: Seller and offers}
       - label: "View plan"
         destination: dashboard-changes-refund-pf-1048-39a8db45
         kind: open

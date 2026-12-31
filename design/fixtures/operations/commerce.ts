@@ -69,13 +69,13 @@ export function refundEvent(w:World,event:string) {
   const received=decisionScenarios['job-refund-pf-1048-fee-pending'].note;
   const expected=job.blockers[0]!.message;
   if (event==='customer-refunded' && expected===decisionScenarios['job-refund-pf-1048'].note && rows.length===2) {
-    entries.unshift({...sale,id:'refund-pf-1048',kind:'refund'});
+    entries.push({...sale,id:'refund-pf-1048',kind:'refund'});
     recordDecision(change,change.decision,'uncertain',received);
     return true;
   }
   if (event!=='fee-reversed' || expected!==received || rows.length!==3 ||
       !rows.some(s=>s.kind==='refund' && s.state==='paid' && s.amount.currency==='usd' && s.amount.amountMinor===100)) return false;
-  entries.unshift({...fee,id:'returned-pf-1048',state:'reversed'});
+  entries.push({...fee,id:'returned-pf-1048',state:'reversed'});
   w.commerce.pending=undefined;
   recordDecision(change,change.decision,'succeeded');
   return true;

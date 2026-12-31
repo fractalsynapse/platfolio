@@ -46,7 +46,7 @@ import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
 import { scenarios } from '../../fixtures/scenarios/index.ts';
-import { catalog, contract, order, readDesign } from './index.ts';
+import { catalog, contract, order, readDesign, type Screen } from './index.ts';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const web = resolve(root,'apps/web/src/pages');
@@ -576,6 +576,11 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.url,'/dashboard/operations/provider-'+task);
       assert.equal(screens[action.destination]?.url,s.url);
       assert.equal(action.kind,'open');
+    }
+    if (action.feeSettlement!==undefined) {
+      assert.equal(s.scenario,'job-refund-pf-1048-fee-pending');
+      assert.deepEqual(action,{kind:'open',label:'Inspect PF-1048 after the fee reversal',feeSettlement:true,
+        control:{role:'link',name:'Seller and offers'},destination:'dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be'});
     }
     if (action.refundObservation!==undefined) {
       assert.equal(action.refundObservation,'customer-refunded');
@@ -1846,73 +1851,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,kind==='invitation'?'submit':'open');
       assert.equal(action.label,workbenchEntries[kind].label);
     }
-    if (action.providerNotice!==undefined) {
-      const {label,path}=providerDetails(action.providerNotice);
-      assert.equal(s.scenario,providerNotices[action.providerNotice]);
-      assert.equal(screens[action.destination]?.scenario,action.providerNotice);
-      assert.equal(screens[action.destination]?.url,path);
-      assert.deepEqual(action,{label,kind:'open',destination:action.destination,providerNotice:action.providerNotice,control:{role:'link',name:label}});
-    }
-    if (action.sellerNotice!==undefined) {
-      const [from,to,label]=sellerEvents[action.sellerNotice];
-      assert.equal(s.scenario,from);
-      assert.equal(s.url,action.sellerNotice==='seller-pricing'?'/dashboard/teams/fractalsynapse':sellerPath);
-      assert.equal(screens[action.destination]?.scenario,to);
-      assert.equal(screens[action.destination]?.url,statementPath(action.sellerNotice));
-      assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)));
-      assert.deepEqual(action,{label,kind:'open',destination:action.destination,sellerNotice:action.sellerNotice,control:{role:'link',name:label}});
-    }
-    if (action.sourceNotice!==undefined) {
-      const {label,path,scenario}=sourceNotices[action.sourceNotice];
-      assert.equal(s.scenario,'app-choose');
-      assert.equal(screens[action.destination]?.scenario,scenario);
-      assert.equal(screens[action.destination]?.url,path);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-      assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','sourceNotice']);
-    }
-    if (action.settingNotice!==undefined) {
-      const {label,path,scenario}=settingDetails(action.settingNotice);
-      assert.equal(s.scenario,settingDetails(action.settingNotice).source);
-      assert.equal(screens[action.destination]?.scenario,scenario);
-      assert.equal(screens[action.destination]?.url,path);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-      assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','settingNotice']);
-    }
-    if (action.ownerObservation!==undefined) {
-      const {label,path,scenario,source}=observationDetails(action.ownerObservation);
-      assert.equal(s.scenario,source);
-      const target=screens[action.destination]!;
-      assert.equal(target.scenario,scenario);
-      assert.equal(target.url,path);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-      assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','ownerObservation']);
-    }
-    if (action.decisionNotice!==undefined) {
-      const {label,path,job}=decisionNoticeDetails(action.decisionNotice);
-      const target=screens[action.destination]!;
-      assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)),id);
-      assert.equal(target.scenario,action.decisionNotice);
-      assert.equal(target.page,job?'operation':'review-plan');
-      assert.equal(target.url,path);
-      assert.equal(action.label,label);
-      assert.equal(action.kind,'open');
-      assert.deepEqual(action.control,{role:'link',name:label});
-    }
-    if (action.agentNotice!==undefined) {
-      const {source,label,path,scenario}=agentNotices[action.agentNotice];
-      assert.equal(id,source);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-      assert.equal(screens[action.destination]?.url,path);
-      assert.equal(screens[action.destination]?.scenario,scenario);
-    }
+    checkNotifications(id,s,action);
     if (action.recoveryAlert) {
       const [label,path,scenario]=recoveryAlerts[action.recoveryAlert];
       assert.equal(id,alertSource(action.recoveryAlert));
@@ -2026,3 +1965,73 @@ writeFileSync(output+'/comparisons.md',comparisons.join('\n'));
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
 writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,byOperation,byTool,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
+
+function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.providerNotice!==undefined) {
+    const {label,path}=providerDetails(action.providerNotice);
+    assert.equal(s.scenario,providerNotices[action.providerNotice]);
+    assert.equal(screens[action.destination]?.scenario,action.providerNotice);
+    assert.equal(screens[action.destination]?.url,path);
+    assert.deepEqual(action,{label,kind:'open',destination:action.destination,providerNotice:action.providerNotice,control:{role:'link',name:label}});
+  }
+  if (action.sellerNotice!==undefined) {
+    const [from,to,label]=sellerEvents[action.sellerNotice];
+    assert.equal(s.scenario,from);
+    assert.equal(s.url,action.sellerNotice==='seller-pricing'?'/dashboard/teams/fractalsynapse':sellerPath);
+    assert.equal(screens[action.destination]?.scenario,to);
+    assert.equal(screens[action.destination]?.url,statementPath(action.sellerNotice));
+    assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)));
+    assert.deepEqual(action,{label,kind:'open',destination:action.destination,sellerNotice:action.sellerNotice,control:{role:'link',name:label}});
+  }
+  if (action.sourceNotice!==undefined) {
+    const {label,path,scenario}=sourceNotices[action.sourceNotice];
+    assert.equal(s.scenario,'app-choose');
+    assert.equal(screens[action.destination]?.scenario,scenario);
+    assert.equal(screens[action.destination]?.url,path);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+    assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','sourceNotice']);
+  }
+  if (action.settingNotice!==undefined) {
+    const {label,path,scenario}=settingDetails(action.settingNotice);
+    assert.equal(s.scenario,settingDetails(action.settingNotice).source);
+    assert.equal(screens[action.destination]?.scenario,scenario);
+    assert.equal(screens[action.destination]?.url,path);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+    assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','settingNotice']);
+  }
+  if (action.ownerObservation!==undefined) {
+    const {label,path,scenario,source}=observationDetails(action.ownerObservation);
+    assert.equal(s.scenario,source);
+    const target=screens[action.destination]!;
+    assert.equal(target.scenario,scenario);
+    assert.equal(target.url,path);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+    assert.deepEqual(Object.keys(action).sort(),['control','destination','kind','label','ownerObservation']);
+  }
+  if (action.decisionNotice!==undefined) {
+    const {label,path,job}=decisionNoticeDetails(action.decisionNotice);
+    const target=screens[action.destination]!;
+    assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)),id);
+    assert.equal(target.scenario,action.decisionNotice);
+    assert.equal(target.page,job?'operation':'review-plan');
+    assert.equal(target.url,path);
+    assert.equal(action.label,label);
+    assert.equal(action.kind,'open');
+    assert.deepEqual(action.control,{role:'link',name:label});
+  }
+  if (action.agentNotice!==undefined) {
+    const {source,label,path,scenario}=agentNotices[action.agentNotice];
+    assert.equal(id,source);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+    assert.equal(screens[action.destination]?.url,path);
+    assert.equal(screens[action.destination]?.scenario,scenario);
+  }
+}

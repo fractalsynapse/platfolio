@@ -194,6 +194,22 @@ export function accepted(edge: Edge) {
             [...reads,...reads])) return false;
     }
   }
+  if (edge.action.feeSettlement) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
+        proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        !isDeepStrictEqual(proof.matches,['dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be']) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,
+          ['dashboard-operations-refund-pf-1048-fee-pending-999d3fcf','pf-1048:fee-reversed'])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('methods' in trip) || !isDeepStrictEqual(trip.methods,['GET','GET']) ||
+          !isDeepStrictEqual(trip.requests,[200,200]) || trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getOperation|listSellerSettlements) /.test(t)),
+            ['GET getOperation 202  ','GET getOperation 202  ','GET listSellerSettlements 200  '])) return false;
+    }
+  }
   if (edge.action.refundObservation) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||

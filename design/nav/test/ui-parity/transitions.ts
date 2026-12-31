@@ -371,6 +371,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong application receipt '+task);
     return {status:'resource observed',path,requests:[200],methods:['GET']};
   }
+  if (action.feeSettlement) {
+    const main=page.locator('main');
+    const before=page.url();
+    const path='/dashboard/teams/fractalsynapse/seller';
+    if (!await main.getByText(decisionScenarios['job-refund-pf-1048-fee-pending'].note,{exact:true}).isVisible() ||
+        world?.change?.operation?.state!=='succeeded' || world.commerce.pending ||
+        world.commerce.settlements.filter(row=>row.orderId==='pf-1048' && row.kind==='fee' &&
+          row.amount.currency==='usd' && row.amount.amountMinor===10 && row.state==='reversed').length!==1)
+      throw Error('Missing PF-1048 reversal');
+    const check=await page.reload({waitUntil:'load',timeout:5000});
+    if (page.url()!==before ||
+        (await main.locator('.title-status .status-chip').innerText()).trim()!=='Verified' ||
+        (await main.innerText()).includes('still pending')) throw Error('Fee reversal has not been verified');
+    const [seller]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      main.getByRole('link',{name:'Seller and offers',exact:true}).click({timeout:3000})]);
+    if (!check || !seller || [check,seller].some(r=>r.status()!==200 || r.request().method()!=='GET' || r.request().redirectedFrom()) ||
+        page.url()!==new URL(before).origin+prefix+path ||
+        await main.locator('li').filter({hasText:'Refund · Paid · $1.00'}).count()!==1 ||
+        await main.locator('li').filter({hasText:'Fee · Reversed · $0.10'}).count()!==1)
+      throw Error('Wrong seller refund ledger');
+    return {status:'ambiguous destination',path,requests:[check.status(),seller.status()],methods:['GET','GET']};
+  }
   if (action.refundObservation) {
     const before=page.url();
     const main=page.locator('main');
@@ -3917,7 +3939,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4462,7 +4484,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

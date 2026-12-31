@@ -1249,6 +1249,14 @@ async function runCase(
         if (response.status!==204 || !observeResource(run.state,task)) throw Error('Wrong resource evidence '+task+' '+response.status);
         anonymousChecks.push(id,'observed:'+task);
       }
+      if (action.feeSettlement) {
+        const {refundEvent}=await import('../../../fixtures/operations/commerce.ts');
+        const response=await fetch(design+prefix+'/events/refund',{
+          method:'POST',headers:{origin:design},body:'fee-reversed',
+        });
+        if (response.status!==204 || !refundEvent(run.state,'fee-reversed')) throw Error('Fee reversal was rejected');
+        anonymousChecks.push(id,'pf-1048:fee-reversed');
+      }
       if (action.refundObservation) {
         const response=await fetch(design+prefix+'/events/refund',{
           method:'POST',headers:{origin:design},body:action.refundObservation,
