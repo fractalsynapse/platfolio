@@ -5,7 +5,9 @@ import type {World} from '../entities/world.ts';
 import {registryMail,registryMessage} from './registry-mail.ts';
 import {listingMail,listingMessage} from './listing-mail.ts';
 
+import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...reviewerMail,
   ...integrationMail,
   ...connectionMail,
   preferences:{scenario:'spoke',path:'/dashboard/account/notifications',destination:'dashboard-account-notifications-a46cbb3f',
@@ -13,6 +15,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (reviewerNotice(event)) return reviewerMessage(source,target,event,origin);
   if (connectionNotice(event)) return connectionMessage(source,target,event,origin);
   if (packageNotice(event)) return integrationMessage(source,target,event,origin);
   if (event==='preferences') {

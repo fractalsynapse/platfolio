@@ -1,3 +1,4 @@
+import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope,connectionSource,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
@@ -1184,13 +1185,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1203,7 +1204,23 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
           !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())))
       throw Error('Wrong Studio history '+page.url());
-    if (connectionNotice(kind)) {
+    if (reviewerNotice(kind)) {
+      const {artifact,id}=reviewerMail[kind];
+      if (kind==='review-queue') {
+        const records=page.locator('main .integration-submissions > li');
+        if (await records.count()!==1 || !await records.getByRole('link',{name:artifact,exact:true}).isVisible())
+          throw Error('Unexpected package in pending queue');
+      } else {
+        const item=world.editions.submissions.find(s=>s.id===id)!;
+        const reason=page.locator('main textarea[name=reason]');
+        if (await page.locator('#integration-submission').innerText()!==artifact || await reason.inputValue() ||
+            await page.locator('input[name=expectedStatus]').inputValue()!=='in_review' ||
+            await page.locator('input[name=expectedDigest]').inputValue()!==item.bundleDigest)
+          throw Error('Wrong official submission');
+        await reason.fill('The release matches the declared capabilities and verified digest.');
+        await reason.blur();
+      }
+    } else if (connectionNotice(kind)) {
       const {hub}=connectionScope(kind);
       if (kind==='access-enable' || kind==='access-overview') {
         const issue=await connections(page,world,path,hub?'hub':'spoke');

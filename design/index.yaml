@@ -11734,6 +11734,16 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Review the staged GitHub integration before publication
+        destination: dashboard-administration-integration-reviews-store-official-review-0f2333f8
+        kind: open
+        studioMail: review-official
+        control: {role: link, name: Review the staged GitHub integration before publication}
+      - label: Review the pending community package queue
+        destination: dashboard-administration-integration-reviews-store-pending-2462571f
+        kind: open
+        studioMail: review-queue
+        control: {role: link, name: Review the pending community package queue}
       - label: Open the free Northstar Studio owner ballot
         kind: open
         ballotMail: north

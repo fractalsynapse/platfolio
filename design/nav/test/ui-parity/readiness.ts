@@ -1,3 +1,4 @@
+import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
@@ -1242,6 +1243,14 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (reviewerNotice(kind)) {
+        const list='GET listIntegrationReviews 200  limit';
+        const get='GET getIntegrationReview 200  ';
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>t.includes('IntegrationReview')),[kind==='review-queue'?list:get,list])) return false;
+        continue;
+      }
       if (connectionNotice(kind)) {
         const overview=['GET listConnections 200  limit','GET listServerFabrics 200  limit'];
         const credential=kind==='access-mismatch' || kind==='access-token';

@@ -26,3 +26,18 @@ test('a review observation cannot publish another release or repeat a completed 
   assert.equal(receiveReview(queue,'history-synced'),false);
   assert.deepEqual(queue.editions.submissions,records);
 });
+
+import {reviewerMessage} from '../../../fixtures/runtime/reviewer-mail.ts';
+test('review notices require a distinct pending submission and an authorized hub session',()=>{
+  const origin='http://127.0.0.1:4328';
+  const source=world('hub',origin);
+  for (const key of ['review-queue','review-official'] as const) {
+    const target=world(key==='review-queue'?'edition-review-queue':'edition-review-official',origin);
+    assert.equal(reviewerMessage(source,target,key,origin).status,200);
+    assert.equal(reviewerMessage(world('spoke',origin),target,key,origin).status,409);
+    assert.equal(reviewerMessage(source,target,key==='review-queue'?'review-official':'review-queue',origin).status,409);
+    target.editions.submissions.find(s=>s.id===(key==='review-queue'?'pending':'official'))!.bundleDigest+='changed';
+    assert.equal(reviewerMessage(source,target,key,origin).status,409);
+    assert.equal(target.writes.size,0);
+  }
+});
