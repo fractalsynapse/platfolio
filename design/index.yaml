@@ -10598,6 +10598,10 @@ screens:
         destination: dashboard-operations-resume-workbench-staging-96af84af
         kind: submit
         expectedHeading: "Verifying the saved deployment"
+      - label: Check the pending resume after Shared Identity becomes unavailable
+        kind: open
+        destination: dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746
+        resumeObservation: identity-down
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/review-retained/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/review-retained/compact-light.webp
@@ -13648,6 +13652,10 @@ screens:
         watchLifecycle: verifying
         observeThrough: succeeded
         expectedHeading: "Resume verified"
+      - label: Inspect the failed application sign-in check
+        kind: open
+        destination: dashboard-operations-resume-workbench-staging-verify-sign-in-5aa4fd3a
+        resumeObservation: sign-in-failed
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/compact-light.webp

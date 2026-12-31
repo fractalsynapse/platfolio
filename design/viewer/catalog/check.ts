@@ -1624,6 +1624,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.url,'/dashboard/notifications?view=unread&event=release_published');
       assert.deepEqual(action.control,{role:'link',name:'Unread',navigation:'Read status'});
     }
+    if (action.resumeObservation!==undefined) {
+      const blocked=action.resumeObservation==='identity-down';
+      assert.ok(blocked || action.resumeObservation==='sign-in-failed');
+      assert.equal(s.scenario,blocked?'resume-workloads':'resume-verifying');
+      assert.equal(screens[action.destination]?.scenario,blocked?'resume-blocked':'resume-sign-in');
+      assert.equal(s.url,'/dashboard/'+(blocked?'changes':'operations')+'/resume-workbench-staging');
+      assert.equal(screens[action.destination]?.url,s.url);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(Object.keys(action).sort(),['destination','kind','label','resumeObservation']);
+    }
     if (action.receiptCopy!==undefined) {
       const [from,to]=transfers[action.receiptCopy];
       assert.equal(s.url,receiptPath(action.receiptCopy));

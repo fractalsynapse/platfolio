@@ -16,7 +16,7 @@ import {observeTeam,reissueInvitation} from '../../fixtures/operations/team-even
 import {observeService} from '../../fixtures/managed/events.ts';
 import { revokeMembership } from '../../fixtures/entities/world.ts';
 import { observeReview } from '../../fixtures/operations/decisions.ts';
-import { progressObservation } from '../../fixtures/operations/lifecycle.ts';
+import { progressObservation,observeResume,type ResumeObservation } from '../../fixtures/operations/lifecycle.ts';
 import { workbenchHealth } from '../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../fixtures/operations/publication-event.ts';
 import { startManaged } from '../../fixtures/managed/install.ts';
@@ -191,6 +191,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.dock='feedback';
     return new Response(null,{status:204});
+  }
+  if (path==='/events/resume' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==w || run.destination)
+      return new Response(null,{status:403});
+    const event=await ctx.request.text() as ResumeObservation;
+    if (!screen.actions?.some(a=>a.resumeObservation===event)) return new Response(null,{status:400});
+    return new Response(null,{status:observeResume(w,event)?204:409});
   }
   if (path === '/events/review' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

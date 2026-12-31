@@ -265,3 +265,29 @@ export function promotionObservation(change:Change|undefined, event:string) {
   tick(change,job.id);
   return change.operation?.state===event;
 }
+
+export type ResumeObservation='identity-down'|'sign-in-failed';
+export function observeResume(w:import('../entities/world.ts').World,event:ResumeObservation) {
+  const c=w.change;
+  const pin=workbenchPin();
+  const matches=(p?:Model['Pin'])=>p?.kind==='release' && p.releaseId===pin.releaseId &&
+    p.digest===pin.digest && p.recipeDigest===pin.recipeDigest;
+  if (!c || c.plan.id!=='resume-workbench-staging' || c.plan.action!=='resume' || c.plan.blockers.length ||
+      c.plan.scope.teamId!=='product-engineering' || c.plan.scope.appId!=='product-engineering-workbench' ||
+      c.plan.scope.environment!=='staging' || c.plan.scope.installationId!=='studio' ||
+      w.session.installationId!==w.installation.id || w.installation.id!=='studio' ||
+      !w.teams.some(t=>t.id===c.plan.scope.teamId && t.role==='owner') ||
+      !matches(c.plan.expected) || !matches(c.plan.proposed) || !matches(c.environment.applied) ||
+      !c.plan.changes.includes('PostgreSQL · workbench-staging')) return false;
+  if (event==='identity-down') {
+    if (w.scenario!=='resume-workloads' || c.operation || c.approval || c.environment.state!=='stopped') return false;
+    c.plan.blockers.push({code:'precondition_failed',message:identityBlocker});
+    return true;
+  }
+  if (event!=='sign-in-failed' || w.scenario!=='resume-verifying' ||
+      c.approval?.digest!==c.plan.digest || c.approval.planId!==c.plan.id ||
+      c.operation?.id!==c.plan.id || c.operation.planId!==c.plan.id || c.operation.state!=='verifying' ||
+      c.operation.blockers.length || !matches(c.operation.before)) return false;
+  transition(c,'failed');
+  return true;
+}

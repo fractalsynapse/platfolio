@@ -457,6 +457,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         previous!==JSON.stringify(grant())) throw Error('Replacement modified the prior grant');
     return {status:'replacement reopened',path:path+'?replace=1',requests};
   }
+  if (action.resumeObservation) {
+    const blocked=action.resumeObservation==='identity-down';
+    const path='/dashboard/'+(blocked?'changes':'operations')+'/resume-workbench-staging';
+    const address=page.url();
+    const button=page.getByRole('button',{name:blocked?'Resume saved deployment':'Retry lifecycle check',exact:true});
+    if (address!==new URL(address).origin+prefix+path || await button.isVisible()!==blocked)
+      throw Error('Unexpected initial resume controls');
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==address ||
+        (await button.isVisible() && await button.isEnabled())===blocked ||
+        await page.locator('[data-preview-error]').count()) throw Error('Wrong resume blocker');
+    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
+  }
   if (action.reviewObservation) {
     const address=page.url();
     const url=new URL(address);
@@ -3411,7 +3424,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -3922,7 +3935,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

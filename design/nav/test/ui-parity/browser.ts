@@ -14,7 +14,7 @@ import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { advanceCheckpoint, refreshStoppedSummary } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
-import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
+import { tick, observeResume, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
 import {openApproved,projectEntry,projectPath,sessionResponse,verifyProject} from './approved-origin.ts';
 import {openFunding,pendingFunding,creditPath} from './funding.ts';
 import {linkFunding} from '../../../fixtures/operations/credits.ts';
@@ -1100,6 +1100,12 @@ async function runCase(
       if (action.setupChoice==='outage') {
         const response=await fetch(design+prefix+'/events/enrollment-outage',{method:'POST',headers:{origin:design}});
         if (response.status!==204 || !failNextEnrollment(run.state)) throw Error('Invalid marketplace enrollment outage');
+      }
+      if (action.resumeObservation) {
+        const event=action.resumeObservation;
+        const response=await fetch(design+prefix+'/events/resume',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !observeResume(run.state,event)) throw Error('Unexpected resume observation');
+        anonymousChecks.push(id,'resume:'+event);
       }
       if (action.reviewObservation) {
         const event=action.reviewObservation;
