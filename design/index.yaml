@@ -7947,6 +7947,11 @@ screens:
     evidence:
       - "Backup check failed and last point retained. Check the installation and the permission required for the next step."
     actions:
+      - label: Edit backup policy
+        destination: dashboard-administration-recovery-policy-74185e0c
+        kind: open
+        exactLink: true
+        control: {role: link, name: Edit backup policy}
       - label: "Backup and recovery"
         backupReturn: true
         destination: dashboard-administration-recovery-backup-overdue-c9c60a4a
@@ -7970,6 +7975,15 @@ screens:
     evidence:
       - "Backup policy verified. Check the installation and the permission required for the next step."
     actions:
+      - label: Review the latest point after policy verification
+        destination: dashboard-administration-recovery-point-1030-34ff0c1a
+        kind: open
+        control: {role: link, name: Review point, capturedAt: "2026-12-26T15:24:00Z"}
+      - label: Edit backup policy
+        destination: dashboard-administration-recovery-policy-74185e0c
+        kind: open
+        exactLink: true
+        control: {role: link, name: Edit backup policy}
       - label: "Backup and recovery"
         backupReturn: true
         destination: dashboard-administration-recovery-backup-saved-d40f6439
@@ -7992,6 +8006,16 @@ screens:
     evidence:
       - "Workspace backup coverage and restore points. Check the installation and the permission required for the next step."
     actions:
+      - label: Open owner recovery instructions
+        destination: dashboard-administration-recovery-owner-instructions-c61a8752
+        kind: open
+        exactLink: true
+        control: {role: link, name: Open owner recovery instructions}
+      - label: Edit backup policy
+        destination: dashboard-administration-recovery-policy-74185e0c
+        kind: open
+        exactLink: true
+        control: {role: link, name: Edit backup policy}
       - label: "Review point"
         destination: dashboard-administration-recovery-offline-point-1030-6ecde764
         kind: open
@@ -8012,6 +8036,11 @@ screens:
     evidence:
       - "No backup policy yet. Check the installation and the permission required for the next step."
     actions:
+      - label: Open owner recovery instructions
+        destination: dashboard-administration-recovery-owner-instructions-c61a8752
+        kind: open
+        exactLink: true
+        control: {role: link, name: Open owner recovery instructions}
       - label: "Backup and recovery"
         backupReturn: true
         destination: dashboard-administration-recovery-not-configured-b09ba7ec
@@ -8138,6 +8167,11 @@ screens:
     evidence:
       - "Review a verified point and coverage. Check the installation and the permission required for the next step."
     actions:
+      - label: Open owner recovery instructions
+        destination: dashboard-administration-recovery-owner-instructions-c61a8752
+        kind: open
+        exactLink: true
+        control: {role: link, name: Open owner recovery instructions}
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
@@ -8158,6 +8192,11 @@ screens:
     evidence:
       - "Save the owner recovery instructions. Check the installation and the permission required for the next step."
     actions:
+      - label: Back to backup and recovery
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
+        exactLink: true
+        control: {role: link, name: Back to backup and recovery}
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
@@ -8178,6 +8217,11 @@ screens:
     evidence:
       - "Review a restore point from the running workspace. Check the installation and the permission required for the next step."
     actions:
+      - label: Open owner recovery instructions
+        destination: dashboard-administration-recovery-owner-instructions-c61a8752
+        kind: open
+        exactLink: true
+        control: {role: link, name: Open owner recovery instructions}
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open
@@ -8198,6 +8242,11 @@ screens:
     evidence:
       - "Set coverage, cadence, retention and storage. Check the installation and the permission required for the next step."
     actions:
+      - label: Cancel
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
+        exactLink: true
+        control: {role: link, name: Cancel}
       - label: "Backup and recovery"
         destination: dashboard-administration-recovery-9fed4866
         kind: open

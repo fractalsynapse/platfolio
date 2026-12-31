@@ -421,10 +421,14 @@ export function accepted(edge: Edge) {
     const result=edge.result;
     const id=edge.action.destination;
     const review=edge.action.control?.capturedAt;
+    const saved=edge.action.label==='Review the latest point after policy verification';
+    if (saved && (!review || result?.destinationAudit?.beforeHashes?.length!==2 ||
+        result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
+        !edge.contracts || [edge.contracts.web,edge.contracts.design].some(trace=>!trace.includes('GET listActivity 200  limit')))) return false;
     const reads=['GET getSpokeBackupStatus 200  ','GET listSpokeRestorePoints 200  '];
     if (!edge.contracts || !result?.destinationAudit ||
-        !(review?latestPoint(id,result.destinationAudit.matches):isDeepStrictEqual(result.destinationAudit.matches,[id])) ||
-        !('visited' in result) || !isDeepStrictEqual(result.visited,review?['studio:latest:'+review]:['/dashboard/account']))
+        !(review?latestPoint(id,result.destinationAudit.matches,saved):isDeepStrictEqual(result.destinationAudit.matches,[id])) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,review?[...(saved?['policy:studio-recovery']:[]),'studio:latest:'+review]:['/dashboard/account']))
       return false;
     for (const trace of [edge.contracts.web,edge.contracts.design]) {
       if (trace.some(line=>!line.startsWith('GET ')) ||

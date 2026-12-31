@@ -21,9 +21,9 @@ export function activeAdministration(changes:Difference[]) {
   ].map(([field,web,design])=>({path,field,web,design})));
 }
 
-export function latestPoint(id:string,matches:string[]) {
+export function latestPoint(id:string,matches:string[],saved=false) {
   const pair=['dashboard-administration-recovery-offline-point-1030-6ecde764',
     'dashboard-administration-recovery-point-1030-34ff0c1a'];
-  return id===pair[0] && isDeepStrictEqual(matches,pair) &&
+  return id===pair[saved?1:0] && isDeepStrictEqual(matches,pair) &&
     catalog.comparisons.some(group=>group.states.some(state=>isDeepStrictEqual(state,pair)));
 }

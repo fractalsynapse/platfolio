@@ -352,7 +352,9 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(action.label.trim() && ['open','submit','recovery'].includes(action.kind),id);
     if (action.control) assert.ok(['summary','link','button','tab','menuitem'].includes(action.control.role) && action.control.name.trim(),id);
     if (action.control?.capturedAt!==undefined) {
-      assert.equal(id,'dashboard-administration-recovery-9fed4866');
+      const saved=action.label==='Review the latest point after policy verification';
+      assert.equal(id,saved?'dashboard-administration-recovery-backup-saved-d40f6439':'dashboard-administration-recovery-9fed4866');
+      assert.equal(screens[action.destination]?.scenario,saved?'admin-point':'admin-details');
       assert.equal(screens[action.destination]?.url,'/dashboard/administration/recovery?point=latest');
       assert.deepEqual(action.control,{role:'link',name:'Review point',capturedAt:'2026-12-26T15:24:00Z'});
     }

@@ -23,6 +23,8 @@ import { publicationEvent } from '../../fixtures/operations/publication-event.ts
 import { startManaged } from '../../fixtures/managed/install.ts';
 import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
+import { recentResult } from '../../../apps/web/src/server/receipt.ts';
+import { receipt } from '../../fixtures/entities/receipt.ts';
 import { entryOutcome } from '../../fixtures/entities/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { advance, observeAppDomain, settleDomain } from '../../fixtures/operations/domains.ts';
@@ -375,11 +377,22 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     ...(w.mode==='unsupported' || w.mode==='unavailable' ? {captureIssue:w.mode} : {}),
   };
   if (ctx.request.method==='GET' && path+query===screen.url && !w.writes.size) {
-    const message=entryOutcome(w);
+    const message=w.scenario==='admin-saved'?undefined:entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
   }
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.scenario.startsWith('store-') ? {...w.session,activeTeamId:w.store.teamId} : w.session } : {state:'anonymous'};
   return context.run({...run,state:w}, async () => {
+    // Re-read backup verification under the operator's scope. A query for
+    // an individual restore point must not inherit the inventory receipt.
+    if (w.scenario==='admin-saved' && authenticated && ctx.request.method==='GET') {
+      const event=receipt(w);
+      const teamId=event?.target.teamId;
+      if (event && teamId) {
+        const session={...w.session,recentResult:{teamId,eventId:event.id}};
+        const message=await recentResult(productClient(),session,undefined,new URL(path+query,w.installation.origin));
+        if (message) ctx.locals.workspaceOutcome=message;
+      }
+    }
     if (w.fleet.job && path==='/dashboard/operations/'+w.fleet.job.id) {
       const job = await productClient().GET('/operations/{operationId}',{params:{path:{operationId:w.fleet.job.id}}});
       if (job.data?.state==='succeeded') return ctx.redirect(base+new URL(job.data.link.href).pathname,303);

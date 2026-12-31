@@ -2157,7 +2157,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const {mode,backup,points}=world.admin;
     if (review) {
       const point=points.find(p=>p.id==='latest');
-      if (mode!=='inventory' || point?.scope.installationId!==world.installation.id || point.capturedAt!==review ||
+      if (mode!==(action.label==='Review the latest point after policy verification'?'saved':'inventory') || point?.scope.installationId!==world.installation.id || point.capturedAt!==review ||
           point.status!=='verified' || !isDeepStrictEqual(point.dataScopes,backup.coverage) ||
           !point.evidence?.some(row=>row.reference===backup.policy?.storageConnectionId &&
             row.result==='verified' && row.link?.rel==='owner-recovery-runner') ||
@@ -3576,7 +3576,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -4087,7 +4087,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4323,8 +4323,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       left.status=right.status='reached';
       reached=true;
     } else if (action.control?.capturedAt) {
-      if (!latestPoint(id,destinationAudit.matches) || !siblings.every(key=>reference[key+'/1440/light']?.semantics))
+      const saved=action.label==='Review the latest point after policy verification';
+      if (saved && (source!=='dashboard-administration-recovery-backup-saved-d40f6439' ||
+          world?.admin.backup.policy?.storageConnectionId!=='studio-recovery' ||
+          world.admin.backup.lastVerifiedAt!==action.control.capturedAt || world.admin.backup.gaps.length))
+        throw Error('Missing successful storage verification');
+      if (!latestPoint(id,destinationAudit.matches,saved) || !siblings.every(key=>reference[key+'/1440/light']?.semantics))
         throw Error('Incorrect latest point state');
+      if (saved) visited.push('policy:studio-recovery');
       visited.push('studio:latest:'+action.control.capturedAt);
       left.status=right.status='reached';
       reached=true;
