@@ -1,4 +1,4 @@
-import {uploadTargets} from '../../../viewer/catalog/index.ts';
+import {editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -1213,7 +1213,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     : action.control?.record==='deliveryRecord'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('0.2.1',{exact:true})})
       .filter({has:page.getByText('published',{exact:true})})
-    : action.control?.record==='listing' || action.control?.record==='publishedRelease'
+    : action.control?.record==='fieldListing' || action.control?.record==='listing' || action.control?.record==='publishedRelease'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Field Notes',{exact:true})})
     : action.control?.record==='identity'
     ? container.locator('ul.service-results > li').filter({has:page.getByText('Northline Identity',{exact:true})})
@@ -1273,7 +1273,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
-  if (action.exactLink || action.importExpired || action.uploadChoice) {
+  if (action.editionLink) {
+    const w=world;
+    const team='product-engineering';
+    const coverage=w?.editions.coverage.get(team);
+    if (!w || w.installation.id!=='studio' || w.installation.role!=='spoke' || w.session.installationId!==w.installation.id ||
+        !w.teams.some(t=>t.id===team && t.role==='owner') || w.editions.teamId!==team ||
+        !w.editions.listings.some(l=>l.id==='field-notes' && l.status==='published') ||
+        !w.editions.releases.some(r=>r.listingId==='field-notes' && r.id==='0.2.3' && r.status==='published') ||
+        coverage?.listingId!=='field-notes' || coverage.state!=='active' || coverage.initialReleaseId!=='0.2.1' ||
+        !w.editions.receipts.some(r=>r.teamId===team && r.id==='field-021' && r.orderId==='PF-1048') ||
+        w.writes.size) throw Error('Missing active Field Notes publication');
+  }
+  if (action.editionLink || action.exactLink || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='monthlyOrder' || action.control?.record==='extendedOrder') {
       const monthly=action.control.record==='monthlyOrder';
@@ -1381,6 +1393,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (page.url()!==before.href || !await page.getByText('This repository name is taken.',{exact:true}).isVisible() ||
         await input.inputValue()!=='studio-web') throw Error('Wrong repository conflict');
     return {status:'ambiguous destination',methods,requests,path,conflict:'studio-web'};
+  }
+  if (action.editionDraft) {
+    const {follow:prepare}=await import('./reach.ts');
+    const target=catalog.screens[action.destination]!;
+    const steps:string[]=[];
+    const path=target.url!;
+    if (before.href!==before.origin+prefix+path || !await control.isVisible()) throw Error('Wrong Field Notes entry');
+    const form=control.locator('xpath=ancestor::form');
+    const expected=action.editionDraft==='grant'
+      ? {buyerTeamId:'product-engineering',localEnd:'2027-04-01T12:00'}
+      : {version:'0.2.4',delivery:'hub_registry',changes:action.editionDraft==='upload'?'':'Keep the verified application state after reopening the workspace.'};
+    await prepare(page,target,steps,async()=>{throw Error('Unexpected ballot')});
+    for (const [key,value] of Object.entries(expected)) {
+      const field=form.locator('[name='+key+']');
+      if (await field.count()!==1 || await field.inputValue()!==value) throw Error('Incorrect draft field '+key+' '+steps);
+    }
+    if (page.url()!==before.href || methods.length) throw Error('Field Notes draft submitted');
+    return {status:'ambiguous destination',methods,requests,path,steps};
   }
   if (action.packageDraft) {
     const {follow:prepare}=await import('./reach.ts');
@@ -3851,7 +3881,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4396,7 +4426,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4544,6 +4574,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             row.name==='production' && row.state==='unconfigured' && !row.applied))
         throw Error('Missing starter environment creation or exact editor history');
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.editionLink) {
+      const entry=editionLinks[action.editionLink];
+      if (source!==entry.source || id!==entry.target || !isDeepStrictEqual(destinationAudit.matches,entry.matches) ||
+          !('link' in left) || !('link' in right) || left.link!==entry.name || right.link!==entry.name)
+        throw Error('Wrong publication link '+JSON.stringify(destinationAudit.matches));
+      visited.push(entry.source,entry.name);
       left.status=right.status='reached';
       reached=true;
     } else if (action.uploadChoice) {

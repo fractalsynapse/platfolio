@@ -1,4 +1,4 @@
-import {uploadTargets} from './index.ts';
+import {editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
@@ -1097,6 +1097,7 @@ for (const [id,s] of Object.entries(screens)) {
       const [name,target]={
         monthlyOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7'],
         extendedOrder:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468'],
+        fieldListing:['Manage listing',editionLinks.manage.target],
         starterListing:['Manage listing','dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69'],
         deliveryRecord:['View delivery record','dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7'],
         invitation:['Review invitation','dashboard-invitations-review-9e479b46'],
@@ -1655,6 +1656,23 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,scenario);
       assert.equal(screens[action.destination]?.url,publisherPath);
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});
+    }
+    if (action.editionLink!==undefined) {
+      const entry=editionLinks[action.editionLink];
+      assert.equal(id,entry.source);
+      assert.equal(action.destination,entry.target);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:entry.name,region:'content',...(action.editionLink==='manage'?{record:'fieldListing'}:{})});
+    }
+    if (action.editionDraft!==undefined) {
+      const grant=action.editionDraft==='grant';
+      assert.ok(['grant','release','upload'].includes(action.editionDraft));
+      assert.equal(s.scenario,grant?'edition-coverage':'edition-deployment');
+      const target=screens[action.destination]!;
+      assert.equal(target.scenario,'edition-'+action.editionDraft);
+      assert.equal(target.url,s.url);
+      assert.deepEqual(action.control,{role:'button',name:grant?'Review coverage grant':'Review exact release',region:'content'});
+      assert.equal(action.kind,'open');
     }
     if (action.packageDraft!==undefined) {
       assert.equal(s.scenario,'edition-package-submit');

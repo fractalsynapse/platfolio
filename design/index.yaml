@@ -25839,6 +25839,11 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - label: Open Field Notes Manage listing
+        destination: dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379
+        kind: open
+        editionLink: manage
+        control: {role: link, name: Manage listing, region: content, record: fieldListing}
       - label: "Inspect Starter Web source"
         destination: dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69
         kind: open
@@ -25903,6 +25908,11 @@ screens:
     evidence:
       - "Buyer coverage and acquired releases. Confirm the team, release and applicable next action."
     actions:
+      - label: Prepare a dated Product Engineering coverage grant
+        destination: dashboard-teams-product-engineering-publishing-field-notes-grant-active-44181262
+        kind: open
+        editionDraft: grant
+        control: {role: button, name: Review coverage grant, region: content}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open
@@ -25923,6 +25933,16 @@ screens:
     evidence:
       - "Choose an already verified deployment. Confirm the team, release and applicable next action."
     actions:
+      - label: Choose registry delivery for the pinned deployment
+        destination: dashboard-teams-product-engineering-publishing-field-notes-oci-hub-registry-27e2b286
+        kind: open
+        editionDraft: upload
+        control: {role: button, name: Review exact release, region: content}
+      - label: Draft 0.2.4 release notes for the pinned deployment
+        destination: dashboard-teams-product-engineering-publishing-field-notes-release-draft-2c34ac15
+        kind: open
+        editionDraft: release
+        control: {role: button, name: Review exact release, region: content}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open
@@ -26074,6 +26094,11 @@ screens:
     evidence:
       - "Manage listing and published releases. Confirm the team, release and applicable next action."
     actions:
+      - label: Open Field Notes Buyer coverage
+        destination: dashboard-teams-product-engineering-publishing-field-notes-buyer-coverage-ea2b6bd4
+        kind: open
+        editionLink: coverage
+        control: {role: link, name: Buyer coverage, region: content}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open

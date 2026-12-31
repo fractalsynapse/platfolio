@@ -1,4 +1,4 @@
-import {uploadTargets} from '../../../viewer/catalog/index.ts';
+import {editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
@@ -392,12 +392,14 @@ export function accepted(edge: Edge) {
             ['GET getReceipt 200  ','GET getReceipt 200  ','POST prepareApp 409 displayName,slug,source '])) return false;
     }
   }
-  if (edge.action.packageDraft) {
+  if (edge.action.packageDraft || edge.action.editionDraft) {
     const result=edge.result;
     const proof=result?.destinationAudit;
     const rejected=edge.action.packageDraft==='rejected';
-    const steps=['edition @content','Edit package','Edit version','Edit notes','Edit source'];
-    if (edge.action.packageDraft!=='verify') steps.push('Edit proof');
+    const steps=edge.action.editionDraft==='grant'?['edition @content','Edit buyerTeamId','Edit localEnd']:
+      edge.action.editionDraft?['edition @content','Edit version','Edit delivery','Edit changes']:
+      ['edition @content','Edit package','Edit version','Edit notes','Edit source'];
+    if (edge.action.packageDraft && edge.action.packageDraft!=='verify') steps.push('Edit proof');
     if (rejected) steps.push('Submit package');
     if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
         proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
@@ -477,6 +479,26 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.methods,edit?['GET']:['POST','GET']) ||
           !isDeepStrictEqual(side.requests,edit?[200]:[303,200]) ||
           !isDeepStrictEqual(writes,edit?[]:[step==='save-brand'?'PUT setConfiguration 200 nonsecretValues ':'PUT placeSecret 204 value '])) return false;
+    }
+  }
+  if (edge.action.editionLink) {
+    const entry=editionLinks[edge.action.editionLink];
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,entry.matches) ||
+        edge.action.destination!==entry.target || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[entry.source,entry.name]) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    const listing=['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit'];
+    const expected=edge.action.editionLink==='manage'?['GET listPublishingListings 200  limit',...listing]:[...listing,...listing];
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('link' in side) || side.link!==entry.name || side.path!==catalog.screens[entry.target]?.url ||
+          !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(line=>line.includes('Publishing')),expected) ||
+          edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
   if (edge.action.uploadChoice) {
