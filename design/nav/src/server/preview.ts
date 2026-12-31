@@ -51,7 +51,8 @@ export function bridge(prefix: string, scenario: Scenario, start: string, replac
           !link.getAttribute('href')!.startsWith('#')
         ) {
           link.href = local(link.href);
-          link.target = '_self';
+          // Keep the account window mounted while the local provider asks for consent.
+          if (link.pathname!==base+'/support-authorization' || link.target!=='_blank') link.target = '_self';
         }
       },
       true,

@@ -1,4 +1,5 @@
 ---
+import {supportConsent} from '../../../fixtures/operations/triage.ts';
 import { current } from '../../../fixtures/runtime/session.ts';
 import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import AccessReview from '@platfolio/ui/views/AccessReview.astro';
@@ -7,9 +8,12 @@ const team=state.teams.find(t=>t.id==='fractalsynapse' && t.role==='owner');
 const back='/dashboard/teams/fractalsynapse/support/platfolio/agent';
 if (!team || state.installation.role!=='spoke') return Astro.rewrite('/404');
 if (Astro.request.method==='POST') {
-  state.triage.agent.state='ready';
+  if (Astro.request.headers.get('origin')!==Astro.url.origin ||
+      await Astro.request.text()!=='next=authorize' || !supportConsent(state,true))
+    return new Response(null,{status:403});
   return Astro.redirect(back,303);
 }
+if (!supportConsent(state)) return new Response(null,{status:409});
 ---
 <Workspace title="Authorize support worker" {team} teams={state.teams}>
   <AccessReview title="Authorize support worker" description="Connect the example support account for Fractal Synapse."

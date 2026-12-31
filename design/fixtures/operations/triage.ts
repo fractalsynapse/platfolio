@@ -44,6 +44,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
     'worker-review':'Review the worker account · Read intake and prepare drafts only',
     'worker-ok':'Worker connected · Draft preparation verified',
   };
+  if (mode==='reconnected') agent.sources=[runs.expired!];
   if (runs[mode]) agent.sources=[runs[mode]!];
   if (mode==='denied'||mode==='tool') agent.tools=[];
   if (mode==='allowed') agent.tools=['readSupportIntake'];
@@ -61,10 +62,20 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
       ...(mode==='returned'?[stage,observation('Status resets when reopening Domains.')]:state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
   const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
     rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
-  return {mode,agent,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
+  return {mode,agent,authorizationPending:false,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
 }
 const supported=new Set(['listTriageReports','getTriageReport','listTriageMessages','sendClarification','triageFeedback',
   'getSupportAgent','configureSupportAgent','authorizeSupportAgent','disconnectSupportAgent','listReviewQueue','getReview','setTechnicalReview','trackProposalDelivery']);
+export function supportConsent(w:World,submit=false) {
+  if (w.installation.role!=='spoke' || w.session?.installationId!==w.installation.id ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') ||
+      !w.triage.authorizationPending || w.triage.agent.state!=='awaiting_auth') return false;
+  if (submit) {
+    w.triage.authorizationPending=false;
+    w.triage.agent.state='ready';
+  }
+  return true;
+}
 export function triageOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {
   if (!supported.has(op)) return;
   if (path.projectId!=='platfolio' || path.teamId!=='fractalsynapse' || w.installation.role!=='spoke') return missing;
@@ -96,7 +107,10 @@ export function triageOperation(w:World,op:string,path:Record<string,string>,bod
       agent.config.yaml=body.yaml!;
       agent.config.revision++;
       return ok(agent);
-    case 'authorizeSupportAgent':return ok({id:'worker',href:'https://auth.openai.com/example-only',userCode:'EXAMPLE-ONLY'});
+    case 'authorizeSupportAgent':
+      if (body.continuation!=='support-agent' || agent.state!=='awaiting_auth') return stale;
+      state.authorizationPending=true;
+      return ok({id:'worker',href:'https://auth.openai.com/example-only',userCode:'EXAMPLE-ONLY'});
     case 'disconnectSupportAgent':agent.state='awaiting_auth';return empty;
     case 'listReviewQueue':return ok({items:reviews});
     case 'getReview':return review?ok(review):missing;
