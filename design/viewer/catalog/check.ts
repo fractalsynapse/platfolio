@@ -46,7 +46,7 @@ import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
 import { scenarios } from '../../fixtures/scenarios/index.ts';
-import { catalog, contract, order, readDesign, type Screen } from './index.ts';
+import { integrationPlan, catalog, contract, order, readDesign, type Screen } from './index.ts';
 
 const root = fileURLToPath(new URL('../../../',import.meta.url));
 const web = resolve(root,'apps/web/src/pages');
@@ -1968,6 +1968,14 @@ writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.integrationPlan!==undefined) {
+    const {source,target,name,path}=integrationPlan(action.integrationPlan);
+    assert.equal(s.scenario,source);
+    assert.equal(screens[action.destination]?.scenario,target);
+    assert.equal(screens[action.destination]?.url,path);
+    assert.equal(action.kind,'submit');
+    assert.deepEqual(action.control,{role:'button',name,region:'content'});
+  }
   if (action.providerNotice!==undefined) {
     const {label,path}=providerDetails(action.providerNotice);
     assert.equal(s.scenario,providerNotices[action.providerNotice]);

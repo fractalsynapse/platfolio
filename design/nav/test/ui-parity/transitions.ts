@@ -1,4 +1,4 @@
-import {fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -370,6 +370,47 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         response.request().method()!=='GET' || !await main.getByText(proof+' '+resource,{exact:true}).isVisible())
       throw Error('Wrong application receipt '+task);
     return {status:'resource observed',path,requests:[200],methods:['GET']};
+  }
+  if (action.integrationPlan) {
+    const spec=integrationPlan(action.integrationPlan);
+    if (!world || world.scenario!==spec.source || world.installation.role!==(spec.spoke?'spoke':'hub'))
+      throw Error('Wrong integration installation');
+    const main=page.locator('main');
+    const pkg='@platfolio/'+spec.provider;
+    const teamId=spec.spoke?'product-engineering':'fractalsynapse';
+    const platform=spec.spoke?teamId+'-workbench':'';
+    const initial=spec.name==='Review activation';
+    const pin=world.store.pins.find(p=>p.package===pkg);
+    const release=world.store.releases.get(spec.provider)?.find(r=>r.id===spec.release);
+    const actor=world.teams.find(t=>t.id===teamId);
+    if (!release || release.package!==pkg || actor?.role!=='owner' || world.store.teamId!==teamId ||
+        (initial ? !!pin : pin?.revision!==2 || pin.releaseId!==spec.provider+'-1.3.0' ||
+          (pin.platformId??'')!==platform || pin.scope!==(spec.spoke?'platform':'team') ||
+          pin.state!==(action.integrationPlan==='cloudflare-restore'?'disabled':'enabled') ||
+          (spec.action==='rollback' && pin.rollbackReleaseId!==spec.release)))
+      throw Error('Wrong integration release history');
+    const form=main.locator('form').filter({has:page.locator('input[name=package][value="'+pkg+'"]')})
+      .filter({has:page.getByRole('button',{name:spec.name,exact:true})});
+    const review=initial?form.filter({has:page.locator('input[name=releaseId][value="'+spec.release+'"]')}):form;
+    if (await review.count()!==1) throw Error('Missing integration form '+spec.name);
+    if (initial && platform) await review.locator('select[name=platformId]').selectOption(platform,{timeout:3000});
+    if (!initial && await review.locator('input[name=revision]').inputValue()!=='2')
+      throw Error('Stale integration revision');
+    const pins=JSON.stringify(world.store.pins);
+    const button=review.getByRole('button',{name:spec.name,exact:true});
+    if ((!initial && await button.getAttribute('value')!==spec.action) ||
+        (spec.spoke && !initial && await review.locator('input[name=platformId]').inputValue()!==platform) ||
+        (spec.action!=='disable' && await review.locator('input[name=releaseId]').inputValue()!==spec.release))
+      throw Error('Wrong integration request inputs');
+    await paymentDocument(page,button);
+    if (webResult) await webResult;
+    const change=world.change;
+    if (new URL(page.url()).pathname!==prefix+spec.path || new URL(page.url()).search ||
+        change?.plan.id!==spec.path.split('/').at(-1) || change?.approval || change?.operation ||
+        change?.plan.action!==spec.action+'_integration' || change.plan.scope.teamId!==teamId ||
+        (change.plan.scope.appId??'')!==platform || change.plan.scope.installationId!==world.installation.id ||
+        pins!==JSON.stringify(world.store.pins)) throw Error('Wrong unapproved integration plan '+page.url());
+    return {status:'ambiguous destination',path:spec.path,methods:['POST','GET'],requests:[303,200]};
   }
   if (action.feeSettlement) {
     const main=page.locator('main');
@@ -3962,7 +4003,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4115,7 +4156,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
     webResult,
-    follow(nav, prefix, action, receipt, reports, world, action.observeThrough ? webResult : undefined),
+    follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.integrationPlan ? webResult : undefined),
   ]);
   if (action.pairingApproval) {
     if (!priorPair || !world || priorPair.state!=='pending' || priorPair.hubTeamId!=='fractalsynapse' ||
@@ -4507,7 +4548,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

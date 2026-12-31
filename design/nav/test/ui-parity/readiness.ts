@@ -1,4 +1,4 @@
-import {fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
@@ -192,6 +192,23 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trip.requests,[200]) || trip.path!=='/dashboard/operations/provider-'+task ||
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getOperation|getPlan) /.test(t)),
             [...reads,...reads])) return false;
+    }
+  }
+  if (edge.action.integrationPlan) {
+    const spec=integrationPlan(edge.action.integrationPlan);
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
+        proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0] || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        catalog.screens[edge.action.destination]?.scenario!==spec.target) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) || side.path!==spec.path ||
+          !isDeepStrictEqual(side.requests,[303,200]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getPlan ')),
+            ['POST planIntegrationActivation 201 action,expectedRevision,package'+
+              (spec.spoke?',platformId':'')+(spec.action==='disable'?'':',releaseId')+' ','GET getPlan 200  '])) return false;
     }
   }
   if (edge.action.feeSettlement) {
