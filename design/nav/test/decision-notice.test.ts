@@ -126,3 +126,28 @@ test('GitHub expiry is scoped to the importing owner and cannot be replayed',asy
   assert.equal(w.access.byTeam.get(team.id)?.find(c=>c.id==='github')?.status,'expired');
   assert.equal(w.writes.size,0);
 });
+
+test('resource mail is owner-only and keeps existing connections and applied pins intact',async()=>{
+  const {notifyProvider,providerReceipt,providerNotices,providerDetails}=await import('../../fixtures/operations/providers.ts');
+  for(const key of Object.keys(providerNotices) as (keyof typeof providerNotices)[]) {
+    const w=world(providerNotices[key],origin);
+    startApps(w);
+    const team=w.teams.find(t=>t.id==='product-engineering')!;
+    const accounts=structuredClone(w.access.byTeam);
+    const deployed=structuredClone(w.deployments.environments);
+    team.role='member';
+    assert.equal(notifyProvider(w,key),false);
+    team.role='owner';
+    assert.equal(notifyProvider(w,key),true,key);
+    assert.equal(notifyProvider(w,key),false);
+    const details=providerDetails(key);
+    assert.equal(providerReceipt(w,key)?.path,details.path,key);
+    assert.deepEqual(w.access.byTeam,accounts);
+    assert.deepEqual(w.deployments.environments,deployed);
+    team.role='member';
+    assert.equal(providerReceipt(w,key),undefined);
+    team.role='owner';
+    w.taskConnections!.find(row=>row.id===details.provider)!.allowedResources=['wrong-resource'];
+    assert.equal(providerReceipt(w,key),undefined);
+  }
+});

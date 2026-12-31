@@ -827,9 +827,9 @@ export function accepted(edge: Edge) {
         return false;
     }
   }
-  if (edge.action.decisionNotice || edge.action.ownerObservation || edge.action.settingNotice || edge.action.sourceNotice) {
+  if (edge.action.decisionNotice || edge.action.ownerObservation || edge.action.settingNotice || edge.action.providerNotice || edge.action.sourceNotice) {
     const result=edge.result;
-    const event=(edge.action.decisionNotice??edge.action.ownerObservation??edge.action.settingNotice??edge.action.sourceNotice)!;
+    const event=(edge.action.decisionNotice??edge.action.ownerObservation??edge.action.settingNotice??edge.action.providerNotice??edge.action.sourceNotice)!;
     const publication=edge.action.sourceNotice && sourceNotices[edge.action.sourceNotice];
     const setting=edge.action.settingNotice && settingDetails(edge.action.settingNotice);
     const observation=edge.action.ownerObservation && observationDetails(edge.action.ownerObservation);
@@ -837,7 +837,7 @@ export function accepted(edge: Edge) {
     const proof=result?.destinationAudit;
     if (!result || !edge.contracts || !('visited' in result) || !result.visited ||
         result.visited.length!==2 || result.visited[1]!=='decision:'+event ||
-        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice??a.sourceNotice)===event && a.destination===id) ||
+        !catalog.screens[result.visited[0]!]?.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice??a.providerNotice??a.sourceNotice)===event && a.destination===id) ||
         catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
@@ -855,7 +855,8 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const grant=edge.action.providerNotice;
+      const operation=grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
           !('prepared' in side) || !isDeepStrictEqual(side.prepared,{

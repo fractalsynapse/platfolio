@@ -1,3 +1,4 @@
+import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
 import {publisherMail,publisherPath} from '../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
@@ -1786,6 +1787,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'link',name:label});
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(screens[action.destination]?.scenario,scenario);
+    }
+    if (action.providerNotice!==undefined) {
+      const {label,path}=providerDetails(action.providerNotice);
+      assert.equal(s.scenario,providerNotices[action.providerNotice]);
+      assert.equal(screens[action.destination]?.scenario,action.providerNotice);
+      assert.equal(screens[action.destination]?.url,path);
+      assert.deepEqual(action,{label,kind:'open',destination:action.destination,providerNotice:action.providerNotice,control:{role:'link',name:label}});
     }
     if (action.sourceNotice!==undefined) {
       const {label,path,scenario}=sourceNotices[action.sourceNotice];

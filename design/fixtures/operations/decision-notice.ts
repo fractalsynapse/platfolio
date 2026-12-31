@@ -1,3 +1,4 @@
+import {notifyProvider,providerReceipt,providerNotices,type ProviderNotice} from './providers.ts';
 import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
 import {decisionScenarios,decisions} from '../scenarios/decisions.ts';
 import {observeOwner,ownerReceipt,observations,type Observation} from './owner-observation.ts';
@@ -62,7 +63,10 @@ export function decisionReceipt(w:World,key:DecisionNotice) {
 }
 
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export type Activity=DecisionNotice|Observation|SettingNotice|SourceNotice;
+export type Activity=ProviderNotice|DecisionNotice|Observation|SettingNotice|SourceNotice;
+function isProvider(key:Activity):key is ProviderNotice {
+  return Object.hasOwn(providerNotices,key);
+}
 function isSource(key:Activity):key is SourceNotice {
   return Object.hasOwn(sourceNotices,key);
 }
@@ -73,11 +77,13 @@ export function isObservation(key:Activity):key is Observation {
   return Object.hasOwn(observations,key);
 }
 export function receiveActivity(w:World,key:Activity) {
+  if (isProvider(key)) return notifyProvider(w,key);
   if (isSource(key)) return notifySource(w,key);
   if (isSetting(key)) return observeSetting(w,key);
   return isObservation(key)?observeOwner(w,key):receiveDecision(w,key);
 }
 export function activityReceipt(w:World,key:Activity) {
+  if (isProvider(key)) return providerReceipt(w,key);
   if (isSource(key)) return sourceReceipt(w,key);
   if (isSetting(key)) return settingReceipt(w,key);
   return isObservation(key)?ownerReceipt(w,key):decisionReceipt(w,key);

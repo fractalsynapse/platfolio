@@ -22220,6 +22220,16 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect access · Run GitHub Actions with workload identity"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-actions-review-3b11e537
+        kind: open
+        providerNotice: provider-oidc-review
+        control: {role: link, name: "Inspect access · Run GitHub Actions with workload identity"}
+      - label: "Inspect access · Import and pull from GHCR"
+        destination: dashboard-teams-workspace-apps-new-integration-github-import-scope-mismatch-893a3c12
+        kind: open
+        providerNotice: provider-import-blocked
+        control: {role: link, name: "Inspect access · Import and pull from GHCR"}
       - label: Import after the GitHub grant expires
         destination: dashboard-teams-workspace-apps-new-integration-github-repository-38b1b11b
         kind: open
@@ -23803,6 +23813,11 @@ screens:
     evidence:
       - "Variables and secret presence. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect access · GitHub sign-in for Workbench"
+        destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-github-oauth-a7ed6ba5
+        kind: open
+        providerNotice: provider-signin-needed
+        control: {role: link, name: "Inspect access · GitHub sign-in for Workbench"}
       - label: Inspect the deployed Field Notes configuration
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
         kind: open
@@ -24706,6 +24721,21 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: "Inspect access · Pull a scoped image from GHCR"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-ghcr-review-dfdc4e02
+        kind: open
+        providerNotice: provider-registry-review
+        control: {role: link, name: "Inspect access · Pull a scoped image from GHCR"}
+      - label: "Inspect access · Deploy to Railway"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-railway-connect-abcf78bc
+        kind: open
+        providerNotice: provider-railway-needed
+        control: {role: link, name: "Inspect access · Deploy to Railway"}
+      - label: "Inspect access · Attach an R2 bucket"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-grant-efcd2c22
+        kind: open
+        providerNotice: provider-bucket-needed
+        control: {role: link, name: "Inspect access · Attach an R2 bucket"}
       - label: "Container registry"
         destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
         kind: open
