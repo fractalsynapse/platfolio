@@ -239,3 +239,59 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
   if (tagged) w.change.plan.publication = publication('publish-treedx-tagged', [listing.summary ?? '', 'Use the exact public image.']);
   return ok(w.change.plan,201);
 }
+
+// A signed-in buyer receives a covered release. This does not change the
+// deployed version, start a copy, replace an earlier pin or change the team.
+const buyer='product-engineering';
+const previous='field-021';
+const update='field-023';
+const library='/dashboard/teams/product-engineering/marketplace/acquisitions';
+export const receiptEvents={
+  upstream:{label:'Open the public upstream receipt',repository:'registry.example',path:library+'/'+update,scenario:'edition-public'},
+  scoped:{label:'Find the private upstream acquisition',repository:'private.studio.example',path:library,scenario:'edition-private'},
+} as const;
+export type ReceiptEvent=keyof typeof receiptEvents;
+export const buyerSource='dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df';
+
+function buyerCoverage(w:World) {
+  const {receipts,retained,coverage,teamId}=w.editions;
+  const item=receipts.find(r=>r.id===previous);
+  const old=retained.get(previous);
+  const grant=coverage.get(buyer);
+  if (w.scenario!=='edition-retained' || w.installation.id!=='studio' || w.installation.role!=='spoke' ||
+      w.session.installationId!==w.installation.id || w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
+      !w.teams.some(t=>t.role==='owner' && t.id===buyer) || teamId!==buyer ||
+      item?.teamId!==buyer || item.platformTitle!=='Field Notes' || item.version!=='0.2.1' || item.orderId!=='PF-1048' ||
+      old?.status!=='verified_offline' || old.pin?.digest!==item.pin.digest || old.pin?.recipeDigest!==item.pin.recipeDigest ||
+      grant?.state!=='active' || grant.teamId!==buyer || grant.initialReleaseId!==item.releaseId ||
+      !grant.coveredReleaseIds?.includes(item.releaseId) || !grant.endsAt || grant.endsAt<=time) return;
+  return grant;
+}
+
+export function receiveReceipt(w:World,event:ReceiptEvent) {
+  const grant=buyerCoverage(w);
+  const {receipts,retained}=w.editions;
+  if (!grant || !Object.hasOwn(receiptEvents,event) || grant.coveredReleaseIds?.includes('0.2.3') ||
+      receipts.map(r=>r.id).join()!=='field-021,identity-130,workbench-040' || retained.has(update)) return false;
+  const row=receipt(update,buyer,'Field Notes','0.2.3',event==='scoped'?'private':'public');
+  if (row.coverageUntil!==grant.endsAt || row.pin.images?.[0]?.repository!==receiptEvents[event].repository+'/'+update)
+    return false;
+  receipts.unshift(row);
+  grant.coveredReleaseIds!.push(row.releaseId);
+  retained.set(update,{id:'registry-'+update,receiptId:update,releaseId:row.releaseId,status:'upstream_only',
+    evidence:[{source:'provider',freshness:'current',observedAt:time,result:'verified',reference:'Recipe and image digests match.'}]});
+  return true;
+}
+
+export function receiptNotice(w:World,event:ReceiptEvent,prefix:string) {
+  const {label,path,repository}=receiptEvents[event];
+  const row=w.editions.receipts[0];
+  if (!buyerCoverage(w)?.coveredReleaseIds?.includes('0.2.3') || row?.id!==update || row.teamId!==buyer ||
+      row.releaseId!=='0.2.3' || row.pin.images?.[0]?.repository!==repository+'/'+update ||
+      w.editions.retained.get(update)?.status!=='upstream_only') return new Response(null,{status:409});
+  return new Response(`<!doctype html><html lang="en"><title>Covered release</title><main>
+    <h1>Product Engineering</h1><p>To adrian@studio.example</p><p>Field Notes 0.2.3 · ${repository}/field-023</p>
+    <p>PF-1048 · Field Notes 0.2.1 remains available offline.</p>
+    <a href="${prefix+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html; charset=utf-8',
+    'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+}

@@ -1,3 +1,4 @@
+import {buyerSource} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 import {providerHistory,dnsStates} from './dns-choice.ts';
@@ -624,6 +625,21 @@ export function accepted(edge: Edge) {
               'GET getOperation 202  ','GET getPlan 200  ','GET getOperation 202  ','GET getPlan 200  ',
               'GET getReceipt 200  ','GET getRetainedRelease 200  ',
             ])) return false;
+    }
+  }
+  if (edge.action.receiptEvent) {
+    const result=edge.result;
+    const audit=result?.destinationAudit;
+    if (!audit || audit.beforeHashes?.length!==2 || audit.beforeHashes[0]!==audit.beforeHashes[1] ||
+        audit.hashes.length!==2 || audit.hashes[0]!==audit.hashes[1] || audit.beforeHashes.includes(audit.hashes[0]!) ||
+        !result || !edge.contracts || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[buyerSource,'receipt:'+edge.action.receiptEvent]) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (trip.path!==catalog.screens[edge.action.destination]?.url || trip.requests?.join()!=='200,200' ||
+          !('methods' in trip) || trip.methods?.join()!=='GET,GET' || edge.contracts[side].some(line=>!line.startsWith('GET ')))
+        return false;
     }
   }
   if (edge.action.agentNotice) {

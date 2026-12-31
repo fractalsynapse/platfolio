@@ -1,3 +1,4 @@
+import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
 import {olderPinReview} from './workspace-plan.ts';
 import {authorizedBinding} from '../../../fixtures/runtime/access-notification.ts';
@@ -716,6 +717,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   if (action.receiptCopy) {
     const {copyReceipt}=await import('./registry-transfer.ts');
     return {...await copyReceipt(page,prefix,action.receiptCopy,world)};
+  }
+  if (action.receiptEvent) {
+    const {label,path,repository}=receiptEvents[action.receiptEvent];
+    const base=new URL(page.url()).origin+prefix;
+    const start=catalog.screens[buyerSource]!.url;
+    if (page.url()!==base+start) throw Error('Unexpected buyer entry');
+    const message=await page.goto(base+'/fixtures/receipt-event?event='+action.receiptEvent,{timeout:5000});
+    const link=page.getByRole('link',{name:label,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText('Field Notes 0.2.3 · '+repository+'/field-023',{exact:true}).isVisible() ||
+        !await page.getByText('PF-1048 · Field Notes 0.2.1 remains available offline.',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid buyer notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==base+path)
+      throw Error('Wrong buyer record');
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
   }
   if (action.agentNotice) {
     const {label,path,source}=notices[action.agentNotice];
@@ -3390,7 +3411,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -3901,7 +3922,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

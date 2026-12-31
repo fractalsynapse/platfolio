@@ -1,3 +1,4 @@
+import {receiveReceipt,receiptNotice,buyerSource,receiptEvents,type ReceiptEvent} from '../../fixtures/operations/editions.ts';
 import {registryObservation,type Transfer} from '../../fixtures/operations/registry-observation.ts';
 import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
@@ -103,6 +104,17 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text() as Transfer;
     if (!screen.actions?.some(a=>a.receiptCopy===event)) return new Response(null,{status:400});
     return new Response(null,{status:registryObservation(run.state,event)?204:409});
+  }
+  if (path==='/events/receipt-event' || path==='/fixtures/receipt-event') {
+    if (run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const write=path.startsWith('/events/');
+    if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
+      return new Response(null,{status:403});
+    const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as ReceiptEvent;
+    if (!Object.hasOwn(receiptEvents,event) || key!==buyerSource || !screen.actions?.some(a=>a.receiptEvent===event))
+      return new Response(null,{status:400});
+    if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
+    return receiptNotice(run.state,event,base);
   }
   if (path==='/events/agent-notice' || path==='/fixtures/agent-notice') {
     if (run.operator!==run.state || run.destination) return new Response(null,{status:409});

@@ -24344,6 +24344,8 @@ screens:
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open
         control: {"role":"link","name":"Back to acquisitions"}
+      - {"label": "Open the public upstream receipt", "receiptEvent": "upstream", "destination": "dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45", "kind": "open", "control": {"role": "link", "name": "Open the public upstream receipt"}}
+      - {"label": "Find the private upstream acquisition", "receiptEvent": "scoped", "destination": "acquisitions-field-notes-023", "kind": "open", "control": {"role": "link", "name": "Find the private upstream acquisition"}}
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/previously-acquired/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/previously-acquired/compact-light.webp
