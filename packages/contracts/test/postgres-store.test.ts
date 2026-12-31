@@ -148,7 +148,11 @@ test('checkout and renewal preserve acquisitions and the verified private releas
   }
   const free = await publish('free', '0.1.0', 'a'.repeat(64));
   const maintained = await publish('maintenance', '0.1.1', 'b'.repeat(64));
+  const successor = await publish('maintenance', '0.1.2', 'c'.repeat(64));
   assert.ok(await store.setMarketplaceMaintenance(seller.value.id, platform.value.id, buyer.value.id, '2000-01-01T00:00:00Z'));
+  for (const { release, acquired } of [maintained, successor]) {
+    assert.deepEqual(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, release, true), acquired);
+  }
   const instanceId = 'inst-offer-upgrade';
   const plan = samplePlan({ instanceId, teamId: buyer.value.id, provider: 'railway', planHash: 'e'.repeat(64) });
   assert.ok((await store.recordMarketplaceInstall({ id: instanceId, teamId: buyer.value.id, name: 'portal', template: platform.value.id,
@@ -185,7 +189,7 @@ test('checkout and renewal preserve acquisitions and the verified private releas
   assert.deepEqual(await store.getMarketplaceReleasePin(instanceId, 'staging'), releasePin);
   assert.deepEqual(await store.getMarketplacePublisherRelease(sellerId, platformId, maintained.release.version), published);
   assert.equal(await store.getMarketplacePublisherRelease(buyer.value.id, platformId, maintained.release.version), undefined);
-  const newer = { ...published, version: '0.1.2' };
+  const newer = { ...published, version: '0.1.3' };
   assert.equal(await store.publishMarketplacePlatformRelease(sellerId, newer), 'created');
   const newerRelease = { platformId, version: newer.version, descriptorDigest: marketplacePlatformDescriptorDigest(newer) };
   assert.equal(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, newerRelease, true), undefined);
@@ -211,7 +215,7 @@ test('checkout and renewal preserve acquisitions and the verified private releas
   }
   assert.deepEqual(await store.getMarketplaceInstall(buyerId, 'portal'), original);
   assert.deepEqual(await store.getMarketplaceReleasePin(instanceId, 'staging'), releasePin);
-  for (const { release, acquired, requiresMaintenance } of [free, maintained]) {
+  for (const { release, acquired, requiresMaintenance } of [free, maintained, successor]) {
     assert.ok(await store.hasMarketplaceAcquisition(installationId, registryDigest, release));
     assert.deepEqual(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, release, requiresMaintenance), acquired);
   }

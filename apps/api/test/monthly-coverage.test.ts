@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { createProductClient } from '@platfolio/ui/sdk';
+import { projectCommerceOrder } from '../src/commerce-orders.ts';
 import { productGateway } from '../src/product.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
@@ -255,4 +256,21 @@ test('published live monthly offers use a reusable catalog price and preserve th
   const refunded = await until(data => data?.renewal?.paidThrough === first.renewal?.paidThrough);
   assert.equal(refunded.receiptId, first.receiptId);
   assert.equal(refunded.renewal?.state, 'ending');
+
+  const saved = await store.getMarketplaceOrder(buyerTeam, orderId);
+  assert.ok(saved && refunded.renewal?.paidThrough);
+  const boundary = Date.parse(refunded.renewal.paidThrough);
+  let at = boundary - 1;
+  const clock = t.mock.method(Date, 'now', () => at);
+  try {
+    const beforeExpiry = projectCommerceOrder(saved);
+    at = boundary;
+    const afterExpiry = projectCommerceOrder(saved);
+    assert.equal(beforeExpiry.coverage?.state, 'active');
+    assert.deepEqual(afterExpiry.coverage, { ...beforeExpiry.coverage, state: 'expired' });
+    assert.equal(beforeExpiry.receiptId, first.receiptId);
+    assert.equal(afterExpiry.receiptId, first.receiptId);
+  } finally {
+    clock.mock.restore();
+  }
 });
