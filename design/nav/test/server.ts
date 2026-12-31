@@ -2,8 +2,8 @@ import { observationTime } from './ui-parity/instant.ts';
 import { strict as assert } from 'node:assert';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
-import { expect } from '@playwright/test';
+import { type Server } from 'node:http';
+
 
 const host = '127.0.0.1';
 // A stopped comparison must not leave isolated gateways listening on loopback.
@@ -18,10 +18,7 @@ export async function listen(server: Server) {
 }
 
 export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false, clock = observationTime, reviewTest = false) {
-  const probe = createServer();
-  const origin = await listen(probe);
-  await new Promise<void>(resolve=>probe.close(()=>resolve()));
-  const args = [entry,...(reviewTest?['--isolated-review-test']:[])];
+  const args = ['--import',new URL('./gateway-port.mjs',import.meta.url).href,entry,...(reviewTest?['--isolated-review-test']:[])];
   // Align server-rendered defaults with the fixture browser. Only Date is
   // fixed in the disposable child. Network timeouts and timers remain real.
   {
@@ -29,17 +26,34 @@ export async function start(entry: string, api: string | undefined, ready: strin
     const module = "import {mock} from 'node:test';mock.timers.enable({apis:['Date'],now:"+clock+"});";
     args.unshift('--import','data:text/javascript,'+encodeURIComponent(module));
   }
-  const child = spawn(process.execPath,args,{stdio:'inherit',env:{
+  const child = spawn(process.execPath,args,{stdio:['ignore','inherit','inherit','ipc'],env:{
     NODE_ENV:'production',
-    ...(localIssuer && profile==='spoke' && {PLATFOLIO_SERVER_OWNER_SETUP:JSON.stringify({hubSite:'https://hub.example'})}), HOST:host, PORT:new URL(origin).port,
-    ...(api && {PLATFOLIO_DEPLOY_PROFILE:profile, PLATFOLIO_INTEGRATION_MARKETPLACE:marketplace?'on':'off', PLATFOLIO_SITE_ORIGIN:origin,
+    ...(localIssuer && profile==='spoke' && {PLATFOLIO_SERVER_OWNER_SETUP:JSON.stringify({hubSite:'https://hub.example'})}), HOST:host, PORT:'0',
+    ...(api && {PLATFOLIO_DEPLOY_PROFILE:profile, PLATFOLIO_INTEGRATION_MARKETPLACE:marketplace?'on':'off',
     PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
-    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:(localIssuer?origin:api)+'/realms/platfolio'}),
+    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, ...(!localIssuer && {PLATFOLIO_IDENTITY_ISSUER:api+'/realms/platfolio'})}),
   }});
   running.add(child);
   child.once('exit', () => running.delete(child));
   try {
-    await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);
+    const deadline=AbortSignal.timeout(15000);
+    const port=await new Promise<number>((resolve,reject)=>{
+      child.once('error',reject);
+      child.once('exit',(code,signal)=>reject(Error('Gateway exited before listening: '+(signal??code))));
+      deadline.addEventListener('abort',()=>reject(deadline.reason),{once:true});
+      child.once('message',message=>{
+        const bound=message as {pid?:number;port?:number};
+        if (bound?.pid!==child.pid || !bound?.port || !Number.isInteger(bound.port) || bound.port<1 || bound.port>65535)
+          return reject(Error('Unexpected gateway identity or port'));
+        resolve(bound.port);
+      });
+    });
+    const origin='http://'+host+':'+port;
+    const response=await fetch(origin+ready,{signal:deadline,redirect:'manual'});
+    await response.body?.cancel();
+    assert.equal(response.status,200,entry+' readiness');
+    assert.equal(child.exitCode,null);
+    assert.equal(child.signalCode,null);
     return {origin,stop:()=>child.kill()};
   } catch (error) {
     child.kill();
