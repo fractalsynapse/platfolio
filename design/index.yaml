@@ -11248,6 +11248,21 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Inspect verified restore points
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
+        backupMail: inventory
+        control: {role: link, name: Inspect verified restore points}
+      - label: Investigate unreachable backup storage
+        destination: dashboard-administration-recovery-backup-overdue-c9c60a4a
+        kind: open
+        backupMail: overdue
+        control: {role: link, name: Investigate unreachable backup storage}
+      - label: Inspect disabled backups
+        destination: dashboard-administration-recovery-not-configured-b09ba7ec
+        kind: open
+        backupMail: empty
+        control: {role: link, name: Inspect disabled backups}
       - label: Check invitations after the last invitation is withdrawn
         destination: dashboard-invitations-empty-7b89d768
         kind: open

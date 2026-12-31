@@ -889,6 +889,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
+  if (action.backupMail) {
+    const before=new URL(page.url());
+    const target='/dashboard/administration/recovery';
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    const kind=action.backupMail;
+    const status=kind==='empty'?'Disabled':kind==='overdue'?'Storage unreachable':'Verified';
+    if (!world?.owner || world.installation.role!=='spoke' || world.installation.id!=='studio' ||
+        before.pathname!==prefix+'/fixtures/backup-mail/'+kind ||
+        !await page.getByText('studio-recovery · '+status,{exact:true}).isVisible())
+      throw Error('Wrong backup alert or operator');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==(prefix?before.origin+prefix:world.installation.origin)+target ||
+        !await page.getByRole('heading',{name:'Restore points',exact:true}).isVisible() ||
+        await page.getByRole('link',{name:'Review point',exact:true}).count()!==(kind==='empty'?0:2))
+      throw Error('Wrong backup inventory '+page.url());
+    return {status:'ambiguous destination',path:target,requests:[response.status()],methods:[response.request().method()]};
+  }
   if (action.privateInvitation) {
     const before=new URL(page.url());
     const link=page.getByRole('link',{name:action.control!.name,exact:true});

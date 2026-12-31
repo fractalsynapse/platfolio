@@ -731,6 +731,21 @@ export function accepted(edge: Edge) {
           edge.contracts[side].some(line=>!line.startsWith('GET '))) return false;
     }
   }
+  if (edge.action.backupMail) {
+    const result=edge.result;
+    const kind=edge.action.backupMail;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':fractal-studio:backup:'+kind))) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          side.path!=='/dashboard/administration/recovery' || trace.some(op=>!op.startsWith('GET ')) ||
+          !trace.includes('GET getSpokeBackupStatus 200  ') || !trace.includes('GET listSpokeRestorePoints 200  ') ||
+          trace.findIndex(t=>t.startsWith('GET listSpokes 200 '))<0 ||
+          trace.findIndex(t=>t.startsWith('GET listSpokes 200 '))>=trace.indexOf('GET getSpokeBackupStatus 200  ')) return false;
+    }
+  }
   if (edge.action.privateInvitation) {
     const id=edge.action.destination;
     const result=edge.result;

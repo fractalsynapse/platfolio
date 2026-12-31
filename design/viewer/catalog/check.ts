@@ -9,6 +9,7 @@ import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
 import {notices,noticePath} from '../../fixtures/runtime/issuer-notices.ts';
+import {backupMail} from '../../fixtures/runtime/backup-mail.ts';
 import {dependencyVisits} from '../../fixtures/runtime/dependency-events.ts';
 import {transfers,receiptPath} from '../../fixtures/operations/registry-observation.ts';
 import {buyerSource,receiptEvents} from '../../fixtures/operations/editions.ts';
@@ -729,6 +730,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.accountEvent,event||undefined);
       assert.equal(action.kind,['reset','offline'].includes(action.accountStep)?'submit':'open');
     } else assert.ok(!action.accountEvent);
+    if (action.backupMail!==undefined) {
+      const {scenario,destination,label}=backupMail[action.backupMail];
+      assert.equal(id,'dashboard-ee4d911e');
+      assert.equal(action.destination,destination);
+      assert.equal(screens[destination]?.scenario,scenario);
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,label);
+      assert.deepEqual(action.control,{role:'link',name:label});
+    }
     if (action.privateInvitation) {
       assert.equal(id,'dashboard-ee4d911e');
       assert.equal(action.destination,'dashboard-invitations-continue-to-app-55930638');

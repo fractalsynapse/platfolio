@@ -25,6 +25,7 @@ import { notifyRelease, revokeMembership, observeFieldNotes } from '../../../fix
 import { workbenchHealth } from '../../../fixtures/entities/deployments.ts';
 import { publicationEvent } from '../../../fixtures/operations/publication-event.ts';
 import {addressMail,observeAccount} from '../../../fixtures/operations/account-events.ts';
+import {backupMail,backupMessage} from '../../../fixtures/runtime/backup-mail.ts';
 import {invitationMail} from '../../../fixtures/runtime/invitation-mail.ts';
 import { issuerNavigation } from './issuer-navigation.ts';
 import { inventory, type Inventory } from './inventory.ts';
@@ -534,7 +535,7 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
-  const spokeLane=managedPin || action?.privateInvitation?await lane():undefined;
+  const spokeLane=managedPin || action?.backupMail || action?.privateInvitation?await lane():undefined;
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
@@ -554,7 +555,9 @@ async function runCase(
       linkFunding(run.state,funding.run.state);
     }
     if (spokeLane) {
-      spoke=action?.privateInvitation
+      spoke=action?.backupMail
+        ? await spokeLane.prepare(action.destination,backupMail[action.backupMail].scenario,'/dashboard/administration/recovery','journey')
+        : action?.privateInvitation
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
@@ -653,6 +656,11 @@ async function runCase(
           if (action?.notification==='saved-platforms' && ctx===live && url.href===origin+'/fixtures/saved-platforms' &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=savedMarketplace(run.state,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.backupMail && spoke && ctx===live && url.href===origin+'/fixtures/backup-mail/'+action.backupMail &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=backupMessage(run.state,spoke.run.state,action.backupMail,spoke.origin);
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.privateInvitation && spoke && ctx===live && url.href===origin+'/fixtures/invitation-mail' &&
@@ -1338,7 +1346,8 @@ async function runCase(
         web=await open(web,'','web');
         nav=await open(nav,prefix,'design');
       }
-      if (action.privateInvitation && spoke) {
+      if ((action.privateInvitation || action.backupMail) && spoke) {
+        const kind=action.backupMail;
         if (run.state.installation.role!=='hub' || spoke.run.state.installation.role!=='spoke' ||
             !spoke.signedIn || !signedIn || run.state.session.verifiedPrimaryEmail!==spoke.run.state.session.verifiedPrimaryEmail)
           throw Error('Missing independent private session');
@@ -1346,14 +1355,14 @@ async function runCase(
           if (page.url()!==base+'/dashboard' ||
               !await page.getByRole('heading',{name:'Private workspaces',exact:true}).isVisible())
             throw Error('Missing source hub dashboard');
-          const mail=await page.goto(base+'/fixtures/invitation-mail',{waitUntil:'load'});
+          const mail=await page.goto(base+(kind?'/fixtures/backup-mail/'+kind:'/fixtures/invitation-mail'),{waitUntil:'load'});
           const link=page.getByRole('link',{name:action.control!.name,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:'Fractal Studio',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:kind?'Fractal Studio backup coverage':'Fractal Studio',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+catalog.screens[action.destination]!.url)
             throw Error('Invalid private invitation message on '+side);
-          anonymousChecks.push(side+':fractal-studio:workbench');
+          anonymousChecks.push(side+':fractal-studio:'+(kind?'backup:'+kind:'workbench'));
         }
       }
       if (managedPin && spoke)

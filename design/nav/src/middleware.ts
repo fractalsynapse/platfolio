@@ -10,6 +10,7 @@ import {observeZone} from '../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
+import {backupMail,backupMessage} from '../../fixtures/runtime/backup-mail.ts';
 import {invitationMail} from '../../fixtures/runtime/invitation-mail.ts';
 import {deliverVerification,readVerification,verificationCookie,deliverReset,readReset,advanceReset} from '../../fixtures/runtime/identity-mail.ts';
 import {expectCredentialFailure} from '../../fixtures/operations/lifecycle.ts';
@@ -160,6 +161,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (!screen.actions?.some(a=>a.notification==='saved-platforms') || run.operator!==run.state || run.destination)
       return new Response(null,{status:409});
     return savedMarketplace(run.state,base);
+  }
+  if (path.startsWith('/fixtures/backup-mail/') && ctx.request.method==='GET' && !query) {
+    const kind=screen.actions?.find(a=>a.backupMail && path==='/fixtures/backup-mail/'+a.backupMail)?.backupMail;
+    if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const site=world(backupMail[kind].scenario,origin);
+    const mail=backupMessage(run.state,site,kind,base);
+    if (mail.ok) run.destination=site;
+    return mail;
   }
   if (path==='/fixtures/invitation-mail' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.privateInvitation) || run.operator!==run.state || run.destination)
@@ -338,7 +347,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     return new Response(null, {status:204});
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
-    http:run.funding ? [...run.state.traces,...run.funding.traces] : run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app') ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+    http:run.funding ? [...run.state.traces,...run.funding.traces] : run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app' || screen.actions?.some(a=>a.backupMail && backupMail[a.backupMail].scenario===w.scenario)) ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path==='/events/agent' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply || a.agentStep==='apply'))
       return new Response(null,{status:403});
