@@ -613,6 +613,27 @@ export function accepted(edge: Edge) {
         'GET listIntegrationPackageReleases 200  limit','GET getIntegration 200  '])) return false;
     }
   }
+  if (edge.action.workbenchEntry) {
+    const kind=edge.action.workbenchEntry;
+    const invite=kind==='invitation';
+    const result=edge.result;
+    const path=operator+'/configuration?view=app-access';
+    const statuses=kind==='denied'?[200,200,303,200,200]:[200];
+    const history=[path+(invite?'&invite=1':''),...(invite?['POST inviteAppUser']:[]),
+      ...(kind==='denied'?['/external/workbench?enroll=entry','/external/workbench?enroll=login']:[]),'/external/workbench?enroll='+kind];
+    if (!result || !edge.contracts || !('handoff' in result) || result.handoff.kind!=='workbench-entry' ||
+        !isDeepStrictEqual(result.visited,history) || !isDeepStrictEqual(result.handoff.responses,statuses) ||
+        catalog.screens[edge.action.destination]?.scenario!=='enroll-'+kind) return false;
+    for(const side of ['web','design'] as const) {
+      const row=result[side],trace=edge.contracts[side];
+      if (!('methods' in row) || row.heading!=='Configuration' || row.path!==path+(invite?'&invited=guest-1':'') ||
+          !isDeepStrictEqual(row.requests,invite?[303,200,200]:[200]) ||
+          !isDeepStrictEqual(row.methods,invite?['POST','GET','GET']:['GET']) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),invite?['POST inviteAppUser 201 address,role ']:[])) return false;
+      const read='GET listAppAccessGrants 200  ';
+      if(trace.filter(t=>t===read).length!==(invite?3:2)+(side==='design'?statuses.length:0)) return false;
+    }
+  }
   if (edge.action.enrollment) {
     const phase=edge.action.enrollment;
     const [,,,target,event]=enrollmentStep(phase,edge.action.label);

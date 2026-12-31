@@ -12,7 +12,7 @@ import {observationDetails} from '../../../fixtures/operations/owner-observation
 import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
-import {exerciseEnrollment} from './workbench.ts';
+import {exerciseEnrollment,receiveWorkbench} from './workbench.ts';
 import {exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
@@ -3274,6 +3274,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Some tasks leave a review through the team's directory. Require
   // actual, same-session links and paired UI on every intermediate page.
   const visited:string[]=[...anonymousChecks];
+  if(action.workbenchEntry) {
+    if (!world) throw Error('Missing operator session');
+    return receiveWorkbench(web,nav,prefix,world,action.workbenchEntry);
+  }
   if(action.enrollment) {
     if (!enrollmentPage || !world || !source || catalog.screens[source]?.scenario!=='enroll-'+action.enrollment)
       throw Error('Missing independent Workbench document');

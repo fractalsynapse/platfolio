@@ -141,3 +141,29 @@ test('an observed resource must match a verified operation, owner and grant exac
     assert.equal(state.change!.operation,job);
   }
 });
+
+test('Workbench mail requires the actual staging policy or a delivered invite for the exact user',async()=>{
+  const {workbenchMessage}=await import('../../fixtures/operations/enrollment.ts');
+  const closed=app('app-access');
+  await closed.read('staging');
+  assert.equal(workbenchMessage(closed.state,'registration','').status,409);
+  assert.ok(workbenchMessage(closed.state,'denied','').ok);
+  assert.equal(enroll(closed.state,'login'),'denied');
+  assert.deepEqual(await closed.read('staging'),[]);
+  const invite=app('app-invite');
+  await invite.read('staging');
+  const message=()=>workbenchMessage(invite.state,'invitation','');
+  assert.equal(message().status,409);
+  const grants=invite.state.appRecords.settings.get(path.appId+'/staging')!.grants;
+  const grant={id:'guest-1',address:'guest@studio.example',role:'member',status:'pending',delivery:'sent'} as const;
+  grants.push(grant);
+  assert.equal(message().status,409);
+  grants[0]={...grant,address:'reviewer@example.test'};
+  assert.ok(message().ok);
+  assert.equal(message().status,409);
+  assert.equal(grants[0].status,'pending');
+  const open=app('app-public');
+  await open.read('staging');
+  assert.ok(workbenchMessage(open.state,'registration','').ok);
+  assert.deepEqual(await open.read('staging'),[]);
+});

@@ -1,3 +1,4 @@
+import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
 import {publisherMail,publisherPath} from '../../fixtures/runtime/publisher-mail.ts';
@@ -1787,6 +1788,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual(action.control,{role:'link',name:label});
       assert.equal(screens[action.destination]?.url,path);
       assert.equal(screens[action.destination]?.scenario,scenario);
+    }
+    if (action.workbenchEntry!==undefined) {
+      const kind=action.workbenchEntry;
+      assert.equal(s.scenario,workbenchEntries[kind].source);
+      assert.equal(screens[action.destination]?.scenario,'enroll-'+kind);
+      assert.equal(screens[action.destination]?.gateway,workbenchGateway);
+      assert.equal(screens[action.destination]?.url,'/external/workbench?enroll='+kind);
+      assert.equal(action.kind,kind==='invitation'?'submit':'open');
+      assert.equal(action.label,workbenchEntries[kind].label);
     }
     if (action.providerNotice!==undefined) {
       const {label,path}=providerDetails(action.providerNotice);

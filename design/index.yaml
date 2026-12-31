@@ -23713,6 +23713,10 @@ screens:
     evidence:
       - "App access policy and verified identity binding. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Open invitation-only Workbench"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invitation-required-4c30b12e
+        kind: open
+        workbenchEntry: denied
       - label: "Inspect plan · Workbench · Staging · review"
         destination: dashboard-changes-bind-northline-workbench-staging-4099a34e
         kind: open
@@ -23912,6 +23916,10 @@ screens:
     evidence:
       - "Invite a user to the staging app role. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Open Workbench invitation"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3
+        kind: submit
+        workbenchEntry: invitation
       - label: "Send invitation"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-invite-sent-5b1a31c9
         kind: submit
@@ -23932,6 +23940,10 @@ screens:
     evidence:
       - "Public app registration enabled in Configuration. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Open public registration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-public-access-eb92cab6
+        kind: open
+        workbenchEntry: registration
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open

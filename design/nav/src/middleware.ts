@@ -33,7 +33,7 @@ import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { recentResult } from '../../../apps/web/src/server/receipt.ts';
 import { receipt } from '../../fixtures/entities/receipt.ts';
 import { entryOutcome } from '../../fixtures/entities/outcome.ts';
-import { entryPath } from '../../fixtures/operations/enrollment.ts';
+import { entryPath,workbenchMessage } from '../../fixtures/operations/enrollment.ts';
 import { advance, observeAppDomain, settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { refundEvent, settle } from '../../fixtures/operations/commerce.ts';
@@ -201,6 +201,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (!screen.actions?.some(a=>a.notification==='saved-platforms') || run.operator!==run.state || run.destination)
       return new Response(null,{status:409});
     return savedMarketplace(run.state,base);
+  }
+  if (path.startsWith('/fixtures/workbench-mail/') && ctx.request.method==='GET' && !query) {
+    const kind=screen.actions?.find(a=>a.workbenchEntry && path==='/fixtures/workbench-mail/'+a.workbenchEntry)?.workbenchEntry;
+    if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    return workbenchMessage(run.state,kind,base);
   }
   if (path.startsWith('/fixtures/publisher-mail/') && ctx.request.method==='GET' && !query) {
     const kind=screen.actions?.find(a=>a.publisherMail && path==='/fixtures/publisher-mail/'+a.publisherMail)?.publisherMail;
