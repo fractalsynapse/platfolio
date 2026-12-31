@@ -2,7 +2,7 @@ import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.t
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -1515,7 +1515,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !w.editions.receipts.some(r=>r.teamId===team && r.id==='field-021' && r.orderId==='PF-1048') ||
         w.writes.size) throw Error('Missing active Field Notes publication');
   }
-  if (action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
+  if (action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='recoveredUpload') {
       const history=world?.deployments.entries.filter(d=>d.scope.appId==='product-engineering-studio-web' &&
@@ -1548,6 +1548,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.domainVisit) {
+      const d=world?.domains;
+      const item=d?.items[0];
+      if (!world || world.scenario!=='spoke' || world.installation.id!=='studio' || world.writes.size ||
+          !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner') ||
+          d?.items.length!==1 || d.history.length || d.pending || item?.hostname!=='preview.studio.example' ||
+          item.service!=='web' || item.dns!=='verified' || item.https!=='ready' || item.endpoint!=='verified' ||
+          !isDeepStrictEqual(item.records.map(r=>[r.type,r.status]),[['CNAME','verified'],['TXT','verified']]) ||
+          !item.evidence?.some(e=>e.source==='provider' && e.result==='verified')) throw Error('Missing existing verified web address');
+      if (action.domainVisit==='records') {
+        await page.locator('.domain-records-block, .domain-records').first().evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      }
+      const moved=await page.locator('.domain-records-block, .domain-records').first().evaluate(el=>{
+        for (let parent=el.parentElement;parent;parent=parent.parentElement) if (parent.scrollTop>0) return true;
+        return false;
+      });
+      if (moved!==(action.domainVisit==='records')) throw Error('Wrong DNS scroll position');
+    }
     if (action.uploadChoice) {
       const defaults=page.locator('main input[type=file][name=hostingDefaults]');
       const compose=page.locator('main input[type=file][name=compose]');
@@ -4139,7 +4157,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4691,7 +4709,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4882,6 +4900,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           id!==expiredGithubViews[build?1:0] ||
           !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.domainVisit) {
+      const expected=domainVisits[action.domainVisit];
+      if (source!==domainVisits.source || id!==expected[0] || !isDeepStrictEqual(destinationAudit.matches,expected) ||
+          !('link' in left) || !('link' in right) || left.link!=='Domains' || right.link!=='Domains')
+        throw Error('Wrong staging domain visit '+JSON.stringify(destinationAudit.matches));
+      visited.push(source,'Domains',action.domainVisit);
       left.status=right.status='reached';
       reached=true;
     } else if (action.editionLink) {

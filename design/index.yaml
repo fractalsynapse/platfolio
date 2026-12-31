@@ -4289,6 +4289,9 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - apps
+      - app
+      - invitations
       - marketplace-releases
       - account
       - workspace
@@ -4333,6 +4336,7 @@ workflows:
       - marketplace-214020aa
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -4351,11 +4355,18 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
       - dashboard-changes-deploy-field-notes-23a8e93c
       - dashboard-changes-deploy-studio-web-first-0f861b43
+      - dashboard-operations-prepare-studio-web-repository-ci-blocked-58900db4
       - dashboard-changes-prepare-studio-web-3a7d9c2c
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
+      - dashboard-teams-product-engineering-apps-deployment-work-313dedf9
       - dashboard-changes-prepare-studio-web-review-ci-770631ea
       - dashboard-operations-deploy-field-notes-authorized-84786c05
       - dashboard-operations-deploy-studio-web-first-67b2cb4d
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
       - dashboard-teams-product-engineering-publishing-d39e0da2
       - dashboard-teams-product-engineering-publishing-from-app-9a7793ca
@@ -5187,6 +5198,8 @@ workflows:
       - reporter
       - team_owner
     pages:
+      - app
+      - environment
       - workspace
       - invitations
       - feedback-credit-review
@@ -5208,6 +5221,8 @@ workflows:
       - dashboard-invitations-continue-to-app-55930638
       - dashboard-private-workspace-d07e59d2
       - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
+      - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30
@@ -5575,6 +5590,11 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - workspace
+      - invitations
+      - team
+      - app
+      - environment
       - feedback-submit
       - feedback-list
       - feedback-thread
@@ -5626,6 +5646,12 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-funding-reversed-ac80ba59
       - dashboard-teams-fractalsynapse-feedback-hub-9045b96c
+      - dashboard-ee4d911e
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
+      - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
       - dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a
       - dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f
       - dashboard-teams-fractalsynapse-feedback-spoke-credits-reserved-e1ffce18
@@ -23533,6 +23559,16 @@ screens:
         destination: dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
         kind: open
         control: {role: link, name: Studio Workbench, navigation: Breadcrumb}
+      - label: Open staging domains before Feedback
+        destination: dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72
+        kind: open
+        domainVisit: overview
+        control: {role: link, name: Domains, region: content}
+      - label: Inspect the DNS records before Feedback
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a
+        kind: open
+        domainVisit: records
+        control: {role: link, name: Domains, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-light.webp

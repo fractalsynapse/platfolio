@@ -1,5 +1,5 @@
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
-import {blockedBuild,editionLinks,uploadTargets} from './index.ts';
+import {blockedBuild,domainVisits,editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
@@ -1703,6 +1703,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,scenario);
       assert.equal(screens[action.destination]?.url,hubPath(action.publisherMail));
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});
+    }
+    if (action.domainVisit!==undefined) {
+      assert.ok(['overview','records'].includes(action.domainVisit));
+      assert.equal(id,domainVisits.source);
+      assert.equal(action.destination,domainVisits[action.domainVisit][0]);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Domains',region:'content'});
     }
     if (action.editionLink!==undefined) {
       const entry=editionLinks[action.editionLink];

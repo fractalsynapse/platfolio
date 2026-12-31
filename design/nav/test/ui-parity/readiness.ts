@@ -1,6 +1,6 @@
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
@@ -551,6 +551,24 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.methods,edit?['GET']:['POST','GET']) ||
           !isDeepStrictEqual(side.requests,edit?[200]:[303,200]) ||
           !isDeepStrictEqual(writes,edit?[]:[step==='save-brand'?'PUT setConfiguration 200 nonsecretValues ':'PUT placeSecret 204 value '])) return false;
+    }
+  }
+  if (edge.action.domainVisit) {
+    const matches=domainVisits[edge.action.domainVisit];
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,matches) ||
+        edge.action.destination!==matches[0] || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[domainVisits.source,'Domains',edge.action.domainVisit]) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('link' in side) || side.link!=='Domains' || side.path!==catalog.screens[matches[0]]?.url ||
+          !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(line=>line.includes('listDomains')),['GET listDomains 200  ']) ||
+          edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
   if (edge.action.editionLink) {
