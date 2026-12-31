@@ -215,7 +215,8 @@ export function accepted(edge: Edge) {
     }
   }
   if (edge.action.studioPull) {
-    const target=edge.action.studioPull==='missing'?'cold-redeploy-blocked':'cold-redeploy';
+    const again=edge.action.studioPull==='again';
+    const target=again?'repeat-pull':edge.action.studioPull==='missing'?'cold-redeploy-blocked':'cold-redeploy';
     const result=edge.result;
     const proof=result?.destinationAudit;
     if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
@@ -224,7 +225,7 @@ export function accepted(edge: Edge) {
         catalog.screens[edge.action.destination]?.scenario!==target) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
-      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) || side.path!=='/dashboard/changes/redeploy-studio-web-staging' ||
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) || side.path!=='/dashboard/changes/redeploy-studio-web-staging'+(again?'-2':'') ||
           !isDeepStrictEqual(side.requests,[303,200]) ||
           !isDeepStrictEqual(edge.contracts[lane].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getPlan ')),
             ['POST planEnvironmentChange 201 action,expectedAppliedDigest ','GET getPlan 200  '])) return false;

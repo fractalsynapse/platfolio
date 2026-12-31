@@ -1,5 +1,5 @@
 import {isDeepStrictEqual} from 'node:util';
-import {workbenchPin} from '../entities/deployments.ts';
+import {workbenchPin,history} from '../entities/deployments.ts';
 import { changedProductionPin, type World } from '../entities/world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { changeFor } from './lifecycle.ts';
@@ -85,9 +85,20 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
   const key=action==='rollback_images'?'rollback':action==='stop_keep_data'?'stop-workloads':action==='resume'?'resume-workloads':
     action==='restore'?'restore':action==='handover_app'?'handover':action==='promote_release'?'promotion':action==='redeploy'?'cold-redeploy':undefined;
   if (!key) return;
-  const change=changeFor(key==='cold-redeploy' && w.studioImageMissing?'cold-redeploy-blocked':key,w.installation,time)!;
+  const firstPull=key==='cold-redeploy' && w.change?.plan.action==='redeploy'?w.change:undefined;
+  if (firstPull && (firstPull.plan.id!=='redeploy-studio-web-staging' || firstPull.operation?.state!=='succeeded' ||
+      firstPull.operation.id!==firstPull.plan.id || firstPull.approval?.digest!==firstPull.plan.digest ||
+      firstPull.environment.applied?.digest!==pin.digest || w.pastPromotions.has(firstPull.plan.id) ||
+      w.deployments.entries.some(e=>e.id===firstPull.plan.id)))
+    return problem(409,'Inspect the current deployment before requesting another pull.');
+  const change=changeFor(firstPull?'repeat-pull':key==='cold-redeploy' && w.studioImageMissing?'cold-redeploy-blocked':key,w.installation,time)!;
   const plan=change.plan;
   if (plan.scope.appId!==path.appId || plan.scope.environment!==path.environment) return missing;
+  if (firstPull) {
+    if (!isDeepStrictEqual(plan.scope,firstPull.plan.scope)) return missing;
+    w.pastPromotions.set(firstPull.plan.id,firstPull);
+    w.deployments.entries.unshift(history([],firstPull,teamId)[0]!);
+  }
   plan.expected=pin;
   if (action==='rollback_images') {
     const row=w.deployments.entries.find(d=>d.scope.appId===path.appId && d.scope.environment===path.environment && d.id===body.previousDeploymentId);

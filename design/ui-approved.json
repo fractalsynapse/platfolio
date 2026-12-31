@@ -27120,6 +27120,30 @@
     "harbor-credit-review-50/360/dark": {
       "pixels": "43cb8d6aebd5cc90f554722426e20051b9bdc5988211b0726cdf7fc100b58e3b",
       "semantics": "4653edd01fb52f60c3ada067cda2b4d732e687c743e7593e460b84506a413684"
+    },
+    "studio-web-staging-repeat-pull/1440/light": {
+      "pixels": "e9fa1092f9a97ad57e91fed47d618bf07f73f0990e0c1f68eee69676e3123d82",
+      "semantics": "c4301293a7c684ed1b41a9cd88f3884b9ee3002128610ecc5ca676d691b48679"
+    },
+    "studio-web-staging-repeat-pull/1440/dark": {
+      "pixels": "3a0a0f04bbf23ef079dc308f30a3847773ec2aa08c2f1684b66bcada9c9994f4",
+      "semantics": "9192eb36190ed5ce76ebe1e76463dbc7d6c01ea7bd3e07b1bf2ed2e5ae5ddcdd"
+    },
+    "studio-web-staging-repeat-pull/768/light": {
+      "pixels": "b4041b622d09d1790f9f0e47009a963c192c5f997244170b25fc8df449242dfb",
+      "semantics": "2282676002295628a42ab08ced4ff670119481e54cbe3e8eb057679801f40c82"
+    },
+    "studio-web-staging-repeat-pull/768/dark": {
+      "pixels": "8b2035934a9f55be5483d26699726a37506ca77860c2b7994460d35620a53efd",
+      "semantics": "179d68fb0fc993e3a3cd6bd5b08d9cbc3b7b661493459915ef528de8a25d2d74"
+    },
+    "studio-web-staging-repeat-pull/360/light": {
+      "pixels": "67a82d4ac2068f443cb95cc6072c550d755280d3a27697a7665b07b115e18b17",
+      "semantics": "1933a9d5fd750b042b904ec12d20d918093ae24df5e57ae14abf6f6e620aa50f"
+    },
+    "studio-web-staging-repeat-pull/360/dark": {
+      "pixels": "a7ecb3e921433ef59abe36901718067b1c953ee1921db2cc554c72f65ff60cdc",
+      "semantics": "96beff0c1fb76829c3205f1cfae9829edfd5526e6f94b2b48fc2ab140e432b57"
     }
   },
   "semanticRevisions": [
@@ -28357,6 +28381,13 @@
           "profile": 1284
         }
       }
+    },
+    {
+      "revision": "13780d6610dc69a8d084f685d3fafc7532311d85",
+      "reason": "Studio Web staging · second pull has its own unapproved plan redeploy-studio-web-staging-2. Both captures preserve the six original deployment cells and original operation bookmark.",
+      "screens": [
+        "studio-web-staging-repeat-pull"
+      ]
     }
   ]
 }

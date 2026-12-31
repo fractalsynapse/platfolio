@@ -64094,6 +64094,12 @@
     "harbor-credit-review-50/768/light": 611,
     "harbor-credit-review-50/768/dark": 611,
     "harbor-credit-review-50/360/light": 612,
-    "harbor-credit-review-50/360/dark": 612
+    "harbor-credit-review-50/360/dark": 612,
+    "studio-web-staging-repeat-pull/1440/light": 106,
+    "studio-web-staging-repeat-pull/1440/dark": 106,
+    "studio-web-staging-repeat-pull/768/light": 107,
+    "studio-web-staging-repeat-pull/768/dark": 107,
+    "studio-web-staging-repeat-pull/360/light": 108,
+    "studio-web-staging-repeat-pull/360/dark": 108
   }
 }

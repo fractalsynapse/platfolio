@@ -1977,10 +1977,10 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
     assert.equal(screens[buildScreens.built]!.title,'Reuse Workbench GitHub access for release 0.4.0');
   }
   if (action.studioPull!==undefined) {
-    assert.equal(s.scenario,'source-applied');
+    assert.equal(s.scenario,action.studioPull==='again'?'redeploy-verified':'source-applied');
     assert.equal(s.page,'deployment');
-    assert.ok(['available','missing'].includes(action.studioPull));
-    assert.equal(screens[action.destination]?.scenario,action.studioPull==='missing'?'cold-redeploy-blocked':'cold-redeploy');
+    assert.ok(['available','missing','again'].includes(action.studioPull));
+    assert.equal(screens[action.destination]?.scenario,action.studioPull==='again'?'repeat-pull':action.studioPull==='missing'?'cold-redeploy-blocked':'cold-redeploy');
     assert.equal(action.kind,'submit');
     assert.deepEqual(action.control,{role:'button',name:'Review cold redeploy',region:'content'});
   }

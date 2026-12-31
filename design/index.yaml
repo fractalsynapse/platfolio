@@ -2132,6 +2132,7 @@ workflows:
       - failed-upload-settings
       - failed-upload-operation
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
+      - studio-web-staging-repeat-pull
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
@@ -23280,6 +23281,23 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/light.webp
+  studio-web-staging-repeat-pull:
+    page: review-plan
+    title: Review another pull after Studio Web passed readiness
+    review: draft
+    implementation: interactive
+    scenario: repeat-pull
+    url: /dashboard/changes/redeploy-studio-web-staging-2
+    state: review
+    evidence:
+      - The second plan retains 9c1f4c2 without inheriting approval or replacing the verified operation.
+    actions:
+      - label: Back to deployment
+        kind: open
+        exactLink: true
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
+        control: {role: link, name: Back to deployment, region: content}
+    references: {}
   dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02:
     page: deployment
     title: Cold redeploy verified on the same image
@@ -23291,6 +23309,11 @@ screens:
     evidence:
       - "The verified cold redeploy retains the original applied digest."
     actions:
+      - label: Review another pull without replacing the completed operation
+        destination: studio-web-staging-repeat-pull
+        kind: submit
+        studioPull: again
+        control: {role: button, name: Review cold redeploy, region: content}
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
         kind: open

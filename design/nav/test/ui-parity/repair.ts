@@ -198,7 +198,13 @@ for (const id of ids) {
       id===uploadSettings.destination && key===uploadSettings.source+'/Review operation' &&
         catalog.screens[uploadSettings.source]?.actions?.some(a=>a.label===uploadSettings.label && a.destination===id && a.recoveryLink)) &&
       !Object.hasOwn(before.screens,id) && before.screens[key.split('/')[0]!]?.actions.some(e=>isDeepStrictEqual(e.action,move.previous) && !accepted(e)));
-    if(!original && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
+    const firstPull='dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02';
+    const repeatReview=id==='studio-web-staging-repeat-pull' && !Object.hasOwn(before.screens,id) &&
+      before.summary.screens===1130 && Object.keys(before.screens).length===1130 &&
+      before.screens[firstPull]?.actions.some(e=>e.action.label==='Environment overview' && priorConfirmed.has(e)) &&
+      catalog.screens[firstPull]?.actions?.some(a=>a.studioPull==='again' && a.destination===id) &&
+      edges.length===1 && edges[0]?.action.destination===firstPull && edges[0].action.exactLink;
+    if(!original && !repeatReview && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);

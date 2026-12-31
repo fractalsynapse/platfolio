@@ -31,6 +31,7 @@ export const lifecycle = {
   'promotion-verifying': {...promote,state:'verifying'},
   'promotion-verified':{...promote,state:'succeeded'},
   'cold-redeploy': redeploy,
+  'repeat-pull': {...redeploy,id:redeploy.id+'-2'},
   'redeploy-verified': {...redeploy,state:'succeeded'},
   'cold-redeploy-blocked': {...redeploy,blocker:'The exact retained image is unavailable. Restore a verified copy before redeploying.'},
   'cold-redeploy-verifying': {...redeploy,state:'verifying'},
@@ -86,6 +87,10 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
   const plan:Model['Plan'] = {id,digest:digest('d'),scope,action,expected,proposed,approval:'human',
     expiresAt:'2099-01-01T00:00:00Z',blockers:blocker?[{code:'precondition_failed',message:blocker}]:[],changes:changes[action]};
   const base=installation.origin+'/dashboard/teams/'+teamId+'/apps/'+slug+'/environments/'+scope.environment;
+  if (key==='repeat-pull') {
+    plan.digest=digest('e');
+    plan.evidence=[{source:'provider',observedAt:time,result:'verified',freshness:'current',reference:redeploy.id}];
+  }
   const observation = (rel:string,label:string,href:string): Model['Observation'] => ({
     source:'provider',observedAt:time,result:'verified',freshness:'current',link:{rel,label,href:base+href},
   });

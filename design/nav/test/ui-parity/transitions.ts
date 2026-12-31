@@ -396,9 +396,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.studioPull) {
     const blocked=action.studioPull==='missing';
-    const id='redeploy-studio-web-staging';
+    const again=action.studioPull==='again';
+    const original='redeploy-studio-web-staging';
+    const id=again?original+'-2':original;
     const path='/dashboard/changes/'+id;
-    if (!world || world.scenario!=='source-applied' || world.studioImageMissing!==blocked ||
+    if (!world || world.scenario!==(again?'redeploy-verified':'source-applied') || world.studioImageMissing!==blocked ||
         world.installation.role!=='spoke' || world.teams.find(t=>t.id==='product-engineering')?.role!=='owner')
       throw Error('Unexpected Studio Web operator or registry state');
     const options=page.locator('main details.deployment-options');
@@ -416,6 +418,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         change.plan.blockers.length!==Number(blocked) ||
         (blocked && !change.plan.blockers[0]?.message.includes('exact retained image is unavailable')))
       throw Error('Unexpected Studio Web redeploy '+page.url());
+    if (again) {
+      const first=world.pastPromotions.get(original);
+      if (first?.operation?.state!=='succeeded' || first.operation.id!==original || first.plan.digest===change.plan.digest ||
+          first.environment.applied?.digest!==pin.digest || change.plan.evidence?.[0]?.reference!==original ||
+          !world.deployments.entries.some(d=>d.id===original && d.state==='succeeded' && d.applied?.digest===pin.digest))
+        throw Error('Lost verified redeployment history');
+    }
     return {status:'ambiguous destination',path,methods:['POST','GET'],requests:[303,200]};
   }
   if (action.integrationPlan) {

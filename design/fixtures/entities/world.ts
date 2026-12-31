@@ -15,7 +15,7 @@ import { fleet } from '../operations/fleet.ts';
 import { support } from '../operations/support.ts';
 import { ownerSetup } from '../operations/setup.ts';
 import { account } from './account.ts';
-import { journal } from './deployments.ts';
+import { journal,history } from './deployments.ts';
 import { contributors } from './contributors.ts';
 import { changeFor } from '../operations/lifecycle.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -149,10 +149,17 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
   const purchase=scenario==='app-purchase'?editionsFor(scenario,spoke,listings,releases,apps):undefined;
   const deployments = journal(installation,apps,timestamp,scenario,purchase?.receipts.find(r=>r.id==='field-021'));
   if (scenario==='promotion-stale' && change) change.environment.applied=changedProductionPin();
+  const pastPromotions=new Map<string,NonNullable<typeof change>>();
+  if (scenario==='repeat-pull') {
+    const previous=changeFor('redeploy-verified',installation,timestamp)!;
+    pastPromotions.set(previous.plan.id,previous);
+    deployments.entries.unshift(history([],previous,'product-engineering')[0]!);
+    change!.environment=structuredClone(previous.environment);
+  }
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
   return { providerRequest:undefined as import('../operations/providers.ts').ProviderNotice|undefined,
-    taskConnections:undefined as Model['Connection'][]|undefined, providerPhase:undefined as 'authorize'|'review'|undefined, studioImageMissing:false, promotionRace:false, incidentPlans:new Map<string,NonNullable<typeof change>>(), pastPromotions:new Map<string,NonNullable<typeof change>>(), searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:purchase??editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+    taskConnections:undefined as Model['Connection'][]|undefined, providerPhase:undefined as 'authorize'|'review'|undefined, studioImageMissing:false, promotionRace:false, incidentPlans:new Map<string,NonNullable<typeof change>>(), pastPromotions, searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:purchase??editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],

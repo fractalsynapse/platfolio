@@ -74,3 +74,27 @@ test('Studio Web retry notice requires approval and a verified registry retry in
   row.summary!.updatedAt='2026-01-01T00:00:00Z';
   assert.equal(settingReceipt(w,key),undefined);
 });
+
+test('The next Studio Web pull preserves the completed plan, deployment and approval',async()=>{
+  const {recoveryOperation}=await import('../../../fixtures/operations/recovery.ts');
+  const w=world('redeploy-verified','http://127.0.0.1:4328');
+  const original=structuredClone(w.change!);
+  const scope={teamId:'product-engineering',appId:'product-engineering-studio-web',environment:'staging'};
+  const request=(expectedAppliedDigest:string)=>recoveryOperation(w,'planEnvironmentChange',scope,
+    {action:'redeploy',expectedAppliedDigest},w.change!.environment);
+  const digest=original.environment.applied!.digest!;
+  assert.equal(request('wrong')?.status,409);
+  assert.deepEqual(w.change,original);
+  assert.equal(request(digest)?.status,201);
+  assert.equal(w.change?.plan.id,original.plan.id+'-2');
+  assert.notEqual(w.change?.plan.digest,original.plan.digest);
+  assert.equal(w.change?.approval,undefined);
+  assert.equal(w.change?.operation,undefined);
+  assert.deepEqual(w.pastPromotions.get(original.plan.id),original);
+  const direct=world('repeat-pull','http://127.0.0.1:4328');
+  assert.deepEqual(w.change,direct.change);
+  assert.deepEqual(w.deployments.entries,direct.deployments.entries);
+  assert.equal(request(digest)?.status,409);
+  assert.deepEqual(w.change,direct.change);
+  assert.deepEqual(w.pastPromotions.get(original.plan.id),original);
+});
