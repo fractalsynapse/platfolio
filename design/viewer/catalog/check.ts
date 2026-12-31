@@ -1,3 +1,4 @@
+import {uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
@@ -1625,6 +1626,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.url,s.url);
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:'Review repository creation',region:'content'});
+    }
+    if (action.uploadChoice!==undefined) {
+      assert.equal(s.scenario,'app-github');
+      assert.equal(action.destination,uploadTargets[action.uploadChoice]);
+      assert.equal(screens[action.destination]?.scenario,action.uploadChoice==='defaults'?'app-upload-defaults':'app-upload');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Upload a file',region:'content'});
     }
     if (action.importExpired!==undefined) {
       assert.equal(action.importExpired,true);

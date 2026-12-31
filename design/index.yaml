@@ -22345,6 +22345,16 @@ screens:
     evidence:
       - "Select a GitHub repository and Compose file. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Choose the optional hosting defaults file"
+        destination: dashboard-teams-fractalsynapse-apps-new-hosting-defaults-upload-023cccaf
+        kind: open
+        uploadChoice: defaults
+        control: {role: link, name: Upload a file, region: content}
+      - label: "Open the empty Compose file form"
+        destination: dashboard-teams-product-engineering-apps-new-file-0d3f079e
+        kind: open
+        uploadChoice: empty
+        control: {role: link, name: Upload a file, region: content}
       - label: Choose the Starter Web tag
         destination: dashboard-teams-fractalsynapse-apps-new-compose-to-release-33051856
         kind: open

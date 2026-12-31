@@ -1,3 +1,4 @@
+import {uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -1272,7 +1273,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return { status: count ? 'ambiguous control' : 'missing control', count, candidates };
   }
   if (!(await control.isEnabled())) return { status: 'disabled control' };
-  if (action.exactLink || action.importExpired) {
+  if (action.exactLink || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='monthlyOrder' || action.control?.record==='extendedOrder') {
       const monthly=action.control.record==='monthlyOrder';
@@ -1291,6 +1292,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.uploadChoice) {
+      const defaults=page.locator('main input[type=file][name=hostingDefaults]');
+      const compose=page.locator('main input[type=file][name=compose]');
+      const expected=action.uploadChoice==='defaults';
+      if (!await compose.isVisible() || !await defaults.isVisible() || await defaults.inputValue() || await compose.inputValue())
+        throw Error('Expected a blank Compose upload');
+      if (expected) await defaults.setInputFiles({name:'hosting.yaml',mimeType:'application/yaml',buffer:Buffer.from('services: {}\n')});
+      const files=await defaults.evaluate(async node=>Promise.all(Array.from((node as HTMLInputElement).files??[],
+        async file=>[file.name,file.type,await file.text()])));
+      if (await compose.inputValue() || !isDeepStrictEqual(files,expected?[['hosting.yaml','application/yaml','services: {}\n']]:[]))
+        throw Error('Wrong local hosting file');
+      return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],files};
+    }
     if (action.importExpired && (!await page.getByRole('link',{name:'Connect GitHub',exact:true}).isVisible() ||
         await page.getByRole('button',{name:'Inspect Compose',exact:true}).count())) throw Error('Missing import blocker');
     if (action.control.record==='starterListing') {
@@ -3837,7 +3851,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation) {
@@ -4382,7 +4396,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4530,6 +4544,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             row.name==='production' && row.state==='unconfigured' && !row.applied))
         throw Error('Missing starter environment creation or exact editor history');
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.uploadChoice) {
+      const pair=Object.values(uploadTargets);
+      if (catalog.screens[source!]?.scenario!=='app-github' || id!==uploadTargets[action.uploadChoice] ||
+          !isDeepStrictEqual(siblings,pair) || !isDeepStrictEqual(destinationAudit.matches,pair) ||
+          !('files' in left) || !('files' in right) || !isDeepStrictEqual(left.files,right.files) ||
+          left.files.length!==(action.uploadChoice==='defaults'?1:0)) throw Error('Unproven local upload '+JSON.stringify(destinationAudit));
+      visited.push(source!,action.uploadChoice);
       left.status=right.status='reached';
       reached=true;
     } else if (blockedRelease) {
