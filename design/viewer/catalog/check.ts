@@ -685,10 +685,10 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,target);
       assert.equal(screens[target]!.scenario,scenario);
       const event=action.teamEvent;
-      assert.equal(s.scenario,event==='invited-again'?'member':event==='first-session'?'empty':
+      assert.equal(s.scenario,event==='sandbox-owner'?'launch-updated':event==='invited-again'?'member':event==='first-session'?'empty':
         event==='invite-expired'||event==='invite-recalled'?'invited':'hub');
       assert.equal(action.kind,'open');
-      assert.equal(id,event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
+      assert.equal(id,event==='sandbox-owner'?'dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59':event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
         event==='invited-again'?'dashboard-teams-fractalsynapse-members-member-1be8e999':
         event==='first-session'?'dashboard-invitations-empty-7b89d768':
         event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
@@ -1305,10 +1305,16 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.workspacePlan!==undefined) {
       const [sources,to,label,kind]={
+        railway:[['launch-ready'],'launch-update-review','Review update','open'],
         create:[['launch-configure'],'launch-review','Review launch','submit'],
         update:[['launch-ready','launch-signed-in','launch-access','launch-reconnect'],'launch-update','Review update','open'],
         apply:[['launch-review','launch-placement'],'launch-launched','Approve launch','submit'],
       }[action.workspacePlan] as [string[],string,string,string];
+      if (action.workspacePlan==='railway') {
+        assert.equal(id,'dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6');
+        assert.equal(action.destination,'dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d');
+        assert.deepEqual(action.control,{role:'button',name:label});
+      }
       assert.ok(sources.includes(s.scenario!),id);
       assert.equal(screens[action.destination]?.scenario,to,id);
       assert.equal(action.kind,kind,id);

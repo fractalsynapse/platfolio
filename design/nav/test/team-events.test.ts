@@ -92,3 +92,24 @@ test('a withdrawn replacement cannot revoke an unrelated invitation or be consum
   assert.ok(!observeTeam(w,'invite-recalled'));
   assert.deepEqual(w.invitations,[other]);
 });
+
+import {startLaunch} from '../../fixtures/operations/launch.ts';
+
+test('first sign-in after the update preserves the installer and completed operation',()=>{
+  const w=world('launch-updated','http://127.0.0.1');
+  startLaunch(w);
+  const site=w.spokes.find(s=>s.id==='studio-sandbox')!;
+  const team=w.teams.find(t=>t.id==='fractalsynapse')!;
+  const receipt=structuredClone(w.change!.operation);
+  team.role='member';
+  assert.equal(observeTeam(w,'sandbox-owner'),false);
+  team.role='owner';
+  site.packageReleaseId='studio-release';
+  assert.equal(observeTeam(w,'sandbox-owner'),false);
+  site.packageReleaseId='studio-next';
+  assert.equal(observeTeam(w,'sandbox-owner'),true);
+  assert.equal(observeTeam(w,'sandbox-owner'),false);
+  assert.equal(site.evidence?.[0]?.reference,'first-sign-in-password-retired');
+  assert.equal(site.packageReleaseId,'studio-next');
+  assert.deepEqual(w.change!.operation,receipt);
+});

@@ -10,10 +10,10 @@ const pairs={
   update:['studio-lab-server-runner-update-b191caa8','studio-sandbox-integration-update-review-a45a875d'],
   apply:['new-integration-launch-verified-9223346d','product-engineering-integration-launch-verified-37ef99c3'],
 };
-type Step=keyof typeof pairs;
+type Step=keyof typeof pairs|'railway';
 export function workspacePair(step:Step,target:string,matches:string[]) {
-  const pair=pairs[step].map(key=>base+key);
-  return target===pair[0] && isDeepStrictEqual(matches,pair) &&
+  const pair=pairs[step==='railway'?'update':step].map(key=>base+key);
+  return target===pair[step==='railway'?1:0] && isDeepStrictEqual(matches,pair) &&
     catalog.comparisons.some(group=>group.states.some(row=>isDeepStrictEqual(row,pair)));
 }
 
@@ -25,7 +25,7 @@ export function workspaceWrites(step:Step) {
 }
 
 export function workspaceProof(w:World, step:Step) {
-  const update=step==='update';
+  const update=step==='update' || step==='railway';
   const change=w.change;
   const plan=change?.plan;
   const scope=plan?.scope;

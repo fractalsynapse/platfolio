@@ -16,6 +16,22 @@ function evidence(origin:string,rel:string,result:NonNullable<Model['Observation
   return {observedAt:time,source:'platfolio',reference,result,freshness:'current',
     link:{rel,href:origin+base+'studio-sandbox'}};
 }
+// The local issuer reports credential retirement independently of the hub update.
+export function observeUpdatedOwner(w:World) {
+  const {plan,operation}=w.change??{};
+  const site=w.spokes.find(s=>s.id==='studio-sandbox');
+  if (w.scenario!=='launch-updated' || w.session.subjectId!=='adrian' || w.installation.role!=='hub' ||
+      w.session.installationId!==w.installation.id || !w.teams.some(t=>t.id===teamId && t.role==='owner') ||
+      plan?.id!=='update-studio-sandbox' || plan.scope.teamId!==teamId || plan.scope.installationId!==w.installation.id ||
+      plan.action!=='update_private_workspace' || plan.proposed?.releaseId!=='studio-next' ||
+      plan.proposed.digest!==installers[0]!.pin.digest || operation?.state!=='succeeded' ||
+      operation.planId!==plan.id || operation.action!==plan.action || operation.blockers.length ||
+      !site || site.id!==plan.scope.spokeId || site.packageReleaseId!==plan.proposed.releaseId ||
+      site.state!=='succeeded' || site.site!=='https://sandbox.studio.example' ||
+      site.marketplaceState!=='connected' || site.evidence?.length) return false;
+  site.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
+  return true;
+}
 export function startLaunch(w:World) {
   if (!w.scenario.startsWith('launch-')) return;
   const step=w.scenario.slice(7);

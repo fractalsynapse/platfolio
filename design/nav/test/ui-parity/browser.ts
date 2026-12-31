@@ -1409,10 +1409,10 @@ async function runCase(
         if (response.status !== 204 || !publicationEvent(run.state, event))
           throw Error('Publisher event failed');
       }
-      if (action.credentialReturn) {
+      if (action.credentialReturn || action.workspacePlan==='railway') {
         const {inspectProvider}=await import('./sandbox.ts');
         for (const [page,site,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (page.url()!==site+s.url || !s.url!.endsWith('?credential=owner')) throw Error('Expected bootstrap document');
+          if (page.url()!==site+s.url || (action.credentialReturn ? !s.url!.endsWith('?credential=owner') : sourceID!=='dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6')) throw Error('Expected bootstrap document');
           const auditPage=await page.context().newPage();
           try {
             const response=await auditPage.goto(site+'/dashboard',{waitUntil:'load'});

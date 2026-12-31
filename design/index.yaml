@@ -1225,6 +1225,7 @@ workflows:
       - dashboard-administration-workspace-updates-unverified-2ba15c59
       - dashboard-administration-workspace-updates-repository-ci-67fb1514
       - dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+      - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59
       - studio-sandbox-new-pin
@@ -19449,6 +19450,11 @@ screens:
     scenario: launch-ready
     url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
     actions:
+      - label: Review update
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
+        workspacePlan: railway
+        kind: open
+        control: {role: button, name: Review update}
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -19604,6 +19610,11 @@ screens:
     evidence:
       - "Railway hub workspace update · Verified result. Inspect the installer pin, team and destination."
     actions:
+      - label: Inspect updated workspace after first sign-in
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053
+        kind: open
+        teamEvent: sandbox-owner
+        control: {role: link, name: Back to workspace record}
       - label: "Workspace record"
         previousDestination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
         destination: studio-sandbox-new-pin

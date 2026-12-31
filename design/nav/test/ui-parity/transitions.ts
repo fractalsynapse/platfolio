@@ -5273,6 +5273,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       left.status=right.status='reached';
       reached=true;
     } else if (action.workspacePlan) {
+      if (action.workspacePlan==='railway' && (source!=='dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6' ||
+          !isDeepStrictEqual(visited,sandboxVisits('sandbox-railway').slice(0,2))))
+        throw Error('Missing Studio Sandbox Railway grant inspection');
       if (!world || !workspaceProof(world,action.workspacePlan) ||
           !workspacePair(action.workspacePlan,id,destinationAudit.matches) ||
           !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||

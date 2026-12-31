@@ -1406,7 +1406,13 @@ export function accepted(edge: Edge) {
       if (trace.some(t=>!t.startsWith('GET ')) || !('path' in response) ||
           response.path!==catalog.screens[id]?.url || !('methods' in response) ||
           !isDeepStrictEqual(response.methods,['GET']) || !isDeepStrictEqual(response.requests,event==='invite-recalled'?[404]:[200])) return false;
-      if (sandbox || event==='sandbox-running') {
+      if (event==='sandbox-owner') {
+        const reads=trace.filter(line=>/^GET (getOperation|getPlan|getSpoke|getSpokePackage) /.test(line));
+        // The operation page reads the plan and workspace in a single Promise.all.
+        reads.splice(1,2,...reads.slice(1,3).sort());
+        if (!isDeepStrictEqual(reads,['GET getOperation 202  ','GET getPlan 200  ','GET getSpoke 200  ',
+            'GET getSpokePackage 200  teamId','GET getSpoke 200  ','GET getSpokePackage 200  teamId'])) return false;
+      } else if (sandbox || event==='sandbox-running') {
         if (sandbox) {
           const checks=trace.filter(line=>/^GET (getConnection|getServerRunner|getSharedServerFleet|getSpoke) /.test(line));
           if (!isDeepStrictEqual(checks,[event==='sandbox-railway'?'GET getConnection 200  ':'GET getSharedServerFleet 200  ','GET getSpoke 200  '])) return false;
@@ -1674,10 +1680,13 @@ export function accepted(edge: Edge) {
   if (edge.action.workspacePlan) {
     const step=edge.action.workspacePlan;
     const proof=edge.result && 'destinationAudit' in edge.result && edge.result.destinationAudit;
-    const id=(step==='update'?'update':'launch')+'-studio-sandbox';
+    const provider=step==='railway'?sandboxVisits('sandbox-railway').slice(0,2):[];
+    const id=(step==='update'||step==='railway'?'update':'launch')+'-studio-sandbox';
     if (!proof || !edge.contracts || !workspacePair(step,edge.action.destination,proof.matches) ||
-        !edge.result || !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,['workspace-plan:'+id+':'+step])) return false;
+        !edge.result || !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,[...provider,'workspace-plan:'+id+':'+step])) return false;
     for (const trace of [edge.contracts.web,edge.contracts.design]) {
+      if (step==='railway' && !isDeepStrictEqual(trace.filter(line=>line.includes('getConnection ') || !line.startsWith('GET ')),
+          ['GET getConnection 200  ',...workspaceWrites(step)])) return false;
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),workspaceWrites(step))) return false;
     }
   }

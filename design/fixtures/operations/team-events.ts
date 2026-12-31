@@ -1,3 +1,4 @@
+import {observeUpdatedOwner} from './launch.ts';
 import type {World} from '../entities/world.ts';
 
 export const teamEvents={
@@ -6,6 +7,7 @@ export const teamEvents={
   'invite-withdrawn':['dashboard-invitations-empty-7b89d768','empty'],
   'invite-expired':['dashboard-invitations-expired-7e30c52a','expired'],
   'ownership-transferred':['dashboard-teams-fractalsynapse-members-member-1be8e999','member'],
+  'sandbox-owner':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053','launch-current'],
   'sandbox-railway':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6','launch-ready'],
   'sandbox-runner':['dashboard-teams-fractalsynapse-spokes-new-server-runner-verified-bba8d622','launch-ready'],
   'sandbox-running':['dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4','active'],
@@ -29,6 +31,7 @@ export function reissueInvitation(w:World) {
 export function observeTeam(w:World,event:TeamEvent) {
   const team=w.teams.find(t=>t.id==='fractalsynapse');
   if (w.installation.role!=='hub') return false;
+  if (event==='sandbox-owner') return observeUpdatedOwner(w);
   if (event==='first-session') {
     if (w.scenario!=='empty' || w.session.subjectId!=='adrian' || !w.teams.length || w.invitations.length) return false;
     // The identity provider established a first session in a second tab.
