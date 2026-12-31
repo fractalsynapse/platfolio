@@ -12,7 +12,7 @@ type ReviewResult = { status: 201; body: Plan; location: string } |
 type ReviewStore = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findWorkspaceReviewByRequest' | 'listAppWork' | 'readAppDeployment'>;
 
 export type InspectRetainedLifecycle = (review: DeploymentReview, personId: string) =>
-  Promise<{ placement: RailwayRetainedPlacement } | { removal: RailwayEnvironmentRemoval } | { blocker: Blocker }>;
+  Promise<{ placement: RailwayRetainedPlacement } | { removal: RailwayEnvironmentRemoval } | { serverRemoval: NonNullable<Plan['serverFabricPlacement']> } | { blocker: Blocker }>;
 
 export const retainedLifecycleAction = (action: string): action is 'stop_keep_data' | 'resume' | 'remove' =>
   action === 'stop_keep_data' || action === 'resume' || action === 'remove';
@@ -67,12 +67,17 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
     }
     const id = randomUUID();
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
-    const connection = await readConnection(address);
+    const fleetRemoval = removing && plan.provider === 'server';
+    const connection = fleetRemoval ? undefined : await readConnection(address, saved.plan.targetConnection);
     const workspace = saved.providerTarget;
-    const connected = connection?.status === 'verified' && connection.id === saved.plan.targetConnection &&
-      workspace && connection.allowedResources?.includes(workspace) && (!input.hostingConnectionId || input.hostingConnectionId === connection.id);
+    const connected = fleetRemoval ? Boolean(workspace && saved.plan.targetConnection === 'server' &&
+      saved.plan.serverFabricPlacement && saved.appIntegrations?.server &&
+      (!input.hostingConnectionId || input.hostingConnectionId === 'server'))
+      : connection?.status === 'verified' && connection.id === saved.plan.targetConnection &&
+        workspace && connection.allowedResources?.includes(workspace) && (!input.hostingConnectionId || input.hostingConnectionId === connection.id);
     const review: DeploymentReview = {
       kind: 'deployment', mappingRevision, previousDeploymentId: active.id, providerPlan: plan,
+      ...(fleetRemoval && saved.appIntegrations ? { appIntegrations: saved.appIntegrations } : {}),
       ...(workspace ? { providerTarget: workspace } : {}),
       ...(saved.buildId ? { buildId: saved.buildId } : {}),
       ...(saved.artifactReceiptId ? { artifactReceiptId: saved.artifactReceiptId } : {}),
@@ -84,18 +89,31 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
         ...(saved.plan.targetConnection ? { targetConnection: saved.plan.targetConnection } : {}),
         review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
         services: saved.plan.services?.map((service) => ({ ...service, change: removing ? 'remove' as const : 'reuse' as const })) ?? [],
-        changes: removing ? ['Permanently remove the reviewed workloads, domains and disks in this environment.',
+        changes: removing ? [fleetRemoval ? 'Permanently remove the reviewed Server Fleet placement ' + active.projectId + '.'
+          : 'Permanently remove the reviewed workloads, domains and disks in this environment.',
           'Keep other environments, the app’s release history, and recovery records. Export any data you still need before removal.']
         : [resuming ? 'Start the saved application services on their verified image digests.'
           : 'Stop workloads only in the selected environment.',
         'Keep the current project, storage, domains, and applied release.'],
-        blockers: connected ? [] : [{ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by this deployment.' }],
+        blockers: connected ? [] : [{ code: 'provider_authorization_required', message: fleetRemoval ? 'Verify the Server Fleet placement used by this deployment.' : 'Reconnect the Railway workspace used by this deployment.' }],
       },
     };
     if (connected) {
       const checked = inspect && await inspect(review, personId);
       if (checked && 'placement' in checked) review.retainedPlacement = checked.placement;
-      else if (checked && 'removal' in checked) {
+      else if (checked && 'serverRemoval' in checked) {
+        review.plan.serverFabricPlacement = checked.serverRemoval;
+        const environment = plan.environments[0]!;
+        const disks = (environment.volumes ?? []).map(({ name, mountPath }) => 'Delete ' + name + ' mounted at ' + mountPath);
+        disks.push(...environment.databases.map(({ name }) => 'Delete the managed database disk for ' + name));
+        const hostname = saved.appIntegrations?.server?.ingress?.hostname;
+        const resources = [...disks, ...(hostname ? ['Remove hostname ' + hostname] : [])];
+        if (resources.length + review.plan.changes.length > 100) {
+          review.plan.blockers.push({ code: 'precondition_failed', message: 'Platfolio cannot show the complete Fleet removal scope in this review.' });
+        } else {
+          review.plan.changes.push(...resources.map(line => line.slice(0, 500)));
+        }
+      } else if (checked && 'removal' in checked) {
         review.removal = checked.removal;
         review.plan.services = checked.removal.placement.workloads.map(({ name, image }) => {
           const prior = saved.plan.services?.find(({ service }) => service === name);
@@ -123,7 +141,7 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
         review.plan.changes.push('Remove hostname ' + hostname + '.');
       }
     }
-    review.plan.digest = 'sha256:' + hash([id, intentDigest, expiresAt, mappingRevision, active.id, pin?.digest, plan.planHash, review.retainedPlacement, review.removal]);
+    review.plan.digest = 'sha256:' + hash([id, intentDigest, expiresAt, mappingRevision, active.id, pin?.digest, plan.planHash, review.retainedPlacement, review.removal, ...(review.plan.serverFabricPlacement ? [review.plan.serverFabricPlacement] : [])]);
     return reserve(review, address, requestKey, intentDigest);
   };
 }

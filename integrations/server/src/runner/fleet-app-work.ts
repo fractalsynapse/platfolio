@@ -4,7 +4,7 @@ import { pullFleetRegistryImage } from './registry-pull.ts';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { createServiceRelayKey, openServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { readFleetTransport, runnerDocumentDigest, runnerRawKey, verifyFabricAssignment, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
-import { emptyFleetAppPlacement, executeFleetApp, reconcileFleetApp } from './app-execution.ts';
+import { emptyFleetAppPlacement, executeFleetApp, reconcileFleetApp, removeFleetApp } from './app-execution.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { fleetRunnerHttp } from './http.ts';
 
@@ -27,6 +27,7 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
   initial: Model['SharedServerFleetObservation'];
   proxy: () => Model['SharedServerFleetProxyObservation'] | undefined;
   applyIngress: (recipe: Model['SharedServerFleetAppRecipe'], ports: Record<string, number>) => Promise<void>;
+  withdrawIngress: (recipe: Model['SharedServerFleetAppRecipe']) => Promise<void>;
   root: string;
 }) {
   const { lease, initial, issuerKey } = options;
@@ -65,6 +66,11 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
   try {
     if (lease.mode !== 'execute') {
       const signal = AbortSignal.timeout(Math.max(1, Date.parse(lease.expiresAt) - Date.now()));
+      if (lease.removePredecessor) {
+        await removeFleetApp(options.root, lease, signal, options.withdrawIngress);
+        await record('verified', lease.servicePlanDigest);
+        return;
+      }
       const active = await reconcileFleetApp(options.root, lease, signal);
       if (!active) {
         if (await emptyFleetAppPlacement(options.root, lease, signal)) await record('cleaned_up', lease.servicePlanDigest);
@@ -83,6 +89,14 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
         renewal = record('running').catch(() => fence.abort()).finally(() => { renewal = undefined; });
       }
     }, 25_000);
+    if (lease.removePredecessor) {
+      await removeFleetApp(options.root, current, fence.signal, options.withdrawIngress);
+      clearInterval(timer);
+      await renewal;
+      fence.signal.throwIfAborted();
+      await record('verified', lease.servicePlanDigest);
+      return;
+    }
     const placement = () => ({ placementId: lease.placementId, signedAssignment });
     const plan = () => call('getSharedServerFleetExecutionPlan', 'plan', undefined, undefined, placement()) as Promise<Model['SharedServerFleetExecutionPlan']>;
     const advertised = await plan();

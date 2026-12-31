@@ -120,7 +120,8 @@ const {
       <section aria-labelledby="recent-deployment">
         <div class="workspace-heading-actions"><h2 id="recent-deployment">{stopped ? 'Last verified operation' : 'Last verified deployment'}</h2>
           <a href={path + '/deployments'}>Deployment history</a></div>
-        {removed?.link ? <p>{removed.source === 'provider' ? 'Railway confirmed removal.' : 'Platfolio removed this unused environment.'} <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
+        {removed?.link ? <p>{removed.reference === 'Server Fleet removal verified' ? 'Server Fleet confirmed removal.'
+          : removed.source === 'provider' ? 'Railway confirmed removal.' : 'Platfolio removed this unused environment.'} <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
         : deployment ? <WorkspaceFacts stacked>
           <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
             {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>

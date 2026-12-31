@@ -5,7 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Return valid Server Fleet removal reviews for running apps acquired from a private registry (#288).
+
+- Let private workspace owners permanently remove a reviewed Server Fleet app environment and verify that its local data, route, and Fleet reservation are gone (#288).
+
 - Give tagged Release verification the same 90-minute budget as Production CI (#288).
+
+- Keep the installed staging Server Fleet release available to delegated spokes after the Hub contract update (#288).
 
 - Keep tagged platform publishing and seller tools together on the hub. Team members can open published releases directly from Publishing (#288).
 

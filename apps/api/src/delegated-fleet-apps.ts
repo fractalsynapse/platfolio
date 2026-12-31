@@ -9,7 +9,7 @@ import type { MarketplacePlatformAcquisition } from '../../../packages/contracts
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import type { DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
 import { fleetAppHostname } from '../../../integrations/server/src/fleet/app-recipe.ts';
-import { fleetAppSnapshot, fleetAppWorkloadId, fleetRecipeFor, reviewFleetAppCandidates } from '../../../integrations/server/src/fleet/app-deployments.ts';
+import { fleetAppSnapshot, fleetAppWorkloadId, fleetRecipeFor, reviewFleetAppCandidates, reviewFleetRemovalPlacement } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import type { ManagedServerRunners } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
 import { runnerDocumentDigest, signFleetTransport, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
@@ -98,9 +98,10 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
     return { approvalId: saved.approvalId, recipe, review, deployment };
   }
 
-  async function capacity(grant: Grant) {
-    const data = await call<Model['DelegatedServerFleetCapacity']>(grant, 'getDelegatedServerFleetCapacity',
-      '/delegations/' + encodeURIComponent(grant.id) + '/capacity');
+  async function capacity(grant: Grant, removing = false) {
+    const name = removing ? 'getDelegatedServerFleetRemovalCapacity' : 'getDelegatedServerFleetCapacity';
+    const data = await call<Model['DelegatedServerFleetCapacity']>(grant, name,
+      '/delegations/' + encodeURIComponent(grant.id) + (removing ? '/removal-capacity' : '/capacity'));
     return data?.fleetId === grant.fleet && data.delegationRevision === grant.revision ? data : undefined;
   }
 
@@ -148,6 +149,45 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       return reviewFleetAppCandidates(recipe, { ...current, candidates }, revision, suffix,
         scopedPull ? { bundleDigest, profile: fleetRegistryProfile } : undefined);
     },
+    async reviewRemoval(grant: Grant, infra: InfraPlan, previous: DeploymentReview, bundleDigest: string) {
+      const recipe = fleetRecipeFor(scope, infra);
+      const placement = previous.plan.serverFabricPlacement;
+      if (!recipe || !placement) return;
+      const [current, serving] = await Promise.all([capacity(grant, true), workload(grant, fleetAppWorkloadId(recipe))]);
+      if (!current || serving?.operationId !== previous.plan.id || serving.placement.state !== 'verified' ||
+          serving.removed || serving.verifiedServicePlanDigest !== placement.servicePlanDigest || !serving.placement.placementId) return;
+      return reviewFleetRemovalPlacement(placement, current, serving.placement, bundleDigest);
+    },
+    async submitRemoval(grant: Grant, target: HostingTarget, review: DeploymentReview, infra: InfraPlan) {
+      const recipe = fleetRecipeFor(scope, infra);
+      const { id, digest, proposed, serverFabricPlacement: placement } = review.plan;
+      const deployment = await store.readAppDeployment(id);
+      if (!recipe || !deployment || deployment.action !== 'remove' || deployment.state !== 'applying' ||
+          deployment.appId !== target.id || deployment.teamId !== scope.teamId || deployment.environment !== recipe.environment ||
+          review.plan.action !== 'remove' || !proposed || !placement || placement.fabricId !== grant.fleet || target.serverOperation?.id !== id) return;
+      const saved = await store.readWorkspaceReview(id, deployment.actorId);
+      if (!saved?.approvalId || !saved.approvedAt || saved.digest !== digest) return;
+      const previous = deployment.previous && await store.readAppDeployment(deployment.previous);
+      if (!previous || previous.state !== 'succeeded' || previous.appId !== target.id || previous.teamId !== scope.teamId ||
+          previous.environment !== deployment.environment) return;
+      const predecessor = await store.readWorkspaceReview(previous.id, previous.actorId);
+      const applied = predecessor?.document as DeploymentReview | undefined;
+      const workloadId = fleetAppWorkloadId(recipe);
+      const serving = await workload(grant, workloadId);
+      if (serving?.operationId === id) return serving.placement.state !== 'blocked';
+      if (!applied || serving?.operationId !== previous.id || serving.placement.state !== 'verified' ||
+          !serving.placement.placementId || serving.verifiedServicePlanDigest !== placement.servicePlanDigest ||
+          target.serverOperation.previous !== placement.servicePlanDigest || applied.plan.proposed?.digest !== proposed.digest) return;
+      const offer: Model['SharedServerFleetOfferInput'] = { delegationId: grant.id, operationId: id, workloadId, planDigest: digest,
+        servicePlanDigest: placement.servicePlanDigest, requirements: placement.resources, desiredPin: proposed,
+        successor: { action: 'remove', placementId: serving.placement.placementId, predecessorPlanDigest: applied.plan.digest } };
+      const signedApproval = signFleetTransport('approval', { fleetId: grant.fleet, delegationId: grant.id, delegationRevision: grant.revision,
+        consumer: scope, consumerApi: api, operationId: id, approvalId: saved.approvalId, offerDigest: runnerDocumentDigest(offer),
+        placementDigest: runnerDocumentDigest(placement), recipeDigest: placement.servicePlanDigest,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      }, signingKey);
+      return Boolean(await call<Model['Operation']>(grant, 'submitSharedServerFleetOffer', '/offers', { offer, placement, signedApproval }, id));
+    },
     async submit(grant: Grant, target: HostingTarget, review: DeploymentReview, rollback: boolean) {
       const approved = await approvedRecipe(review.plan.id);
       const { id, digest, proposed, serverFabricPlacement: placement } = review.plan;
@@ -178,6 +218,7 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       if (!preliminary) return;
       const status = await workload(grant, fleetAppWorkloadId(preliminary));
       if (!status || operation && status.operationId !== operation) return;
+      if (status.removed && status.placement.state === 'verified' && !status.routes.length) return 'removed' as const;
       if (status.placement.state === 'blocked') {
         return operation && status.placement.placementId ? 'released' as const : undefined;
       }

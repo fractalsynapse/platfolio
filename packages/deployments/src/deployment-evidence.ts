@@ -28,6 +28,11 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
     return [{ ...verified, source: 'platfolio', result: state === 'succeeded' ? 'verified' : 'pending',
       reference: state === 'succeeded' ? 'Unused environment removed from Portfolio' : 'Unused environment removal' }];
   }
+  if (action === 'remove' && review?.plan.serverFabricPlacement) {
+    return [{ ...verified, result: state === 'succeeded' ? 'verified' : 'pending',
+      reference: state === 'succeeded' ? 'Server Fleet verified removal of the reviewed workloads, local disks and route'
+        : 'Server Fleet placement removal' }];
+  }
   if (action === 'remove' && record.removal) {
     if (state === 'succeeded') return [{ ...verified, reference: record.removal.projectRemoval?.confirmedAt
       ? 'Railway verified the project is gone' : 'Railway verified the reviewed workloads and volumes are gone' }];

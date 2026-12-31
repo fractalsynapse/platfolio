@@ -171,7 +171,9 @@ const description = runtimeIntegration && ready ? 'Platfolio verified the review
     : 'The spoke checks that the reviewed storage remains attached after stopping workloads.'
   : resume ? ready ? 'Railway verified new healthy deployments using the saved images and the same storage.'
     : 'The spoke checks the saved images, attached storage, and health in the selected environment.'
-  : removing ? ready ? 'Railway confirmed removal. The operation record and other environments remain in this workspace.'
+  : removing ? ready ? operation.evidence.some(({ reference }) => reference?.startsWith('Server Fleet'))
+    ? 'Server Fleet confirmed removal. The operation record and other environments remain in this workspace.'
+    : 'Railway confirmed removal. The operation record and other environments remain in this workspace.'
     : 'The spoke checks the approved resources. Disks queued for deletion are shown as pending.'
   : removingSpoke ? ready ? 'Railway confirmed the original project is absent. The hub saved the removal record.'
     : 'The hub checks the original Railway workspace before recording removal.'

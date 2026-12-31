@@ -202,7 +202,8 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
               readFleetRecipe(active, managed, runnerId, leasedPlan.placementId, leasedPlan.lease, clock()).status !== 200) return productProblem(412);
         }
         if (!validateResponse(contract.api, name, outcome.status, reply).ok) return productProblem(503);
-        return Response.json(reply, { status: outcome.status, headers: { 'Cache-Control': 'no-store' } });
+        return Response.json(reply, { status: outcome.status, headers: { 'Cache-Control': 'no-store',
+          ...(name === 'getSharedServerFleetRunnerWork' ? { 'Platfolio-Fleet-App-Removal': 'supported' } : {}) } });
       } catch (error) {
         return productProblem(error instanceof SyntaxError ? 400 : 503);
       }
@@ -229,7 +230,10 @@ function dispatch(name: Name, handlers: Handler, fleet: Parameters<typeof listFl
     .find(row => row.attempt?.assignment.id === observation.deployment?.assignmentId);
   // The host executor reports Docker readback for the reviewed app recipe.
   const appRecipe = deploymentAttempt && fleet.workloadOperations?.[deploymentAttempt.operationId]?.execution?.recipe;
-  const verified = Boolean(appRecipe) && observation.proxy.state === 'verified' &&
+  const predecessor = deploymentAttempt?.predecessor;
+  const removal = predecessor?.remove && fleet.placements[predecessor.operationId]?.verified &&
+    observation.deployment?.state === 'verified';
+  const verified = (Boolean(appRecipe) || removal === true) && observation.proxy.state === 'verified' &&
     (observation.deployment?.state === 'verified' || observation.deployment?.state === 'cleaned_up');
   const result = handlers.observeFleetRunner(fleet, managed, runnerId, observation, verified, now);
   if (!('body' in result)) return result;

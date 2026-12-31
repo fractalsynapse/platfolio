@@ -72,6 +72,34 @@ export function reviewFleetAppCandidates(recipe: Recipe, capacity: Pick<Model['D
       hostname: fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, domain) } } : {}) } } };
 }
 
+export function reviewFleetRemovalPlacement(previous: Placement, capacity: Pick<Model['DelegatedServerFleetCapacity'],
+  'fleetId' | 'fleetRevision' | 'candidates' | 'desiredRelease' | 'appRemoval'>,
+  runner: { runnerId?: string; bindingRevision?: number }, bundleDigest: string): Placement | undefined {
+  if (!capacity.appRemoval || capacity.fleetId !== previous.fabricId || previous.subject.kind !== 'app_environment') return;
+  const revision = runner.bindingRevision ?? previous.candidates.find(row => row.runnerId === runner.runnerId)?.bindingRevision;
+  const candidate = capacity.candidates.find(row => row.runnerId === runner.runnerId &&
+    row.state === 'eligible' && row.bindingRevision === revision);
+  if (!candidate) return;
+  const { appExecutionProfile: _profile, ...exact } = previous;
+  return { ...exact, fabricRevision: capacity.fleetRevision, candidates: [candidate],
+    integrationDigest: capacity.desiredRelease.bundleDigest, consumerIntegrationDigest: bundleDigest };
+}
+
+export function reviewLocalFleetRemoval(fleet: SharedServerFleetJournal, managed: ManagedServerRunners,
+  previousId: string, previous: Placement, bundleDigest: string, now: number) {
+  const recorded = fleet.placements[previousId];
+  const assignment = recorded?.attempt?.assignment;
+  const desired = fleet.desiredRolloutId && fleet.rollouts[fleet.desiredRolloutId]?.desired;
+  if (!recorded?.verified || recorded.released || !assignment || !desired || fleet.observations[assignment.runnerId]?.appRemoval !== true ||
+      runnerDocumentDigest(recorded.review) !== runnerDocumentDigest(previous) ||
+      !Object.values(fleet.workloads).some(workload => workload.operationId === previousId)) return;
+  const runner = projectFleetServer(fleet, managed, assignment.runnerId, now);
+  return reviewFleetRemovalPlacement(previous, { fleetId: fleet.id, fleetRevision: fleet.revision,
+    desiredRelease: desired.release, appRemoval: true, candidates: runner?.state === 'ready'
+      ? [{ runnerId: runner.id, bindingRevision: runner.bindingRevision, state: 'eligible' }] : [],
+  }, assignment, bundleDigest);
+}
+
 export function canRollbackFleetApp(fleet: SharedServerFleetJournal, plan: AppPlan) {
   const details = plan.serverFabricPlacement;
   return Boolean(details && plan.proposed && Object.values(fleet.placements).some(row =>
@@ -80,7 +108,7 @@ export function canRollbackFleetApp(fleet: SharedServerFleetJournal, plan: AppPl
 }
 
 export function queueFleetApp(fleet: SharedServerFleetJournal, target: HostingTarget, infra: InfraPlan, plan: AppPlan,
-  api: string, rollback: boolean, now: number) {
+  api: string, rollback: boolean, now: number, removing = false) {
   const recipe = fleetRecipeFor(fleet.owner, infra);
   const placement = plan.serverFabricPlacement;
   const evidence = target.appIntegrations?.server;
@@ -90,12 +118,12 @@ export function queueFleetApp(fleet: SharedServerFleetJournal, target: HostingTa
   const serving = servingPlacement(fleet, recipe);
   const prior = serving?.attempt?.assignment;
   if (prior && target.serverOperation.previous !== serving?.review.servicePlanDigest ||
-      !prior && target.serverOperation.previous) return;
+      !prior && (target.serverOperation.previous || removing)) return;
   const result = submitFleetOffer(fleet, fleet.owner, { delegationId: fleet.id, workloadId: fleetAppWorkloadId(recipe),
     operationId: plan.id, desiredPin: plan.proposed, planDigest: plan.digest, requirements: placement.resources,
     servicePlanDigest: placement.servicePlanDigest, ...(prior ? { successor: { placementId: prior.placementId,
-      predecessorPlanDigest: serving!.planDigest, action: rollback ? 'rollback' : 'update' } } : {}),
-  }, placement, now, { recipe, plan: { href: api, rel: 'execution-recipe' },
+      predecessorPlanDigest: serving!.planDigest, action: removing ? 'remove' : rollback ? 'rollback' : 'update' } } : {}),
+  }, placement, now, removing ? undefined : { recipe, plan: { href: api, rel: 'execution-recipe' },
     scopedInputRefs: recipe.inputs.map(input => input.ref) });
   return 'body' in result;
 }
@@ -107,6 +135,7 @@ export async function observeFleetApp(fleet: SharedServerFleetJournal, managed: 
   const row = operationId ? fleet.placements[operationId] : servingPlacement(fleet, recipe);
   if (!row || row.review.subject.kind !== 'app_environment' || row.review.subject.appId !== target.id ||
       row.review.servicePlanDigest !== runnerDocumentDigest(recipe)) return;
+  if (row.verified && row.released && row.predecessor?.remove) return 'removed' as const;
   if (row.cancelled && row.released) return 'released' as const;
   const progress = projectFabricPlacement(row, now);
   if (progress.state !== 'verified') return progress.state === 'blocked' ? undefined : 'pending' as const;
