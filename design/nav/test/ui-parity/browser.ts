@@ -45,6 +45,7 @@ const options = process.argv.slice(3);
 const explain = options.includes('--explain');
 if (explain) options.splice(options.indexOf('--explain'), 1);
 const ballotStudy = options[0] === '--ballot-study' || options[0] === '--ballot-pair';
+const stagingStudy = options[0] === '--staging-study';
 const linkStudy = options[0] === '--link-study';
 const discovering = options[0] === '--inventory';
 const actions = options[0] === '--actions';
@@ -52,7 +53,7 @@ const control = options[0] === '--controls';
 const replay = options[0] === '--states';
 const journey = options[0] === '--journeys';
 const selected = new Set(
-  options.slice(ballotStudy || linkStudy || discovering || actions || control || replay || journey ? 1 : 0),
+  options.slice(stagingStudy || ballotStudy || linkStudy || discovering || actions || control || replay || journey ? 1 : 0),
 );
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
@@ -174,6 +175,11 @@ async function sample(
   if (explain && audit && width === 1440 && theme === 'light')
     writeFileSync(join(output, 'details', id + '.entry.json'), JSON.stringify(b));
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
+  if (stagingStudy && audit && catalog.screens[id]!.scenario !== 'commerce-development-contributor') {
+    const {stagingPresentation} = await import('./staging-presentation.ts');
+    const [previous] = await stagingPresentation(nav, prefix, settle, false);
+    return {label,width,theme,state,changed,counts,examples,audit,previous};
+  }
   if (options[0] === '--ballot-study' && audit) {
     const link = nav.getByRole('link',{name:'Team priorities',exact:true});
     if (!await link.count()) return {label,width,theme,state,changed,counts,examples,audit};
@@ -1224,6 +1230,12 @@ async function runCase(
           }
         }
       }
+    if (stagingStudy && s.scenario === 'commerce-development-contributor') {
+      const { stagingPresentation } = await import('./staging-presentation.ts');
+      const series = await stagingPresentation(nav, prefix, settle, true);
+      if (series.length !== results.length) throw Error('Unexpected contributor matrix');
+      results.forEach((result, i) => Object.assign(result, { previous: series[i] }));
+    }
     if (Boolean(s.resultActivityTeam) !== Boolean(expectedOutcome))
       throw Error('Result record and required activity journey disagree');
     // A receipt must be discoverable on the ordinary authenticated gateway.

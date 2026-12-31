@@ -1643,6 +1643,18 @@ To reproduce the initial import in an empty output location, the create-only
 capture directory and the Git commit containing its approved fingerprints.
 It verifies every cell before writing the matrix.
 
+For the #288 staging reconciliation, keep the original full reports from
+`70301bcb5` and `b09a8c42d`. After building both applications, run
+`pnpm exec tsx design/nav/test/ui-parity/staging-study.ts <prior> <merged> <empty-output>`
+with those directories. The study checks the two input signatures, measures
+the changed entries again and reconstructs the former presentation in disposable
+browser documents. Every previous fingerprint must match exactly before the
+study writes proposed references and `credit-audit.json` under the output
+directory. Each audit entry identifies the cause, both fingerprints and the
+old and new control profiles. Keep the originals in Git. Applying a reviewed
+candidate requires a fresh full verification and action comparison. This
+procedure grants no human design acceptance.
+
 An action in `design/index.yaml` requires a label, destination screen and kind
 (`open`, `submit` or `recovery`). By default the label is the exact accessible name.
 Use `control: { role: link, name: "Your workspaces" }` when the displayed name
