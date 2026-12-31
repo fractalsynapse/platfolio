@@ -184,6 +184,36 @@ window.addEventListener('message', event=>{
   if (event.data==='preview-ready') syncLocation();
 });
 frame.addEventListener('load',syncLocation);
+// Let only a real click in the active preview open these local documents.
+// The preview sandbox continues to block arbitrary popups. Inspectors cancel
+// clicks during capture, so listen during bubbling after link rewriting.
+function reviewWindows(product:Document,session:string) {
+  const seen=new WeakSet<Document>();
+  function watch(doc:Document|null) {
+    if (!doc || seen.has(doc)) return;
+    seen.add(doc);
+    doc.addEventListener('click',event=>{
+      if (!event.isTrusted || event.defaultPrevented || event.ctrlKey || base!==session ||
+          product!==frame.contentDocument || !doc.defaultView || event.target===null) return;
+      const link=(event.target as Element).closest?.('a');
+      if (!link || link.target!=='_blank' || link.origin!==location.origin || link.search || link.hash) return;
+      const dock=product.querySelector<HTMLIFrameElement>('iframe[data-dock-app="feedback"]');
+      const support=doc===product && link.pathname===session+'/support-authorization';
+      const funding=doc===dock?.contentDocument && link.pathname.startsWith(session+'/priority-credits/feedback/') &&
+        /^[a-z0-9-]+$/.test(link.pathname.slice((session+'/priority-credits/feedback/').length));
+      if (!support && !funding) return;
+      event.preventDefault();
+      window.open(link.href,'_blank','noopener,noreferrer');
+    });
+  }
+  watch(product);
+  const selector='iframe[data-dock-app="feedback"]';
+  product.addEventListener('load',event=>{
+    const node=event.target as HTMLIFrameElement|null;
+    if (node?.matches?.(selector)) watch(node.contentDocument);
+  },true);
+  watch(product.querySelector<HTMLIFrameElement>(selector)?.contentDocument??null);
+}
 let synced:Document|undefined;
 function syncLocation() {
   // A late iframe load must never replace a newer selection before hashchange runs.
@@ -208,6 +238,7 @@ function syncLocation() {
     return;
   }
   synced=win.document;
+  reviewWindows(synced,base);
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;
   // Selecting a screen already set the controls. Respect manual expansion while it loaded.
