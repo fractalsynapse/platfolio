@@ -32,7 +32,7 @@ type OfferRecord = {
   pin: Pin;
   review: PlacementReview;
   workspace?: WorkspaceFabricExecution;
-  predecessor?: { operationId: string; placementId: string; runnerId: string; bindingRevision: number };
+  predecessor?: { operationId: string; placementId: string; runnerId: string; bindingRevision: number; remove?: true };
   released?: boolean;
   expiresAt: number;
   round: number;
@@ -93,7 +93,7 @@ export function openFabricPlacement(placements: ServerFabricPlacements, id: stri
 
 function advance(record: OfferRecord, now: number) {
   const old = record.attempt;
-  if (old) record.excluded.push(old.assignment.runnerId);
+  if (old && !record.predecessor?.remove) record.excluded.push(old.assignment.runnerId);
   delete record.attempt;
   record.offerId = randomUUID();
   record.round++;
@@ -146,7 +146,7 @@ function fits(placements: ServerFabricPlacements, id: string, capacity: Capacity
   predecessor: OfferRecord['predecessor']) {
   const incumbent = predecessor && placements[predecessor.operationId]?.attempt;
   const allocations = Object.values(placements).flatMap(row => {
-    if (row.released || row.attempt?.assignment.runnerId !== id) return [];
+    if (row.released || row.predecessor?.remove || row.attempt?.assignment.runnerId !== id) return [];
     return [row.attempt];
   });
   const totals = { cpu: 0, memory: 0, storage: 0 };
@@ -198,13 +198,15 @@ export function claimFabricPlacement(placements: ServerFabricPlacements, binding
       !other.cancelled && !other.verified && other.attempt?.assignment.runnerId === binding.id)) return { status: 409 };
   if (current.mode === 'execute' && (!placementCapacityIsCurrent(claim.capacity, now) ||
       Date.parse(claim.capacity.observedAt) < Date.parse(binding.capacity.observedAt))) return { status: 412 };
-  const placement = previous?.placement ?? fits(placements, binding.id, claim.capacity, current.resources, record.predecessor);
+  const placement = previous?.placement ?? (record.predecessor?.remove ? { gpuIds: [] }
+    : fits(placements, binding.id, claim.capacity, current.resources, record.predecessor));
   if (!placement) return { status: 422 };
   const assignment: Assignment = {
     id: randomUUID(), scope: record.scope, operationId: record.operationId, offerId: record.offerId, round: record.round,
     placementId: previous?.assignment.placementId ?? record.predecessor?.placementId ?? randomUUID(), runnerId: binding.id, bindingRevision: binding.revision,
     planDigest: record.planDigest, servicePlanDigest: current.servicePlanDigest, pin: record.pin, subject: record.review.subject,
     resources: current.resources, mode: current.mode, expiresAt: stamp(now + leaseLifetime),
+    ...(record.predecessor?.remove ? { removePredecessor: record.predecessor.operationId } : {}),
   };
   record.attempt = { assignment, placement, sequence: 0, started: Boolean(previous?.started), requestDigest };
   return { status: 201, body: assignment };
@@ -253,6 +255,7 @@ export function recordFabricPlacement(placements: ServerFabricPlacements, bindin
     record.verified = true;
     const predecessor = record.predecessor && placements[record.predecessor.operationId];
     if (predecessor?.verified) predecessor.released = true;
+    if (record.predecessor?.remove) record.released = true;
   } else {
     if (event.state === 'started') attempt.started = true;
     if (event.state === 'backend_ready') attempt.backendReady = true;

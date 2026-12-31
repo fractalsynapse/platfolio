@@ -84,7 +84,8 @@ export function enrolledUpdateReader(api: string, binding: { fleetId: string; ru
 export function fleetRunnerHttp(api: string, contract: SpecDocument,
   binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
   return async (name: string, endpoint: 'work' | 'claims' | 'observations' | 'plan' | 'recipe' | 'inputs',
-    input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string; authority?: string }) => {
+    input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string; authority?: string },
+    onHeaders?: (headers: Headers) => void) => {
     const prefix = fleetRunnerPath(binding) + endpoint;
     const url = new URL(prefix, api);
     if (review) url.searchParams.set('placementId', review.placementId);
@@ -100,6 +101,7 @@ export function fleetRunnerHttp(api: string, contract: SpecDocument,
     if (!response.ok) throw new FleetHttpError(response.status);
     const value: unknown = await response.json();
     if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Fleet returned a mismatched protocol response');
+    onHeaders?.(response.headers);
     return value;
   };
 }

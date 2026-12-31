@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.83
+  version: 0.1.84
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5799,6 +5799,8 @@ paths:
         artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and
         retained-data disposition in the plan. Railway removal can review the currently observed scope of a
         previously verified deployment even when its images changed or its journal predates release pins.
+        Server Fleet removal binds the exact verified deployment and its hosting runner, removes its local
+        workloads, route, and reviewed disks, and releases capacity only after signed absence evidence.
         Reject changes to the reviewed scope at apply. For an unused environment with no deployment
         work that could have reached a provider, remove the Portfolio entry through the same review
         without sending hosting commands. When all app environments have been removed, exclude the
@@ -7518,6 +7520,40 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/delegations/{delegationId}/removal-capacity:
+    get:
+      operationId: getDelegatedServerFleetRemovalCapacity
+      summary: Read removal-capable runners for an accepted fleet delegation
+      description: >-
+        Verify the installation link and both approved delegation decisions. Return the current fleet revision, desired
+        release and eligible runners with current signed app-removal support. Omit host addresses, hostnames, peer keys, unrelated work
+        and approval records. A private spoke initiates this request outbound while preparing its local deployment review.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:read, effect: read }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: delegationId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Current sanitized placement capacity
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DelegatedServerFleetCapacity" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/extensions/server/fleets/{fleetId}/offers:
     post:
       operationId: submitSharedServerFleetOffer
@@ -7581,6 +7617,9 @@ paths:
           description: Authorized result
           headers:
             Cache-Control: { schema: { const: no-store } }
+            Platfolio-Fleet-App-Removal:
+              schema: { const: supported }
+              description: The current issuer accepts signed app-removal capability evidence.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SharedServerFleetRunnerWork" }
@@ -15527,7 +15566,7 @@ components:
           additionalProperties: false
           required: [ action, placementId, predecessorPlanDigest ]
           properties:
-            action: { type: string, enum: [ update, rollback ] }
+            action: { type: string, enum: [ update, rollback, remove ] }
             placementId: { $ref: "#/components/schemas/Id" }
             predecessorPlanDigest: { $ref: "#/components/schemas/Digest" }
       description: >-
@@ -15551,6 +15590,7 @@ components:
           items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
           description: Profiles supported by the exact admitted fleet release and its eligible verified runners.
         managedPostgres: { type: boolean, const: true, description: The admitted fleet release supports managed PostgreSQL. }
+        appRemoval: { type: boolean, const: true, description: This removal view includes only runners with current signed removal support. }
         appIngressDomain:
           $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
           description: Verified shared private suffix for exposed app routes.
@@ -15559,11 +15599,25 @@ components:
     DelegatedServerFleetOfferSubmission:
       type: object
       additionalProperties: false
-      required: [ offer, placement, recipe, signedApproval ]
+      required: [ offer, placement, signedApproval ]
+      allOf:
+        - if:
+            properties:
+              offer:
+                required: [ successor ]
+                properties:
+                  successor:
+                    required: [ action ]
+                    properties:
+                      action: { const: remove }
+          then: { not: { required: [ recipe ] } }
+          else: { required: [ recipe ] }
       properties:
         offer: { $ref: "#/components/schemas/SharedServerFleetOfferInput" }
         placement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
-        recipe: { $ref: "#/components/schemas/SharedServerFleetAppRecipe" }
+        recipe:
+          $ref: "#/components/schemas/SharedServerFleetAppRecipe"
+          description: Required for deployment and rollback. For removal, omit it and bind the recorded predecessor recipe digest.
         signedApproval:
           type: string
           maxLength: 16384
@@ -15782,6 +15836,7 @@ components:
         placement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
         routes: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetRoute" } }
         verifiedServicePlanDigest: { $ref: "#/components/schemas/Digest" }
+        removed: { type: boolean, const: true, description: Absence verified and the placement reservation released. }
         inputLease:
           type: object
           additionalProperties: false
@@ -15930,6 +15985,10 @@ components:
         proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }
         installedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        appRemoval:
+          type: boolean
+          const: true
+          description: The authenticated currently installed runner supports reviewed app removal. Send only after the issuer advertises acceptance.
         deployment: { $ref: "#/components/schemas/ServerFabricPlacementEvent" }
         workspaceOwnerSetup:
           type: array
@@ -16115,6 +16174,9 @@ components:
         subject: { $ref: "#/components/schemas/ServerFabricPlacementSubject" }
         resources: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
         mode: { type: string, enum: [ execute, reconcile ] }
+        removePredecessor:
+          $ref: "#/components/schemas/Id"
+          description: Exact previous deployment operation to remove on this placement. No new workloads or input grants are permitted.
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
       description: Resolve the exact retained workspace installer or app release and its immutable service plan by the reviewed pin and digest. Guard the local placement and writes with the recorded lease. Resolve installation-owned workload credentials through the existing scoped artifact and deployment paths.
     ServerFabricPlacementLease:

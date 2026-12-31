@@ -54,8 +54,10 @@ export type DeploymentWorker = RedeployWorker & {
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   checkFleetVault?(plan: InfraPlan): Promise<NonNullable<Operation['blockers']>[number] | undefined>;
-  serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
-    plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | 'released' | undefined>;
+  serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback' | 'remove', target: HostingTarget,
+    plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | 'released' | 'removed' | undefined>;
+  reviewServerRemoval?(target: HostingTarget, plan: InfraPlan, previous: DeploymentReview):
+    Promise<DeploymentReview['plan']['serverFabricPlacement']>;
   apply(target: HostingTarget, plan: InfraPlan, placements?: DependencyPlacement[]): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
   restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
@@ -170,14 +172,16 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
           review.plan.serviceMemoryChange.memoryMiB !== review.memoryResize.memoryMiB ||
           review.plan.serviceMemoryChange.previousMemoryMiB !== review.memoryResize.previousMemoryMiB) return 'pin_changed';
     }
-    const connection = await readConnection({ teamId, personId: actorId, appId: app.id }, targetConnection);
+    const fleetRemoval = plan.provider === 'server' && action === 'remove';
+    const connection = fleetRemoval ? undefined : await readConnection({ teamId, personId: actorId, appId: app.id }, targetConnection);
     const workspace = review.providerTarget;
-    if (!workspace || connection?.integrationId !== plan.provider || connection.id !== targetConnection || connection.status !== 'verified' ||
-      !connection.allowedResources?.includes(workspace)) return 'connection_changed';
+    if (!workspace || (fleetRemoval ? targetConnection !== 'server' :
+      connection?.integrationId !== plan.provider || connection.id !== targetConnection || connection.status !== 'verified' ||
+        !connection.allowedResources?.includes(workspace))) return 'connection_changed';
     const target: HostingTarget = { id: app.id, name: app.slug, teamId, provider: plan.provider, workspaceId: workspace };
     if (review.appIntegrations) target.appIntegrations = review.appIntegrations;
     if (target.provider === 'server' && (!target.appIntegrations?.server || !worker.serverApp ||
-        !['deploy', 'redeploy', 'rollback_images'].includes(action))) return 'settings_changed';
+        !['deploy', 'redeploy', 'rollback_images', 'remove'].includes(action))) return 'settings_changed';
     if (target.provider === 'server') {
       const previous = prior && await store.readAppDeploymentEvidence({ ...prior, personId: actorId });
       const previousPin = (previous?.review as DeploymentReview | undefined)?.appIntegrations?.server?.planDigest;
@@ -410,7 +414,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         current.action !== 'stop_keep_data' && current.action !== 'remove') {
       target.workerReport = { ...worker.reportTarget, deploymentId: current.id, environment: environment.name, services: reportServices };
     }
-    if (current.action === 'remove') {
+    if (current.action === 'remove' && target.provider !== 'server') {
       if (!prior || !review.removal || !worker.removeEnvironment) {
         await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });
         return;
@@ -433,7 +437,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       }
       return;
     }
-    if (retainedLifecycleAction(current.action)) {
+    if (current.action !== 'remove' && retainedLifecycleAction(current.action)) {
       if (!prior || !review.retainedPlacement || !worker.retainedLifecycle) {
         await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });
         return;
@@ -468,15 +472,19 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       return;
     }
     if (target.provider === 'server' && worker.serverApp) {
-      const mode = current.action === 'rollback_images' ? 'rollback' : current.action === 'redeploy' ? 'redeploy' : 'apply';
+      const mode = current.action === 'remove' ? 'remove' : current.action === 'rollback_images' ? 'rollback' : current.action === 'redeploy' ? 'redeploy' : 'apply';
       const asynchronous = Boolean(review.plan.serverFabricPlacement);
       const alreadyRunning = current.attempts && (asynchronous || mode !== 'redeploy')
         ? await worker.serverApp('observe', target, plan, review) : undefined;
+      if (mode === 'remove' && alreadyRunning === 'removed') {
+        await write(current, { state: 'succeeded', attempts: current.attempts, reason: undefined });
+        return;
+      }
       if (alreadyRunning === 'released') {
         await write(current, { state: 'cancelled', attempts: current.attempts, reason: undefined });
         return;
       }
-      const resumed = typeof alreadyRunning === 'object' && deploymentObservation(plan, alreadyRunning, target.workspaceId);
+      const resumed = mode !== 'remove' && typeof alreadyRunning === 'object' && deploymentObservation(plan, alreadyRunning, target.workspaceId);
       if (resumed) {
         await write(current, { state: 'succeeded', attempts: current.attempts, ...resumed });
         return;
@@ -487,7 +495,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!applying) return;
       const result = await worker.serverApp(mode, target, plan, review);
       if (result === 'pending') return;
-      const observation = typeof result === 'object' && deploymentObservation(plan, result, target.workspaceId);
+      const observation = mode !== 'remove' && typeof result === 'object' && deploymentObservation(plan, result, target.workspaceId);
       await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
         : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
       return;
@@ -568,6 +576,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!review.providerPlan || !resolved.target || !resolved.prior) return { blocker: issue('unconfirmed') };
       const { action } = review.plan;
       if (action === 'remove') {
+        if (review.providerPlan.provider === 'server') {
+          const found = await store.readAppDeploymentEvidence({ ...resolved.prior, personId, id: resolved.prior.id });
+          const previous = found?.review as DeploymentReview | undefined;
+          const placement = previous?.kind === 'deployment' && await worker.reviewServerRemoval?.(resolved.target, review.providerPlan, previous);
+          return placement ? { serverRemoval: placement } : { blocker: { code: 'precondition_failed',
+            message: 'The running placement must be verified on a Server Fleet runner that supports app removal.' } };
+        }
         if (!worker.removeEnvironment) return { blocker: issue('unconfirmed') };
         const result = await inspectEnvironmentRemoval(worker.removeEnvironment, resolved.target, review.providerPlan,
           resolved.prior, review.retainedPlacement);
@@ -638,11 +653,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!action) return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       if (action !== 'deploy' && action !== 'redeploy' && action !== 'apply_configuration' && action !== 'stage_release' && action !== 'promote_release' &&
         (action !== 'rollback_images' || !review.rollbackWitness) && (action !== 'restore' || !review.restore) &&
-        (action === 'remove' ? !review.unusedEnvironmentRemoval && (!review.removal || !worker.removeEnvironment)
+        (action === 'remove' ? !review.unusedEnvironmentRemoval && (review.providerPlan?.provider === 'server'
+          ? !review.plan.serverFabricPlacement || !worker.serverApp : !review.removal || !worker.removeEnvironment)
           : !retainedLifecycleAction(action) || !review.retainedPlacement || !worker.retainedLifecycle)) {
         return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       }
-      const blocker = review.providerPlan && await worker.checkFleetVault?.(review.providerPlan);
+      const blocker = action !== 'remove' && review.providerPlan && await worker.checkFleetVault?.(review.providerPlan);
       if (blocker) return { status: 412, reason: blocker.message } as const;
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
         appId: review.plan.scope.appId!, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,

@@ -541,6 +541,14 @@ export async function startManagedServerEngine(contract: SpecDocument) {
         placementId: lease.placementId, state: 'applying' };
       return { job, run: () => runFleetAppWork(contract, binding, { lease, initial, api: config.settings.api, issuerKey: config.settings.jobKey,
         privateKey: config.privateKey, proxy: readProxy, root: apps,
+        async withdrawIngress(recipe) {
+          if (!recipe.services.some(service => service.privatePort)) return;
+          const hostname = fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, recipe.appIngressDomain ?? config.settings.domain);
+          await queue(async () => {
+            delete destinations[hostname];
+            await refresh();
+          });
+        },
         async applyIngress(recipe, ports) {
           if (recipe.appIngressDomain && current?.configuration.workspaceIngress?.workspaceDomain !== recipe.appIngressDomain) {
             throw new Error('The approved shared app domain is unavailable on this runner');

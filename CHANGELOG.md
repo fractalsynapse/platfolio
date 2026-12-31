@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let private workspace owners permanently remove a reviewed Server Fleet app environment and verify that its local data, route, and Fleet reservation are gone (#288).
+
 - Give tagged Release verification the same 90-minute budget as Production CI (#288).
 
 - Keep the installed staging Server Fleet release available to delegated spokes after the Hub contract update (#288).

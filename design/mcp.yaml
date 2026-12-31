@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.62
+version: 0.1.63
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -2806,8 +2806,8 @@ tools:
       To resize a running Railway container, use redeploy with the service, previous deployment ID
       and requested memoryMiB. Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.
-      For removal, use the reviewed provider inventory or the unused environment review. Show the
-      owner the review link and the scope before they confirm permanent removal.
+      For removal, use the reviewed Railway inventory, the verified Server Fleet placement, or the
+      unused environment review. Show the owner the review link and scope before permanent removal.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke

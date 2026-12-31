@@ -35,6 +35,13 @@ test('pinned staging Server predecessors retain their reviewed Fleet contributio
     assert.equal(accepts(manifest), true);
     assert.equal(accepts({ ...manifest, version: version.replace(/\.1$/, '.2') }), false);
     assert.equal(accepts({ ...manifest, version: '0.13.18' }), false);
+    const installed = manifest.platfolioIntegration.productContribution!;
+    const previousOperations = installed.operationIds.filter(name => name !== 'getDelegatedServerFleetRemovalCapacity');
+    const previousManifest = { ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
+      productContribution: { ...installed, operationIds: previousOperations } } };
+    assert.equal(accepts(previousManifest), true);
+    assert.equal(accepts({ ...previousManifest, platfolioIntegration: { ...previousManifest.platfolioIntegration,
+      productContribution: { ...previousManifest.platfolioIntegration.productContribution, schemaDigest: contribution.schemaDigest } } }), false);
     manifest.platfolioIntegration.productContribution!.operationIds.push('revealLocalServerSpokeBootstrap');
     assert.equal(accepts(manifest), false);
   }
