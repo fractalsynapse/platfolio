@@ -41,3 +41,18 @@ test('review notices require a distinct pending submission and an authorized hub
     assert.equal(target.writes.size,0);
   }
 });
+
+test('a changed artifact invalidates only the exact pending review',()=>{
+  const w=world('edition-review-decision','http://127.0.0.1:4328');
+  const pending=w.editions.submissions.find(s=>s.id==='pending')!;
+  const original=pending.bundleDigest;
+  pending.bundleDigest+='different';
+  assert.equal(receiveReview(w,'release-changed'),false);
+  pending.bundleDigest=original;
+  const records=structuredClone(w.editions.submissions);
+  assert.equal(receiveReview(w,'release-changed'),true);
+  assert.equal(w.editions.invalidatedDigest,original);
+  assert.equal(receiveReview(w,'release-changed'),false);
+  assert.deepEqual(w.editions.submissions,records);
+  assert.equal(w.writes.size,0);
+});

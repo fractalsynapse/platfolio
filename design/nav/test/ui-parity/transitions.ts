@@ -1852,6 +1852,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.integrationReview==='release-changed') {
+    const digest='sha256:'+createHash('sha256').update('@northline/zone-tools1.0.6').digest('hex');
+    if (world?.editions.invalidatedDigest!==digest || before.pathname+before.search!==prefix+catalog.screens[action.destination]?.url ||
+        await page.locator('input[name=expectedDigest]').inputValue()!==digest ||
+        await page.locator('input[name=expectedStatus]').inputValue()!=='in_review' ||
+        await page.locator('textarea[name=reason]').inputValue()!=='The release matches the declared capabilities and verified digest.')
+      throw Error('Missing reviewed Northline artifact');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (page.url()!==before.href || methods.join()!=='POST' || requests.join()!=='200' ||
+        !await page.getByRole('alert').filter({hasText:'This release changed. Reload the current evidence before deciding.'}).isVisible() ||
+        await page.locator('input[name=expectedStatus]').inputValue()!=='in_review' ||
+        await page.locator('input[name=expectedDigest]').inputValue()!==digest)
+      throw Error('Expected the stale decision to be blocked');
+    return {status:'ambiguous destination',path:before.pathname.slice(prefix.length)+before.search,methods,requests};
+  }
   if (action.repositoryConflict) {
     const form=control.locator('xpath=ancestor::form');
     const input=form.locator('[name=repositoryName]');
@@ -4542,6 +4557,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     webResult,
     follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.saveListing || action.studioPull || action.integrationPlan ? webResult : undefined),
   ]);
+  if (action.integrationReview==='release-changed') {
+    const item=world?.editions.submissions.find(s=>s.id==='pending');
+    if (!world?.editions.refreshed || item?.status!=='in_review' || item.releaseId ||
+        item.bundleDigest!==world.editions.invalidatedDigest) throw Error('Stale decision altered the release');
+  }
   if (action.pairingApproval) {
     if (!priorPair || !world || priorPair.state!=='pending' || priorPair.hubTeamId!=='fractalsynapse' ||
         priorPair.spokeId!=='studio-sandbox' || !world.spokes.some(row=>row.id===priorPair.spokeId) ||

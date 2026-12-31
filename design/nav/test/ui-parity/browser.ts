@@ -1392,7 +1392,7 @@ async function runCase(
         if (response.status!==204 || !catalogEvent(run.state,event)) throw Error('Invalid catalog event');
         anonymousChecks.push('catalog:'+event);
       }
-      if (action.integrationReview==='history-synced' || action.integrationReview==='official-published') {
+      if (action.integrationReview==='history-synced' || action.integrationReview==='official-published' || action.integrationReview==='release-changed') {
         const event=action.integrationReview;
         const response=await fetch(design+prefix+'/events/integration-review',{
           method:'POST',headers:{origin:design},body:event,

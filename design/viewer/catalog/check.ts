@@ -728,6 +728,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.integrationReview!==undefined) {
       const [start,end,control]={
+        'release-changed':['decision','stale',{role:'button',name:'Approve and publish'}],
         scope:['history','scope',{role:'link',name:'@northline/zone-tools@1.0.6'}],
         challenge:['history','challenge',{role:'link',name:'@northline/zone-tools@1.0.2'}],
         withdrawal:['history','withdrawal',{role:'link',name:'@northline/zone-tools@1.0.3'}],
@@ -737,8 +738,9 @@ for (const [id,s] of Object.entries(screens)) {
       }[action.integrationReview];
       assert.equal(s.scenario,'edition-review-'+start,id);
       assert.equal(screens[action.destination]?.scenario,'edition-review-'+end,id);
-      assert.equal(action.label,start==='history' && end!=='decision'?'Inspect '+end:'Review decisions',id);
-      assert.equal(action.kind,'open',id);
+      assert.equal(action.label,end==='stale'?'Check conflicting publication decision':
+        start==='history' && end!=='decision'?'Inspect '+end:'Review decisions',id);
+      assert.equal(action.kind,end==='stale'?'submit':'open',id);
       assert.deepEqual(action.control,control,id);
     }
     if (action.dockStep!==undefined) {

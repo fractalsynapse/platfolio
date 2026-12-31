@@ -368,7 +368,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path==='/events/integration-review' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     const event=await ctx.request.text();
-    if ((event!=='official-published' && event!=='history-synced') ||
+    if ((event!=='official-published' && event!=='history-synced' && event!=='release-changed') ||
         !screen.actions?.some(a=>a.integrationReview===event)) return new Response(null,{status:400});
     return new Response(null,{status:receiveReview(w,event)?204:409});
   }

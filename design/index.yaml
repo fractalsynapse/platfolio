@@ -8067,6 +8067,11 @@ screens:
     evidence:
       - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
     actions:
+      - label: Check conflicting publication decision
+        destination: dashboard-administration-integration-reviews-store-stale-review-331072fe
+        kind: submit
+        integrationReview: release-changed
+        control: {role: button, name: Approve and publish}
       - label: "Review decisions"
         destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
         kind: open

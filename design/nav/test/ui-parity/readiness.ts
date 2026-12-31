@@ -888,7 +888,7 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.integrationReview) {
     const event=edge.action.integrationReview;
-    const start=event==='official-published'?'official':event==='history-synced'?'queue':'history';
+    const start=event==='release-changed'?'decision':event==='official-published'?'official':event==='history-synced'?'queue':'history';
     const source=Object.keys(catalog.screens).find(k=>catalog.screens[k]!.scenario==='edition-review-'+start);
     const visits=start==='history'?[source]:['review:'+event,source];
     if (!source || !edge.contracts || !edge.result?.destinationAudit || !('visited' in edge.result) ||
@@ -899,6 +899,13 @@ export function accepted(edge: Edge) {
       const trace=edge.contracts[side];
       const list='GET listIntegrationReviews 200  limit';
       const get='GET getIntegrationReview 200  ';
+      if (event==='release-changed') {
+        const reject='POST decideIntegrationReview 409 action,expectedDigest,expectedStatus,reason ';
+        if (!('path' in proof) || proof.path!==catalog.screens[edge.action.destination]?.url ||
+            !('methods' in proof) || !isDeepStrictEqual(proof.methods,['POST']) || !isDeepStrictEqual(proof.requests,[200]) ||
+            !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || t.includes('IntegrationReview')),[get,list,get,reject,list])) return false;
+        continue;
+      }
       if (!('path' in proof) || proof.path!==catalog.screens[edge.action.destination]?.url ||
           !('methods' in proof) || !isDeepStrictEqual(proof.methods,['GET']) || !isDeepStrictEqual(proof.requests,[200]) ||
           trace.some(t=>!t.startsWith('GET ')) ||

@@ -103,13 +103,22 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
     }
   }
   const historyAvailable=mode!=='review-queue';
-  return {historyAvailable,refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+  return {historyAvailable,invalidatedDigest:'',refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
 }
 // External facts arrive independently of the reviewer's GET. Never publish by
 // navigating back to the queue or consume the current reviewer's draft.
-export function receiveReview(w:World,event:'official-published'|'history-synced') {
+export function receiveReview(w:World,event:'official-published'|'history-synced'|'release-changed') {
   const {submissions,mode}=w.editions;
   if (w.installation.role!=='hub' || w.scenario!=='edition-'+mode) return false;
+  if (event==='release-changed') {
+    const pending=submissions.find(s=>s.id==='pending');
+    if (mode!=='review-decision' || w.editions.refreshed || w.editions.invalidatedDigest ||
+        w.session.installationId!==w.installation.id || pending?.status!=='in_review' ||
+        pending.package!=='@northline/zone-tools' || pending.version!=='1.0.6' || pending.releaseId ||
+        pending.proofStatus!=='verified' || pending.bundleDigest!==digest('@northline/zone-tools1.0.6')) return false;
+    w.editions.invalidatedDigest=pending.bundleDigest;
+    return true;
+  }
   if (event==='history-synced') {
     if (mode!=='review-queue' || w.editions.historyAvailable ||
         submissions.filter(s=>s.status==='in_review').map(s=>s.id).join()!=='pending' ||
@@ -136,6 +145,13 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
     const item=submissions.find(entry=>entry.id===path.submissionId);
     if (!item) return missing;
     if (op==='getIntegrationReview') return ok(item);
+    if (w.editions.invalidatedDigest && item.id==='pending') {
+      if (body.action!=='approve_and_publish' || body.expectedStatus!==item.status ||
+          body.expectedDigest!==w.editions.invalidatedDigest || body.reason!=='The release matches the declared capabilities and verified digest.')
+        return conflict('Review the current version.');
+      w.editions.refreshed=true;
+      return conflict('This release changed. Reload the current evidence before deciding.');
+    }
     if (mode==='review-stale' && !w.editions.refreshed) {
       w.editions.refreshed=true;
       return conflict('This release changed. Reload the current evidence before deciding.');
