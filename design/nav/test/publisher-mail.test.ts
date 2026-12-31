@@ -46,3 +46,16 @@ test('source observation adds one owner-scoped app without modifying releases',a
   assert.deepEqual(studio.editions.releases,before);
   assert.equal(studio.writes.size,0);
 });
+
+test('hub connection notices require both owner sessions and verified private marketplace access',async()=>{
+  const studio=world('access-spoke','http://127.0.0.1:4328');
+  const origin='http://127.0.0.1:4329';
+  const hub=world('access-hub',origin);
+  const message=()=>publisherMessage(studio,hub,'connections',origin);
+  const mail=message();
+  assert.equal(mail.status,200);
+  assert.ok((await mail.text()).includes(origin+'/dashboard/teams/fractalsynapse/connections'));
+  assert.equal(publisherMessage(studio,studio,'connections',origin).status,409);
+  studio.access.byTeam.get('product-engineering')!.find(c=>c.id==='marketplace')!.status='revoked';
+  assert.equal(message().status,409);
+});

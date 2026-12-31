@@ -2,7 +2,7 @@ import {blockedBuild,editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
-import {publisherMail,publisherPath} from '../../fixtures/runtime/publisher-mail.ts';
+import {publisherMail,hubPath} from '../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../fixtures/operations/owner-observation.ts';
@@ -1666,9 +1666,9 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.publisherMail!==undefined) {
       const {scenario,label}=publisherMail[action.publisherMail];
-      assert.equal(s.scenario,'edition-list');
+      assert.equal(s.scenario,action.publisherMail==='connections'?'access-spoke':'edition-list');
       assert.equal(screens[action.destination]?.scenario,scenario);
-      assert.equal(screens[action.destination]?.url,publisherPath);
+      assert.equal(screens[action.destination]?.url,hubPath(action.publisherMail));
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});
     }
     if (action.editionLink!==undefined) {

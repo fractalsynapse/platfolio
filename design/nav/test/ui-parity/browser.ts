@@ -2,7 +2,7 @@ import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
 import {queueOrderEvent} from '../../../fixtures/operations/commerce.ts';
 import {receiveStarter} from '../../../fixtures/operations/editions.ts';
-import {publisherMail,publisherMessage,publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
+import {publisherMail,publisherMessage,hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {decisionMail,receiveActivity} from '../../../fixtures/operations/decision-notice.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
@@ -562,7 +562,7 @@ async function runCase(
     }
     if (spokeLane) {
       spoke=action?.publisherMail
-        ? await spokeLane.prepare(action.destination,publisherMail[action.publisherMail].scenario,publisherPath,'journey')
+        ? await spokeLane.prepare(action.destination,publisherMail[action.publisherMail].scenario,hubPath(action.publisherMail),'journey')
         : action?.backupMail
         ? await spokeLane.prepare(action.destination,backupMail[action.backupMail].scenario,'/dashboard/administration/recovery','journey')
         : action?.privateInvitation
@@ -1403,7 +1403,11 @@ async function runCase(
         if (run.state.installation.role!=='spoke' || !spoke.signedIn || !signedIn ||
             spoke.run.state.installation.role!=='hub') throw Error('Missing publisher session');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (page.url()!==base+'/dashboard/teams/product-engineering/publishing' ||
+          if (kind==='connections') {
+            if (page.url()!==base+'/dashboard/teams/product-engineering/connections' ||
+                !await page.getByRole('link',{name:'Open marketplace connection',exact:true}).isVisible())
+              throw Error('Missing private marketplace connection');
+          } else if (page.url()!==base+'/dashboard/teams/product-engineering/publishing' ||
               await page.getByRole('link',{name:'Manage listing',exact:true}).count()!==4)
             throw Error('Missing source publisher listings');
           const mail=await page.goto(base+'/fixtures/publisher-mail/'+kind,{waitUntil:'load'});
@@ -1411,7 +1415,7 @@ async function runCase(
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
               !await page.getByRole('heading',{name:'Fractal Synapse · Platfolio Hub',exact:true}).isVisible() ||
-              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+publisherPath)
+              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+hubPath(kind))
             throw Error('Invalid publisher message on '+side);
           anonymousChecks.push(side+':publisher:'+kind);
         }

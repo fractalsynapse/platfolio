@@ -1,5 +1,5 @@
 import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
-import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
+import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
@@ -1029,10 +1029,14 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const start=trace.findIndex(op=>op==='GET listPublishingListings 200  limit');
+      const connections=kind==='connections';
+      const start=trace.indexOf(connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
-          side.path!==publisherPath || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
-          trace.indexOf('GET listIntegrationSubmissions 200  limit')<=start) return false;
+          side.path!==hubPath(kind) || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
+          (connections ? trace.filter(op=>op==='GET listConnections 200  limit').length!==2 ||
+            trace.indexOf('GET getRegistry 200  ')<=start ||
+            trace.indexOf('GET getRegistry 200  ')>=trace.lastIndexOf('GET listConnections 200  limit') :
+            trace.indexOf('GET listIntegrationSubmissions 200  limit')<=start)) return false;
     }
   }
   if (edge.action.backupMail) {

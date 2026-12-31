@@ -24796,6 +24796,11 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: Review connections in the linked Fractal Synapse hub
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
+        publisherMail: connections
+        control: {role: link, name: Review connections in the linked Fractal Synapse hub}
       - label: Inspect the saved Railway workspace connection
         destination: dashboard-teams-product-engineering-connections-railway-038843e5
         kind: open
