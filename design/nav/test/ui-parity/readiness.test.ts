@@ -659,3 +659,27 @@ test('proposal consolidation conserves Harbor allocations and distinguishes the 
   after.commerce.budget.usable++;
   assert.equal(message().status,409);
 });
+
+test('billing notifications preserve the owner, period, funding and renewal decision',async()=>{
+  const {world}=await import('../../../fixtures/entities/world.ts');
+  const {billingMessage,billingMail}=await import('../../../fixtures/runtime/billing-mail.ts');
+  const hub=world('hub','http://localhost');
+  for (const key of Object.keys(billingMail) as (keyof typeof billingMail)[]) {
+    const statement=world(billingMail[key].scenario,'http://localhost');
+    const read=()=>billingMessage(hub,statement,key,'');
+    assert.equal(read().status,200,key);
+    const {budget,subscriptions,teamId}=statement.commerce;
+    budget.usable++;
+    assert.equal(read().status,409,key);
+    budget.usable--;
+    const subscription=subscriptions[0];
+    if (subscription) {
+      subscription.nextCapacity++;
+      assert.equal(read().status,409,key);
+      subscription.nextCapacity--;
+    }
+    assert.equal(read().status,200,key);
+    statement.teams=statement.teams.filter(t=>t.id!==teamId);
+    assert.equal(read().status,409,key);
+  }
+});

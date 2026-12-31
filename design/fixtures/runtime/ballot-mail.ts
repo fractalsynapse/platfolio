@@ -42,6 +42,10 @@ export const ballotMail={
     destination:'proposals-guided-custom-domains-merge-result-3a0866ac'},
   'merged':{scenario:'priorities-merged',path:'/proposals/keep-dns-verification-status',label:'Follow the original bookmarked proposal after consolidation',
     destination:'proposals-guided-custom-domains-team-credits-draft-merged-4af67d64'},
+  'guide-opening':{scenario:'public',path:'/proposals/guided-custom-domains',label:'Read the public voting announcement for domain setup',
+    destination:'proposals-guided-custom-domains-4fb34af6'},
+  'guide-delivery':{scenario:'delivered',path:'/proposals/guided-custom-domains',label:'Read the public delivery announcement for domain setup',
+    destination:'proposals-guided-custom-domains-delivered-a2530bbf'},
   'edit':{scenario:'priorities-edit',path:guide+'edit',label:'Inspect the team editor link from the proposal',
     destination:'proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d'},
 } as const;
@@ -54,7 +58,16 @@ export function merger(kind:BallotMail) {
   return kind==='merged'||kind==='merge-result';
 }
 export function publicNotice(kind:BallotMail) {
-  return merger(kind)||kind==='delivered';
+  return merger(kind)||kind==='delivered'||guideNotice(kind);
+}
+export function guideNotice(kind:BallotMail) {
+  return kind==='guide-opening'||kind==='guide-delivery';
+}
+export function proposalNotice(kind:BallotMail) {
+  if (kind==='guide-opening') return 'Guide custom domain setup · Voting open · Public edition 2';
+  if (kind==='guide-delivery') return 'Guide custom domain setup · Delivered · Public edition 2';
+  if (kind==='delivered') return 'Compare backups before restoring · Delivered';
+  return mergeReceipt(kind);
 }
 export function mergeReceipt(kind:BallotMail) {
   if (kind==='merged') return 'Saved address · Keep DNS verification status · Now merged into Guide custom domain setup';
@@ -99,6 +112,17 @@ export function ballotMessage(source:World,target:World,event:BallotMail,base:st
       if (w.teams.some(t=>t.id===ledger.team)) return reject();
       continue;
     }
+    // The archived announcement opens a separate public visitor document.
+    // It cannot inherit or modify the recipient's private team ballot.
+    if (w===target && guideNotice(event)) {
+      const guide=proposals.find(p=>p.id===guided);
+      const active=event==='guide-opening';
+      if (w.teams.some(t=>t.id===ledger.team) || allocations.size || !guide ||
+          guide.projectId!=='platfolio' || guide.currentEditionId!=='current' || guide.edition?.revision!==2 ||
+          guide.title!=='Guide custom domain setup' || guide.totalCredits!==90 || guide.votingOpen!==active ||
+          guide.state!==(active?'voting':'delivered')) return reject();
+      continue;
+    }
     const snapshot=w===source && event==='before-merge'?ownerLedger('harbor'):
       w===source && merger(event)?ownerLedger('before-merge'):ledger;
     const before=w.scenario==='priorities-before-merge';
@@ -123,7 +147,7 @@ export function ballotMessage(source:World,target:World,event:BallotMail,base:st
   const {path,label}=ballotMail[event];
   return new Response(`<!doctype html><html lang="en"><title>Saved proposal links</title>
     <main><h1>${ledger.name} · Platfolio priorities</h1><p>To adrian@studio.example</p>
-    <p>${ledger.summary}</p>${merger(event)?'<p>'+mergeReceipt(event)+'</p>':''}
+    <p>${ledger.summary}</p>${publicNotice(event)?'<p>'+proposalNotice(event)+'</p>':''}
     <a href="${base+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html;charset=utf-8',
       'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
 }

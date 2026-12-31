@@ -1,10 +1,11 @@
+import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
-import {savedLink,merger,publicNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {savedLink,merger,publicNotice,guideNotice,proposalNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1222,13 +1223,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1285,6 +1286,47 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         const field=page.locator('main input[type=password][name='+name+'][required][autocomplete=new-password]');
         if (await field.inputValue() || await field.getAttribute('minlength')!=='12') throw Error('Unexpected password prefill');
       }
+    } else if (billingNotice(kind)) {
+      const {status,team,paid,next,record}=statement(kind);
+      const main=page.locator('main');
+      const term=(name:string)=>main.locator('dt').filter({hasText:name}).locator('+ dd').innerText({timeout:2000});
+      if (world.commerce.teamId!==team ||
+          !await main.getByRole('heading',{name:'Priority credits',exact:true,level:1}).isVisible() ||
+          await term('Invoice-funded credits')!==String(paid) || await term('Credits available')!==String(100+paid) ||
+          await term('Free monthly allowance')!=='100') throw Error('Unexpected billing balance '+kind);
+      if (status==='new') {
+        if (await main.getByLabel('Monthly paid credits',{exact:true}).inputValue()!==(kind==='development-new'?'50':'25') ||
+            !await main.getByRole('button',{name:'Review purchase',exact:true}).isVisible() ||
+            await main.locator('[name=subscriptionId]').count()) throw Error('Incorrect first purchase '+kind);
+      } else {
+        const labels={active:'Active',pending:'Pending',ending:'Renewal stopped',past_due:'Payment due'};
+        const renewal=main.locator('form').filter({has:page.locator('#next-quantity')});
+        if (!await main.getByText(labels[status],{exact:true}).first().isVisible() ||
+            await term('Funded paid credits this month')!==String(paid) || await term('Next paid quantity')!==String(next) ||
+            await renewal.locator('[name=subscriptionId]').inputValue()!=='development' ||
+            await renewal.locator('[name=action]').inputValue()!==(status==='ending'?'resume_renewal':'change_next_quantity') ||
+            !await renewal.getByRole('button',{name:'Review renewal',exact:true}).isVisible() ||
+            await main.getByRole('link',{name:'Pay invoice on Stripe',exact:true}).isVisible()!==(status==='past_due'))
+          throw Error('Unexpected renewal '+kind);
+        if (kind==='development-change-capacity') {
+          const field=renewal.locator('#next-quantity');
+          if (await field.inputValue()!=='50') throw Error('Expected current 50-credit renewal');
+          await field.fill('100');
+          if (await field.inputValue()!=='100' || !await field.evaluate(el=>document.activeElement===el) ||
+              await term('Next paid quantity')!=='50') throw Error('Draft must leave the renewal unchanged');
+        }
+        if (kind==='development-contributor') {
+          await main.locator('#contributor').evaluate(async section=>{
+            await document.fonts.ready;
+            await new Promise(requestAnimationFrame);
+            section.scrollIntoView({block:'start',behavior:'instant'});
+          });
+        }
+        if (kind.includes('contributor') && !await main.locator('#contributor').getByText(
+            kind==='development-contributor'?'Private':'Public recognition enabled',{exact:true}).isVisible())
+          throw Error('Incorrect contributor visibility');
+      }
+      return {status:'ambiguous destination',path,requests:[200],methods:['GET'],statement:record};
     } else if (supportNotice(kind)) {
       const main=page.locator('main');
       if (kind==='triage-age') {
@@ -1411,17 +1453,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     }
     const details=page.locator('.proposal-details');
     if (publicNotice(kind)) {
-      const title=merger(kind)?'Keep DNS verification status':'Compare backups before restoring';
+      const title=guideNotice(kind)?'Guide custom domain setup':merger(kind)?'Keep DNS verification status':'Compare backups before restoring';
       if (!await page.getByRole('link',{name:'Sign in',exact:true}).isVisible() ||
           !await page.getByRole('heading',{name:title,exact:true}).isVisible() ||
-          !await details.getByText(merger(kind)?'Merged':'Delivered',{exact:true}).isVisible() ||
+          !await details.getByText(kind==='guide-opening'?'Voting':merger(kind)?'Merged':'Delivered',{exact:true}).isVisible() ||
           await page.getByRole('link',{name:'Team priorities',exact:true}).count() ||
-          await details.locator('dt').filter({hasText:'Total credits'}).locator('+ dd').innerText()!==(merger(kind)?'0':'50'))
+          await details.locator('dt').filter({hasText:'Total credits'}).locator('+ dd').innerText()!==(guideNotice(kind)?'90':merger(kind)?'0':'50'))
         throw Error('Wrong public proposal disposition');
       const canonical=details.getByRole('link',{name:'Open merged proposal',exact:true});
       if (merger(kind)?await canonical.getAttribute('href')!=='/proposals/guided-custom-domains':await canonical.count())
         throw Error('Incorrect surviving proposal');
-      return {status:'ambiguous destination',path,requests:[200],methods:['GET'],notice:mergeReceipt(kind)||'restore-diff'};
+      return {status:'ambiguous destination',path,requests:[200],methods:['GET'],notice:proposalNotice(kind)};
     }
     if (kind==='converted' && (await details.locator('dt').filter({hasText:'Included from feedback'}).locator('+ dd').innerText()!=='12' ||
         await details.locator('dt').filter({hasText:'Total credits'}).locator('+ dd').innerText()!=='95'))

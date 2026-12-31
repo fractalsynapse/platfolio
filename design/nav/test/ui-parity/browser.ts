@@ -1,3 +1,4 @@
+import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {configureDock} from '../../../fixtures/operations/dock-condition.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
 import {observeDraft} from './dock-actions.ts';
@@ -5,7 +6,7 @@ import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
-import {teamPriorities,savedLink,merger,publicNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
+import {teamPriorities,savedLink,merger,publicNotice,proposalNotice,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
@@ -584,7 +585,7 @@ async function runCase(
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && reviewerNotice(action.studioMail)) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && (billingNotice(action.studioMail) || reviewerNotice(action.studioMail))) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -1520,7 +1521,7 @@ async function runCase(
             if (page.url()!==base+path || !await scope.isVisible() || await scope.getAttribute('href')!==path ||
                 !await page.getByRole('heading',{name:'Overview',exact:true,level:1}).isVisible())
               throw Error('Missing domain owner team on '+side);
-          } else if (kind==='owner-invitation' || supportNotice(kind) || reviewerNotice(kind)) {
+          } else if (kind==='owner-invitation' || billingNotice(kind) || supportNotice(kind) || reviewerNotice(kind)) {
             if (page.url()!==base+'/dashboard' || !await page.getByRole('heading',{name:'Private workspaces',exact:true}).isVisible())
               throw Error('Missing original hub session for reviewer');
           } else if (connectionNotice(kind)) {
@@ -1553,7 +1554,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:billingNotice(kind)?statement(kind).heading:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);
@@ -1574,7 +1575,7 @@ async function runCase(
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
               !await page.getByRole('heading',{name:ownerLedger(kind).name+' · Platfolio priorities',exact:true}).isVisible() ||
-              (merger(kind) && !await page.getByText(mergeReceipt(kind),{exact:true}).isVisible()) ||
+              (publicNotice(kind) && !await page.getByText(proposalNotice(kind),{exact:true}).isVisible()) ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+ballotMail[kind].path)
             throw Error('Invalid ballot notification on '+side);
           // Public notices open as a visitor. Both listeners run on the same

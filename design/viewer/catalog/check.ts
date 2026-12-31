@@ -1,3 +1,4 @@
+import {billingNotice} from '../../fixtures/runtime/billing-mail.ts';
 import {domainNotice,domainSource} from '../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../fixtures/runtime/reviewer-mail.ts';
 import {supportNotice} from '../../fixtures/runtime/support-mail.ts';
@@ -2074,7 +2075,7 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,domainNotice(action.studioMail)?domainSource:action.studioMail==='owner-invitation' || supportNotice(action.studioMail) || reviewerNotice(action.studioMail)?'dashboard-ee4d911e':connectionNotice(action.studioMail)?connectionSource:packageNotice(action.studioMail)?packageContext(action.studioMail).source:action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
+    assert.equal(id,domainNotice(action.studioMail)?domainSource:action.studioMail==='owner-invitation' || billingNotice(action.studioMail) || supportNotice(action.studioMail) || reviewerNotice(action.studioMail)?'dashboard-ee4d911e':connectionNotice(action.studioMail)?connectionSource:packageNotice(action.studioMail)?packageContext(action.studioMail).source:action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
       scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
     assert.equal(action.destination,destination);
     assert.equal(screens[destination]?.scenario,scenario);

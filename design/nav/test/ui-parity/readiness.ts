@@ -1,3 +1,4 @@
+import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
@@ -5,7 +6,7 @@ import {connectionNotice,expiredLaunchViews,overviewViews} from '../../../fixtur
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
-import {merger,publicNotice,mergeReceipt,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {merger,publicNotice,proposalNotice,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
@@ -1357,6 +1358,14 @@ export function accepted(edge: Edge) {
               'GET getHostingMappings 200  ','GET listDomains 200  '])) return false;
         continue;
       }
+      if (billingNotice(kind)) {
+        if (!('statement' in side) || side.statement!==statement(kind).record ||
+            !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/ (getTeamCredits|listSubscriptions|getContributorPreference) /.test(t)),
+              ['GET getTeamCredits 200  ','GET listSubscriptions 200  ','GET getContributorPreference 200  '])) return false;
+        continue;
+      }
       if (supportNotice(kind)) {
         const read=kind==='triage-age'?'GET listTriageReports 200  ':'GET getProposalDraft 200  ';
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
@@ -1449,7 +1458,7 @@ export function accepted(edge: Edge) {
       const side=result[lane], trace=contracts[lane];
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-          (publicNotice(kind) && (!('notice' in side) || side.notice!==(mergeReceipt(kind)||'restore-diff'))) ||
+          (publicNotice(kind) && (!('notice' in side) || side.notice!==proposalNotice(kind))) ||
           trace.filter(t=>t==='GET getTeamBallot 200  ').length!==(ownerLink(kind)||publicNotice(kind)?1:2) ||
           (merger(kind)?trace.filter(t=>t==='GET getProposal 200  ').length!==3:!trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 '))) ||
           (ownerLink(kind)?!trace.includes('GET resolveTeam 200  '):!trace.some(t=>t==='GET getProposal 200  '))) return false;

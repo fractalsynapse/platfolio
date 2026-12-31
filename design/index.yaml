@@ -11881,6 +11881,17 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label":"Fractal Synapse · First monthly purchase","destination":"dashboard-teams-fractalsynapse-development-new-8a0c3b47","kind":"open","studioMail":"development-new","control":{"role":"link","name":"Fractal Synapse · First monthly purchase"}}
+      - {"label":"Fractal Synapse · Saved request for 100 credits","destination":"dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db","kind":"open","studioMail":"development-change-capacity","control":{"role":"link","name":"Fractal Synapse · Saved request for 100 credits"}}
+      - {"label":"Fractal Synapse · Next renewal set to 100 credits","destination":"dashboard-teams-fractalsynapse-development-changed-6f7f4c4f","kind":"open","studioMail":"development-changed","control":{"role":"link","name":"Fractal Synapse · Next renewal set to 100 credits"}}
+      - {"label":"Fractal Synapse · Private contributor preference","destination":"dashboard-teams-fractalsynapse-development-contributor-020eba3b","kind":"open","studioMail":"development-contributor","control":{"role":"link","name":"Fractal Synapse · Private contributor preference"}}
+      - {"label":"Fractal Synapse · Public contributor preference","destination":"dashboard-teams-fractalsynapse-development-contributor-published-fdcbc461","kind":"open","studioMail":"development-contributor-published","control":{"role":"link","name":"Fractal Synapse · Public contributor preference"}}
+      - {"label":"Fractal Synapse · Renewal stopped after December","destination":"dashboard-teams-fractalsynapse-development-ending-df161937","kind":"open","studioMail":"development-ending","control":{"role":"link","name":"Fractal Synapse · Renewal stopped after December"}}
+      - {"label":"Fractal Synapse · Pending subscription for 50 credits","destination":"dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd","kind":"open","studioMail":"development-scheduled","control":{"role":"link","name":"Fractal Synapse · Pending subscription for 50 credits"}}
+      - {"label":"Harbor Studio · December allocation available","destination":"dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5","kind":"open","studioMail":"development-credits","control":{"role":"link","name":"Harbor Studio · December allocation available"}}
+      - {"label":"Harbor Studio · Saved quote for 25 credits","destination":"dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9","kind":"open","studioMail":"development-credits-quantity","control":{"role":"link","name":"Harbor Studio · Saved quote for 25 credits"}}
+      - {"label":"Harbor Studio · Final funded period before expiry","destination":"dashboard-teams-harbor-studio-development-team-credits-draft-ending-8a1ca25c","kind":"open","studioMail":"development-credits-ending","control":{"role":"link","name":"Harbor Studio · Final funded period before expiry"}}
+      - {"label":"Harbor Studio · Outstanding December payment","destination":"dashboard-teams-harbor-studio-development-team-credits-draft-payment-due-f2b7d544","kind":"open","studioMail":"development-credits-payment-due","control":{"role":"link","name":"Harbor Studio · Outstanding December payment"}}
       - {"label":"Review the original Studio publisher inbox by queue age","destination":"dashboard-teams-fractalsynapse-support-platfolio-f7fd851e","kind":"open","studioMail":"triage-age","control":{"role":"link","name":"Review the original Studio publisher inbox by queue age"}}
       - {"label":"Review the private DNS refresh draft before publication","destination":"dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-team-credits-draft-71d33c05","kind":"open","studioMail":"triage-draft","control":{"role":"link","name":"Review the private DNS refresh draft before publication"}}
       - {"label":"Inspect the separate DNS expiry warning proposal","destination":"dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-015-074b94c1","kind":"open","studioMail":"triage-distinct","control":{"role":"link","name":"Inspect the separate DNS expiry warning proposal"}}
@@ -15892,6 +15903,11 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: "Inspect operation · Studio Sandbox · Production · uncertain"
+        destination: dashboard-operations-studio-sandbox-launch-reconciling-e856558a
+        kind: open
+        decisionNotice: job-studio-sandbox-launch-reconciling
+        control: {role: link, name: "Inspect operation · Studio Sandbox · Production · uncertain"}
       - label: "Inspect plan · Field Notes · Harbor · review"
         destination: dashboard-changes-revoke-field-notes-harbor-grant-39dbc0b1
         kind: open
@@ -21793,6 +21809,16 @@ screens:
     evidence:
       - "The selected team’s budget and shortlist reconcile."
     actions:
+      - label: Read the public delivery announcement for domain setup
+        kind: open
+        ballotMail: guide-delivery
+        control: {role: link, name: Read the public delivery announcement for domain setup}
+        destination: proposals-guided-custom-domains-delivered-a2530bbf
+      - label: Read the public voting announcement for domain setup
+        kind: open
+        ballotMail: guide-opening
+        control: {role: link, name: Read the public voting announcement for domain setup}
+        destination: proposals-guided-custom-domains-4fb34af6
       - label: Open the December ballot snapshot with four credits on Keep DNS verification status
         kind: open
         ballotMail: before-merge

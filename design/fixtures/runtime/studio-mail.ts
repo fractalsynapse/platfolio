@@ -1,3 +1,4 @@
+import {billingMail,billingMessage,billingNotice} from './billing-mail.ts';
 import {supportMail,supportNotice,supportMessage} from './support-mail.ts';
 import {domainMail,domainNotice,domainMessage} from './domain-mail.ts';
 import {connectionMail,connectionNotice,connectionMessage} from './connection-mail.ts';
@@ -9,6 +10,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...billingMail,
   ...supportMail,
   ...domainMail,
   ...reviewerMail,
@@ -21,6 +23,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (billingNotice(event)) return billingMessage(source,target,event,origin);
   if (supportNotice(event)) return supportMessage(source,target,event,origin);
   if (domainNotice(event)) return domainMessage(source,target,event,origin);
   if (event==='owner-invitation') {
