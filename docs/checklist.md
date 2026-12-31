@@ -2267,6 +2267,20 @@ review showed checkout unavailable and production checkout was still paused.
   After 00:35 UTC, the order showed expired coverage and retained the same
   fulfilled receipt. Fleet still showed the exact release available offline and
   ready to deploy. [Hub order](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/orders/b65688fa-3ff0-4520-b968-63dae4ee4559) · [Fleet receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-60ceb0eb8925bb8d3e)
+- **Fleet deployment from the retained receipt.** Fleet verified the retained
+  images after coverage expired and prepared `starter-web-subscription-recovery`
+  for the same release and digest. Selecting the verified Server Fleet connection
+  reached deployment review `7bc612b7-dc32-4d36-938c-536729e7d3b8`. The review
+  required an approved Fleet with eligible capacity for the app environment.
+  The spoke showed its Hub Fleet grant as active, and the Hub listed cp1, cp2,
+  and cp3 as verified and ready. After SSH renewal, each host confirmed sudo,
+  fresh runner evidence and the same installed build `0.52184769118.1`. Review
+  `9d2fa17c-e00c-498e-b8f6-3fb345407a06` selected the spoke's empty local Fleet.
+  The reconciled Hub rejected the installed Server contribution's exact prior
+  schema digest. The regression check reproduced that rejection before adding
+  the verified build and digest to the compatibility policy. The temporary app
+  remains a draft. Recovery with the Hub unavailable and removal remain open.
+  Production checkout remained paused. [Draft preparation](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/7e59c576-b55f-4cfe-bc40-a946029f17eb) · [Fleet access](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/connections/server-runners/access)
 - **Remaining hosted evidence.** Staging has no proposals open for voting, and
   its configured private feedback intake returns 404 following the old spoke's
   removal. The paid Starter Web listing has one eligible release. Fleet rejected
