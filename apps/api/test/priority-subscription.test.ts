@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createIdentityFixture, developmentCycle, dropSchema, signToken } from '@platfolio/contracts';
@@ -9,13 +9,20 @@ import { productGateway } from '../src/product.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 
-test('the Hub grants current-month priority credits after one signed first invoice', { skip: !database }, async t => {
+test('the Hub grants current-month priority credits after one signed first invoice', { skip: !database },
+  t => checkFirstInvoice(t, 'live'));
+
+test('the Hub reconciles a first payment observed at the UTC cutoff without granting credits', { skip: !database },
+  t => checkFirstInvoice(t, 'sandbox'));
+
+async function checkFirstInvoice(t: TestContext, mode: 'live' | 'sandbox') {
+  const live = mode === 'live';
   const identity = createIdentityFixture();
   const projectId = 'platfolio';
   const account = 'acct_Fixture';
   const teamId = 'team-buyer-fixture';
   const sellerTeamId = 'team-seller-fixture';
-  const scope = 'stripe:live:' + account;
+  const scope = `stripe:${mode}:${account}`;
   const { cycleStart, cycleEnd } = developmentCycle(new Date());
   const start = Date.parse(cycleStart) / 1000;
   const end = Date.parse(cycleEnd) / 1000;
@@ -26,20 +33,24 @@ test('the Hub grants current-month priority credits after one signed first invoi
     PLATFOLIO_ALLOWED_ORIGINS: origin, PLATFOLIO_SITE_ORIGIN: origin, PLATFOLIO_API_ORIGIN: apiOrigin,
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
-    PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_ACCOUNT: account, PLATFOLIO_STRIPE_CHECKOUT: 'open',
-    PLATFOLIO_STRIPE_KEY: 'rk_live_Fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_Fixture',
+    PLATFOLIO_STRIPE_MODE: mode, PLATFOLIO_STRIPE_ACCOUNT: account, PLATFOLIO_STRIPE_CHECKOUT: 'open',
+    PLATFOLIO_STRIPE_KEY: live ? 'rk_live_Fixture' : 'rk_test_Fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_Fixture',
     PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: sellerTeamId,
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ kind: 'marketplace', sellerTeamId,
       priorityCredits: { projectId, cutoverMonth: cycleStart.slice(0, 7) } }),
+    ...(!live && { PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: JSON.stringify({ projectId, prices: [{
+      stripePriceId: 'price_Recurring', unitQuantity: 1,
+      plan: { id: 'priority-credits-v1', title: 'Priority credits', amountMinor: 50, monthlyCredits: 1, currency: 'USD' },
+    }], pilot: { teamId, cutoverMonth: cycleStart.slice(0, 7) }, testClockTeamId: teamId, testClockCustomerId: 'cus_Fixture' }) }),
     PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({ id: projectId, title: 'Platfolio', team: 'publisher',
       hubOrigin: origin, hubApiOrigin: apiOrigin, intakeOrigin: origin, allowedOrigins: [origin] }),
     PLATFOLIO_SUPPORT_PUBLISHER: 'a'.repeat(64),
     HOST: '127.0.0.1', PORT: '0',
   };
-  const catalogProduct = { id: 'prod_platfolio_priority_credits_platfolio', livemode: true, active: true,
+  const catalogProduct = { id: 'prod_platfolio_priority_credits_platfolio', livemode: live, active: true,
     metadata: { platfolio_credit_project: projectId } };
   const price = {
-    id: 'price_Recurring', livemode: true, currency: 'usd', unit_amount: 50, active: true,
+    id: 'price_Recurring', livemode: live, currency: 'usd', unit_amount: 50, active: true,
     product: catalogProduct.id, lookup_key: 'platfolio_priority_credits_platfolio_monthly_v1',
     billing_scheme: 'per_unit', type: 'recurring',
     recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
@@ -50,14 +61,18 @@ test('the Hub grants current-month priority credits after one signed first invoi
   let created = false;
   let writes = 0;
   let intentId: string | undefined;
+  let frozenTime = Math.floor(Date.now() / 1000);
+  const testClock = () => ({ id: 'clock_Fixture', object: 'test_helpers.test_clock', livemode: false,
+    status: 'ready', frozen_time: frozenTime });
   const metadata = () => ({ platfolio_development: intentId, platfolio_scope: scope });
   const subscription = () => ({
-    id: 'sub_Fixture', livemode: true, status: paid ? 'trialing' : 'incomplete',
+    id: 'sub_Fixture', livemode: live, status: paid ? 'trialing' : 'incomplete',
     cancel_at_period_end: false, metadata: metadata(), billing_cycle_anchor: end, latest_invoice: 'in_Fixture',
     items: { has_more: false, data: [{ id: 'si_Fixture', quantity: 50, price, current_period_end: end }] },
+    ...(!live && { test_clock: testClock() }),
   });
   const invoice = () => ({
-    id: 'in_Fixture', livemode: true, status: paid ? 'paid' : 'open', hosted_invoice_url: 'https://invoice.stripe.com/i/fixture',
+    id: 'in_Fixture', livemode: live, status: paid ? 'paid' : 'open', hosted_invoice_url: 'https://invoice.stripe.com/i/fixture',
     billing_reason: 'subscription_create', total: 2500, amount_paid: paid ? 2500 : 0, currency: 'usd',
     parent: { subscription_details: { subscription: 'sub_Fixture', metadata: metadata() } },
     lines: { has_more: false, data: [
@@ -82,9 +97,13 @@ test('the Hub grants current-month priority credits after one signed first invoi
       case '/v1/customers':
         intentId = form?.get('metadata[platfolio_development]') ?? undefined;
         assert.ok(intentId);
-        return Response.json({ id: 'cus_Fixture', livemode: true, metadata: metadata() });
+        return Response.json({ id: 'cus_Fixture', livemode: live, metadata: metadata() });
+      case '/v1/customers/cus_Fixture': return Response.json({ id: 'cus_Fixture', livemode: false, test_clock: 'clock_Fixture' });
+      case '/v1/test_helpers/test_clocks/clock_Fixture': return Response.json(testClock());
       case '/v1/subscriptions':
         if (!form) return Response.json({ has_more: false, data: created ? [subscription()] : [] });
+        if (!live) intentId = form.get('metadata[platfolio_development]') ?? undefined;
+        assert.ok(intentId);
         assert.equal(form.get('trial_end'), String(end));
         assert.equal(form.get('add_invoice_items[0][price]'), first.id);
         assert.equal(form.get('add_invoice_items[0][quantity]'), '50');
@@ -97,12 +116,12 @@ test('the Hub grants current-month priority credits after one signed first invoi
       case '/v1/invoices': return Response.json({ has_more: false, data: [invoice()] });
       case '/v1/invoices/in_Fixture': return Response.json(invoice());
       case '/v1/invoice_payments': return Response.json({ has_more: false, data: [{
-        invoice: 'in_Fixture', livemode: true, status: 'paid', currency: 'usd', amount_paid: 2500,
+        invoice: 'in_Fixture', livemode: live, status: 'paid', currency: 'usd', amount_paid: 2500,
         payment: { type: 'payment_intent', payment_intent: 'pi_Fixture' },
       }] });
       case '/v1/payment_intents/pi_Fixture': return Response.json({
-        id: 'pi_Fixture', livemode: true, status: 'succeeded', currency: 'usd', amount_received: 2500,
-        latest_charge: { id: 'ch_Fixture', livemode: true, paid: true, captured: true,
+        id: 'pi_Fixture', livemode: live, status: 'succeeded', currency: 'usd', amount_received: 2500,
+        latest_charge: { id: 'ch_Fixture', livemode: live, paid: true, captured: true,
           status: 'succeeded', currency: 'usd', amount_captured: 2500, payment_intent: 'pi_Fixture' },
       });
       case '/v1/refunds': return Response.json({ has_more: false, data: [] });
@@ -148,8 +167,8 @@ test('the Hub grants current-month priority credits after one signed first invoi
     periodEndsAt: cycleEnd, nextRenewalAt: cycleEnd });
 
   const key = randomUUID();
-  const purchase = (expectedCreditPeriodStart = cycleStart) => api.POST('/teams/{teamId}/orders', {
-    headers, params: { path: { teamId }, header: { 'Idempotency-Key': key } },
+  const purchase = (expectedCreditPeriodStart = cycleStart, authorization = headers) => api.POST('/teams/{teamId}/orders', {
+    headers: authorization, params: { path: { teamId }, header: { 'Idempotency-Key': key } },
     body: { offerId, paidCreditQuantity: 50, offerRevision: quote.offerRevision, expectedPrice: quote.price, expectedCreditPeriodStart },
   });
   assert.equal((await purchase(cycleEnd)).response.status, 409);
@@ -162,7 +181,7 @@ test('the Hub grants current-month priority credits after one signed first invoi
   assert.equal((await budget()).data?.usable, 100);
 
   const proposalId = randomUUID();
-  assert.ok(await app.ctx.store.saveSupportProposal(projectId, {
+  if (live) assert.ok(await app.ctx.store.saveSupportProposal(projectId, {
     id: proposalId, title: 'Preserve the team balance', summary: 'Reviewed proposal', status: 'proposed', publishedAt: new Date().toISOString(),
   }));
   const ballot = () => api.GET('/teams/{teamId}/projects/{projectId}/ballot', { headers, params: { path: teamPath } });
@@ -171,8 +190,9 @@ test('the Hub grants current-month priority credits after one signed first invoi
   assert.ok(beforeRevision);
 
   paid = true;
+  if (!live) frozenTime = end;
   const eventId = 'evt_FirstInvoice';
-  const payload = JSON.stringify({ id: eventId, object: 'event', livemode: true, account, type: 'invoice.paid',
+  const payload = JSON.stringify({ id: eventId, object: 'event', livemode: live, account, type: 'invoice.paid',
     data: { object: { id: 'in_Fixture' } } });
   const timestamp = Math.floor(Date.now() / 1000);
   const signature = 't=' + timestamp + ',v1=' + createHmac('sha256', env.PLATFOLIO_STRIPE_WEBHOOK_SECRET)
@@ -181,6 +201,41 @@ test('the Hub grants current-month priority credits after one signed first invoi
     method: 'POST', body: payload, headers: { 'stripe-signature': signature, 'content-type': 'application/json' },
   });
   assert.equal((await sendEvent()).status, 200);
+  if (!live) {
+    const invoices = () => api.GET('/teams/{teamId}/orders/{orderId}/invoices', {
+      headers, params: { path: { teamId, orderId: order.data!.id } },
+    });
+    const readInvoice = async () => (await invoices()).data?.items.find(item => item.id === 'in_Fixture');
+    for (let attempt = 0; attempt < 30 && (await readInvoice())?.state !== 'paid'; attempt++) await wait(100);
+    const reconciled = await readInvoice();
+    assert.equal(reconciled?.state, 'paid');
+    assert.equal(reconciled?.creditFunding, 'reconciliation_required');
+    assert.equal(reconciled?.periodStartsAt, cycleStart);
+    assert.equal(reconciled?.periodEndsAt, cycleEnd);
+    assert.equal(reconciled?.paymentRecovery, undefined);
+    const originalBudget = await app.ctx.store.readTeamPriority({ ...teamPath, personId: person.value.person.id,
+      now: new Date(end * 1000 - 1).toISOString() });
+    assert.equal(originalBudget?.ballot.budget.paidCredits, 0);
+    assert.equal(await app.ctx.store.getDevelopmentPeriod(teamId, projectId, cycleEnd), undefined);
+    const nextBudget = (await budget()).data;
+    assert.equal(nextBudget?.periodId, cycleEnd.slice(0, 7));
+    assert.equal(nextBudget?.paidCredits, 0);
+    assert.equal(nextBudget?.usable, 100);
+    assert.equal((await sendEvent()).status, 200);
+    assert.deepEqual(await readInvoice(), reconciled);
+
+    t.mock.timers.enable({ apis: ['Date'], now: end * 1000 });
+    try {
+      const renewalHeaders = auth('credit-owner');
+      const nextQuote = await api.GET('/teams/{teamId}/offers/{offerId}/quote', { headers: renewalHeaders, params: quoteParams });
+      assert.equal(nextQuote.data?.developmentCredits?.effectiveAt, cycleEnd);
+      assert.equal((await purchase(cycleStart, renewalHeaders)).response.status, 409);
+      assert.equal(writes, 1);
+    } finally {
+      t.mock.timers.reset();
+    }
+    return;
+  }
   for (let attempt = 0; attempt < 30 && (await budget()).data?.paidCredits !== 50; attempt++) await wait(100);
   assert.equal((await budget()).data?.usable, 150);
   assert.equal((await sendEvent()).status, 200);
@@ -202,4 +257,4 @@ test('the Hub grants current-month priority credits after one signed first invoi
   const spent = await spend(afterRevision);
   assert.equal(spent.response.status, 200, JSON.stringify(spent.error));
   assert.equal(spent.data?.budget.usable, 25);
-});
+}
