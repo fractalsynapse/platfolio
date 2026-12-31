@@ -481,7 +481,7 @@ export function accepted(edge: Edge) {
     const expected={
       source,target,name,
       requests:source==='report-files'||source==='report-upload-retry'?[200,200]:
-        target==='report-sent'||source==='report-attachments'?[200]:[],
+        target==='report-sent'||source==='report-attachments'||source==='feedback'?[200]:[],
       ...(source==='report-attachments' && {digest:'60196295b74f8b0288bd296810d7126c4f1ceb00be7355c868aefd7f3738f37a'}),
       screenshot:['report-dock-attachment','report-redacted','report-preview'].includes(source),
       files:target==='report-files'||source==='report-dock-attachment'?
@@ -490,7 +490,7 @@ export function accepted(edge: Edge) {
     if (edge.action.label!==label || edge.action.kind!==kind || !('dock' in web) || !isDeepStrictEqual(web.dock,expected)) return false;
     if (!('dock' in web && 'dock' in design && web.dock && design.dock) ||
         web.dock.source!==edge.action.dockStep || web.dock.target!==catalog.screens[edge.action.destination]?.scenario ||
-        !isDeepStrictEqual(web.dock,design.dock) || web.path!==(edge.action.dockStep==='feedback-submit'?'/dashboard/teams/fractalsynapse':
+        !isDeepStrictEqual(web.dock,design.dock) || web.path!==(['feedback','feedback-submit'].includes(edge.action.dockStep)?'/dashboard/teams/fractalsynapse':
           '/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains') || web.path!==design.path) return false;
   }
   if (edge.action.addressMail) {

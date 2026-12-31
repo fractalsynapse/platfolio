@@ -1,6 +1,10 @@
 import type {Screen} from './index.ts';
 type Action=NonNullable<Screen['actions']>[number];
 export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>([
+  ['dashboard-teams-fractalsynapse-feedback-hub-9045b96c/My feedback',{
+    previous:{label:'My feedback',kind:'open',destination:'dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71'},
+    destination:'dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291',
+  }],
   ['priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5/Reopen report',{
     previous:{label:'My feedback',kind:'open',destination:'embed-support-platfolio-feedback-4ef6cd44'},
     destination:'embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e',

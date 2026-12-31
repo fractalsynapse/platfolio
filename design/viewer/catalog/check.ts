@@ -164,7 +164,7 @@ for (const [id,action] of ballotMigrations) {
 }
 for (const [key,{previous,destination}] of teamScopeMoves) {
   const source=screens[key.split('/')[0]!]!;
-  if (source.actions?.some(a=>a.creditRequest || a.creditReturn)) {
+  if (source.actions?.some(a=>a.creditRequest || a.creditReturn || a.dockStep==='feedback')) {
     const action=source.actions.find(a=>a.label===key.split('/')[1])!;
     assert.equal(action.previousDestination,previous.destination);
     assert.equal(action.destination,destination);

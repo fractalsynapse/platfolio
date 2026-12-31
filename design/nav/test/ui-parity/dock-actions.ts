@@ -24,6 +24,31 @@ export async function exerciseDock(page:Page,source:DockStep) {
   const attached=[[filename,'text/plain',contents]];
   const existing=source==='report-files'||source==='report-upload-retry'||source==='report-dock-attachment';
   const masked=source==='report-redacted'||source==='report-dock-attachment';
+  if (source==='feedback') {
+    await feedbackReady(page,source);
+    const tab=(name:string)=>widget.getByRole('button',{name,exact:true});
+    const list=widget.locator('[data-feedback-list]');
+    assert.equal(await text.inputValue(),'');
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/embed/support/platfolio/transport')),
+      tab(name).click(),
+    ]);
+    assert.equal(response.request().postDataJSON().action,'list');
+    assert.deepEqual((await response.json()).items,[]);
+    await list.getByText('No feedback yet.',{exact:true}).waitFor();
+    assert.equal(await tab(name).getAttribute('aria-pressed'),'true');
+    assert.equal(await text.isVisible(),false);
+    await tab('Submit').click();
+    await feedbackReady(page,target);
+    assert.equal(await tab('Submit').getAttribute('aria-pressed'),'true');
+    assert.equal(await list.isVisible(),false);
+    assert.equal(await text.inputValue(),'');
+    assert.deepEqual(await fileData(),[]);
+    assert.equal(await shot.isVisible(),false);
+    assert.equal(page.url(),url);
+    assert.equal(await page.locator('main h1').innerText(),heading);
+    return {source,target,name,requests:[response.status()],screenshot:false,files:[]};
+  }
   if(name==='Feedback'){
     const toggle=button(name);
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');

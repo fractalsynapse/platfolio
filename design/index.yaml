@@ -16027,8 +16027,11 @@ screens:
     implementation: interactive
     actions:
       - label: "My feedback"
-        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291
+        previousDestination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
         kind: open
+        dockStep: feedback
+        control: {"role":"button","name":"My feedback"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/hub/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/hub/compact-light.webp
@@ -16039,6 +16042,7 @@ screens:
     state: ready
     evidence:
       - Feedback on the signed-in hub
+      - "My feedback shows the empty hub list. Submit returns to the blank form in the same team."
   dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a:
     parity: { journey: scroll, region: content, reason: Scroll to the selected section }
     page: feedback-dock
