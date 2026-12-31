@@ -23401,6 +23401,11 @@ screens:
         kind: open
         via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
         control: {role: link, name: Find a shared service, region: content}
+      - label: "Review the Workbench migration"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-consumers-moved-73c7db3d
+        kind: open
+        dependencyVisit: moved
+        control: {role: link, name: Review the Workbench migration, region: content}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-light.webp
@@ -23506,6 +23511,11 @@ screens:
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
         kind: open
         control: {"role":"link","name":"Find a shared service"}
+      - label: "Review identity replacement"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-next-ready-fe31bc61
+        kind: submit
+        control: {role: button, name: Review identity replacement}
+        observeThrough: succeeded
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/successor-available/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/successor-available/compact-light.webp

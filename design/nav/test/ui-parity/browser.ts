@@ -1,6 +1,6 @@
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
-import {observeDependency} from '../../../fixtures/runtime/dependency-events.ts';
+import {migrationMessage,observeDependency} from '../../../fixtures/runtime/dependency-events.ts';
 import {accessNotification,requestNotification} from '../../../fixtures/runtime/access-notification.ts';
 import {failNextEnrollment} from '../../../fixtures/operations/setup.ts';
 import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
@@ -581,7 +581,7 @@ async function runCase(
     // Setup and service approval visit an operation before returning to a
     // non-operation destination. Hold automatic redirects until link clicks.
     const operation = path.startsWith('/dashboard/operations/') || action?.receiptCopy || action?.returnAfterRedeploy ||
-      action?.setupChoice==='connect' || action?.setupChoice==='retry' || action?.control?.name==='Review and connect' ||
+      action?.setupChoice==='connect' || action?.setupChoice==='retry' || action?.control?.name==='Review and connect' || action?.control?.name==='Review identity replacement' ||
       !!(action && catalog.screens[action.destination]?.url?.startsWith('/dashboard/operations/'));
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
     // A DNS poll temporarily disables Check DNS now. Entry captures must
@@ -618,6 +618,11 @@ async function runCase(
               ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
               route.request().method()==='GET' && route.request().isNavigationRequest()) {
             const message=await addressMail(run.state,url.pathname,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.dependencyVisit==='moved' && ctx===live && url.href===origin+'/fixtures/consumer-moved' &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=migrationMessage(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.accessStep==='queue' && ctx===live && url.href===origin+'/fixtures/access-requested' &&

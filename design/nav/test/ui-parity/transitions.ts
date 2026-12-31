@@ -471,10 +471,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         event==='verified' && !await page.getByText('Sign-in verified. The credential is available in Railway · web.',{exact:true}).isVisible() ||
         event==='pending' && !await page.getByText('Access requested for Northline Identity. The provider must approve this environment.',{exact:true}).isVisible())
       throw Error('Missing source evidence for '+event);
+    const notice=event==='moved'?await page.goto(base+'/fixtures/consumer-moved',{waitUntil:'load',timeout:5000}):null;
+    if (event==='moved' && (notice?.status()!==200 || notice.request().method()!=='GET' || notice.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Northline Identity 2 · 2.0.0 verified',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText('Product Engineering · Workbench · Staging',{exact:true}).isVisible()))
+      throw Error('Missing successor migration notice');
     const reload=event==='verified'||event==='recheck';
     if (!reload) {
       const urls=await live.evaluateAll(els=>els.map(el=>(el as HTMLAnchorElement).href));
-      const expected=new URL(page.url()).origin+path;
+      const expected=(notice?base:new URL(page.url()).origin)+path;
       if (urls.length!==1 || urls[0]!==expected) {
         const start=urls[0]?[...expected].findIndex((v,i)=>v!==urls[0]![i]):-1;
         throw Error('Wrong dependency link '+event+' at '+start+' count '+urls.length+' got '+urls[0]?.slice(start<0?expected.length:start)+' expected '+expected.slice(start));
@@ -502,7 +508,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         event==='pending' && !await live.isVisible() ||
         event==='successor' && await page.locator('select[name=replacementServiceId] option[value=successor]').count()!==1)
       throw Error('Service state changed unexpectedly');
-    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],dependency:event};
+    return {status:'ambiguous destination',path,requests:[...(notice?[notice.status()]:[]),response.status()],
+      methods:[...(notice?[notice.request().method()]:[]),response.request().method()],dependency:event};
   }
   if (action.resumeObservation) {
     const blocked=action.resumeObservation==='identity-down';
@@ -1671,7 +1678,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ]);
     if (!read.ok()) throw Error('Domain refresh failed '+read.status());
     await page.locator('[data-domain-check] button[aria-disabled=false]').waitFor({state:'visible',timeout:5000});
-  } else if (action.observeThrough && action.control?.name==='Review and connect') {
+  } else if (action.observeThrough && (action.control?.name==='Review and connect' || action.control?.name==='Review identity replacement')) {
+    if (action.control.name==='Review identity replacement') {
+      const choice=page.locator('#replacement-service');
+      if (await choice.inputValue() || await choice.locator('option[value=successor]').innerText()!=='Northline Identity 2 · 2.0.0')
+        throw Error('Wrong replacement candidate');
+      await choice.selectOption('successor');
+    }
     // A navigation response can precede the new document's controls. Require
     // the exact submission and the completed review before testing approval.
     const [review]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
@@ -1752,15 +1765,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         methods.join()!=='POST,GET,GET,GET,GET' || requests.join()!=='303,200,200,200,200')
       throw Error('Unexpected agent operation '+JSON.stringify([heading,path,methods,requests]));
     return {status:'ambiguous destination',heading,path,methods,requests};
-  } else if (action.observeThrough && action.control?.name==='Review and connect') {
+  } else if (action.observeThrough && (action.control?.name==='Review and connect' || action.control?.name==='Review identity replacement')) {
     const change=world?.change;
     const id=change?.plan.id;
     const binding=world?.services.bindings.find(b=>b.id==='access');
-    const submit=page.getByRole('button',{name:'Connect service',exact:true});
-    if ((!prefix && (world?.scenario!=='service-approved' || id!=='service-change-1' || !change ||
-        change.plan.action!=='bind' || change.plan.scope.appId!=='product-engineering-workbench' ||
+    const swapping=action.control.name==='Review identity replacement';
+    const submit=page.getByRole('button',{name:swapping?'Switch identity provider':'Connect service',exact:true});
+    if ((!prefix && (world?.scenario!==(swapping?'service-replace':'service-approved') || id!=='service-change-1' || !change ||
+        change.plan.action!==(swapping?'replace':'bind') || change.plan.scope.appId!=='product-engineering-workbench' ||
         change.plan.scope.environment!=='staging' || change.plan.scope.teamId!=='product-engineering' ||
-        binding?.serviceId!=='identity' || binding.state!=='approved' || change.approval || change.operation)) ||
+        binding?.serviceId!=='identity' || binding.state!==(swapping?'ready':'approved') || change.approval || change.operation)) ||
         methods.join()!=='POST,GET' || requests.join()!=='303,200' ||
         page.url()!==before.origin+prefix+'/dashboard/changes/service-change-1' || !await submit.isVisible() ||
         !(await page.locator('main').innerText()).includes('Northline Identity')) throw Error('Wrong service review');
@@ -1770,6 +1784,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong service approval redirect');
     const failure=await watch(operation,before);
     if (failure) return failure;
+    if (swapping) {
+      const path=before.pathname.slice(prefix.length);
+      const back=page.locator('main section').getByRole('link',{name:'Back to team',exact:true});
+      if (await back.getAttribute('href')!==path || !await page.locator('.title-status').getByText('Verified',{exact:true}).isVisible())
+        throw Error('Missing verified replacement return');
+      for(const [link,dest] of [[back,path],[page.getByRole('link',{name:'Manage connection',exact:true}),path+'?binding=access']] as const) {
+        const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+        if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+            page.url()!==before.origin+prefix+dest) throw Error('Wrong verified replacement link '+page.url());
+      }
+      if (!prefix && (world?.services.bindings.length!==1 || binding?.state!=='ready' || binding.serviceId!=='successor' ||
+          binding.contractVersion!=='2.0.0' || binding.credentialPresence?.status!=='set' ||
+          !binding.evidence?.some(e=>e.source==='application' && e.result==='verified' && e.freshness==='current')))
+        throw Error('Successor missing verified binding');
+      return {status:'ambiguous destination',path:path+'?binding=access',methods,requests};
+    }
     const back=page.locator('main section').getByRole('link',{name:'Back to Dependencies',exact:true});
     if (await back.getAttribute('href')!==before.pathname.slice(prefix.length)+before.search ||
         !await page.locator('.title-status').getByText('Verified',{exact:true}).isVisible())
@@ -3493,7 +3523,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -4004,7 +4034,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

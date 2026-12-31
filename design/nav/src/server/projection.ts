@@ -70,7 +70,8 @@ export async function projection(
   // A receipt POST already returns a complete linked operation and plan.
   // Let the normal gateway read them once and build the decision record.
   const receiptJob=w.change?.plan.action==='retain_release' && w.change.decision && 'record' in w.change.decision;
-  if (!receiptJob && w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario,w.change?.plan.action)) {
+  const replacementJob=w.scenario==='service-replace' && w.change?.plan.action==='replace';
+  if (!receiptJob && !replacementJob && w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario,w.change?.plan.action)) {
     const id = w.change.plan.id;
     const progress = path === '/dashboard/operations/' + id;
     if (progress || path === '/dashboard/changes/' + id) {

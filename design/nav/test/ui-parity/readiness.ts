@@ -621,9 +621,11 @@ export function accepted(edge: Edge) {
       const side=result[lane];
       const trace=edge.contracts[lane];
       if (!('dependency' in side) || side.dependency!==event ||
-          side.methods.join()!=='GET' || side.requests.join()!=='200' ||
-          side.path!==catalog.screens[destination]?.url || trace.some(op=>!op.startsWith('GET ')) ||
-          trace.filter(op=>op.startsWith(observed?'GET listBindings 200 ':'GET listProvidedServices 200 ')).length<2) return false;
+          side.methods.join()!==(event==='moved'?'GET,GET':'GET') || side.requests.join()!==(event==='moved'?'200,200':'200') ||
+          side.path!==catalog.screens[destination]?.url || trace.some(op=>!op.startsWith('GET '))) return false;
+      if (event==='moved') {
+        if (!trace.includes('GET listBindings 200  limit') || !trace.includes('GET listServiceRequests 200  ')) return false;
+      } else if (trace.filter(op=>op.startsWith(observed?'GET listBindings 200 ':'GET listProvidedServices 200 ')).length<2) return false;
     }
   }
   if (edge.action.resumeObservation) {
@@ -1297,6 +1299,26 @@ export function accepted(edge: Edge) {
       if (stop && (after.filter(t=>t==='GET getOperation 202  ').length!==7 || !after.includes('GET getEnvironment 200  '))) return false;
       if (order && !isDeepStrictEqual(trace.filter(t=>/^GET (listOrders|getOrder) /.test(t)),['GET listOrders 200  ','GET getOrder 200  '])) return false;
       if (invite && !after.includes('GET listAppAccessGrants 200  ')) return false;
+    }
+  }
+  if (edge.action.control?.name==='Review identity replacement') {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    const read='GET listBindings 200  limit';
+    const plan='GET getPlan 200  ';
+    const status='GET getOperation 202  ';
+    for(const side of ['web','design'] as const) {
+      const lane=result[side];
+      if (!('requests' in lane) || !('methods' in lane) ||
+          !isDeepStrictEqual(lane.requests,[303,200,303,200,200,200,200,200,200]) ||
+          !isDeepStrictEqual(lane.methods,['POST','GET','POST','GET','GET','GET','GET','GET','GET']) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || [read,plan,status].includes(t)),[
+            read,read,read,read,'POST planBindingChange 201 action,bindingId,replacementServiceId ',plan,plan,
+            'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ',
+            status,plan,status,status,plan,status,status,plan,status,status,plan,read,read,read,read,
+          ])) return false;
     }
   }
   if (edge.action.control?.name==='Review and connect') {

@@ -143,7 +143,9 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
     catalog.unshift(draft);
     return ok(draft,201);
   }
-  if (op==='listServiceRequests') return provided?ok({items:requests.filter(row=>row.serviceId===item?.id||mode==='moved')}):missing;
+  if (op==='listServiceRequests') return provided?ok({items:requests.filter(row=>row.serviceId===item?.id || mode==='moved' ||
+    (mode==='successor' && item?.id==='identity' && row.id==='workbench' && row.serviceId==='successor' &&
+      row.contractVersion==='2.0.0' && row.state==='approved'))}):missing;
   if (op==='requestBinding') {
     if (!managed||!item || item.version!==body.contractVersion||item.publicationState!=='published') return missing;
     if (bindings.some(row=>row.serviceId===item.id)) return problem(409,'This request already exists.');
@@ -168,7 +170,12 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
   if (publishing?(!provided||!item):(!managed||!binding)) return missing;
   const replacement=bindings.find(b=>b.serviceId===body.replacementServiceId && b.state==='approved');
   const intent=body.action;
-  if (intent==='replace'&&!replacement || intent==='bind'&&binding?.state!=='approved') return problem(409,'Approve this environment before connecting it.');
+  if (intent==='replace' && (!replacement || !binding || binding.state!=='ready' || replacement===binding ||
+      [replacement,binding].some(b=>b.consumer.teamId!==path.teamId || b.consumer.appId!==path.appId ||
+        b.consumer.environment!==path.environment || b.consumer.installationId!==w.installation.id ||
+        !catalog.some(c=>c.id===b.serviceId && c.version===b.contractVersion && c.capability==='identity' && c.publicationState==='published'))))
+    return problem(409,'Approve this environment before connecting it.');
+  if (intent==='bind'&&binding?.state!=='approved') return problem(409,'Approve this environment before connecting it.');
   const label=publishing?intent==='retire_service'?'Retire service':'Publish service':intent==='replace'?'Switch identity provider':intent==='bind'?'Connect service':'Disconnect service';
   const connecting=intent==='bind' && binding?.id==='access' && binding.serviceId==='identity' && !publishing &&
     path.teamId===consumer.teamId && path.appId===consumer.appId && path.environment===consumer.environment;
@@ -181,7 +188,10 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
       if (publishing) item!.publicationState=intent==='retire_service'?'retired':'published';
       else if (binding) {
         binding.state=intent==='bind'||intent==='replace'?'ready':'revoked';
-        if (replacement) {binding.serviceId=replacement.serviceId;bindings.splice(bindings.indexOf(replacement),1);}
+        if (intent==='replace' && replacement) {
+          Object.assign(binding,completed(),{serviceId:replacement.serviceId,contractVersion:replacement.contractVersion});
+          bindings.splice(bindings.indexOf(replacement),1);
+        }
         if (connecting) {
           const verification=completed();
           Object.assign(binding,verification);

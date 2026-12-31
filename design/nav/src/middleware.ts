@@ -1,5 +1,5 @@
 import {receiveReceipt,receiptNotice,buyerSource,receiptEvents,type ReceiptEvent} from '../../fixtures/operations/editions.ts';
-import {observeDependency,type Visit} from '../../fixtures/runtime/dependency-events.ts';
+import {migrationMessage,observeDependency,type Visit} from '../../fixtures/runtime/dependency-events.ts';
 import {registryObservation,type Transfer} from '../../fixtures/operations/registry-observation.ts';
 import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
@@ -138,6 +138,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveRecoveryAlert(run.state,event)?204:409});
     return recoveryMessage(run.state,event,base);
+  }
+  if (path==='/fixtures/consumer-moved' && ctx.request.method==='GET' && !query) {
+    if (!screen.actions?.some(a=>a.dependencyVisit==='moved') || run.operator!==run.state || run.destination)
+      return new Response(null,{status:409});
+    return migrationMessage(run.state,base);
   }
   if (path==='/fixtures/access-requested' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.accessStep==='queue') || run.operator!==run.state || run.destination)

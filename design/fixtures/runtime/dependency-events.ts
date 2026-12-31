@@ -10,6 +10,7 @@ const connected=consumer+'connected-41e1fd40';
 const checked=consumer+'resume-recovery-fbb0ac83';
 
 export const dependencyVisits={
+  moved:{source:consumer+'northline-next-ready-fe31bc61',destination:provider+'consumers-moved-73c7db3d',label:'Review the Workbench migration'},
   queue:{source:provider+'requests-124a5f38',destination:provided,label:'Back to provided service',matches:[provided,offer]},
   draft:{source:provided,destination:draft,label:'Draft a service',matches:[draft]},
   cancel:{source:draft,destination:offer,label:'Cancel',matches:[provided,offer]},
@@ -36,10 +37,11 @@ export function validVisit(w:World,step:Visit) {
   if (step==='queue'||step==='draft'||step==='pending')
     return w.scenario===({queue:'service-queue',draft:'service-provider',pending:'service-requested'} as const)[step] &&
       authorizedBinding(w,'requested');
-  return w.scenario===({verified:'service-bound',recheck:'service-connected',successor:'service-recheck'} as const)[step] &&
+  const migrated=step==='moved';
+  return w.scenario===({moved:'service-successor',verified:'service-bound',recheck:'service-connected',successor:'service-recheck'} as const)[step] &&
     request?.id==='workbench' && request.state==='approved' && binding?.state==='ready' && binding.id==='access' &&
     request.callback==='https://workbench.studio.example/auth/callback' &&
-    [request,binding].every(r=>r.serviceId==='identity' && r.contractVersion==='1.0.0' &&
+    [request,binding].every(r=>r.serviceId===(migrated?'successor':'identity') && r.contractVersion===(migrated?'2.0.0':'1.0.0') &&
       r.consumer.teamId==='product-engineering' && r.consumer.appId==='product-engineering-workbench' &&
       r.consumer.installationId==='studio' && r.consumer.environment==='staging') &&
     binding.credentialPresence?.status==='set' && binding.credentialPresence.destination==='Railway · web' &&
@@ -64,4 +66,18 @@ export function observeDependency(w:World,step:Visit) {
   // pending request and verified binding remain independently readable.
   w.services.observation=step;
   return true;
+}
+
+export function migrationMessage(w:World,prefix:string) {
+  if (!validVisit(w,'moved') || w.installation.role!=='spoke' ||
+      w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
+      w.services.requests.length!==1 || w.services.bindings.length!==1 ||
+      !w.apps.some(a=>a.teamId==='northline' && a.id==='northline-identity' && a.environments.includes('production')))
+    return new Response(null,{status:409});
+  const path='/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&amp;review=workbench';
+  return new Response(`<!doctype html><html lang="en"><title>Consumer migrated</title>
+    <main><h1>Northline Identity 2 · 2.0.0 verified</h1><p>To adrian@studio.example</p>
+    <p>Product Engineering · Workbench · Staging</p><a href="${prefix+path}">Review the Workbench migration</a></main></html>`,{
+    headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"},
+  });
 }

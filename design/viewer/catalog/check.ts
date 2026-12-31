@@ -1447,6 +1447,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.deepEqual([s.scenario,screens[action.destination]?.scenario,action.label,action.kind,action.observeThrough],
         [from,to,label,kind,stage],id);
       assert.ok(!action.control && !action.expectedHeading && !action.expectedState && !action.agentApply);
+    } else if (action.observeThrough!==undefined && s.scenario==='service-replace') {
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access&replace=1');
+      assert.equal(screens[action.destination]?.url,s.url.replace('&replace=1',''));
+      assert.equal(screens[action.destination]?.scenario,'service-successor');
+      assert.equal(action.observeThrough,'succeeded');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:'Review identity replacement'});
     } else if (action.observeThrough!==undefined && s.scenario==='service-approved') {
       assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access');
       assert.equal(screens[action.destination]?.url,s.url);
