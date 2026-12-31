@@ -589,6 +589,8 @@ workflows:
       - signed_in
       - record_policy
     pages:
+      - connections
+      - connection
       - team
       - workspace
       - spoke
@@ -660,6 +662,9 @@ workflows:
       - dashboard-account-emails-f6da9b48
       - dashboard-account-emails-confirm-primary-56fa8d43
       - dashboard-account-emails-verified-8aff5a42
+      - dashboard-teams-fractalsynapse-connections-cc0fb4c6
+      - dashboard-teams-fractalsynapse-connections-marketplace-connect-later-2c9f1f24
+      - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-operations-recover-studio-vault-checking-535de619
       - dashboard-operations-verify-installation-relay-e9c5c3bf
       - dashboard-operations-verify-installation-relay-failed-4bce6ea0
@@ -1149,6 +1154,7 @@ workflows:
       - authentication_entry
       - local_owner
     pages:
+      - installation-recovery
       - team
       - spoke
       - connections
@@ -1192,6 +1198,7 @@ workflows:
       - dashboard-setup-secret-storage-ebe17d61
       - dashboard-setup-workspace-services-505b9c0a
       - dashboard-administration-apps-block-removal-6382a258
+      - dashboard-administration-recovery-9fed4866
       - dashboard-administration-9a0e9874
       - dashboard-administration-hub-ed3ec7f5
       - dashboard-administration-hub-mail-ec6aeac2
@@ -25523,6 +25530,21 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: "Inspect operation · Fractal Studio · Email · failed"
+        destination: dashboard-operations-verify-installation-relay-failed-4bce6ea0
+        kind: open
+        decisionNotice: job-verify-installation-relay-failed
+        control: {role: link, name: "Inspect operation · Fractal Studio · Email · failed"}
+      - label: "Inspect operation · Fractal Studio · Email · verifying"
+        destination: dashboard-operations-verify-installation-relay-e9c5c3bf
+        kind: open
+        decisionNotice: job-verify-installation-relay
+        control: {role: link, name: "Inspect operation · Fractal Studio · Email · verifying"}
+      - label: "Inspect operation · Fractal Studio · Vault · verifying"
+        destination: dashboard-operations-recover-studio-vault-checking-535de619
+        kind: open
+        decisionNotice: job-recover-studio-vault-checking
+        control: {role: link, name: "Inspect operation · Fractal Studio · Vault · verifying"}
       - label: "Inspect operation · Fractal Studio · Production · succeeded"
         destination: dashboard-operations-update-studio-sandbox-from-spoke-complete-2ce97e8b
         kind: open
