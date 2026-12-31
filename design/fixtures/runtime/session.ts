@@ -2,6 +2,7 @@ import {acceptInvitation} from '../operations/accept-invitation.ts';
 import type {IdentityMailbox} from './identity-mail.ts';
 import { startProvider } from '../operations/providers.ts';
 import { startApps } from '../operations/apps.ts';
+import {commerceOperation} from '../operations/commerce.ts';
 import { startMaintenance } from '../operations/services.ts';
 import { startLaunch } from '../operations/launch.ts';
 import { startStoreReview } from '../operations/store.ts';
@@ -43,6 +44,13 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
   startStoreReview(run.state);
   startLaunch(run.state);
   startMaintenance(run.state);
+  if (['commerce-development-fractal-review-50','commerce-development-fractal-review-100','commerce-development-harbor-review-50'].includes(scenario)) {
+    const {teamId,subscriptions}=run.state.commerce;
+    const sub=subscriptions[0]!;
+    commerceOperation(run.state,'planSubscription',{teamId,subscriptionId:sub.id},
+      {expectedRevision:String(sub.revision),action:'change_next_quantity',paidCreditQuantity:String(sub.nextCapacity)},new URLSearchParams());
+    if (!run.state.change || run.state.change.approval) throw Error('Missing unapproved renewal');
+  }
   startApps(run.state);
   if (scenario==='managed' || scenario==='managed-public') startManaged(run.state,screen);
   startProvider(run.state);

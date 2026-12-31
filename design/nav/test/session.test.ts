@@ -80,3 +80,26 @@ test('returning from a ballot preserves the operator only on its own installatio
   assert.equal(operatorSession(run,run.state,'/proposals'),true);
   assert.equal(operatorSession(run,world('spoke',origin),'/proposals'),false);
 });
+
+test('renewal reviews plan the selected team quantity without applying it', t => {
+  for (const [id, team, quantity] of [
+    ['fractal-credit-review-50', 'fractalsynapse', 50],
+    ['fractal-credit-review-100', 'fractalsynapse', 100],
+    ['harbor-credit-review-50', 'harbor-studio', 50],
+  ] as const) {
+    const key = crypto.randomUUID();
+    t.after(() => reset(key));
+    const scenario = ({
+      'fractal-credit-review-50': 'commerce-development-fractal-review-50',
+      'fractal-credit-review-100': 'commerce-development-fractal-review-100',
+      'harbor-credit-review-50': 'commerce-development-harbor-review-50',
+    } as const)[id];
+    const origin = 'http://127.0.0.1:4328';
+    const {state} = session(key, id, scenario, origin);
+    assert.equal(state.change?.plan.scope.teamId, team);
+    assert.equal(state.change?.plan.changes[0], quantity+' paid credits next month · $'+(quantity/2).toFixed(2));
+    assert.ok(!state.change?.approval && !state.change?.operation);
+    assert.equal(state.commerce.pending?.id, state.change?.plan.id);
+    assert.deepEqual({...state.commerce, pending: undefined}, world(scenario, origin).commerce);
+  }
+});

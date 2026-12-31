@@ -20,7 +20,7 @@ export function commerce(scenario:string,origin:string) {
   const newPlan = ['new','choose-plan','credits-purchase','credits-quantity'].some(k=>mode==='development-'+k);
   const pending = mode==='development-scheduled-review' || mode.endsWith('scheduled') || mode.endsWith('credits-pending');
   const paid = newPlan || due || refunded || pending ? 0 : 50;
-  const quantity = ending ? 0 : mode.endsWith('changed') ? 100 : 50;
+  const quantity = ending ? 0 : (mode.endsWith('changed') || mode==='development-fractal-review-100') ? 100 : 50;
   const budget:Model['Credits'] = {periodId:'december-2026',projectId:'platfolio',freeCredits:100,paidCredits:paid,
     usable:100+paid,allocated:0,reserved:0,supportUsed:0,revision:1,startsAt:begins,endsAt:ends};
   const invoice = (id:string,amount:number,unpaid=false):Model['OrderInvoice'] => ({
