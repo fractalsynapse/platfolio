@@ -11,6 +11,7 @@ import { observeReview } from '../../../fixtures/operations/decisions.ts';
 import { advanceCheckpoint } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
+import {openApproved,projectEntry,projectPath,sessionResponse,verifyProject} from './approved-origin.ts';
 import {openFunding,pendingFunding,creditPath} from './funding.ts';
 import {linkFunding} from '../../../fixtures/operations/credits.ts';
 import {supportConsent} from '../../../fixtures/operations/triage.ts';
@@ -528,10 +529,18 @@ async function runCase(
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
   const spokeLane=managedPin || action?.privateInvitation?await lane():undefined;
+  const projectLane=action?.approvedOrigin?await lane():undefined;
+  let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
+  let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
   const fundingLane=action?.creditRequest || action?.creditReturn?await lane():undefined;
   let funding:Awaited<ReturnType<typeof service.prepare>>|undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
+    if (projectLane) {
+      approved=await projectLane.prepare(projectEntry,'domains-before',projectPath,'journey');
+      verifyProject(run.state,approved.run.state);
+      approvedDesign=await start('design/nav/dist/server/entry.mjs',undefined,'/viewer');
+    }
     if (fundingLane) {
       funding=await fundingLane.prepare('priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
         'report-review',creditPath,'journey');
@@ -745,6 +754,8 @@ async function runCase(
             }
             return route.fulfill({ response });
           }
+          if (approved && approvedDesign && url.origin===(ctx===live?approved.origin:approvedDesign.origin))
+            return route.continue();
           if (ctx===live && funding && url.origin===funding.origin &&
               (route.request().method()==='GET' || action?.creditReturn==='confirmed' && route.request().method()==='POST' &&
                 url.pathname===creditPath && route.request().isNavigationRequest()) &&
@@ -817,6 +828,7 @@ async function runCase(
       });
       if (installed.status !== 204) throw Error('Cannot configure matching dock applications');
     }
+    const denied=action?.approvedOrigin?pages.map(p=>p.waitForResponse(sessionResponse,{timeout:15000})):undefined;
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
@@ -1270,6 +1282,18 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (approved && approvedDesign && denied) {
+        const base='/preview/'+approved.run.id+'/'+projectEntry;
+        const response=await fetch(approvedDesign.origin+base+'/fixtures/dock',{
+          method:'POST',headers:{origin:approvedDesign.origin},body:'feedback',
+        });
+        if (response.status!==204) throw Error('Cannot configure project dock');
+        const [a,b]=await Promise.all([openApproved(web,approved.origin,denied[0]!),
+          openApproved(nav,approvedDesign.origin+base,denied[1]!)]);
+        record.transition=await transition(a,b,base,action,undefined,undefined,approved.run.state,undefined,id,
+          ['rejected:403','product-engineering',projectEntry,'new-session:200']);
+        return record;
+      }
       if (funding && action.creditReturn) {
         const stale=action.creditReturn==='stale';
         if (!stale) for (const p of [web,nav])
@@ -1469,6 +1493,8 @@ async function runCase(
     }
     record.errors.push(...observations);
     await Promise.all([live.close(), preview.close()]);
+    approvedDesign?.stop();
+    projectLane?.stop();
     fundingLane?.stop();
     spokeLane?.stop();
     await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } }).catch(() => {});

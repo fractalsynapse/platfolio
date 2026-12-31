@@ -28254,8 +28254,10 @@ screens:
     evidence:
       - "An unapproved origin cannot post feedback."
     actions:
-      - label: "Reconnect feedback"
-        destination: feedback-connect-preview
+      - label: "Open Studio Workbench Domains"
+        previousDestination: feedback-connect-preview
+        destination: embed-support-platfolio-submit-team-credits-draft-a9159a18
+        approvedOrigin: true
         kind: recovery
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/origin-blocked/compact-dark.webp

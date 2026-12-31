@@ -206,6 +206,13 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.approvedOrigin) {
+    const result=edge.result;
+    if (!result || !('visited' in result) || !isDeepStrictEqual(result.visited,[
+        'rejected:403','product-engineering','dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72',
+        'new-session:200']) || result.web.path!==catalog.screens[edge.action.destination]?.url ||
+        result.design.path!==result.web.path || catalog.screens[edge.action.destination]?.scenario!=='report-dock') return false;
+  }
   if (edge.action.creditReturn) {
     const result=edge.result;
     const stale=edge.action.creditReturn==='stale';
