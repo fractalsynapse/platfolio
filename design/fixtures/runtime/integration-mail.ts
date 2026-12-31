@@ -55,6 +55,10 @@ export const integrationMail={
     scenario:'store-spoke-cloudflare-managed',destination:'dashboard-teams-workspace-marketplace-integrations-cloudflare-manage-pin-d2cdcf9b',
     path:'/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin',label:'Manage Cloudflare 1.3.0 for Workbench',
   },
+  'spoke-cloudflare-disabled':{
+    scenario:'store-spoke-cloudflare-disabled',destination:'dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disabled-4deae90d',
+    path:'/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin',label:'Inspect the disabled Cloudflare 1.3.0 activation for Workbench',
+  },
   'spoke-cloudflare-masked':{
     scenario:'store-spoke-cloudflare-masked',destination:'dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30',
     path:'/dashboard/teams/product-engineering/marketplace?view=installed&manage=cloudflare-pin',label:'Review the disabled Cloudflare override on Workbench',
@@ -134,7 +138,7 @@ export function integrationMessage(source:World,target:World,event:IntegrationMa
         pin.releaseId!==release.id || pin.bundleDigest!==release.bundleDigest || pin.package!==release.package ||
         pin.scope!==(hub?'team':mode==='inherited'?'workspace':'platform') ||
         pin.platformId!==(hub?undefined:team+'-workbench') || pin.revision!==2 ||
-        pin.state!==(mode==='withdrawn'?'blocked':mode==='masked'?'disabled':'enabled')) return reject();
+        pin.state!==(mode==='withdrawn'?'blocked':(mode==='masked'||mode==='disabled')?'disabled':'enabled')) return reject();
   }
   if (mode==='paused' || mode==='verified') {
     const record=candidates[0], delivery=record?.delivery;

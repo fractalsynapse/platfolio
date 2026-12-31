@@ -8,7 +8,7 @@ import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
@@ -262,10 +262,13 @@ export function accepted(edge: Edge) {
   if (edge.action.integrationPlan) {
     const spec=integrationPlan(edge.action.integrationPlan);
     const result=edge.result;
+    const disable=edge.action.integrationPlan.startsWith('cloudflare-disable-');
+    if (disable && (!result || !('visited' in result) || result.visited?.length!==1 ||
+        catalog.screens[result.visited[0]!]?.scenario!==spec.source || !cloudflareReviews.includes(edge.action.destination))) return false;
     const proof=result?.destinationAudit;
     if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
         proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
-        proof.beforeHashes[0]===proof.hashes[0] || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes[0]===proof.hashes[0] || !isDeepStrictEqual(proof.matches,disable?cloudflareReviews:[edge.action.destination]) ||
         catalog.screens[edge.action.destination]?.scenario!==spec.target) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane];

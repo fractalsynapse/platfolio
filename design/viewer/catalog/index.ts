@@ -136,6 +136,8 @@ export function blockedPlacement(id:string) {
 export const integrationPlans={
   'github-enable':['hub-github-enable','hub-github-review','enable','1.4.0'],
   'cloudflare-enable':['spoke-cloudflare-enable','spoke-cloudflare-enable-app','enable','1.4.0'],
+  'cloudflare-disable-app':['spoke-cloudflare-active','spoke-cloudflare-disable-app','disable','1.3.0'],
+  'cloudflare-disable-managed':['spoke-cloudflare-managed','spoke-cloudflare-disable','disable','1.3.0'],
   'cloudflare-restore':['spoke-cloudflare-disabled','spoke-cloudflare-restore','enable','1.3.0'],
   'railway-disable':['hub-railway-managed','hub-railway-disable','disable','1.3.0'],
   'railway-rollback':['hub-railway-managed','hub-railway-rollback','rollback','1.2.0'],
@@ -143,6 +145,10 @@ export const integrationPlans={
   'codex-disable':['spoke-codex-managed','spoke-codex-disable','disable','1.3.0'],
   'server-disable':['spoke-server-managed','spoke-server-disable','disable','1.3.0'],
 } as const;
+export const cloudflareReviews=[
+  'dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disable-7faf2589',
+  'dashboard-teams-workspace-marketplace-integrations-cloudflare-disable-review-486617fb',
+];
 export function integrationPlan(key:keyof typeof integrationPlans) {
   const [from,to,action,version]=integrationPlans[key];
   const provider=key.split('-')[0]!;

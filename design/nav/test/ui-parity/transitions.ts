@@ -8,7 +8,7 @@ import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.t
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
-import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {buildScreens,buildFailures,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -3915,6 +3915,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       visited.push(path);
     }
   }
+  if (action.integrationPlan?.startsWith('cloudflare-disable-')) {
+    const spec=integrationPlan(action.integrationPlan);
+    if (!source || catalog.screens[source]?.scenario!==spec.source || world?.scenario!==spec.source)
+      throw Error('Wrong Cloudflare history');
+    const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
+    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
+        uniqueState(source,siblings,reference,semanticHash(tree)))) throw Error('Unexpected Cloudflare activation history');
+    visited.push(source);
+  }
   if (action.integrationReview) {
     if (!source || world?.installation.role!=='hub') throw Error('Missing hub review');
     const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
@@ -5225,6 +5236,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           id!==expiredGithubViews[build?1:0] ||
           !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.integrationPlan?.startsWith('cloudflare-disable-')) {
+      const spec=integrationPlan(action.integrationPlan);
+      if (!source || !isDeepStrictEqual(visited,[source]) || catalog.screens[id]?.scenario!==spec.target ||
+          !isDeepStrictEqual(destinationAudit.matches,cloudflareReviews) || !cloudflareReviews.includes(id))
+        throw Error('Unexpected Cloudflare review siblings');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='domain-verified' || action.studioMail==='domain-needed') {
