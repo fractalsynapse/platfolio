@@ -26,3 +26,18 @@ test('Listing history rejects unrelated releases, wrong status and stale ownersh
     assert.equal(send(),409);
   }
 });
+
+test('Workbench queue links require the original running application and an unchanged publishing inventory',()=>{
+  const origin='http://127.0.0.1:4328';
+  const source=world('edition-list',origin);
+  const target=world('edition-from-app',origin);
+  const send=()=>listingMessage(source,target,'workbench',origin).status;
+  assert.equal(send(),200);
+  const app=target.apps.find(a=>a.id==='product-engineering-workbench')!;
+  app.teamId='harbor-studio';
+  assert.equal(send(),409);
+  app.teamId='product-engineering';
+  assert.equal(send(),200);
+  target.editions.listings.pop();
+  assert.equal(send(),409);
+});

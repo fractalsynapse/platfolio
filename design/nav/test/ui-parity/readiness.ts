@@ -1199,6 +1199,20 @@ export function accepted(edge: Edge) {
         catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??statement?.[1]??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
+    const packageReceipt=event==='job-export-workbench-staging-package-ready';
+    if (packageReceipt) {
+      if (id!=='dashboard-operations-export-workbench-staging-package-ready-dc93080d' ||
+          result.visited[0]!=='dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5' ||
+          result.web.decision.reference!=='export-workbench-staging · waiting' ||
+          result.web.decision.scope!=='Product Engineering · product-engineering-workbench · staging' ||
+          !isDeepStrictEqual(result.web.prepared,result.design.prepared) || result.web.prepared?.length!==2 ||
+          !/^waiting:[a-f0-9]{64}$/.test(result.web.prepared[0]!) ||
+          !/^sha256:[a-f0-9]{64}$/.test(result.web.prepared[1]!)) return false;
+      for (const trace of [edge.contracts.web,edge.contracts.design]) {
+        if (!isDeepStrictEqual(trace.filter(t=>/ (getOperation|getAppHandover) /.test(t)),
+            ['GET getOperation 202  ','GET getAppHandover 200  '])) return false;
+      }
+    }
     const sellerPair=event==='monthly-active' || event==='sale-posted';
     if (statement) {
       const {scope,reference,digest}=result.web.decision;
@@ -1217,7 +1231,7 @@ export function accepted(edge: Edge) {
     if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
-    } else if (!proof || !isDeepStrictEqual(proof.matches,sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
+    } else if (!proof || !isDeepStrictEqual(proof.matches,packageReceipt?['dashboard-operations-export-workbench-staging-b641525e',id]:sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
         proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
         proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1]) return false;
     const checks=['images','data','identity','dependencies','health'];
@@ -1356,6 +1370,12 @@ export function accepted(edge: Edge) {
             side.path!==domainContext(kind).path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(calls,['GET resolveApp 200  ','GET listEnvironments 200  limit',
               'GET getHostingMappings 200  ','GET listDomains 200  '])) return false;
+        continue;
+      }
+      if (kind==='workbench') {
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
         continue;
       }
       if (billingNotice(kind)) {

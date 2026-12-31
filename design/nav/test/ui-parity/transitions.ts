@@ -1083,6 +1083,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         activityReceipt(world,event)?.digest!==digest || world.writes.size)
       throw Error('Invalid decision arrival '+event+' '+response?.status());
     const prepared:string[]=[];
+    if (event==='job-export-workbench-staging-package-ready') {
+      const {operationRevision}=await import('../../../../apps/web/src/server/decision.ts');
+      const archived=world.incidentPlans.get('export-workbench-staging');
+      const job=archived?.operation;
+      const handover=archived?.plan.handover;
+      if (!job || job.state!=='waiting' || job.action!=='handover_app' || job.planId!==job.id ||
+          job.scope.teamId!=='product-engineering' || job.scope.environment!=='staging' ||
+          job.scope.appId!=='product-engineering-workbench' || archived?.approval?.digest!==digest ||
+          handover?.source.kind!=='release' || handover.source.version!=='0.2.1' ||
+          handover.recipientId!=='sam' || handover.destination!=='Studio recovery workspace' ||
+          handover.images.length!==1 || await page.locator('#handover-image-0').innerText()!==handover.images[0]!.digest ||
+          !await page.getByText('Ready to verify',{exact:true}).isVisible() ||
+          !await page.getByText('0.2.1',{exact:true}).isVisible())
+        throw Error('Expected the approved waiting handover with the original release and registry digest');
+      const revision=operationRevision(job);
+      if (revision===operationRevision({...job,state:'verifying'}) ||
+          await page.locator('[data-handover-revision]').getAttribute('data-handover-revision')!==revision)
+        throw Error('Expected the waiting worker revision');
+      prepared.push('waiting:'+revision,handover.images[0]!.digest);
+    }
     if (action.sourceNotice && action.sourceNotice!=='field-published') {
       const {follow:prepare}=await import('./reach.ts');
       await prepare(page,catalog.screens[action.destination]!,prepared,async()=>{throw Error('Unexpected ballot')});
@@ -1223,13 +1243,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1286,6 +1306,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         const field=page.locator('main input[type=password][name='+name+'][required][autocomplete=new-password]');
         if (await field.inputValue() || await field.getAttribute('minlength')!=='12') throw Error('Unexpected password prefill');
       }
+    } else if (kind==='workbench') {
+      const links=page.getByRole('link',{name:'Manage listing',exact:true});
+      const destinations=await links.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')));
+      if (!await page.getByRole('heading',{name:'Publishing',level:1,exact:true}).isVisible() ||
+          !await page.getByRole('link',{name:'Create listing',exact:true}).isVisible() ||
+          !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
+            slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
+        throw Error('Incorrect private queue '+JSON.stringify(destinations));
     } else if (billingNotice(kind)) {
       const {status,team,paid,next,record}=statement(kind);
       const main=page.locator('main');
@@ -5480,6 +5508,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !domainResult(world,action.dnsProbe))
         throw Error('Incorrect DNS transition '+JSON.stringify([origins,destinationAudit.matches,world?.domains.mode]));
       visited.push(source,'dns:'+action.dnsProbe+':readback');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.decisionNotice==='job-export-workbench-staging-package-ready') {
+      const verifying='dashboard-operations-export-workbench-staging-b641525e';
+      if (id!=='dashboard-operations-export-workbench-staging-package-ready-dc93080d' ||
+          !isDeepStrictEqual(destinationAudit.matches,[verifying,id]) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !('prepared' in left) || !('prepared' in right) || !isDeepStrictEqual(left.prepared,right.prepared) ||
+          !left.prepared?.[0]?.startsWith('waiting:')) throw Error('Unproven package receipt');
       left.status=right.status='reached';
       reached=true;
     } else if (id==='dashboard-operations-export-workbench-staging-b641525e') {

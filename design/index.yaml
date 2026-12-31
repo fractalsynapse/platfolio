@@ -24725,6 +24725,11 @@ screens:
     evidence:
       - "A blocked newer build does not replace the healthy release serving staging."
     actions:
+      - label: "Inspect operation · Workbench · Staging · waiting"
+        destination: dashboard-operations-export-workbench-staging-package-ready-dc93080d
+        kind: open
+        decisionNotice: job-export-workbench-staging-package-ready
+        control: {role: link, name: "Inspect operation · Workbench · Staging · waiting"}
       - label: Configuration
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -27104,6 +27109,11 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - label: Open the saved Workbench publishing queue
+        destination: dashboard-teams-product-engineering-publishing-from-app-9a7793ca
+        kind: open
+        studioMail: workbench
+        control: {role: link, name: Open the saved Workbench publishing queue}
       - label: Open Field Notes Manage listing
         destination: dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379
         kind: open
