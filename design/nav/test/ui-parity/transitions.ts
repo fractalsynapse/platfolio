@@ -1,3 +1,4 @@
+import {authorizedBinding} from '../../../fixtures/runtime/access-notification.ts';
 import {providerHistory,dnsStates} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
@@ -571,6 +572,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await row.getByRole('button',{name:action.control!.name}).count())
       throw Error('Address was not verified');
     return {status:'ambiguous destination',path:path+'?verified=alerts',methods,requests};
+  }
+  if (action.accessStep==='notify') {
+    const base=new URL(page.url()).origin+prefix;
+    const path='/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access';
+    if (!world || !authorizedBinding(world,'approved') || world.scenario!=='service-approve' ||
+        page.url()!==base+'/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&review=workbench' ||
+        await page.getByRole('button',{name:'Approve Workbench · Staging',exact:true}).count())
+      throw Error('Expected an approved Workbench request');
+    const message=await page.goto(base+'/fixtures/access-approved',{waitUntil:'load',timeout:5000});
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    if (message?.status()!==200 || message.request().redirectedFrom() ||
+        !await page.getByRole('heading',{name:'Northline Identity approved',exact:true}).isVisible() ||
+        !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+        !await page.getByText('Product Engineering · Workbench · Staging',{exact:true}).isVisible() ||
+        await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
+      throw Error('Invalid binding notification '+message?.status());
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==base+path || !await page.getByRole('button',{name:'Review and connect',exact:true}).isVisible())
+      throw Error('Missing approved consumer access '+page.url());
+    return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
+      methods:[message.request().method(),response.request().method()]};
   }
   if (action.notification==='saved-platforms') {
     const before=new URL(page.url());
@@ -3225,6 +3248,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Both browser journeys start together. Only the web lane drives the World
   // passed to follow. Its worker must commit before either lane checks the
   // shared postconditions, even if the design server completes first.
+  if (action.accessStep==='approve' && (!world || world.scenario!=='service-review' ||
+      !authorizedBinding(world,'requested'))) throw Error('Expected a single pending Workbench binding');
   const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
     webResult,
@@ -3577,7 +3602,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.notification==='saved-platforms') {
+    if (action.accessStep) {
+      const approve=action.accessStep==='approve';
+      if (!world || !source || !authorizedBinding(world,'approved') ||
+          catalog.screens[source]?.scenario!==(approve?'service-review':'service-approve') ||
+          catalog.screens[id]?.scenario!==(approve?'service-approve':'service-approved') ||
+          (approve && (!posted || !initialProven)) || !isDeepStrictEqual(destinationAudit.matches,[id]))
+        throw Error('Unexpected Workbench access history '+JSON.stringify([posted,initialProven,destinationAudit.matches]));
+      visited.push(source,'identity:workbench:staging:'+action.accessStep);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.notification==='saved-platforms') {
       if (!source || catalog.screens[source]?.scenario!=='private-marketplace' ||
           catalog.screens[id]?.scenario!=='browse-releases' || !isDeepStrictEqual(destinationAudit.matches,[id]) ||
           ![left,right].every(r=>r.requests?.join()==='200,200' && 'methods' in r && r.methods?.join()==='GET,GET'))

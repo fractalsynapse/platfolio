@@ -454,6 +454,22 @@ export function accepted(edge: Edge) {
       if (!trace.includes(reads[step]) || !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),writes)) return false;
     }
   }
+  if (edge.action.accessStep) {
+    const approve=edge.action.accessStep==='approve';
+    const result=edge.result;
+    if (!edge.contracts || !result || !('visited' in result) || result.visited?.length!==2 ||
+        catalog.screens[result.visited[0]!]?.scenario!==(approve?'service-review':'service-approve') ||
+        result.visited[1]!=='identity:workbench:staging:'+edge.action.accessStep ||
+        (approve && result.destinationAudit?.beforeHashes?.length!==2) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const r=result[side],trace=edge.contracts[side];
+      if (!isDeepStrictEqual(r.requests,approve?[303,200]:[200,200]) ||
+          !('methods' in r) || !isDeepStrictEqual(r.methods,approve?['POST','GET']:['GET','GET']) ||
+          !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),approve?['POST decideBindingRequest 200 decision ']:[]) ||
+          (!approve && !trace.includes('GET listBindings 200  limit'))) return false;
+    }
+  }
   if (edge.action.notification==='saved-platforms') {
     const result=edge.result;
     if (!edge.contracts || !result || !('visited' in result) ||

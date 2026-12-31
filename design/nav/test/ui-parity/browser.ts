@@ -1,3 +1,4 @@
+import {accessNotification} from '../../../fixtures/runtime/access-notification.ts';
 import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {observeZone} from '../../../fixtures/operations/dns-choice.ts';
@@ -570,6 +571,11 @@ async function runCase(
               ['/fixtures/address-mail','/fixtures/address-mail/confirm'].includes(url.pathname) &&
               route.request().method()==='GET' && route.request().isNavigationRequest()) {
             const message=await addressMail(run.state,url.pathname,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.accessStep==='notify' && ctx===live && url.href===origin+'/fixtures/access-approved' &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=accessNotification(run.state,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.notification==='saved-platforms' && ctx===live && url.href===origin+'/fixtures/saved-platforms' &&

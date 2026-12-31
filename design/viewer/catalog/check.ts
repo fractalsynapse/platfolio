@@ -1,3 +1,4 @@
+import {accessMoves} from './access-migrations.ts';
 import {scopeMoves} from './scope-migrations.ts';
 import {launchMoves} from './launch-migrations.ts';
 import {dnsMoves,choices} from './dns.ts';
@@ -331,7 +332,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? scopeMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? accessMoves.get(id+'/'+action.label) ?? scopeMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
@@ -386,6 +387,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open');
       assert.equal(screens[action.destination]?.scenario,'launch-configure');
       assert.deepEqual(action.control,{role:'button',name:'Connect Railway'});
+    }
+    if (action.accessStep) {
+      const submit=action.accessStep==='approve';
+      assert.ok(submit || action.accessStep==='notify');
+      assert.equal(s.scenario,submit?'service-review':'service-approve');
+      assert.equal(screens[action.destination]?.scenario,submit?'service-approve':'service-approved');
+      assert.equal(action.kind,submit?'submit':'open');
+      assert.equal(action.destination,accessMoves.get(id+'/'+action.label)?.destination);
+      assert.deepEqual(action.control,submit?{role:'button',name:'Approve Workbench · Staging'}:
+        {role:'link',name:'Review Workbench access'});
     }
     if (action.notification) {
       assert.equal(action.notification,'saved-platforms');

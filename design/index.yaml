@@ -20699,9 +20699,12 @@ screens:
     evidence:
       - "Approve Workbench staging only. Verify the selected application and environment."
     actions:
-      - label: "Approve"
+      - label: Review Workbench access
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
-        kind: submit
+        kind: open
+        control: {role: link, name: Review Workbench access}
+        accessStep: notify
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-approved/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-approved/compact-light.webp
@@ -20738,9 +20741,12 @@ screens:
     evidence:
       - "Review a cross-spoke request for one app environment. Verify the selected application and environment."
     actions:
-      - label: "Approve"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
+      - label: Approve
+        previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-request-approved-c39129a1
         kind: submit
+        control: {role: button, name: Approve Workbench · Staging}
+        accessStep: approve
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-light.webp
