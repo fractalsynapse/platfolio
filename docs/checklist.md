@@ -2291,24 +2291,33 @@ review showed checkout unavailable and production checkout was still paused.
   was the successful removal, with zero provider attempts. The existing Starter
   Web and Shared Identity endpoints both returned HTTP 200. Production checkout
   remained paused. [Hub-only rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52887007156) · [Placement review](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/changes/ddd1e22e-8620-4374-86e8-04f087b39a3d) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/8d52c271-4ced-4b23-8a02-b93f5b042174)
-- [ ] **Verify a new native deployment and removal.** Apply the paid receipt plan,
-  then remove the active workload and verify that Fleet releases its reserved
-  capacity. On December 31 ET, PR #780 passed both Development runs and the
-  Server candidate checks. Staging commit `e570413fc` rolled out to the Hub, all
-  three runners on `0.52903765089.2`, and the existing Fleet spoke. The paid
-  receipt deployed Starter Web `0.1.1-staging.4` to cp2 in placement
+- [x] **Verify a new native deployment and removal.** On December 31 ET, PR #780
+  passed both Development runs and the Server candidate checks. Its staging
+  build `e570413fc` rolled out to the Hub, all three runners on `0.52903765089.2`,
+  and the existing Fleet spoke. Reusing the paid receipt, Platfolio deployed
+  Starter Web `0.1.1-staging.4` to cp2 in placement
   `ae99e753-e16e-419d-b49a-52630c47865e`. The running image matched the retained
-  digest and HTTPS health returned 200 with no database. Platfolio saved the
-  exact removal review, but the response contract rejected its `remove` action
-  and the spoke integration pin without an image execution profile. The
-  corrected schemas accept the review in both the preview and saved-plan
-  responses. Hosted removal remains open until the correction reaches the
-  same spoke. Local tests covered interrupted cleanup, foreign disk attachments,
-  and release of the reservation after verified absence. The native runner also
-  removed a local Compose deployment with its managed PostgreSQL disk.
-  [Signed rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52903765089/attempts/2) ·
-  [Spoke update](https://preview.platfolio.dev/dashboard/operations/staging-delivery-workspace-server-52903765089-2) ·
-  [Verified deployment](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/a941b7d8-68a0-4658-a04c-a35485429da7)
+  digest and HTTPS health returned 200. The placement had one web container and
+  no volumes. The initial removal review failed response validation. PR #783
+  corrected the Fleet `remove` action and spoke integration pin schemas and
+  validated both review responses against the exact saved staging plan. Both
+  Development runs passed, and the signed rollout verified `4523af170` on the
+  existing spoke with runner build `0.52914620880.1`.
+  The owner reviewed the same placement, one workload and its hostname, then
+  confirmed removal in Lifecycle. Platfolio recorded signed resource absence,
+  released the Fleet reservation and confirmed the HTTPS route was gone. The
+  spoke recorded one successful deploy and one successful removal, each with one
+  provider attempt. At 1:47 a.m. ET, cp2 had no containers, volumes, network or
+  placement directory for the test app. Its HTTPS health route returned 404.
+  The test app left the Portfolio, the paid receipt still showed **Ready to deploy**,
+  and the existing Starter Web and Shared Identity endpoints both returned 200.
+  Production checkout remained paused. Local tests also covered interrupted
+  cleanup, foreign disk attachments and removal of a managed PostgreSQL disk.
+  [Deployment rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52903765089/attempts/2) ·
+  [Verified deployment](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/a941b7d8-68a0-4658-a04c-a35485429da7) ·
+  [Contract correction](https://github.com/fractalsynapse/platfolio/pull/783) ·
+  [Verified corrective rollout](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52914620880-1) ·
+  [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/534f23b6-bf88-41d2-a299-c96790c8e132)
 - [x] **Recover the paid release with Hub access blocked.** At 8:43 p.m. ET on
   December 30, cp3 cold-pulled the exact retained Starter Web image above from
   Fleet's private registry using a 30-minute pull-only key issued for the paid
