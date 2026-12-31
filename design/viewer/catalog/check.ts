@@ -1,4 +1,4 @@
-import {workerEvents} from '../../fixtures/operations/triage.ts';
+import {supportVisits,workerEvents} from '../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../fixtures/runtime/ballot-mail.ts';
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
 import {outcomes} from '../../fixtures/operations/report-settlement.ts';
@@ -1990,6 +1990,13 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
     assert.equal(screens[action.destination]?.scenario,'triage-authorize');
     assert.equal(action.kind,'submit');
     assert.deepEqual(action.control,{role:'button',name:'Connect support account',region:'content'});
+  }
+  if (action.supportVisit!==undefined) {
+    const [from,to,name,label]=supportVisits[action.supportVisit];
+    assert.equal(s.scenario,'triage-'+from);
+    assert.equal(screens[action.destination]?.scenario,'triage-'+to);
+    assert.deepEqual(action,{label,destination:action.destination,kind:'open',supportVisit:action.supportVisit,
+      control:{role:'link',name,region:'content'}});
   }
   if (action.workerEvent!==undefined) {
     const [from,to,label]=workerEvents[action.workerEvent];

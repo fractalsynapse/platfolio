@@ -19818,6 +19818,16 @@ screens:
         workerEvent: requested-read
         control: {role: link, name: Agent, region: content}
         destination: dashboard-teams-workspace-support-platfolio-agent-integration-tool-approval-review-4e2bbc74
+      - label: Refresh the inbox with the credit service offline
+        kind: open
+        supportVisit: fallback
+        control: {role: link, name: Feedback, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-priority-unavailable-3a7b65b7
+      - label: Inspect the ranked technical queue from age ordering
+        kind: open
+        supportVisit: technical
+        control: {role: link, name: Technical review, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/compact-light.webp
@@ -20530,6 +20540,11 @@ screens:
         kind: open
         control: {"role":"link","name":"Guide custom domain setup"}
         reviewDraft: decision
+      - label: Inspect the selected rank before drafting a decision
+        kind: open
+        supportVisit: rank
+        control: {role: link, name: Guide custom domain setup, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-695a7b19
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-light.webp
@@ -20558,6 +20573,26 @@ screens:
         kind: open
         feedbackTask: inspect
         control: {role: link, name: Thanks for the improved setup email}
+      - label: Follow the boosted inbox to the priority review queue
+        kind: open
+        supportVisit: priority
+        control: {role: link, name: Technical review, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137
+      - label: Prepare a substantive reply to the boosted report
+        kind: open
+        supportVisit: boost
+        control: {role: link, name: DNS verification status disappears after I reopen Domains, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6
+      - label: Inspect the redacted report attachment
+        kind: open
+        supportVisit: redacted
+        control: {role: link, name: DNS verification status disappears after I reopen Domains, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-attachment-25cee4ee
+      - label: Inspect the reporter’s DNS check attachment
+        kind: open
+        supportVisit: text
+        control: {role: link, name: DNS verification status disappears after I reopen Domains, region: content}
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-log-af995d4f
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-light.webp

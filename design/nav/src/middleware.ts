@@ -139,6 +139,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const proof=settleReport(run.state,run.funding,event);
     return proof?new Response(proof):new Response(null,{status:409});
   }
+  if (path==='/events/support-queue' && ctx.request.method==='POST' && !query) {
+    const {inspectQueue,supportVisits}=await import('../../fixtures/operations/triage.ts');
+    const event=await ctx.request.text() as keyof typeof supportVisits;
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
+        !screen.actions?.some(a=>a.supportVisit===event)) return new Response(null,{status:403});
+    const proof=inspectQueue(run.state,event);
+    return proof?new Response(proof):new Response(null,{status:409});
+  }
   if (path==='/events/support-worker' && ctx.request.method==='POST' && !query) {
     const {observeWorker,workerEvents}=await import('../../fixtures/operations/triage.ts');
     const event=await ctx.request.text() as keyof typeof workerEvents;

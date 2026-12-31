@@ -1295,6 +1295,14 @@ async function runCase(
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
       }
+      if (action.supportVisit) {
+        const {inspectQueue}=await import('../../../fixtures/operations/triage.ts');
+        const event=action.supportVisit;
+        const response=await fetch(design+prefix+'/events/support-queue',{method:'POST',headers:{origin:design},body:event});
+        const receipt=inspectQueue(run.state,event);
+        if (!receipt || response.status!==200 || await response.text()!==receipt) throw Error('Invalid support report '+event);
+        anonymousChecks.push(id,receipt);
+      }
       if (action.workerEvent) {
         const {observeWorker}=await import('../../../fixtures/operations/triage.ts');
         const event=action.workerEvent;

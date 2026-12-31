@@ -1,4 +1,4 @@
-import {workerEvents} from '../../../fixtures/operations/triage.ts';
+import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -642,15 +642,34 @@ export function accepted(edge: Edge) {
           edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
-  if (edge.action.workerEvent || edge.action.exactLink || edge.action.grantLoss || edge.action.importExpired) {
+  if (edge.action.supportVisit || edge.action.workerEvent || edge.action.exactLink || edge.action.grantLoss || edge.action.importExpired) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
         result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
-        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:[edge.action.destination])) return false;
+        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:
+          edge.action.supportVisit==='technical'||edge.action.supportVisit==='priority'?
+          ['dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9','dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137']:[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
+      if (edge.action.supportVisit) {
+        const event=edge.action.supportVisit;
+        const [from,to]=supportVisits[event];
+        const name=event==='redacted'?'redacted-dns-report.txt':event==='text'?'dns-check.txt':'review-dns';
+        const trace=from==='priority'?['listReviewQueue','getReview']:['listTriageReports',
+          event==='fallback'?'listTriageReports':event==='priority'||event==='technical'?'listReviewQueue':'getTriageReport'];
+        if (!('visited' in result) || result.visited?.length!==2 ||
+            catalog.screens[result.visited[0]!]?.scenario!=='triage-'+from ||
+            catalog.screens[edge.action.destination]?.scenario!=='triage-'+to ||
+            result.visited[1]!==[from==='age'?'age':'team_boost',event,'0e256f54-b389-47fe-8920-9ceff2171001',name].join('|') ||
+            !('steps' in side) || !isDeepStrictEqual(side.steps,event==='boost'?['support @content','Edit kind','Edit message']:
+              event==='redacted'?['Download redacted-dns-report.txt','c48cbd8b84b8c0a2ec10065e1d4f444bb274084e957a254b9156c699f0c834af']:
+              event==='text'?['Download dns-check.txt','b2f4fd68bd56c8841c558e98b5b539448788cb6ea5eb1b88c64ffe4cc5430eb5']:[]) ||
+            !isDeepStrictEqual(edge.contracts[lane].filter(t=>t.includes('getTriageAttachment')),
+              event==='redacted'||event==='text'?['GET getTriageAttachment 200  ']:[]) ||
+            !isDeepStrictEqual(edge.contracts[lane].filter(t=>/^GET (listReviewQueue|getReview|listTriageReports|getTriageReport) /.test(t)).map(t=>t.split(' ')[1]),trace)) return false;
+      }
       if (edge.action.workerEvent) {
         const [from,to]=workerEvents[edge.action.workerEvent];
         const steps=to==='worker'?[]:to==='configure'?['support @content','Focus yaml']:['support @content','Expand task','Scroll to selection'];

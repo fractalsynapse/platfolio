@@ -214,10 +214,11 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
           ),
         );
       }
+      if (request.url.includes('/attachments/') && request.headers.authorization!=='Bearer fixture') return json(null,403);
       const result = await context.run(row, () =>
         dispatch(row.state, new Request(origin + request.url, init)),
       );
-      response.writeHead(result.status, Object.fromEntries(result.headers)).end(await result.text());
+      response.writeHead(result.status, Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));
     } catch (error) {
       console.error('Fixture transport failed', row.state.scenario, request.url, String(error));
       if (!response.headersSent) json({}, 500);

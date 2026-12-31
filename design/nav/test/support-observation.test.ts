@@ -30,3 +30,20 @@ test('Only the private support owner sees scoped worker events, without executin
     if (key==='declined-read') assert.deepEqual(w.triage.agent.tools,[]);
   }
 });
+
+test('Private notes require the original team, report, attachment and owner',async()=>{
+  const {dispatch}=await import('../../fixtures/operations/product.ts');
+  const w=world('triage-text','http://127.0.0.1:4330');
+  const report=w.triage.queue[0]!.report;
+  const url=w.installation.origin+'/api/v2/teams/fractalsynapse/support/projects/platfolio/reports/'+report.id+'/attachments/note';
+  const get=(address:string)=>dispatch(w,new Request(address));
+  const file=await get(url);
+  assert.equal(file.status,200);
+  assert.equal(file.headers.get('Cache-Control'),'no-store');
+  assert.equal(file.headers.get('Content-Type'),'application/octet-stream');
+  assert.equal(await file.text(),'Redacted DNS report · preview.studio.example');
+  for (const [key,change] of [['fractalsynapse','other'],['platfolio','other'],[report.id,w.triage.queue[1]!.report.id],['note','other']] as const)
+    assert.equal((await get(url.replace(key,change))).status,404);
+  w.teams.find(t=>t.id==='fractalsynapse')!.role='member';
+  assert.equal((await get(url)).status,404);
+});

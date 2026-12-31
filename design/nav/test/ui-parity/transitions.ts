@@ -1578,7 +1578,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !w.editions.receipts.some(r=>r.teamId===team && r.id==='field-021' && r.orderId==='PF-1048') ||
         w.writes.size) throw Error('Missing active Field Notes publication');
   }
-  if (action.workerEvent || action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
+  if (action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
     if (action.control?.record==='recoveredUpload') {
       const history=world?.deployments.entries.filter(d=>d.scope.appId==='product-engineering-studio-web' &&
@@ -1611,6 +1611,43 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.supportVisit) {
+      const event=action.supportVisit;
+      if (!world || world.triage.queueVisit!==event || world.writes.size) throw Error('Wrong queue event');
+      const steps:string[]=[];
+      if (event==='priority' || event==='technical') {
+        if (!await technicalQueue(page,world,path)) throw Error('Wrong technical queue');
+      } else if (event==='boost') {
+        const {follow:prepare}=await import('./reach.ts');
+        await prepare(page,catalog.screens[action.destination]!,steps,async()=>{throw Error('Unexpected ballot')});
+        if (await page.locator('#kind').inputValue()!=='substantive' ||
+            await page.locator('#message').inputValue()!=='We reproduced the missing status and are checking the refresh.')
+          throw Error('Missing unsent response');
+      } else if (event==='text' || event==='redacted') {
+        const file=event==='text'?'dns-check.txt':'redacted-dns-report.txt';
+        const link=page.getByRole('link',{name:file,exact:true});
+        if (!await link.isVisible() || await link.getAttribute('href')!==path+'/files/note' ||
+            world.triage.file.name!==file) throw Error('Wrong private report file');
+        const address=page.url();
+        const responses:string[]=[];
+        const record=(r:import('@playwright/test').Response)=>{
+          if (r.request().isNavigationRequest()) responses.push([r.url()===address+'/files/note'?'scoped':'unexpected',r.status(),r.headers()['content-type']].join(' '));
+        };
+        page.on('response',record);
+        const [download]=await Promise.all([page.waitForEvent('download',{timeout:5000}),link.click({timeout:3000})])
+          .catch(error=>{throw Error('Attachment navigation '+JSON.stringify(responses)+' '+String(error));})
+          .finally(()=>page.off('response',record));
+        try {
+          const bytes=readFileSync(await download.path());
+          const expected='Redacted DNS report · preview.studio.example'+(event==='redacted'?'\nPrivate values removed.':'');
+          if (download.suggestedFilename()!==file || download.url()!==address+'/files/note' ||
+              !bytes.equals(Buffer.from(expected)) || page.url()!==address) throw Error('Wrong attachment body or scope');
+          steps.push('Download '+file,createHash('sha256').update(bytes).digest('hex'));
+        } finally {await download.delete();}
+      } else if (event==='fallback' && !await page.getByText('received · normal · Queue age · Credit check unavailable',{exact:true}).isVisible())
+        throw Error('Offline priority was not reported');
+      return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],link:name,steps};
+    }
     if (action.workerEvent) {
       const {follow:prepare}=await import('./reach.ts');
       const target=catalog.screens[action.destination]!;
@@ -4237,7 +4274,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.requestWorkerCode || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4789,7 +4826,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4980,6 +5017,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           id!==expiredGithubViews[build?1:0] ||
           !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.supportVisit==='technical' || action.supportVisit==='priority') {
+      const pair=['dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9','dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137'];
+      const priority=action.supportVisit==='priority';
+      if (source!==(priority?'dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de':'dashboard-teams-fractalsynapse-support-platfolio-f7fd851e') || id!==pair[priority?1:0] ||
+          world?.triage.queueVisit!==action.supportVisit || !isDeepStrictEqual(destinationAudit.matches,pair))
+        throw Error('Wrong technical queue origin '+JSON.stringify(destinationAudit.matches));
       left.status=right.status='reached';
       reached=true;
     } else if (action.domainVisit) {

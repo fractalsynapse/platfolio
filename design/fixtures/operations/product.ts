@@ -338,6 +338,22 @@ export async function dispatch(w: World, request: Request) {
   }
   const acceptsBody = contract.api.paths[route.path][method.toLowerCase()].requestBody;
   const valid = acceptsBody ? validateRequestBody(contract.api,operation,body).ok : body===undefined;
+  if (operation==='getTriageAttachment' && valid && method==='GET') {
+    const params=route.pattern.exec(path)?.groups;
+    const report=w.triage.queue.find(row=>row.report.id===params?.reportId);
+    const attachment=report?.report.attachments?.find(file=>file.id===params?.attachmentId);
+    const file=w.triage.file;
+    const allowed=w.installation.role==='spoke' && w.session.installationId===w.installation.id &&
+      w.teams.some(t=>t.id===params?.teamId && t.id==='fractalsynapse' && t.role==='owner') &&
+      params?.projectId==='platfolio' && !url.search && attachment?.id==='note' &&
+      file.name===attachment.name && file.size===attachment.sizeBytes && file.type===attachment.mediaType &&
+      ['redacted-dns-report.txt','dns-check.txt'].includes(file.name);
+    const schema=contract.api.paths[route.path].get.responses['200'].content['application/octet-stream'].schema;
+    if (schema.type!=='string' || schema.format!=='binary') return fail('Unsupported report attachment contract');
+    w.traces.push({operation,method,path,status:allowed?200:404,fields:[],query:[]});
+    return allowed?new Response(file,{headers:{'Cache-Control':'no-store','Content-Type':'application/octet-stream',
+      'Content-Disposition':'attachment; filename="'+file.name+'"'}}):new Response(null,{status:404});
+  }
   const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
     : problem(400, 'Check the submitted values.');
   if (!result) return fail('Missing fixture for ' + operation);

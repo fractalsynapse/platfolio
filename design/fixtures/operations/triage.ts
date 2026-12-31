@@ -80,13 +80,50 @@ export function observeWorker(w:World,event:WorkerEvent) {
   return [event,'studio','fractalsynapse','platfolio',dns,next.state,next.active,next.queued,observation??to,...next.tools??[]].join('|');
 }
 
+function dnsNote(redacted:boolean) {
+  return redacted ? new File(['Redacted DNS report · preview.studio.example\nPrivate values removed.'],'redacted-dns-report.txt',{type:'text/plain'}) : new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+}
+
+export const supportVisits={
+  fallback:['age','offline','Feedback','Refresh the inbox with the credit service offline'],
+  technical:['age','technical','Technical review','Inspect the ranked technical queue from age ordering'],
+  priority:['queue','priority','Technical review','Follow the boosted inbox to the priority review queue'],
+  rank:['priority','ranked','Guide custom domain setup','Inspect the selected rank before drafting a decision'],
+  boost:['queue','boosted','DNS verification status disappears after I reopen Domains','Prepare a substantive reply to the boosted report'],
+  redacted:['queue','attachment','DNS verification status disappears after I reopen Domains','Inspect the redacted report attachment'],
+  text:['queue','text','DNS verification status disappears after I reopen Domains','Inspect the reporter’s DNS check attachment'],
+} as const;
+export type SupportVisit=keyof typeof supportVisits;
+export function inspectQueue(w:World,event:SupportVisit) {
+  if (!Object.hasOwn(supportVisits,event)) return;
+  const [from]=supportVisits[event];
+  const {queue,reviews}=w.triage;
+  const item=queue[0];
+  const reason=from==='age'?'age':'team_boost';
+  if (w.scenario!=='triage-'+from || w.triage.queueVisit || w.installation.role!=='spoke' ||
+      w.session.installationId!=='studio' || w.installation.id!=='studio' || w.writes.size ||
+      !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner') ||
+      queue.length!==2 || queue[1]?.report.id!==thanks || item?.report.id!==dns || item.report.attachments ||
+      item.report.status!=='received' || item.priority?.reason!==reason ||
+      reviews[0]?.rank!==1 || reviews[0].id!==reviewId || reviews[0].state!=='ready' ||
+      reviews[0].publicProposalId!=='guided-custom-domains' || reviews[1]?.rank!==2) return;
+  if (event==='fallback') item.priority.reason='priority_unavailable';
+  if (event==='redacted' || event==='text') {
+    const file=dnsNote(event==='redacted');
+    item.report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
+    w.triage.file=file;
+  }
+  w.triage.queueVisit=event;
+  return [reason,event,dns,item.report.attachments?.[0]?.name??reviewId].join('|');
+}
+
 export function triage(scenario:string,origin:string,draft:Model['ProposalDraft']) {
   const mode=scenario.replace(/^triage-/,'');
   const queue:Model['TriageReport'][]=[];
   const context={origin,path:'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains'};
   const report:Model['Feedback']={id:dns,kind:'issue',status:mode==='waiting'?'clarification_needed':'received',context,createdAt:time,
     message:'DNS verification status disappears after I reopen Domains'};
-  const file=mode==='attachment' ? new File(['Redacted DNS report · preview.studio.example\nPrivate values removed.'],'redacted-dns-report.txt',{type:'text/plain'}) : new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+  const file=dnsNote(mode==='attachment');
   if (mode==='text'||mode==='attachment') report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
   queue.push({report,priority:{severity:'normal',reason:mode==='offline'?'priority_unavailable':mode==='age'?'age':'team_boost',readySince:time,observedAt:time}});
   queue.push({report:{id:thanks,kind:'other',status:mode==='acknowledged'?'closed':'received',context,createdAt:time,message:'Thanks for the improved setup email'}});
@@ -107,7 +144,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
       ...(mode==='returned'?[stage,observation('Status resets when reopening Domains.')]:state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
   const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
     rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
-  return {mode,agent,workerEvent:undefined as WorkerEvent|undefined,authorizationPending:false,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
+  return {mode,agent,queueVisit:undefined as SupportVisit|undefined,workerEvent:undefined as WorkerEvent|undefined,authorizationPending:false,queue,messages,reviews,stage,release,file,approved:false,revisionResult:undefined as Model['Event']|undefined};
 }
 const supported=new Set(['listTriageReports','getTriageReport','listTriageMessages','sendClarification','triageFeedback',
   'getSupportAgent','configureSupportAgent','authorizeSupportAgent','disconnectSupportAgent','listReviewQueue','getReview','setTechnicalReview','trackProposalDelivery']);

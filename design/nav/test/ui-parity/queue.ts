@@ -35,6 +35,8 @@ export async function technicalQueue(page: Page, world: World, path: string) {
   const states: Record<string,string> = {
     accepted:'accepted', risks:'under_review', released:'delivered', implementing:'implementing',
     overlap:'under_review', revised:'staging', returned:'implementing', first:'staging',
+    ...(world.triage.queueVisit==='technical'?{age:'ready'}:{}),
+    ...(world.triage.queueVisit==='priority'?{queue:'ready'}:{}),
     ranked:'ready', delivery:'delivered',
   };
   const records=world.triage.reviews;
