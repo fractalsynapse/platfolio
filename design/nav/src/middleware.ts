@@ -31,6 +31,7 @@ import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { applyStagingRedeploy, invokeTool } from '../../fixtures/operations/mcp.ts';
 import { notifyRelease } from '../../fixtures/entities/world.ts';
+import {refreshStoppedSummary} from '../../fixtures/operations/recovery.ts';
 import {failNextEnrollment} from '../../fixtures/operations/setup.ts';
 import {issuerNotice} from '../../fixtures/runtime/issuer-notices.ts';
 import {loginFailure,standaloneAddress} from '../../fixtures/scenarios/identity.ts';
@@ -199,6 +200,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const slug=await ctx.request.text();
     if (!slug || !screen.actions?.some(a=>a.revokeMembership===slug)) return new Response(null,{status:400});
     return new Response(null,{status:revokeMembership(w,slug)?204:409});
+  }
+  if (path==='/events/stopped-summary' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.retainedStep==='summary'))
+      return new Response(null,{status:403});
+    return new Response(null,{status:refreshStoppedSummary(w)?204:409});
   }
   if (path==='/events/enrollment-outage' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.setupChoice==='outage'))

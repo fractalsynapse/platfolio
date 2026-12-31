@@ -3623,7 +3623,13 @@ workflows:
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af
       - worker-rollback-lifecycle
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
+      - dashboard-changes-stop-workbench-staging-e107c0e8
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
     operations:
+      - getEnvironment
+      - getPlan
       - getDeployment
       - requestCheckpoint
       - getOperation
@@ -23626,6 +23632,11 @@ screens:
     evidence:
       - "Lifecycle identifies the latest usable backup and any coverage gaps."
     actions:
+      - label: Review stop with data retained
+        destination: dashboard-changes-stop-workbench-staging-e107c0e8
+        kind: submit
+        retainedStep: stop
+        control: {role: button, name: Review stop with data retained}
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
@@ -23694,6 +23705,11 @@ screens:
     evidence:
       - "Stopped services are distinguished from retained storage and available backups."
     actions:
+      - label: Reopen Lifecycle after the provider reports stopped workloads
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
+        kind: open
+        retainedStep: summary
+        control: {role: link, name: Lifecycle}
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open
@@ -23714,6 +23730,11 @@ screens:
     evidence:
       - "Resume starts from the selected stopped environment and its retained data."
     actions:
+      - label: Review resume
+        destination: dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+        kind: submit
+        retainedStep: resume
+        control: {role: button, name: Review resume}
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
         kind: open

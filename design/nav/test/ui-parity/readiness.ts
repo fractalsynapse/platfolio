@@ -346,6 +346,24 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.retainedStep) {
+    const result=edge.result;
+    const refresh=edge.action.retainedStep==='summary';
+    if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      const trace=edge.contracts[side];
+      if (!('retainedStep' in trip) || trip.retainedStep!==edge.action.retainedStep ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(trip.methods,refresh?['GET']:['POST','GET']) ||
+          !isDeepStrictEqual(trip.requests,refresh?[200]:[303,200]) ||
+          !isDeepStrictEqual(trace.filter(op=>!op.startsWith('GET ')),
+            refresh?[]:['POST planEnvironmentChange 201 action,expectedAppliedDigest ']) ||
+          !trace.some(op=>op.startsWith('GET getEnvironment 200 ')) ||
+          !refresh && !trace.includes('GET getPlan 200  ')) return false;
+    }
+  }
   if (edge.action.issuerNotice) {
     const result=edge.result;
     if (!result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;

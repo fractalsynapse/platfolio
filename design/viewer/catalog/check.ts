@@ -1555,6 +1555,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.expectedHeading,'Prepare secret storage');
       assert.deepEqual(action.control,{role:'button',name:'Verify and save relay'});
     }
+    if (action.retainedStep) {
+      const step=action.retainedStep;
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle');
+      assert.equal(s.scenario,step==='stop'?'recovery':step==='summary'?'stop-verified':'resume-workloads');
+      assert.equal(screens[action.destination]?.scenario,step==='stop'?'stop-workloads':'resume-workloads');
+      assert.equal(screens[action.destination]?.url,step==='summary'?s.url:'/dashboard/changes/'+step+'-workbench-staging');
+      assert.equal(action.kind,step==='summary'?'open':'submit');
+      assert.deepEqual(action.control,step==='summary'?{role:'link',name:'Lifecycle'}:
+        {role:'button',name:step==='stop'?'Review stop with data retained':'Review resume'});
+    }
     if (action.setupChoice!==undefined) {
       const choice=action.setupChoice;
       assert.ok(['connect','retry','defer','outage'].includes(choice));

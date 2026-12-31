@@ -10,7 +10,7 @@ import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-e
 import {observeService} from '../../../fixtures/managed/events.ts';
 import { observeAppDomain } from '../../../fixtures/operations/domains.ts';
 import { observeReview } from '../../../fixtures/operations/decisions.ts';
-import { advanceCheckpoint } from '../../../fixtures/operations/recovery.ts';
+import { advanceCheckpoint, refreshStoppedSummary } from '../../../fixtures/operations/recovery.ts';
 import { pollResponses } from './transitions.ts';
 import { tick, progressObservation, expectCredentialFailure } from '../../../fixtures/operations/lifecycle.ts';
 import {openApproved,projectEntry,projectPath,sessionResponse,verifyProject} from './approved-origin.ts';
@@ -574,14 +574,21 @@ async function runCase(
     let removed = 0;
     // An approval can enter the polling page after the click. Hold the same
     // clock on both sides until the queued response has been measured.
+    // Setup and service approval visit an operation before returning to a
+    // non-operation destination. Hold automatic redirects until link clicks.
     const operation = path.startsWith('/dashboard/operations/') || action?.returnAfterRedeploy ||
+      action?.setupChoice==='connect' || action?.setupChoice==='retry' || action?.control?.name==='Review and connect' ||
       !!(action && catalog.screens[action.destination]?.url?.startsWith('/dashboard/operations/'));
     if (operation) record.notes.push('Operation polling held at entry for both documents.');
+    // A DNS poll temporarily disables Check DNS now. Entry captures must
+    // sample the same instant even when six comparisons take over 10s.
+    const dnsEntry = !action && !replay && !discovering && s.page==='app-domains';
+    if (dnsEntry) record.notes.push('Domain entry sampled before the first scheduled check.');
     await Promise.all(
       [live, preview].map(async (ctx) => {
         await ctx.addInitScript('window.__name = fn => fn'); // tsx names nested functions in serialized evaluators.
         // Six frames advance 192 ms, before the first poll or automatic continuation.
-        if (operation) {
+        if (operation || dnsEntry) {
           await ctx.clock.install({ time: new Date(Date.parse(timestamp) - 60000) });
           await ctx.clock.pauseAt(new Date(timestamp));
         } else await ctx.clock.setFixedTime(new Date(timestamp));
@@ -842,7 +849,7 @@ async function runCase(
         p.on('pageerror', (e) =>
           observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)),
         );
-        if (operation) paused.add(p);
+        if (operation || dnsEntry) paused.add(p);
         // The production page renders these outcomes only after submission.
         // Exercise its actual form, including CSRF and idempotency fields.
         const posted =
@@ -1072,6 +1079,10 @@ async function runCase(
         }
         const response=await fetch(design+prefix+'/events/revoke-membership',{method:'POST',headers:{origin:design},body:slug});
         if (response.status!==204 || !revokeMembership(run.state,slug)) throw Error('Expected active team member');
+      }
+      if (action.retainedStep==='summary') {
+        const response=await fetch(design+prefix+'/events/stopped-summary',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !refreshStoppedSummary(run.state)) throw Error('Invalid stopped provider observation');
       }
       if (action.setupChoice==='outage') {
         const response=await fetch(design+prefix+'/events/enrollment-outage',{method:'POST',headers:{origin:design}});

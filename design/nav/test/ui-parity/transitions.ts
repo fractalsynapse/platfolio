@@ -634,6 +634,50 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
+  if (action.retainedStep) {
+    const step=action.retainedStep;
+    const refresh=step==='summary';
+    const staging='/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle';
+    const base=new URL(page.url()).origin+prefix;
+    const pin={kind:'release',releaseId:'0.3.9',recipeDigest:'sha256:'+'f'.repeat(64),digest:'sha256:'+'9'.repeat(64)};
+    const deployment=world?.deployments.entries.find(item=>item.id==='87f6a3fc-e332-4dd4-a094-128482dcf067');
+    if (!world || page.url()!==base+staging || !deployment || deployment.state!=='succeeded' ||
+        deployment.scope.appId!=='product-engineering-workbench' || deployment.scope.environment!=='staging' ||
+        !isDeepStrictEqual(deployment.applied,pin) ||
+        !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner')) throw Error('Missing applied Workbench 0.3.9');
+    const link=page.getByRole('navigation',{name:'Environment navigation'}).getByRole('link',{name:'Lifecycle',exact:true});
+    const key=step==='stop'?'stop_keep_data':'resume';
+    const button=page.getByRole('button',{name:step==='stop'?'Review stop with data retained':'Review resume',exact:true});
+    const form=page.locator('form[method=post]').filter({has:button});
+    if (await button.getAttribute('value',{timeout:2000})!==key ||
+        await form.locator('[name=pin]').inputValue()!==pin.digest ||
+        await page.getByRole('heading',{name:'Latest lifecycle activity',exact:true}).isVisible()!==(step!=='stop') ||
+        await page.locator('.retained-lifecycle').getByText('PostgreSQL · workbench-staging',{exact:true}).isVisible()!==refresh ||
+        refresh && await link.getAttribute('href')!==staging) throw Error('Unexpected lifecycle entry '+step);
+    const path=refresh?staging:'/dashboard/changes/'+step+'-workbench-staging';
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),(refresh?link:button).click({timeout:3000})]);
+    if (response?.status()!==200 || page.url()!==base+path) throw Error('Wrong retained review '+page.url());
+    const previous=response.request().redirectedFrom();
+    if (refresh) {
+      if (previous || !await button.isVisible() || !await page.getByRole('heading',{name:'Latest lifecycle activity'}).isVisible() ||
+          await page.locator('.retained-lifecycle').getByText('Retained storage',{exact:true}).count() ||
+          world.change?.operation?.state!=='succeeded' || world.change.environment.state!=='stopped' ||
+          !world.change.operation.evidence.some(e=>e.link?.rel==='retained-volume' && e.reference==='PostgreSQL · workbench-staging'))
+        throw Error('Lost retained volume or unexpected review');
+    } else {
+      if (!previous || previous.redirectedFrom() || previous.url()!==base+staging ||
+          previous.method()!=='POST' || (await previous.response())?.status()!==303) throw Error('Missing review request');
+      const raw=new URLSearchParams(previous.postData()??'');
+      if (raw.get('lifecycleAction')!==key || raw.get('pin')!==pin.digest) throw Error('Unexpected submitted release');
+      const plan=world.change?.plan;
+      if (!prefix && (!plan || plan.action!==key || plan.scope.teamId!=='product-engineering' ||
+          plan.scope.appId!=='product-engineering-workbench' || plan.scope.environment!=='staging' ||
+          world.change?.approval || world.change?.operation || !isDeepStrictEqual(plan.expected,pin) ||
+          !isDeepStrictEqual(plan.proposed,pin))) throw Error('Missing unapproved retained plan');
+    }
+    return {status:'ambiguous destination',path,retainedStep:step,requests:previous?[303,response.status()]:[response.status()],
+      methods:previous?[previous.method(),response.request().method()]:[response.request().method()]};
+  }
   if (action.issuerNotice) {
     const {notices,noticePath}=await import('../../../fixtures/runtime/issuer-notices.ts');
     const [required,site,label,step]=notices[action.issuerNotice];
@@ -1488,6 +1532,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ]);
     if (!read.ok()) throw Error('Domain refresh failed '+read.status());
     await page.locator('[data-domain-check] button[aria-disabled=false]').waitFor({state:'visible',timeout:5000});
+  } else if (action.observeThrough && action.control?.name==='Review and connect') {
+    // A navigation response can precede the new document's controls. Require
+    // the exact submission and the completed review before testing approval.
+    const [review]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const post=review?.request().redirectedFrom();
+    if (review?.status()!==200 || review.request().method()!=='GET' || post?.url()!==before.href ||
+        post.method()!=='POST' || post.redirectedFrom() || (await post.response())?.status()!==303)
+      throw Error('Incorrect service review redirect '+JSON.stringify({requests,methods}));
   } else if (action.label === 'Review refund') {
     // A completed click can precede the new document's approval controls.
     // Observe the actual submission once, including its redirect chain.
@@ -3302,6 +3354,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
+  if (action.retainedStep) {
+    if (!source) throw Error('No lifecycle source');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    if (compare(...initial).length) throw Error('Unequal Workbench lifecycle entry');
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const signature=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells)[source+'/1440/light']?.semantics;
+    if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unrecognized lifecycle history '+source);
+  }
   const renewal=action.scheduledReview==='plan' || action.destination==='fractal-credit-review-50';
   if (renewal) {
     const pending=action.scheduledReview==='plan';
@@ -3798,7 +3858,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

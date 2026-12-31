@@ -3890,52 +3890,52 @@
       "semantics": "d48243ed2acfb2e38fcf6ae38ca1e50586e7710bc1ec21a2fe5b3219bfc5f927"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/1440/light": {
-      "pixels": "62ac8223156d5786a8cad8d275f2cd9d89f92aa388fe976602e0e9fe0978ce14",
-      "semantics": "f6420c35b433c5fd08137659be76f5f4602cc43cb7990c274b8a10380dd81459"
+      "pixels": "f77eee69426d5fecc0ef074a567242fa8d3534b5f309a5e6a16d4e3dd14b3bb3",
+      "semantics": "81e850fef1f00c7d48fefbd4d66c8bde7c705dc70a5c4f6e5c681157dd335d1a"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/1440/dark": {
-      "pixels": "57f26e44af556af46d59297b7e4bf0731f76cd7d1c06275129b6e7f4310fc750",
-      "semantics": "cfb746300e34f95ccd70fe604dffad06c9e7ff24ca6fef86b86a602e9fc166b7"
+      "pixels": "33282fd961b96201c79083552b4571f2f313c4b57f82210d41d4dbb5afe49d91",
+      "semantics": "9135e804b0018721ff63e91aff9b669d6946861e344c6d7786f39d3d45040ee6"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/768/light": {
-      "pixels": "2bc745788e978f8a7a7915fef0e0aef9a3f573b06f3b84bf2c7c5e5696543376",
-      "semantics": "228bd379558c3b2a7a68bdb82c8f0e365fa548fe8040ec967e64edd6eea0e42c"
+      "pixels": "fefe06fca5a7bc177d3c504885baf7e833ac73fbaa285b0c38e8e2368b895716",
+      "semantics": "907a7ed17fd43fc5b62b9ef9523ea63f564e8fc5dd6fc6518fc8aba85f8a837e"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/768/dark": {
-      "pixels": "cc9bec9aa25fcdf5dca8b01e05c1300ec094526f957f7a1ef8a0d3f383d2eefd",
-      "semantics": "839f5141f1ae7ec6e0ee888b98fd6288995143dd5277e182ed42b13014e2018b"
+      "pixels": "7f04d762a446b0caa65c028d673b1aa8fc6700d8ac83ac80e6b663344e5f254f",
+      "semantics": "baae7954af3eaca6c8903daee5ef6640350f4b098daf22b57599db646c3c2876"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/360/light": {
-      "pixels": "47553838e1c6e78e2b42cf39dbff5cb0be4c9789b2ec0d5f081486e251600395",
-      "semantics": "da9e211f53093ed1fcd40b2c03bc9f91bf8e2357bf0eb38227e26e5997a62e20"
+      "pixels": "1ff0e0bd0be5d4a6b7214200173552010872a1742658df0cd320965eaafb9ef9",
+      "semantics": "0e851e90250d130de5fb84e84743c22c8ce7249dee1ce9cf50ea11e6d2edd730"
     },
     "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/360/dark": {
-      "pixels": "f0c63949f3702972023115f10ae5c0a98b2662a8add33ce2ebcd02fe1b2eb928",
-      "semantics": "aacdaef3e0520722f36dac55b795af00378a91a06f9c210c6124a49fc83e0151"
+      "pixels": "9e1a98a42c98c2bf63a7252eaa21d3ad1e08d71f1e40b48eeb528c07bbab8a4a",
+      "semantics": "f2adf17253b2e18221d5ee192d633dc7ae573e3d50e6be83df7e2a75f4a42939"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/1440/light": {
-      "pixels": "015cceb3daa3a5ab5d596351f0e986f8250fe8331922447f8b4c8e19bdacbbe5",
-      "semantics": "e014e2c8333c01f7839b4c8a227284b25b010e442ff52e2f3d38a0cd844367c8"
+      "pixels": "711e60ccd16ee7d246ba40b3aad6e5e55e555dd936ed2bff5156789aaf20ee7e",
+      "semantics": "9f0656631bce53f3f84fc5558cfafd6cbe62fcf8b9a3d8c4940674f20643872b"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/1440/dark": {
-      "pixels": "e7c12928de66e3f5d4933ce07b2aa5c8a1d810c18728a3bd98119ff9d95055da",
-      "semantics": "0350b9aabbd92863c6524772ada4c5c78a2257577b0b7ea64c987061ee3160c2"
+      "pixels": "833a2ce22c9def86bd1a3e442b6a967308432d8656663c3d480d492269995bc3",
+      "semantics": "3417f1a26518381679eeef842beeefa315e2941176cbe0f4ec5d16586732b206"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/768/light": {
-      "pixels": "d31617723e9b0454f5a5bf67c00dea52b2f4853e1e7ed4241afdd5797b8e2d70",
-      "semantics": "8ff9b876f5210f7e23e14169bca620573dddc16e0ce9ec9c173f1423af6ba5c2"
+      "pixels": "8b984cfe303f14276fd6555cc2cec1e9979c2b49367c810c6795dc86e3586014",
+      "semantics": "36629cf8e7a1af64922507ae3690adcd530241ac82a4f550d282e3b687e5772c"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/768/dark": {
-      "pixels": "ee97399351c2e5fe3db7d21f6bf3b3ce2745c2064b1a65fb89d417923764bcc5",
-      "semantics": "7447282e58add64f78ed2fd31be04ec84acce71fff8c28c4675362837df91239"
+      "pixels": "106f0a64b91f69e5a0c503f67fc7861abb1a1e0ac482f3d52d2dd0056ef87d98",
+      "semantics": "137a8c0946e1861aa911ae8cd6fed18ea48aad4d575f0c85e71ccb71ec195ae9"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/360/light": {
-      "pixels": "a025292ad2c46c96079f1e012739d612cdd2767bfbe63ba878d4cc0dfa260346",
-      "semantics": "22c38aab4c92faa70ac13f782bdd58f7581d1b335d405d5e7cf202f28edbb8c5"
+      "pixels": "a73bcd10bb62dadbda039aafc234629e9215a02fff2936d5549a595b9b67f0e3",
+      "semantics": "bced564ef5e878f78c8eed45a716df1ab0f59290d62579a9222a30a4a8f80114"
     },
     "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/360/dark": {
-      "pixels": "d6f5e9504f9ab9bce06b82e3c6afffe54fa8572e7d9a2e161116e34752f7b355",
-      "semantics": "0be9c0a90f65f151dcfb00fd0d97c301dac65452c79a5566d3e58fe4c390e7f4"
+      "pixels": "73f2a72719463e7c42ae6eb84c319ecfb75d4b7b1030ddb41a0bf7e6a7434b6c",
+      "semantics": "c81e53c03d54e03cdb18fa9bc059bc9d2adbb773199086c25ef4901c45116da7"
     },
     "dashboard-changes-retire-northline-identity-blocked-5bf7046a/1440/light": {
       "pixels": "e343ea669c31754c40297056aec9d9b30947759683e4c5229771f175a8d84df5",
@@ -4274,28 +4274,28 @@
       "semantics": "5466f03d00bb88983ec591a476d93478729ebed5d2e1e6b8952fa51197c37498"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/1440/light": {
-      "pixels": "0a962915927d07f113ee60d0050cb89a5aa741a7736c9bafb6444d9b69512e0f",
-      "semantics": "2e0a8abf26b3cfacbc2ca38cd4d83eac18ed6c070da483515ba48680004fa2d7"
+      "pixels": "3010d597dbdf7f79bda8cfced3068f7b2ef0357fb48ce9c9da218d7466657066",
+      "semantics": "696456ab1e267727256c90a8266f9c606e5b3ff1b1e040156dcefc208a991618"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/1440/dark": {
-      "pixels": "71b454d711b11faf110e42c392e14b975c6d5a87822a7ac71a781eb019b9e3a4",
-      "semantics": "94dd7fb6044eaf330dd77ceb2b7a8a6d28e506db4578fd531c3fc0e24f95ba46"
+      "pixels": "0bdce15c6486a02beed1d2375507679ec2a235d2f53d39a80eb5406d29db7b2f",
+      "semantics": "77627c07ab527a0a2f9269efe59f98f16d49709474f05cb3a6faf773ee364b0c"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/768/light": {
-      "pixels": "1ff38e6b83dbdbb25385bb356fd699e092b2328410fb59322c69f4851e92a737",
-      "semantics": "a63571bc3c85513a69701ddfc20c19983c9f3b3e57db69e8d860b17ec8819647"
+      "pixels": "db9cf02ac9f1e693127ef4e9bcc08dd9f8207545045576c073ab0de6bd8faa05",
+      "semantics": "f0056a44ba00ebd56a27003cf44b123bad482b02070e5f3f7956c1fb9563c9c5"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/768/dark": {
-      "pixels": "3ec6594edae5469430857beec6f631840282541111bfd181b990779b1e491438",
-      "semantics": "757b05d1468052b3a0d5c93bfbacd09803acb08929e1ba41d1dc223708f9e735"
+      "pixels": "f7a4e775c4ccff3f54f9bdcd70db55de0e05119b5094a85817e1dfd9aa9ad440",
+      "semantics": "0d6c4bcda19b92718e2dfe8a620ab494b10f94d5a1be1411e7d7cbf19b3972ca"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/360/light": {
-      "pixels": "02b33cfc64334b279283b5efc838741afc77db8a8ffb77683857bd1aedf667b6",
-      "semantics": "684316dd1b3d08350272b6d0bb3142e7e1d4bb4d233e788e84f6013d564d58da"
+      "pixels": "bf12119c426e3e8020ee0853f8018b3681cce5ada77de6afeaf0a50a629303d3",
+      "semantics": "92403dccfb18848940879542f9ae8858874f61f71e4452a181578a941f557ab9"
     },
     "dashboard-changes-stop-workbench-staging-e107c0e8/360/dark": {
-      "pixels": "090f5e5a8227b14ec8c1508013656740959cab2b626b528e9997d6553c86fd55",
-      "semantics": "a00cff93ba339af7949c7cb4ad9154f4b407df895dc96ddf6f329e801a319340"
+      "pixels": "04c7df2cd7c09601d9633bd0cc735fdfb54ed99fc98c5372ed4a5ec219c34946",
+      "semantics": "68e07877285f6607390551b5fff185dacb6b89e853a5ffe2fc493139936a7fe4"
     },
     "dashboard-changes-team-development-credits-team-credits-draft-5e077b55/1440/light": {
       "pixels": "22aa28c0cf7a8a51b3f47fe7c9824ad9f8873095e7d2fe3495b3121f98f0a308",
@@ -17330,76 +17330,76 @@
       "semantics": "4a007189500edb2502f5eb6fc0993dbf4a992eb3559c7e3c85e8ebba45f298ca"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/1440/light": {
-      "pixels": "25376640c3aabe905b72dcc2cd52f4cccf538f0aaccb359003ce1ca913977cc7",
-      "semantics": "f87a556f64f47f5bb3bf994fb634a229232c682a0708bc632d56e9f47f4f32c2"
+      "pixels": "9ae96ad702b232d62c04204acd3eb5e6157db104949688c4b5b605ae09122bfd",
+      "semantics": "159d34bfca5d14110c9b95691ac4f872d42c302c9170f8ba1553d25d5f631e1a"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/1440/dark": {
-      "pixels": "99ba175485b79174cc46dfd601f17873c2070928a60e3eab45d3c8d6e77f2203",
-      "semantics": "ee72df7888e62605d19a5a287852cec72ef5166ae5512e75d883afbae939385f"
+      "pixels": "6b718f08eb722ce48077978f7e86c50926a4b6dc33293a40f16824a9a155ce58",
+      "semantics": "d75476ae2c04125d3b16736db1468e0b98dfe0ef48f48fc9bb0d158efe99e296"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/light": {
-      "pixels": "ddc9841017bbd9df7ec2689f95d591ec1e6865c08c2b559f627bdef145507dfa",
-      "semantics": "35f7bc44c89d240778711c1cc53bd6b2276d33972a125b9e5aafebf74f4ede0c"
+      "pixels": "b786f5fa5fda6d73ca6815100dd9c72f52d78a20af02dd396607557e1e58f391",
+      "semantics": "d6bbbf26d068cdf7d929c5e6f2ed1dce69ee712b8edde43163294dd9c336d6bd"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/dark": {
-      "pixels": "c83eeae900c2df22457bf2946e295028cf9baff337c6c2ddc9aff6cdf9628c8c",
-      "semantics": "74baba3cac2e13fb2ccb4937c80e2583ba47899fa8223f77ab4a3c75148015fa"
+      "pixels": "be160ae3c32ae494666772c5161e5d637891fa7e7afa8269795877a15000d600",
+      "semantics": "70b9ea791d21ed468535d9056282579a16239325c9d2727adb2e9fb0460d8b01"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/360/light": {
-      "pixels": "51b15eda6b47c541dceb1fc7c23a6d0a19d04742da1f1b78521158598fb12a62",
-      "semantics": "48484ce46abc0fc572014a64134e6e25f7c52f39f897777e12bc9c52413a4410"
+      "pixels": "d33109823ce78d91e97de2925f3558dfa9c17503f99deebc01055071f3916278",
+      "semantics": "05bb3dcb95ebcbe83161dff30a5c2d9df19d8f7005c6603db567903f5a2f5060"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/360/dark": {
-      "pixels": "23332b1c052b93774d0f12d9d19d966ca48a8b0da9a1e70236eccf3e23ab8f7b",
-      "semantics": "ed3cb061e1d390283d25b73b86b747aa5fe951f1019f13587158c3409b057c9f"
+      "pixels": "a5f0302686a14561bb9fe0ea17c9cf7bc30ab31b0cb3107bc95bc83baefddb07",
+      "semantics": "b171dfea42b89ec9e5bc2e82e70a8356a1fa06a31209e75e47c0fe2a7e4c1eb2"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/1440/light": {
-      "pixels": "79542ff8740eb38c6af757f336ee55dd119d41c7282327ab2dcfc0e195b7ec59",
-      "semantics": "a47be2e0fada6cf7a5445a72917ba21529ead659a890bf75266f97e1a68ab396"
+      "pixels": "0a9baac8c5c083d041c399883d3631a3f23b3d5bbd80dfd902194ea6faca9fcb",
+      "semantics": "94a09e70fda4e8267a2fec741daf7db78c4cd87977e53564028eaef1b1adca9c"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/1440/dark": {
-      "pixels": "3460826966a7328c32812b4a4488286064f73c705130be7b27386753111a745e",
-      "semantics": "38e636d50001e788a698f50875c7cd178f5c940612953558151a682bc14bd953"
+      "pixels": "2c4c9c820281b7e71dc7f6ad7b76dd0c83b3f190b27ba82bc37947412817aa92",
+      "semantics": "9662dafa7ecaccf1fbd0a82e29b5bf55922044b12cb08e0dfd8cfb936b275341"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/768/light": {
-      "pixels": "27f6493fb8ba9f455bf5eb00012cb43093eb64f994cb409c7630ddcdcf5fcfd2",
-      "semantics": "05915951e377bc7bcfd5e0946c4503e67e198d0f68ec85131deb1f1cc93ee79c"
+      "pixels": "1230409881b72894f6769bead9c670d0bb6225df42c3191c8e3b918f00611028",
+      "semantics": "6f2c4ac11b6639851dda7c77e1ca17a97eb84a348b6e8cfae52a2950be2f0217"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/768/dark": {
-      "pixels": "da92bf99970ecbd2379263fff344239e5312af40629c9dc6a11793a26c9aaa0d",
-      "semantics": "61b916ea38459a226b78e6ff54de78f3119b58d7e198d7d0fdd8759ff4813f57"
+      "pixels": "651120b61d33ecaaa82e99900b63c3565f29fd631cb208260899ec6b6effe5c1",
+      "semantics": "31264accec008a834076cbd489381a3ab1a811aa5ce37789a1c11b48ddf98359"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/360/light": {
-      "pixels": "2019172f72980c203988cb16514289d94d52de794127d224db322f6f0bce968f",
-      "semantics": "745857adda24079cebc9d38ec65edf6e1a84dbf2ee3645161159981d274d18ca"
+      "pixels": "0a28870e9181a33ec5cceb8d73fcbda5b645396c7eddd48ab6208a4eaecc10d2",
+      "semantics": "0f4474443cd28143502dfb8a8db995969172d51395a7cdab78f308c0b64a2861"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/360/dark": {
-      "pixels": "67651062a76a0cfed7660b46e4a87b9f37f9a04a910bf142fc80fb354f8aac85",
-      "semantics": "00cf46ae67abbff1f9d379bea142cfd70e41f1c94bab72bc1856e5d8127b51cb"
+      "pixels": "d73e4eaf43b7a24fae7af40718be8b727542823595960e6f972f675df4f2ad41",
+      "semantics": "af2aa6e08228e2e7e9f89395b596f51cc992b7e86da8e6d8de1916ef820f5897"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/1440/light": {
-      "pixels": "9b13fa4a7192959fc98162f2d61e64393221fa72541870b45b1eb80614dbe8ce",
-      "semantics": "7581df42d9dd12ba6c2a1159cdf4ec7cda63b371bd9c9bc6e339528fe918e1e6"
+      "pixels": "d19ca8236aa1f20b34915a413b4c48f6cf84d5e1f63a16937ab74dbc21348806",
+      "semantics": "ea1883023e7d621ae3fb2d1cead2ed374ccf32a971c1456b4b9161a64fe644f0"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/1440/dark": {
-      "pixels": "348cb70b40819ead669e865f58bc74a3bbea832929e4a4fbfa4ed95b8030e7e8",
-      "semantics": "679ec5c781f3eedb24542865057892d56ac9a2eccc85c2dfe25267bd994115fc"
+      "pixels": "529f03264392bb2bbe8b06414b47a967d2a843a603227f5b424d2476bcce0de5",
+      "semantics": "a2bd1dd58c76e8abaa76c32074e0a43763d8cb96e006d06e79369fb7bea05f9f"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/768/light": {
-      "pixels": "49cb72a22e7f433514e368b7bf3f073668acc3a1a5c42f00858dad4cf593233a",
-      "semantics": "ecb069f0eaaa1b2060f70157e71df7067b1af1a2ff5864d4a38dcbbcf737a62e"
+      "pixels": "44b5e36ddf4ed158eaf72e4538ea14fa9242192f2a666a2068acff28195cff4c",
+      "semantics": "fdd96d2570480f2004f9e26a937db11cc48848f438a0b05ed47392cea3268107"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/768/dark": {
-      "pixels": "c875f54678b1fd970f0e5be5cfada5a19c440614f2aed6b664cbca8058963752",
-      "semantics": "6d354e4497a0744de50fc08fd60406f57e6293e24910b843f9e051cf40e4e020"
+      "pixels": "2c709e6755fed397c8e18129118ffb22c8cd7f2df9d009e44eea84a190dd4e7a",
+      "semantics": "b99d2f88c3e3ac6b6c2c5f325ddbc2ee4a46c5f85c70f0d85d4a624600f12c20"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/360/light": {
-      "pixels": "166711fac7a9d57cdc1f5808fcd89668fe54a47959dcd8a25a00a0753beceae8",
-      "semantics": "5c3d1167212dfa609848deb971104862cbd32b41b5e5c3ea369d71828b1a949a"
+      "pixels": "66d7cbc91a9a9daaf250c1335b20383f48f97a546c68d19bc8309c4139dfeea3",
+      "semantics": "7eb4903e20a08865b211e1966b1bb6787eb113effaff81a31da1b966bb56f6fd"
     },
     "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/360/dark": {
-      "pixels": "13a5d47b4c5ea0e64233fcfba4c528972e25603f658dbd50805f4e751cc423a4",
-      "semantics": "bbfa4f670c0328ef5bab2e7cd105fcb86b98b46c12099f3bbd47c0c88eca821b"
+      "pixels": "3bbd91edf9106bd5cc272d1b480b44603e19eb626da4a21a279c46cd7060fbaa",
+      "semantics": "1b5431655472eed330cb6e3154a0114a386dc0dea400269388d8607610f810b9"
     },
     "dashboard-teams-product-engineering-backups-26e659aa/1440/light": {
       "pixels": "cd11e285612a835ed73d7c013438f8d0fb25eb424fcfc0c39485da08ee7c9233",
@@ -27902,6 +27902,380 @@
         "fractal-credit-review-100",
         "harbor-credit-review-50"
       ]
+    },
+    {
+      "revision": "8058f95c4144b42e3fe529de3818837aee253e0e",
+      "screens": [
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746",
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590",
+        "dashboard-changes-stop-workbench-staging-e107c0e8",
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e",
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b",
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9"
+      ],
+      "reason": "Retain the applied Workbench 0.3.9 release and image digest through stop, resume and verification.",
+      "audit": {
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/1440/light": {
+          "before": {
+            "pixels": "62ac8223156d5786a8cad8d275f2cd9d89f92aa388fe976602e0e9fe0978ce14",
+            "semantics": "f6420c35b433c5fd08137659be76f5f4602cc43cb7990c274b8a10380dd81459"
+          },
+          "after": {
+            "pixels": "f77eee69426d5fecc0ef074a567242fa8d3534b5f309a5e6a16d4e3dd14b3bb3",
+            "semantics": "81e850fef1f00c7d48fefbd4d66c8bde7c705dc70a5c4f6e5c681157dd335d1a"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/1440/dark": {
+          "before": {
+            "pixels": "57f26e44af556af46d59297b7e4bf0731f76cd7d1c06275129b6e7f4310fc750",
+            "semantics": "cfb746300e34f95ccd70fe604dffad06c9e7ff24ca6fef86b86a602e9fc166b7"
+          },
+          "after": {
+            "pixels": "33282fd961b96201c79083552b4571f2f313c4b57f82210d41d4dbb5afe49d91",
+            "semantics": "9135e804b0018721ff63e91aff9b669d6946861e344c6d7786f39d3d45040ee6"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/768/light": {
+          "before": {
+            "pixels": "2bc745788e978f8a7a7915fef0e0aef9a3f573b06f3b84bf2c7c5e5696543376",
+            "semantics": "228bd379558c3b2a7a68bdb82c8f0e365fa548fe8040ec967e64edd6eea0e42c"
+          },
+          "after": {
+            "pixels": "fefe06fca5a7bc177d3c504885baf7e833ac73fbaa285b0c38e8e2368b895716",
+            "semantics": "907a7ed17fd43fc5b62b9ef9523ea63f564e8fc5dd6fc6518fc8aba85f8a837e"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/768/dark": {
+          "before": {
+            "pixels": "cc9bec9aa25fcdf5dca8b01e05c1300ec094526f957f7a1ef8a0d3f383d2eefd",
+            "semantics": "839f5141f1ae7ec6e0ee888b98fd6288995143dd5277e182ed42b13014e2018b"
+          },
+          "after": {
+            "pixels": "7f04d762a446b0caa65c028d673b1aa8fc6700d8ac83ac80e6b663344e5f254f",
+            "semantics": "baae7954af3eaca6c8903daee5ef6640350f4b098daf22b57599db646c3c2876"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/360/light": {
+          "before": {
+            "pixels": "47553838e1c6e78e2b42cf39dbff5cb0be4c9789b2ec0d5f081486e251600395",
+            "semantics": "da9e211f53093ed1fcd40b2c03bc9f91bf8e2357bf0eb38227e26e5997a62e20"
+          },
+          "after": {
+            "pixels": "1ff0e0bd0be5d4a6b7214200173552010872a1742658df0cd320965eaafb9ef9",
+            "semantics": "0e851e90250d130de5fb84e84743c22c8ce7249dee1ce9cf50ea11e6d2edd730"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746/360/dark": {
+          "before": {
+            "pixels": "f0c63949f3702972023115f10ae5c0a98b2662a8add33ce2ebcd02fe1b2eb928",
+            "semantics": "aacdaef3e0520722f36dac55b795af00378a91a06f9c210c6124a49fc83e0151"
+          },
+          "after": {
+            "pixels": "9e1a98a42c98c2bf63a7252eaa21d3ad1e08d71f1e40b48eeb528c07bbab8a4a",
+            "semantics": "f2adf17253b2e18221d5ee192d633dc7ae573e3d50e6be83df7e2a75f4a42939"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/1440/light": {
+          "before": {
+            "pixels": "015cceb3daa3a5ab5d596351f0e986f8250fe8331922447f8b4c8e19bdacbbe5",
+            "semantics": "e014e2c8333c01f7839b4c8a227284b25b010e442ff52e2f3d38a0cd844367c8"
+          },
+          "after": {
+            "pixels": "711e60ccd16ee7d246ba40b3aad6e5e55e555dd936ed2bff5156789aaf20ee7e",
+            "semantics": "9f0656631bce53f3f84fc5558cfafd6cbe62fcf8b9a3d8c4940674f20643872b"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/1440/dark": {
+          "before": {
+            "pixels": "e7c12928de66e3f5d4933ce07b2aa5c8a1d810c18728a3bd98119ff9d95055da",
+            "semantics": "0350b9aabbd92863c6524772ada4c5c78a2257577b0b7ea64c987061ee3160c2"
+          },
+          "after": {
+            "pixels": "833a2ce22c9def86bd1a3e442b6a967308432d8656663c3d480d492269995bc3",
+            "semantics": "3417f1a26518381679eeef842beeefa315e2941176cbe0f4ec5d16586732b206"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/768/light": {
+          "before": {
+            "pixels": "d31617723e9b0454f5a5bf67c00dea52b2f4853e1e7ed4241afdd5797b8e2d70",
+            "semantics": "8ff9b876f5210f7e23e14169bca620573dddc16e0ce9ec9c173f1423af6ba5c2"
+          },
+          "after": {
+            "pixels": "8b984cfe303f14276fd6555cc2cec1e9979c2b49367c810c6795dc86e3586014",
+            "semantics": "36629cf8e7a1af64922507ae3690adcd530241ac82a4f550d282e3b687e5772c"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/768/dark": {
+          "before": {
+            "pixels": "ee97399351c2e5fe3db7d21f6bf3b3ce2745c2064b1a65fb89d417923764bcc5",
+            "semantics": "7447282e58add64f78ed2fd31be04ec84acce71fff8c28c4675362837df91239"
+          },
+          "after": {
+            "pixels": "106f0a64b91f69e5a0c503f67fc7861abb1a1e0ac482f3d52d2dd0056ef87d98",
+            "semantics": "137a8c0946e1861aa911ae8cd6fed18ea48aad4d575f0c85e71ccb71ec195ae9"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/360/light": {
+          "before": {
+            "pixels": "a025292ad2c46c96079f1e012739d612cdd2767bfbe63ba878d4cc0dfa260346",
+            "semantics": "22c38aab4c92faa70ac13f782bdd58f7581d1b335d405d5e7cf202f28edbb8c5"
+          },
+          "after": {
+            "pixels": "a73bcd10bb62dadbda039aafc234629e9215a02fff2936d5549a595b9b67f0e3",
+            "semantics": "bced564ef5e878f78c8eed45a716df1ab0f59290d62579a9222a30a4a8f80114"
+          }
+        },
+        "dashboard-changes-resume-workbench-staging-review-retained-e06e5590/360/dark": {
+          "before": {
+            "pixels": "d6f5e9504f9ab9bce06b82e3c6afffe54fa8572e7d9a2e161116e34752f7b355",
+            "semantics": "0be9c0a90f65f151dcfb00fd0d97c301dac65452c79a5566d3e58fe4c390e7f4"
+          },
+          "after": {
+            "pixels": "73f2a72719463e7c42ae6eb84c319ecfb75d4b7b1030ddb41a0bf7e6a7434b6c",
+            "semantics": "c81e53c03d54e03cdb18fa9bc059bc9d2adbb773199086c25ef4901c45116da7"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/1440/light": {
+          "before": {
+            "pixels": "0a962915927d07f113ee60d0050cb89a5aa741a7736c9bafb6444d9b69512e0f",
+            "semantics": "2e0a8abf26b3cfacbc2ca38cd4d83eac18ed6c070da483515ba48680004fa2d7"
+          },
+          "after": {
+            "pixels": "3010d597dbdf7f79bda8cfced3068f7b2ef0357fb48ce9c9da218d7466657066",
+            "semantics": "696456ab1e267727256c90a8266f9c606e5b3ff1b1e040156dcefc208a991618"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/1440/dark": {
+          "before": {
+            "pixels": "71b454d711b11faf110e42c392e14b975c6d5a87822a7ac71a781eb019b9e3a4",
+            "semantics": "94dd7fb6044eaf330dd77ceb2b7a8a6d28e506db4578fd531c3fc0e24f95ba46"
+          },
+          "after": {
+            "pixels": "0bdce15c6486a02beed1d2375507679ec2a235d2f53d39a80eb5406d29db7b2f",
+            "semantics": "77627c07ab527a0a2f9269efe59f98f16d49709474f05cb3a6faf773ee364b0c"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/768/light": {
+          "before": {
+            "pixels": "1ff38e6b83dbdbb25385bb356fd699e092b2328410fb59322c69f4851e92a737",
+            "semantics": "a63571bc3c85513a69701ddfc20c19983c9f3b3e57db69e8d860b17ec8819647"
+          },
+          "after": {
+            "pixels": "db9cf02ac9f1e693127ef4e9bcc08dd9f8207545045576c073ab0de6bd8faa05",
+            "semantics": "f0056a44ba00ebd56a27003cf44b123bad482b02070e5f3f7956c1fb9563c9c5"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/768/dark": {
+          "before": {
+            "pixels": "3ec6594edae5469430857beec6f631840282541111bfd181b990779b1e491438",
+            "semantics": "757b05d1468052b3a0d5c93bfbacd09803acb08929e1ba41d1dc223708f9e735"
+          },
+          "after": {
+            "pixels": "f7a4e775c4ccff3f54f9bdcd70db55de0e05119b5094a85817e1dfd9aa9ad440",
+            "semantics": "0d6c4bcda19b92718e2dfe8a620ab494b10f94d5a1be1411e7d7cbf19b3972ca"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/360/light": {
+          "before": {
+            "pixels": "02b33cfc64334b279283b5efc838741afc77db8a8ffb77683857bd1aedf667b6",
+            "semantics": "684316dd1b3d08350272b6d0bb3142e7e1d4bb4d233e788e84f6013d564d58da"
+          },
+          "after": {
+            "pixels": "bf12119c426e3e8020ee0853f8018b3681cce5ada77de6afeaf0a50a629303d3",
+            "semantics": "92403dccfb18848940879542f9ae8858874f61f71e4452a181578a941f557ab9"
+          }
+        },
+        "dashboard-changes-stop-workbench-staging-e107c0e8/360/dark": {
+          "before": {
+            "pixels": "090f5e5a8227b14ec8c1508013656740959cab2b626b528e9997d6553c86fd55",
+            "semantics": "a00cff93ba339af7949c7cb4ad9154f4b407df895dc96ddf6f329e801a319340"
+          },
+          "after": {
+            "pixels": "04c7df2cd7c09601d9633bd0cc735fdfb54ed99fc98c5372ed4a5ec219c34946",
+            "semantics": "68e07877285f6607390551b5fff185dacb6b89e853a5ffe2fc493139936a7fe4"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/1440/light": {
+          "before": {
+            "pixels": "25376640c3aabe905b72dcc2cd52f4cccf538f0aaccb359003ce1ca913977cc7",
+            "semantics": "f87a556f64f47f5bb3bf994fb634a229232c682a0708bc632d56e9f47f4f32c2"
+          },
+          "after": {
+            "pixels": "9ae96ad702b232d62c04204acd3eb5e6157db104949688c4b5b605ae09122bfd",
+            "semantics": "159d34bfca5d14110c9b95691ac4f872d42c302c9170f8ba1553d25d5f631e1a"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/1440/dark": {
+          "before": {
+            "pixels": "99ba175485b79174cc46dfd601f17873c2070928a60e3eab45d3c8d6e77f2203",
+            "semantics": "ee72df7888e62605d19a5a287852cec72ef5166ae5512e75d883afbae939385f"
+          },
+          "after": {
+            "pixels": "6b718f08eb722ce48077978f7e86c50926a4b6dc33293a40f16824a9a155ce58",
+            "semantics": "d75476ae2c04125d3b16736db1468e0b98dfe0ef48f48fc9bb0d158efe99e296"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/light": {
+          "before": {
+            "pixels": "ddc9841017bbd9df7ec2689f95d591ec1e6865c08c2b559f627bdef145507dfa",
+            "semantics": "35f7bc44c89d240778711c1cc53bd6b2276d33972a125b9e5aafebf74f4ede0c"
+          },
+          "after": {
+            "pixels": "b786f5fa5fda6d73ca6815100dd9c72f52d78a20af02dd396607557e1e58f391",
+            "semantics": "d6bbbf26d068cdf7d929c5e6f2ed1dce69ee712b8edde43163294dd9c336d6bd"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/dark": {
+          "before": {
+            "pixels": "c83eeae900c2df22457bf2946e295028cf9baff337c6c2ddc9aff6cdf9628c8c",
+            "semantics": "74baba3cac2e13fb2ccb4937c80e2583ba47899fa8223f77ab4a3c75148015fa"
+          },
+          "after": {
+            "pixels": "be160ae3c32ae494666772c5161e5d637891fa7e7afa8269795877a15000d600",
+            "semantics": "70b9ea791d21ed468535d9056282579a16239325c9d2727adb2e9fb0460d8b01"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/360/light": {
+          "before": {
+            "pixels": "51b15eda6b47c541dceb1fc7c23a6d0a19d04742da1f1b78521158598fb12a62",
+            "semantics": "48484ce46abc0fc572014a64134e6e25f7c52f39f897777e12bc9c52413a4410"
+          },
+          "after": {
+            "pixels": "d33109823ce78d91e97de2925f3558dfa9c17503f99deebc01055071f3916278",
+            "semantics": "05bb3dcb95ebcbe83161dff30a5c2d9df19d8f7005c6603db567903f5a2f5060"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/360/dark": {
+          "before": {
+            "pixels": "23332b1c052b93774d0f12d9d19d966ca48a8b0da9a1e70236eccf3e23ab8f7b",
+            "semantics": "ed3cb061e1d390283d25b73b86b747aa5fe951f1019f13587158c3409b057c9f"
+          },
+          "after": {
+            "pixels": "a5f0302686a14561bb9fe0ea17c9cf7bc30ab31b0cb3107bc95bc83baefddb07",
+            "semantics": "b171dfea42b89ec9e5bc2e82e70a8356a1fa06a31209e75e47c0fe2a7e4c1eb2"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/1440/light": {
+          "before": {
+            "pixels": "79542ff8740eb38c6af757f336ee55dd119d41c7282327ab2dcfc0e195b7ec59",
+            "semantics": "a47be2e0fada6cf7a5445a72917ba21529ead659a890bf75266f97e1a68ab396"
+          },
+          "after": {
+            "pixels": "0a9baac8c5c083d041c399883d3631a3f23b3d5bbd80dfd902194ea6faca9fcb",
+            "semantics": "94a09e70fda4e8267a2fec741daf7db78c4cd87977e53564028eaef1b1adca9c"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/1440/dark": {
+          "before": {
+            "pixels": "3460826966a7328c32812b4a4488286064f73c705130be7b27386753111a745e",
+            "semantics": "38e636d50001e788a698f50875c7cd178f5c940612953558151a682bc14bd953"
+          },
+          "after": {
+            "pixels": "2c4c9c820281b7e71dc7f6ad7b76dd0c83b3f190b27ba82bc37947412817aa92",
+            "semantics": "9662dafa7ecaccf1fbd0a82e29b5bf55922044b12cb08e0dfd8cfb936b275341"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/768/light": {
+          "before": {
+            "pixels": "27f6493fb8ba9f455bf5eb00012cb43093eb64f994cb409c7630ddcdcf5fcfd2",
+            "semantics": "05915951e377bc7bcfd5e0946c4503e67e198d0f68ec85131deb1f1cc93ee79c"
+          },
+          "after": {
+            "pixels": "1230409881b72894f6769bead9c670d0bb6225df42c3191c8e3b918f00611028",
+            "semantics": "6f2c4ac11b6639851dda7c77e1ca17a97eb84a348b6e8cfae52a2950be2f0217"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/768/dark": {
+          "before": {
+            "pixels": "da92bf99970ecbd2379263fff344239e5312af40629c9dc6a11793a26c9aaa0d",
+            "semantics": "61b916ea38459a226b78e6ff54de78f3119b58d7e198d7d0fdd8759ff4813f57"
+          },
+          "after": {
+            "pixels": "651120b61d33ecaaa82e99900b63c3565f29fd631cb208260899ec6b6effe5c1",
+            "semantics": "31264accec008a834076cbd489381a3ab1a811aa5ce37789a1c11b48ddf98359"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/360/light": {
+          "before": {
+            "pixels": "2019172f72980c203988cb16514289d94d52de794127d224db322f6f0bce968f",
+            "semantics": "745857adda24079cebc9d38ec65edf6e1a84dbf2ee3645161159981d274d18ca"
+          },
+          "after": {
+            "pixels": "0a28870e9181a33ec5cceb8d73fcbda5b645396c7eddd48ab6208a4eaecc10d2",
+            "semantics": "0f4474443cd28143502dfb8a8db995969172d51395a7cdab78f308c0b64a2861"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b/360/dark": {
+          "before": {
+            "pixels": "67651062a76a0cfed7660b46e4a87b9f37f9a04a910bf142fc80fb354f8aac85",
+            "semantics": "00cf46ae67abbff1f9d379bea142cfd70e41f1c94bab72bc1856e5d8127b51cb"
+          },
+          "after": {
+            "pixels": "d73e4eaf43b7a24fae7af40718be8b727542823595960e6f972f675df4f2ad41",
+            "semantics": "af2aa6e08228e2e7e9f89395b596f51cc992b7e86da8e6d8de1916ef820f5897"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/1440/light": {
+          "before": {
+            "pixels": "9b13fa4a7192959fc98162f2d61e64393221fa72541870b45b1eb80614dbe8ce",
+            "semantics": "7581df42d9dd12ba6c2a1159cdf4ec7cda63b371bd9c9bc6e339528fe918e1e6"
+          },
+          "after": {
+            "pixels": "d19ca8236aa1f20b34915a413b4c48f6cf84d5e1f63a16937ab74dbc21348806",
+            "semantics": "ea1883023e7d621ae3fb2d1cead2ed374ccf32a971c1456b4b9161a64fe644f0"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/1440/dark": {
+          "before": {
+            "pixels": "348cb70b40819ead669e865f58bc74a3bbea832929e4a4fbfa4ed95b8030e7e8",
+            "semantics": "679ec5c781f3eedb24542865057892d56ac9a2eccc85c2dfe25267bd994115fc"
+          },
+          "after": {
+            "pixels": "529f03264392bb2bbe8b06414b47a967d2a843a603227f5b424d2476bcce0de5",
+            "semantics": "a2bd1dd58c76e8abaa76c32074e0a43763d8cb96e006d06e79369fb7bea05f9f"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/768/light": {
+          "before": {
+            "pixels": "49cb72a22e7f433514e368b7bf3f073668acc3a1a5c42f00858dad4cf593233a",
+            "semantics": "ecb069f0eaaa1b2060f70157e71df7067b1af1a2ff5864d4a38dcbbcf737a62e"
+          },
+          "after": {
+            "pixels": "44b5e36ddf4ed158eaf72e4538ea14fa9242192f2a666a2068acff28195cff4c",
+            "semantics": "fdd96d2570480f2004f9e26a937db11cc48848f438a0b05ed47392cea3268107"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/768/dark": {
+          "before": {
+            "pixels": "c875f54678b1fd970f0e5be5cfada5a19c440614f2aed6b664cbca8058963752",
+            "semantics": "6d354e4497a0744de50fc08fd60406f57e6293e24910b843f9e051cf40e4e020"
+          },
+          "after": {
+            "pixels": "2c709e6755fed397c8e18129118ffb22c8cd7f2df9d009e44eea84a190dd4e7a",
+            "semantics": "b99d2f88c3e3ac6b6c2c5f325ddbc2ee4a46c5f85c70f0d85d4a624600f12c20"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/360/light": {
+          "before": {
+            "pixels": "166711fac7a9d57cdc1f5808fcd89668fe54a47959dcd8a25a00a0753beceae8",
+            "semantics": "5c3d1167212dfa609848deb971104862cbd32b41b5e5c3ea369d71828b1a949a"
+          },
+          "after": {
+            "pixels": "66d7cbc91a9a9daaf250c1335b20383f48f97a546c68d19bc8309c4139dfeea3",
+            "semantics": "7eb4903e20a08865b211e1966b1bb6787eb113effaff81a31da1b966bb56f6fd"
+          }
+        },
+        "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9/360/dark": {
+          "before": {
+            "pixels": "13a5d47b4c5ea0e64233fcfba4c528972e25603f658dbd50805f4e751cc423a4",
+            "semantics": "bbfa4f670c0328ef5bab2e7cd105fcb86b98b46c12099f3bbd47c0c88eca821b"
+          },
+          "after": {
+            "pixels": "3bbd91edf9106bd5cc272d1b480b44603e19eb626da4a21a279c46cd7060fbaa",
+            "semantics": "1b5431655472eed330cb6e3154a0114a386dc0dea400269388d8607610f810b9"
+          }
+        }
+      }
     }
   ]
 }
