@@ -12,6 +12,7 @@ export const studioDraftViews=[
 export const settingNotices={
   'hosting-prepared':['Inspect the verified organization build workflow','studio-web','staging','','app-prepared'],
   'hosting-staging':['Inspect the Studio Web staging definition from Starter Web','studio-web','staging','','app-staging'],
+  'hosting-recovered':['Inspect the applied Studio Web retry at 9c1f4c2','studio-web','staging','786bb67b-d5fd-4cce-ab06-129924ff26dd','source-applied'],
   'hosting-built':['Inspect the retained 88db17a build for Studio Web','studio-web','staging','build-88db17a','source-built'],
   'hosting-running':['Inspect the first healthy Studio Web deployment','studio-web','staging','ee34d84a-5a6e-45aa-bf16-a14e5f587727','source-running'],
   'hosting-inspection':['Inspect the Workbench repository definition','workbench','production','','app-inspect'],
@@ -32,8 +33,8 @@ export function settingDetails(key:SettingNotice) {
   const [label,slug,environment,query,scenario]=settingNotices[key];
   const appId=team+'-'+slug;
   const inspection=key==='hosting-prepared' || key==='hosting-staging' || key==='hosting-inspection' || key==='hosting-document';
-  const history=key==='hosting-built' || key==='hosting-running';
-  return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-prepared'?'job-starter-organization-created':key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
+  const history=key==='hosting-recovered' || key==='hosting-built' || key==='hosting-running';
+  return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-recovered'?'job-deploy-studio-web-retried':key==='hosting-prepared'?'job-starter-organization-created':key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
     path:history?base+slug+'/environments/'+environment+'/deployments/'+query:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query} as const;
 }
 
@@ -46,6 +47,15 @@ function observedApp(w:World,key:SettingNotice) {
   const env=w.deployments.environments.get(appId)?.find(e=>e.name===environment);
   if (!app || !env || (slug==='shared-identity' ? app.kind!=='shared_service' || app.state!=='ready' :
       app.state!=='running' || (key!=='hosting-running' && !env.applied) || (slug==='field-notes' && env.applied?.releaseId!=='0.2.2'))) return;
+  if (key==='hosting-recovered') {
+    const {plan,approval,operation}=w.change??w.pastPromotions.get('deploy-studio-web-retried')??{};
+    if (plan?.id!=='deploy-studio-web-retried' || plan.scope.teamId!==team || plan.scope.appId!==app.id ||
+        plan.scope.environment!==environment || plan.scope.installationId!==w.installation.id ||
+        plan.action!=='deploy' || approval?.planId!==plan.id || approval.digest!==plan.digest ||
+        operation?.id!==plan.id || operation.state!=='succeeded' ||
+        !operation.evidence.some(e=>e.result==='verified' && e.reference==='Use the image from the retried build at 9c1f4c2.') ||
+        !operation.evidence.some(e=>e.result==='verified' && e.reference==='The running image matches the retried build.')) return;
+  }
   if (key==='hosting-prepared') {
     const {plan,approval,operation}=w.change??{};
     if (plan?.id!=='starter-organization-review' || plan.scope.teamId!==team || plan.scope.appId!==app.id ||
@@ -81,6 +91,16 @@ export function observeSetting(w:World,key:SettingNotice) {
         w.deployments.entries.some(r=>r.id===deployment.id)) return false;
     w.deployments.entries.unshift(deployment);
     Object.assign(item.env,environmentUpdate);
+  } else if (key==='hosting-recovered') {
+    const previous=journal(w.installation,[item.app],timestamp,'upload-retried');
+    if (!w.change || w.pastPromotions.has(w.change.plan.id)) return false;
+    if (previous.entries.length!==4 || previous.entries.some(d=>w.deployments.entries.some(r=>r.id===d.id)) ||
+        item.env.applied?.sourceCommit!=='9c1f4c2') return false;
+    // Archive the successful decision so environment reads use the verified deployment and endpoint.
+    w.pastPromotions.set(w.change.plan.id,w.change);
+    w.change=undefined;
+    w.deployments.entries.push(...previous.entries);
+    for (const [id,operation] of previous.operations) w.deployments.operations.set(id,operation);
   } else if (key==='hosting-built') {
     // Import only older immutable records. Never apply an old build over the running release.
     const records=journal(w.installation,[item.app],timestamp,'source-running').entries;
@@ -130,7 +150,7 @@ export function settingReceipt(w:World,key:SettingNotice) {
   const {record,path,label,environment,appId,slug,history}=settingDetails(key);
   if (history) {
     const rows=w.deployments.entries.filter(d=>d.scope.installationId===w.installation.id && d.scope.teamId===team &&
-      d.scope.appId===appId && d.scope.environment===environment && d.state==='succeeded');
+      d.scope.appId===appId && d.scope.environment===environment && (d.state==='succeeded' || (key==='hosting-recovered' && d.id==='build-9c1f4c2' && d.state==='failed')));
     const build=rows.find(d=>d.id==='build-88db17a');
     const live=rows.find(d=>d.id==='ee34d84a-5a6e-45aa-bf16-a14e5f587727');
     const current=rows.find(d=>d.id==='786bb67b-d5fd-4cce-ab06-129924ff26dd');
@@ -146,6 +166,20 @@ export function settingReceipt(w:World,key:SettingNotice) {
           item.env.webUrl!=='https://studio-web-staging.studio.example') return;
     } else if (current?.applied?.sourceCommit!=='9c1f4c2' || current.applied.digest!==item.env.applied?.digest ||
         !current.summary || !(live.summary.updatedAt<current.summary.updatedAt)) return;
+    if (key==='hosting-recovered') {
+      const failed=rows.find(d=>d.id==='build-9c1f4c2');
+      const retry=rows.find(d=>d.id==='retry-9c1f4c2');
+      if (rows.length!==5 || failed?.state!=='failed' || failed.applied?.digest!==live.applied.digest ||
+          failed.desired?.sourceCommit!=='9c1f4c2' || !failed.evidence.some(e=>e.source==='registry' && e.result==='failed') ||
+          retry?.state!=='succeeded' || retry.desired?.sourceCommit!=='9c1f4c2' || retry.desired.digest!==current?.applied?.digest ||
+          !retry.evidence.some(e=>e.source==='registry' && e.result==='verified') ||
+          !current?.evidence.some(e=>e.source==='application' && e.result==='verified') ||
+          !failed.summary || !retry.summary || !current.summary || !(live.summary.updatedAt<failed.summary.updatedAt &&
+            failed.summary.updatedAt<retry.summary.updatedAt && retry.summary.updatedAt<current.summary.updatedAt)) return;
+      const digest=createHash('sha256').update(JSON.stringify([key,build,live,failed,retry,current,w.pastPromotions.get('deploy-studio-web-retried')?.operation])).digest('hex');
+      return {path,label,scope:'Product Engineering · staging',subject:item.app.displayName,reference:current.id+' · 9c1f4c2',
+        summary:'Retried upload verified and HTTPS readiness passed',digest};
+    }
     const entry=key==='hosting-built'?build:live;
     if (!path.endsWith('/'+entry.id)) return;
     const reference=entry.id+' · 88db17a';

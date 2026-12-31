@@ -56,3 +56,21 @@ test('organization build readiness requires the approval digest and verified set
   workflow.result='failed';
   assert.equal(settingReceipt(w,'hosting-prepared'),undefined);
 });
+
+test('Studio Web retry notice requires approval and a verified registry retry in time order',()=>{
+  const w=world('job-deploy-studio-web-retried','http://127.0.0.1:4328');
+  const key='hosting-recovered';
+  const approval=w.change!.approval!;
+  delete w.change!.approval;
+  assert.ok(!observeSetting(w,key));
+  w.change!.approval=approval;
+  assert.ok(observeSetting(w,key));
+  assert.ok(settingReceipt(w,key));
+  const row=w.deployments.entries.find(d=>d.id==='retry-9c1f4c2')!;
+  const image=row.evidence.find(e=>e.source==='registry')!;
+  image.result='failed';
+  assert.equal(settingReceipt(w,key),undefined);
+  image.result='verified';
+  row.summary!.updatedAt='2026-01-01T00:00:00Z';
+  assert.equal(settingReceipt(w,key),undefined);
+});

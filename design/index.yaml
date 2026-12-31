@@ -12359,6 +12359,11 @@ screens:
       - "Studio Web · Staging · deploy"
       - "The running image matches the retried build."
     actions:
+      - label: Inspect the applied Studio Web retry at 9c1f4c2
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
+        kind: open
+        settingNotice: hosting-recovered
+        control: {role: link, name: Inspect the applied Studio Web retry at 9c1f4c2}
       - label: "View plan"
         destination: dashboard-changes-deploy-studio-web-retried-42bbecb7
         kind: open
@@ -23172,6 +23177,16 @@ screens:
     evidence:
       - "Staging now identifies the retried source revision and applied image digest."
     actions:
+      - label: Review a cold pull of the verified Studio Web image
+        destination: dashboard-changes-redeploy-studio-web-staging-83e1b0d9
+        kind: submit
+        studioPull: available
+        control: {role: button, name: Review cold redeploy, region: content}
+      - label: Review after the registry loses the retained image
+        destination: dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489
+        kind: submit
+        studioPull: missing
+        control: {role: button, name: Review cold redeploy, region: content}
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
         kind: open

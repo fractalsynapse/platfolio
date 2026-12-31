@@ -1279,6 +1279,11 @@ async function runCase(
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
       }
+      if (action.studioPull==='missing') {
+        const {loseStudioImage}=await import('../../../fixtures/operations/recovery.ts');
+        const response=await fetch(design+prefix+'/events/studio-image-missing',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !loseStudioImage(run.state)) throw Error('Expected retained image loss');
+      }
       if (action.buildStep) {
         const {observeBuild,buildEvidence,repository,requested,serving}=await import('../../../fixtures/operations/workbench-build.ts');
         anonymousChecks.push(id,repository,requested,serving);

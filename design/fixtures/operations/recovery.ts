@@ -85,7 +85,7 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
   const key=action==='rollback_images'?'rollback':action==='stop_keep_data'?'stop-workloads':action==='resume'?'resume-workloads':
     action==='restore'?'restore':action==='handover_app'?'handover':action==='promote_release'?'promotion':action==='redeploy'?'cold-redeploy':undefined;
   if (!key) return;
-  const change=changeFor(key,w.installation,time)!;
+  const change=changeFor(key==='cold-redeploy' && w.studioImageMissing?'cold-redeploy-blocked':key,w.installation,time)!;
   const plan=change.plan;
   if (plan.scope.appId!==path.appId || plan.scope.environment!==path.environment) return missing;
   plan.expected=pin;
@@ -130,4 +130,16 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
   change.environment=structuredClone(current);
   w.change=change;
   return ok(plan,201);
+}
+
+export function loseStudioImage(w:World) {
+  const app='product-engineering-studio-web';
+  const applied=w.deployments.environments.get(app)?.find(e=>e.name==='staging')?.applied;
+  const row=w.deployments.entries.find(e=>e.id==='786bb67b-d5fd-4cce-ab06-129924ff26dd');
+  if (w.scenario!=='source-applied' || w.installation.role!=='spoke' || w.change || w.studioImageMissing ||
+      w.teams.find(t=>t.id===teamId)?.role!=='owner' || row?.scope.appId!==app || row.scope.environment!=='staging' ||
+      row.state!=='succeeded' || !isDeepStrictEqual(row.applied,applied) || applied?.sourceCommit!=='9c1f4c2' ||
+      applied.digest!=='sha256:'+'a'.repeat(64) || applied.images?.[0]?.digest!==applied.digest) return false;
+  w.studioImageMissing=true;
+  return true;
 }

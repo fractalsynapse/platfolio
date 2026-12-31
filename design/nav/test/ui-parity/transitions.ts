@@ -394,6 +394,30 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong Workbench deployment evidence');
     return {status:'ambiguous destination',path,methods:['GET'],requests:[200]};
   }
+  if (action.studioPull) {
+    const blocked=action.studioPull==='missing';
+    const id='redeploy-studio-web-staging';
+    const path='/dashboard/changes/'+id;
+    if (!world || world.scenario!=='source-applied' || world.studioImageMissing!==blocked ||
+        world.installation.role!=='spoke' || world.teams.find(t=>t.id==='product-engineering')?.role!=='owner')
+      throw Error('Unexpected Studio Web operator or registry state');
+    const options=page.locator('main details.deployment-options');
+    if (await options.count()) await options.locator('summary').click({timeout:3000});
+    await paymentDocument(page,page.getByRole('button',{name:'Review cold redeploy',exact:true}));
+    if (webResult) await webResult;
+    const change=world.change;
+    const pin=change?.plan.expected;
+    if (new URL(page.url()).pathname!==prefix+path || new URL(page.url()).search ||
+        change?.plan.id!==id || change.approval || change.operation || change.plan.action!=='redeploy' ||
+        change.plan.scope.teamId!=='product-engineering' || change.plan.scope.appId!=='product-engineering-studio-web' ||
+        change.plan.scope.environment!=='staging' || change.plan.scope.installationId!==world.installation.id ||
+        pin?.sourceCommit!=='9c1f4c2' || pin.digest!=='sha256:'+'a'.repeat(64) ||
+        change.environment.applied?.digest!==pin.digest || change.plan.proposed?.digest!==pin.digest ||
+        change.plan.blockers.length!==Number(blocked) ||
+        (blocked && !change.plan.blockers[0]?.message.includes('exact retained image is unavailable')))
+      throw Error('Unexpected Studio Web redeploy '+page.url());
+    return {status:'ambiguous destination',path,methods:['POST','GET'],requests:[303,200]};
+  }
   if (action.integrationPlan) {
     const spec=integrationPlan(action.integrationPlan);
     if (!world || world.scenario!==spec.source || world.installation.role!==(spec.spoke?'spoke':'hub'))
@@ -4026,7 +4050,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4179,7 +4203,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
     webResult,
-    follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.integrationPlan ? webResult : undefined),
+    follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.studioPull || action.integrationPlan ? webResult : undefined),
   ]);
   if (action.pairingApproval) {
     if (!priorPair || !world || priorPair.state!=='pending' || priorPair.hubTeamId!=='fractalsynapse' ||
@@ -4571,7 +4595,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

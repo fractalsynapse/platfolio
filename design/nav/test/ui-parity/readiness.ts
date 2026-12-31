@@ -214,6 +214,22 @@ export function accepted(edge: Edge) {
             Array(expired||pins?1:3).fill('GET getDeployment 200  '))) return false;
     }
   }
+  if (edge.action.studioPull) {
+    const target=edge.action.studioPull==='missing'?'cold-redeploy-blocked':'cold-redeploy';
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !edge.contracts || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
+        proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0] || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        catalog.screens[edge.action.destination]?.scenario!==target) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) || side.path!=='/dashboard/changes/redeploy-studio-web-staging' ||
+          !isDeepStrictEqual(side.requests,[303,200]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getPlan ')),
+            ['POST planEnvironmentChange 201 action,expectedAppliedDigest ','GET getPlan 200  '])) return false;
+    }
+  }
   if (edge.action.integrationPlan) {
     const spec=integrationPlan(edge.action.integrationPlan);
     const result=edge.result;
@@ -1035,7 +1051,7 @@ export function accepted(edge: Edge) {
       if (setting?.inspection && ['GET getApp 200  ','GET getAppDeploymentDefinition 200  ','GET getAppComposeSource 200  '].some(
         read=>trace.filter(line=>line===read).length!==1)) return false;
       if (setting?.history && (trace.filter(line=>line===operation).length!==(event==='hosting-running'?2:1) ||
-          result.web.decision.reference!==setting.path.split('/').at(-1)+' · 88db17a' ||
+          result.web.decision.reference!==setting.path.split('/').at(-1)+(event==='hosting-recovered'?' · 9c1f4c2':' · 88db17a') ||
           result.web.decision.scope!=='Product Engineering · staging')) return false;
       if (setting && !setting.inspection && !setting.history && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
         read=>trace.filter(line=>line===read).length!==(setting.source==='app-choose'?1:2))) return false;
