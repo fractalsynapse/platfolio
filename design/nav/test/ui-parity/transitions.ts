@@ -1,3 +1,5 @@
+import {providerHistory,dnsStates} from './dns-choice.ts';
+import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
@@ -3108,7 +3110,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.dnsChoice || action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -3553,7 +3555,20 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // trees for both plus the distinct reviewed and consumed token intent.
     if (removalRead && (action.diskHold==='shared')!==hashes.every(hash=>beforeHashes!.includes(hash)))
       throw Error('Unexpected change to retained disk or dedicated project');
-    if (action.validatePackage) {
+    if (action.dnsChoice) {
+      const mode=action.dnsChoice;
+      const origins=siblings.filter(key=>beforeHashes?.every(hash=>reference[key+'/1440/light']?.semantics===hash));
+      if (!source || world?.scenario!=='domains-'+mode || catalog.screens[source]?.scenario!==world.scenario ||
+          !posted || beforeHashes?.length!==2 || !isDeepStrictEqual(origins,dnsStates(mode)) ||
+          !isDeepStrictEqual(world.domains.history,[providerHistory(mode)]) ||
+          !isDeepStrictEqual(destinationAudit.matches,dnsStates(choices[mode][3])) ||
+          world.domains.mode!==choices[mode][3] || catalog.screens[id]?.scenario!=='domains-'+world.domains.mode ||
+          world.domains.provider!==(mode==='changed'?'Secondary DNS':'Cloudflare'))
+        throw Error('Wrong DNS history '+JSON.stringify([left,right,origins,world?.domains.history,destinationAudit]));
+      visited.push(source,providerHistory(mode));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.validatePackage) {
       const history=packageHistory(action.validatePackage,id);
       const validations=world?.store.validations;
       if (source!==history.source || world?.installation.role!=='spoke' || world.store.teamId!=='product-engineering' ||

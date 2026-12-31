@@ -1,3 +1,5 @@
+import {choices} from '../../../viewer/catalog/dns.ts';
+import {observeZone} from '../../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../../fixtures/operations/store.ts';
 import { receiveReview } from '../../../fixtures/operations/editions.ts';
 import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-events.ts';
@@ -465,7 +467,7 @@ async function runCase(
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
   const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
-    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox);
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice);
   if (replay) {
     record.notes.push(
       inputs
@@ -1140,6 +1142,13 @@ async function runCase(
         });
         if (response.status !== 204 || !publicationEvent(run.state, event))
           throw Error('Publisher event failed');
+      }
+      if (action.dnsChoice) {
+        const event=choices[action.dnsChoice][2];
+        if (event!=='local') {
+          const response=await fetch(design+prefix+'/events/dns',{method:'POST',headers:{origin:design},body:event});
+          if (response.status!==204 || !observeZone(run.state,event)) throw Error('Unexpected DNS event '+event);
+        }
       }
       beginInteraction();
       const change = run.state.change;

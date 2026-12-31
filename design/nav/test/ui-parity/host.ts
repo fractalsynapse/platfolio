@@ -1,3 +1,4 @@
+import {submitChoice,dnsPath} from '../../../fixtures/operations/dns-choice.ts';
 import { launchAuthorization } from '../../../fixtures/operations/connections.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import { serverInputs } from './inputs.ts';
@@ -15,6 +16,7 @@ export const handle = '4'.repeat(43);
 export async function lane() {
   let simulated = false;
   let interaction = false;
+  let providerChoice=false;
   let injected = false;
   let support: ReturnType<typeof import('./reach-feedback.ts').reporterApi> | undefined;
   let revoked = false;
@@ -107,6 +109,14 @@ export async function lane() {
         delete order.checkout;
         response.writeHead(303,{location:origin+'/dashboard/teams/'+encodeURIComponent(order.teamId)+'/orders/'+order.id}).end();
         return;
+      }
+      if (providerChoice && request.method==='POST') {
+        if (request.url==='/inputs') return json({});
+        if (interaction && request.url==='/dns-choice') {
+          let body='';
+          for await (const chunk of request) body+=chunk;
+          return json(null,submitChoice(row.state,dnsPath,new URLSearchParams(body))?200:409);
+        }
       }
       if (request.url === '/inputs' && request.method === 'POST' && injected) {
         let path = '';
@@ -208,10 +218,12 @@ export async function lane() {
       path: string,
       mode: 'entry' | 'controls' | 'inputs' | 'journey' = 'entry',
       inbox?:import('../../../fixtures/entities/world.ts').InitialInbox,
+      dnsAction=false,
     ) {
       interaction = false;
       simulated = mode !== 'entry';
       prepared = false;
+      providerChoice=dnsAction && path===dnsPath;
       injected = mode === 'inputs';
       if (run) reset(run.id);
       const role = path.startsWith('/priority-credits/')
@@ -220,12 +232,12 @@ export async function lane() {
           ? 'spoke'
           : 'hub';
       const enabled = integrationMarketplace(scenario);
-      const key = role + String(enabled) + String(injected);
+      const key = role + String(enabled) + String(injected)+String(providerChoice);
       if (!servers.has(key))
         servers.set(
           key,
           await start(
-            injected ? 'test-results/ui-state-web/server/entry.mjs' : 'apps/web/dist/server/entry.mjs',
+            injected || providerChoice ? 'test-results/ui-state-web/server/entry.mjs' : 'apps/web/dist/server/entry.mjs',
             url,
             '/status',
             role,

@@ -1,3 +1,5 @@
+import {providerHistory,dnsStates} from './dns-choice.ts';
+import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival,starterTrace} from './starter-hosting.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {enrollmentHistory} from './workbench.ts';
@@ -58,6 +60,18 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.dnsChoice) {
+    const mode=edge.action.dnsChoice;
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!edge.contracts || !result || !('visited' in result) || !result.visited || !proof || proof.beforeHashes?.length!==2 ||
+        result.visited.length!==2 || catalog.screens[result.visited[0]!]?.scenario!=='domains-'+mode ||
+        result.visited[1]!==providerHistory(mode) || !isDeepStrictEqual(proof.matches,dnsStates(choices[mode][3])) ||
+        !proof.matches.includes(edge.action.destination)) return false;
+    for (const side of ['web','design'] as const)
+      if (!isDeepStrictEqual(result[side].requests,[303,200]) || !('methods' in result[side]) || !isDeepStrictEqual(result[side].methods,['POST','GET']) ||
+          edge.contracts[side].some(line=>!line.startsWith('GET '))) return false;
+  }
   if (edge.action.destination==='starter-web-production-add-domain' ||
       edge.action.destination==='fractal-first-integration-submit') {
     if (!edge.contracts || !isDeepStrictEqual(edge.result?.destinationAudit?.matches,[edge.action.destination])) return false;

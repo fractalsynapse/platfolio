@@ -1,3 +1,4 @@
+import {observeZone} from '../../fixtures/operations/dns-choice.ts';
 import {catalogEvent} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
@@ -198,6 +199,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (w.searchUnavailable !== (event==='recover')) return new Response(null,{status:409});
     w.searchUnavailable=event==='unavailable';
     return new Response(null,{status:204});
+  }
+  if (path === '/events/dns' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    return new Response(null,{status:observeZone(w,await ctx.request.text())?204:409});
   }
   if (path === '/events/publication' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null, {status:403});

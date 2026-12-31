@@ -1,3 +1,4 @@
+import {submitChoice} from '../../../fixtures/operations/dns-choice.ts';
 import { productClient } from '../../../fixtures/operations/product.ts';
 import { proposalInputs } from './proposal.ts';
 import type { APIContext } from 'astro';
@@ -57,20 +58,10 @@ export async function projection(
         'authorize',
       ].includes(dns.mode);
     if (enabled && ctx.request.method === 'POST') {
-      const form = await ctx.request.clone().formData();
-      const next = String(form.get('dns'));
-      if (['review', 'manual', 'delegation', 'verified', 'switch', 'return'].includes(next)) {
-        if (form.has('provider'))
-          dns.provider = form.get('provider') === 'Secondary DNS' ? 'Secondary DNS' : 'Cloudflare';
-        dns.mode = next;
-        if (next === 'verified')
-          for (const row of dns.items) {
-            row.dns = 'verified';
-            row.https = 'ready';
-            row.endpoint = 'verified';
-            Object.assign(row, { records: row.records.map((record) => ({ ...record, status: 'verified' })) });
-          }
-        return ctx.redirect(path, 303);
+      const form = new URLSearchParams(await ctx.request.clone().text());
+      if (form.has('dns')) {
+        if (ctx.request.headers.get('origin')!==new URL(ctx.request.url).origin) return new Response(null,{status:403});
+        return submitChoice(w,path,form) ? ctx.redirect(path,303) : new Response(null,{status:409});
       }
     }
     if (enabled) return { choice: { mode: dns.mode, hostname: dns.hostname, provider: dns.provider } };

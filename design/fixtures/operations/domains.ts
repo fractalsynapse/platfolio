@@ -26,7 +26,7 @@ export function domains(scenario:string) {
   const phase=mode.endsWith('issuing')?'issuing':mode.endsWith('failed') || mode==='wrong-zone'?'failed':
     ['workspace-manual','workspace-records','records','delegation','manual','provider-review','review','authorize','needed'].includes(mode)?'pending':'ready';
   const items:Domain[]=['add','workspace-add','railway','missing'].includes(mode)?[]:[record(workspace?'site':'web',hostname,phase)];
-  return {mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed'?'Secondary DNS':'Cloudflare',
+  return {history:[] as string[],observation:undefined as string|undefined,mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed'?'Secondary DNS':'Cloudflare',
     pending:undefined as undefined|{digest:string;complete:()=>void}};
 }
 export function settleDomain(w:World) {

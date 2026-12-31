@@ -21739,7 +21739,8 @@ screens:
       - label: "Correct zone access"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
         kind: recovery
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: wrong-zone
+        control: {"role": "button", "name": "Authorize studio.example"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-light.webp
@@ -21760,7 +21761,8 @@ screens:
       - label: "Choose DNS provider"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: missing
+        control: {"role": "button", "name": "Authorize studio.example"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-light.webp
@@ -25613,7 +25615,8 @@ screens:
       - label: "Authorize Cloudflare"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: needed
+        control: {"role": "button", "name": "Authorize studio.example"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-light.webp
@@ -25634,7 +25637,8 @@ screens:
       - label: "Review DNS configuration"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f
         kind: recovery
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: failed
+        control: {"role": "button", "name": "Authorize studio.example"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-light.webp
@@ -25653,8 +25657,11 @@ screens:
       - "The owner can inspect the records before confirmation."
     actions:
       - label: "Confirm changes"
-        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
+        previousDestination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507
         kind: submit
+        dnsChoice: review
+        control: {"role": "button", "name": "Confirm changes"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-light.webp
@@ -25675,7 +25682,8 @@ screens:
       - label: "Change DNS provider"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: managed
+        control: {"role": "button", "name": "Change provider"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-light.webp
@@ -25718,6 +25726,8 @@ screens:
       - label: "Verify delegation"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728
         kind: submit
+        dnsChoice: delegation
+        control: {"role": "button", "name": "Verify delegation"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-delegation-pending/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-delegation-pending/compact-light.webp
@@ -25738,6 +25748,8 @@ screens:
       - label: "Confirm changes"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77
         kind: submit
+        dnsChoice: return
+        control: {"role": "button", "name": "Confirm changes"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-manual-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-manual-review/compact-light.webp
@@ -25758,6 +25770,8 @@ screens:
       - label: "Confirm changes"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507
         kind: submit
+        dnsChoice: provider-review
+        control: {"role": "button", "name": "Confirm changes"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-provision-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-provision-review/compact-light.webp
@@ -25799,7 +25813,8 @@ screens:
       - label: "Change DNS provider"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dnsChoice: changed
+        control: {"role": "button", "name": "Change provider"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-light.webp
@@ -25840,6 +25855,8 @@ screens:
       - label: "Verify access"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f
         kind: submit
+        dnsChoice: authorize
+        control: {"role": "button", "name": "Authorize studio.example"}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-light.webp

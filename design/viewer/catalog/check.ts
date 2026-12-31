@@ -1,3 +1,4 @@
+import {dnsMoves,choices} from './dns.ts';
 import {historyMoves} from './history-migrations.ts';
 import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
@@ -308,7 +309,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);
@@ -363,6 +364,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'open');
       assert.equal(screens[action.destination]?.scenario,'launch-configure');
       assert.deepEqual(action.control,{role:'button',name:'Connect Railway'});
+    }
+    if (action.dnsChoice) {
+      const [name,,,next]=choices[action.dnsChoice];
+      assert.equal(screens[id]!.scenario,'domains-'+action.dnsChoice);
+      assert.equal(screens[action.destination]!.scenario,'domains-'+next);
+      assert.equal(screens[id]!.url,screens[action.destination]!.url);
+      assert.deepEqual(action.control,{role:'button',name});
     }
     if (action.dnsProbe!==undefined || action.label==='Check DNS now') {
       const workspace=s.url?.includes('/spokes/');

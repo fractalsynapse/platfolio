@@ -1,3 +1,4 @@
+import {dnsMoves} from '../../../viewer/catalog/dns.ts';
 import {historyMoves} from '../../../viewer/catalog/history-migrations.ts';
 import {subscriptionMoves,subscriptionScreens} from '../../../viewer/catalog/subscription-migrations.ts';
 import {recordedConfirmations,table} from './verify-report.ts';
@@ -171,7 +172,7 @@ for (const id of ids) {
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
-      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
+      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? dnsMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
       if(edge.action.previousDestination && !previous.has(priorKey)){
         if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
           throw Error('Unexpected migrated destination '+id);
