@@ -1666,6 +1666,8 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - team-marketplace
+      - receipt
       - team
       - registry
       - apps
@@ -1706,6 +1708,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
+      - dashboard-teams-product-engineering-marketplace-b75ee433
+      - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+      - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-dbe9d3d7
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
@@ -21870,6 +21875,11 @@ screens:
     evidence:
       - "The running Field Notes release links to its applied Git revision."
     actions:
+      - label: Inspect the applied Compose revision
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-dbe9d3d7
+        kind: open
+        composeDeployment: true
+        control: {role: link, name: Deployment history, region: content}
       - label: "Inspect staging deployment"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da
         kind: open
@@ -23203,6 +23213,11 @@ screens:
     evidence:
       - "Studio Workbench lists its first deployment and links to the staging environment."
     actions:
+      - label: Inspect Studio Workbench staging
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
+        kind: open
+        exactLink: true
+        control: {role: link, name: Staging, region: content}
       - label: "Apps"
         destination: dashboard-teams-product-engineering-apps-510aa6c7
         kind: open
@@ -24751,6 +24766,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: Open Studio Workbench from the team overview
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
+        kind: open
+        exactLink: true
+        control: {role: link, name: Studio Workbench, region: content}
       - label: Inspect the included registry through Connections
         destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
         kind: open
@@ -25292,6 +25312,11 @@ screens:
     evidence:
       - "Existing receipt still opens the retained version. Confirm the team, release and applicable next action."
     actions:
+      - label: Inspect verified PF-1048 staging deployment
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
+        kind: open
+        receiptEvent: applied
+        control: {role: link, name: Inspect verified PF-1048 staging deployment}
       - label: "Back to acquisitions"
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
         kind: open

@@ -50,3 +50,20 @@ test('the protected PF-1048 delivery creates one scoped inventory without deploy
   assert.ok((await message.text()).includes('href="/local'+receiptEvents.issued.path+'"'));
   assert.equal(receiveReceipt(world('hub',origin),'issued'),false);
 });
+
+test('the purchase observation binds staging to its verified receipt and preserves the acquired copy',()=>{
+  const w=world('edition-retained',origin);
+  const original=structuredClone(w.editions.retained);
+  assert.equal(receiptNotice(w,'applied','/local').status,409);
+  assert.ok(receiveReceipt(w,'applied'));
+  assert.ok(!receiveReceipt(w,'applied'));
+  assert.deepEqual(w.editions.retained,original);
+  assert.equal(receiptNotice(w,'applied','/local').status,200);
+  const entry=w.deployments.entries.find(d=>d.id==='field-notes-staging')!;
+  assert.deepEqual(entry.applied,w.editions.receipts.find(r=>r.id==='field-021')!.pin);
+  entry.applied!.images![0]!.digest='sha256:'+'0'.repeat(64);
+  assert.equal(receiptNotice(w,'applied','/local').status,409);
+  const other=world('edition-retained',origin);
+  other.editions.retained.get('field-021')!.pin!.images![0]!.digest='sha256:'+'0'.repeat(64);
+  assert.ok(!receiveReceipt(other,'applied'));
+});

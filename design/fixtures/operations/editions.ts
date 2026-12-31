@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {journal} from '../entities/deployments.ts';
 import { createHash } from 'node:crypto';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
@@ -264,6 +266,8 @@ const previous='field-021';
 const update='field-023';
 const library='/dashboard/teams/product-engineering/marketplace/acquisitions';
 export const receiptEvents={
+  applied:{label:'Inspect verified PF-1048 staging deployment',repository:'registry.example',
+    path:'/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging',scenario:'app-purchase'},
   issued:{label:'Open the PF-1048 acquisition receipt',repository:'registry.example',path:library+'/'+previous,scenario:'edition-receipt'},
   upstream:{label:'Open the public upstream receipt',repository:'registry.example',path:library+'/'+update,scenario:'edition-public'},
   scoped:{label:'Find the private upstream acquisition',repository:'private.studio.example',path:library,scenario:'edition-private'},
@@ -293,6 +297,22 @@ function privateBuyer(w:World) {
 }
 
 export function receiveReceipt(w:World,event:ReceiptEvent) {
+  if (event==='applied') {
+    // A completed provider observation may add an application to this private inventory.
+    // Never replace an existing app, running deployment or retained purchase.
+    const item=w.editions.receipts.find(r=>r.id===previous);
+    const id=buyer+'-field-notes';
+    if (!buyerCoverage(w) || !item || w.writes.size || w.apps.some(a=>a.id===id || (a.teamId===buyer && a.slug==='field-notes')) ||
+        w.deployments.environments.has(id) || w.deployments.entries.some(d=>d.id==='field-notes-staging') ||
+        !isDeepStrictEqual(w.editions.retained.get(previous)?.pin,retainedCopy(item))) return false;
+    const app:Model['App']={id,teamId:buyer,slug:'field-notes',displayName:'Field Notes',kind:'hosted_application',
+      state:'running',environments:['production','staging']};
+    const result=journal(w.installation,[app],time,'app-purchase',item);
+    w.apps.push(app);
+    w.deployments.entries.push(...result.entries);
+    w.deployments.environments.set(id,result.environments.get(id)!);
+    return true;
+  }
   if (event==='issued') {
     // Synchronize the private team's existing marketplace purchases. No
     // checkout, registry write or entitlement on another team is performed.
@@ -328,6 +348,21 @@ export function receiptNotice(w:World,event:ReceiptEvent,prefix:string) {
   const row=w.editions.receipts[0];
   if (!row) return new Response(null,{status:409});
   const issued=event==='issued';
+  if (event==='applied') {
+    const deployment=w.deployments.entries.find(d=>d.id==='field-notes-staging');
+    const appId=buyer+'-field-notes';
+    const environment=w.deployments.environments.get(appId)?.find(e=>e.name==='staging');
+    if (!buyerCoverage(w) || row.id!==previous || deployment?.scope.installationId!=='studio' ||
+        deployment.scope.teamId!==buyer || deployment.scope.appId!==appId || deployment.scope.environment!=='staging' ||
+        deployment.state!=='succeeded' || !isDeepStrictEqual(deployment.applied,row.pin) ||
+        !isDeepStrictEqual(environment?.applied,row.pin) || !deployment.evidence.some(e=>e.source==='application' && e.result==='verified'))
+      return new Response(null,{status:409});
+    return new Response(`<!doctype html><html lang="en"><title>Verified deployment</title><main>
+      <h1>Product Engineering</h1><p>To adrian@studio.example</p><p>Field Notes 0.2.1 · registry.example/field-021</p>
+      <p>PF-1048 · Staging verified</p><p>${row.pin.images![0]!.digest}</p>
+      <a href="${prefix+path}">${label}</a></main></html>`,{headers:{'content-type':'text/html; charset=utf-8',
+      'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+  }
   if (issued ? !privateBuyer(w) || row?.id!==previous || row.teamId!==buyer || row.orderId!=='PF-1048' ||
       row.releaseId!=='0.2.1' || w.editions.coverage.get(buyer)?.initialReleaseId!==row.releaseId ||
       w.editions.retained.get(previous)?.status!=='upstream_only' :

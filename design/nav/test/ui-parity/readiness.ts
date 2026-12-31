@@ -1,4 +1,4 @@
-import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails,studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
@@ -887,6 +887,24 @@ export function accepted(edge: Edge) {
             ])) return false;
     }
   }
+  if (edge.action.composeDeployment) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,fieldSourceViews) ||
+        edge.action.destination!==fieldSourceViews[0] || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8','field-notes-staging:381f7ac']) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for(const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('commit' in side) || side.commit!=='381f7ac' || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.requests,[200,200]) || !isDeepStrictEqual(side.methods,['GET','GET']) ||
+          edge.contracts[lane].some(op=>!op.startsWith('GET ')) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(op=>/^GET (listEnvironmentDeployments|getDeployment) /.test(op)),
+            ['GET listEnvironmentDeployments 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
+    }
+  }
   if (edge.action.receiptEvent) {
     const result=edge.result;
     const audit=result?.destinationAudit;
@@ -897,6 +915,8 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];
+      if (edge.action.receiptEvent==='applied' && (!edge.contracts[side].includes('GET getDeployment 200  ') ||
+          !edge.contracts[side].includes('GET getReceipt 200  '))) return false;
       if (trip.path!==catalog.screens[edge.action.destination]?.url || trip.requests?.join()!=='200,200' ||
           !('methods' in trip) || trip.methods?.join()!=='GET,GET' || edge.contracts[side].some(line=>!line.startsWith('GET ')))
         return false;
@@ -979,6 +999,8 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];
+      if (edge.action.receiptEvent==='applied' && (!edge.contracts[side].includes('GET getDeployment 200  ') ||
+          !edge.contracts[side].includes('GET getReceipt 200  '))) return false;
       if (trip.path!==catalog.screens[edge.action.destination]?.url || trip.requests?.join()!=='200,200' ||
           !('methods' in trip) || trip.methods?.join()!=='GET,GET' || edge.contracts[side].some(line=>!line.startsWith('GET ')))
         return false;
@@ -992,6 +1014,8 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];
+      if (edge.action.receiptEvent==='applied' && (!edge.contracts[side].includes('GET getDeployment 200  ') ||
+          !edge.contracts[side].includes('GET getReceipt 200  '))) return false;
       if (trip.path!==catalog.screens[edge.action.destination]?.url || trip.requests?.join()!=='200,200' ||
           !('methods' in trip) || trip.methods?.join()!=='GET,GET' || edge.contracts[side].some(line=>!line.startsWith('GET ')))
         return false;

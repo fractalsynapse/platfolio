@@ -1,4 +1,4 @@
-import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -827,18 +827,46 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const {copyReceipt}=await import('./registry-transfer.ts');
     return {...await copyReceipt(page,prefix,action.receiptCopy,world)};
   }
+  if (action.composeDeployment) {
+    const path=catalog.screens[action.destination]!.url!;
+    const base=new URL(page.url()).origin+prefix;
+    const entry=world?.deployments.entries.find(d=>d.id==='field-notes-staging');
+    if (world?.scenario!=='field-source' || entry?.scope.teamId!=='product-engineering' ||
+        entry.scope.appId!=='product-engineering-field-notes' || entry.scope.environment!=='staging' ||
+        entry.state!=='succeeded' || entry.applied?.sourceCommit!=='381f7ac' ||
+        entry.applied.images?.[0]?.digest!=='sha256:'+'d'.repeat(64)) throw Error('Wrong applied Compose record');
+    const requests:number[]=[];
+    const methods:string[]=[];
+    for (const [label,target] of [['Deployment history',path.slice(0,path.lastIndexOf('/'))],['View deployment',path]] as const) {
+      const link=page.getByRole('link',{name:label,exact:true});
+      // Product links are root-relative. The design adapter scopes the navigation to its session.
+      if (await link.count()!==1 || await link.getAttribute('href')!==target)
+        throw Error('Missing unique Compose link '+label+' '+JSON.stringify(await link.evaluateAll(links=>links.map(a=>a.getAttribute('href')))));
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+      if (response?.status()!==200 || response.request().redirectedFrom() || page.url()!==base+target)
+        throw Error('Wrong Compose destination '+label);
+      requests.push(response.status());
+      methods.push(response.request().method());
+    }
+    return {status:'ambiguous destination',path,requests,methods,commit:entry.applied.sourceCommit};
+  }
   if (action.receiptEvent) {
     const {label,path,repository}=receiptEvents[action.receiptEvent];
     const base=new URL(page.url()).origin+prefix;
     const start=catalog.screens[buyerSource(action.receiptEvent)]!.url;
+    const applied=action.receiptEvent==='applied';
+    if (applied && !world?.editions.receipts.some(r=>r.id==='field-021' && r.orderId==='PF-1048' &&
+        r.pin.releaseId==='0.2.1' && r.teamId==='product-engineering')) throw Error('Missing Field Notes purchase');
     if (page.url()!==base+start) throw Error('Unexpected buyer entry');
     const message=await page.goto(base+'/fixtures/receipt-event?event='+action.receiptEvent,{timeout:5000});
     const link=page.getByRole('link',{name:label,exact:true});
+    if (applied && !await page.getByText(world!.editions.receipts.find(r=>r.id==='field-021')!.pin.images![0]!.digest,{exact:true}).isVisible())
+      throw Error('Missing verified Field Notes image');
     if (message?.status()!==200 || message.request().redirectedFrom() ||
         !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
         !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-        !await page.getByText(action.receiptEvent==='issued'?'Field Notes 0.2.1 · registry.example/field-021':'Field Notes 0.2.3 · '+repository+'/field-023',{exact:true}).isVisible() ||
-        !await page.getByText(action.receiptEvent==='issued'?'PF-1048 · Purchase synchronized. Registry copy pending.':'PF-1048 · Field Notes 0.2.1 remains available offline.',{exact:true}).isVisible() ||
+        !await page.getByText(applied || action.receiptEvent==='issued'?'Field Notes 0.2.1 · registry.example/field-021':'Field Notes 0.2.3 · '+repository+'/field-023',{exact:true}).isVisible() ||
+        !await page.getByText(applied?'PF-1048 · Staging verified':action.receiptEvent==='issued'?'PF-1048 · Purchase synchronized. Registry copy pending.':'PF-1048 · Field Notes 0.2.1 remains available offline.',{exact:true}).isVisible() ||
         await link.count()!==1 || await link.evaluate(el=>(el as HTMLAnchorElement).href)!==base+path)
       throw Error('Invalid buyer notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
@@ -3885,7 +3913,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4430,7 +4458,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4578,6 +4606,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             row.name==='production' && row.state==='unconfigured' && !row.applied))
         throw Error('Missing starter environment creation or exact editor history');
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.composeDeployment) {
+      if (catalog.screens[source!]?.scenario!=='field-source' || id!==fieldSourceViews[0] ||
+          !isDeepStrictEqual(destinationAudit.matches,fieldSourceViews) || !('commit' in left) || !('commit' in right) ||
+          left.commit!=='381f7ac' || right.commit!==left.commit) throw Error('Unverified Compose history '+destinationAudit.matches);
+      visited.push(source!,'field-notes-staging:381f7ac');
       left.status=right.status='reached';
       reached=true;
     } else if (action.settingNotice==='hosting-staging' || action.settingNotice==='hosting-prepared') {

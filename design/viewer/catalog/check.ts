@@ -1820,6 +1820,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.url,receiptPath(action.receiptCopy));
       assert.equal(screens[action.destination]?.scenario,to);
     }
+    if (action.composeDeployment!==undefined) {
+      assert.equal(id,'dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8');
+      assert.equal(action.composeDeployment,true);
+      assert.equal(action.kind,'open');
+      assert.equal(screens[action.destination]?.scenario,'app-deployed');
+      assert.deepEqual(action.control,{role:'link',name:'Deployment history',region:'content'});
+    }
     if (action.receiptEvent!==undefined) {
       const {label,path,scenario}=receiptEvents[action.receiptEvent];
       assert.equal(id,buyerSource(action.receiptEvent));
