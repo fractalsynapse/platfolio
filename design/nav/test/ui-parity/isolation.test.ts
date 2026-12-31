@@ -357,3 +357,21 @@ test('the managed Railway repair needs the real confirmation and save after ente
   journey.results[6]!.counts.controls = 1;
   assert.equal(assess(target, row).verdict, 'journey-drift');
 });
+
+test('external reporter grants require the exact approved origin, nonce, issuer and bearer once',async()=>{
+  const {ReporterGrant,reporterOrigin}=await import('../../../fixtures/operations/external-feedback.ts');
+  const grant=new ReporterGrant();
+  const frameNonce=crypto.randomUUID();
+  const origin=reporterOrigin;
+  assert.equal(grant.issue({origin:'https://unknown.example',frameNonce}),undefined);
+  const result=grant.issue({origin,frameNonce});
+  assert.ok(result);
+  assert.equal(grant.issue({origin,frameNonce}),undefined);
+  const request={origin,frameNonce,issuer:'hub',handoff:result.code};
+  const auth='Bearer '+result.code;
+  for (const invalid of [{origin:'https://unknown.example'},{issuer:'private'},{handoff:'invalid'},{frameNonce:crypto.randomUUID()}])
+    assert.equal(grant.redeem({...request,...invalid},auth),undefined);
+  assert.equal(grant.redeem(request,null),undefined);
+  assert.equal(grant.redeem(request,auth)?.sessionCredential.length,43);
+  assert.equal(grant.redeem(request,auth),undefined);
+});

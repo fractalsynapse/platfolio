@@ -206,6 +206,16 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.reporterConsent) {
+    const result=edge.result;
+    const grant=edge.action.reporterConsent==='grant';
+    if (!result?.passed || result.differences!==0 || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,['embed-support-starter-web-submit-team-credits-draft-9bb12fc2','feedback-connect-preview',
+          ...(grant?['hub-grant','empty-form']:[])]) || !isDeepStrictEqual(result.web,result.design) ||
+        result.web.path!==catalog.screens[edge.action.destination]?.url || !('methods' in result.web) ||
+        !('requests' in result.web) || !isDeepStrictEqual(result.web.requests,grant?[200,200,200]:[200]) ||
+        !isDeepStrictEqual(result.web.methods,grant?['GET','POST','POST']:['GET'])) return false;
+  }
   if (edge.action.approvedOrigin) {
     const result=edge.result;
     if (!result || !('visited' in result) || !isDeepStrictEqual(result.visited,[

@@ -13,7 +13,8 @@ import { entryOutcome } from '../../../fixtures/entities/outcome.ts';
 // A lane has one outstanding case and its own loopback transport. Different credentials,
 // identities or teams must never share a mutable API server across parallel comparisons.
 export const handle = '4'.repeat(43);
-export async function lane() {
+import {ReporterGrant,reporterOrigin} from '../../../fixtures/operations/external-feedback.ts';
+export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:string}) {
   let simulated = false;
   let interaction = false;
   let providerChoice=false;
@@ -154,15 +155,27 @@ export async function lane() {
         }
         return json(command.action === 'active' ? { access: 'fixture' } : command.action === 'touch');
       }
+      if (external && request.method==='POST' && (request.url==='/api/v1/support/handoffs' ||
+          request.url==='/api/v2/support/projects/platfolio/session')) {
+        let body='';
+        for await (const chunk of request) body+=chunk;
+        const input=JSON.parse(body);
+        const auth=request.headers.authorization;
+        const result=external.hub && request.url.endsWith('/session') ?
+          external.grant.redeem(input,auth??null):
+          !external.hub && request.url.endsWith('/handoffs') && auth==='Bearer fixture' && row.state.scenario==='connect-feedback' ?
+            external.grant.issue(input):undefined;
+        return result?json(result):json(null,403);
+      }
       if (request.url === '/api/v1/support/project') {
         const connect = row.state.scenario === 'connect-feedback';
         return json({
           id: 'platfolio',
           title: 'Platfolio',
           role: connect ? 'hub' : 'private',
-          allowedOrigins: [connect ? 'https://studio.example' : origin],
-          hubOrigin: row.state.fundingOrigin,
-          intakeOrigin: origin,
+          allowedOrigins: [external?.grant.origin??(connect?reporterOrigin:origin)],
+          hubOrigin: external?.hub??row.state.fundingOrigin,
+          intakeOrigin: external?.intake??origin,
         });
       }
       if (support && request.url?.startsWith('/api/v2/support/projects/platfolio/')) {

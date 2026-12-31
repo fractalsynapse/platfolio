@@ -1,6 +1,14 @@
 import type {Screen} from './index.ts';
 type Action=NonNullable<Screen['actions']>[number];
 export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>([
+  ['feedback-connect-preview/Connect feedback',{
+    previous:{label:'Continue to feedback',kind:'open',destination:'embed-support-platfolio-submit-e8edb3d0'},
+    destination:'embed-support-starter-web-submit-team-credits-draft-9bb12fc2',
+  }],
+  ['embed-support-starter-web-submit-team-credits-draft-9bb12fc2/Connect to Platfolio',{
+    previous:{label:'Send feedback',kind:'open',destination:'embed-support-platfolio-submit-e8edb3d0',control:{role:'link',name:'Domains'}},
+    destination:'feedback-connect-preview',
+  }],
   ['embed-support-platfolio-submit-team-credits-draft-origin-blocked-39a4ae58/Open Studio Workbench Domains',{
     previous:{label:'Reconnect feedback',kind:'recovery',destination:'feedback-connect-preview'},
     destination:'embed-support-platfolio-submit-team-credits-draft-a9159a18',

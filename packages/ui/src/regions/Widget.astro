@@ -42,6 +42,7 @@ const external = origin !== project.hubOrigin && origin !== project.intakeOrigin
 </script>
 <style>
   main { padding: 1rem; }
+  [data-feedback-sign-in][hidden] { display: none; }
   nav:not([hidden]) { display: flex; gap: .5rem; margin-bottom: 1rem; }
   form:not([hidden]) { display: grid; gap: .75rem; }
   .recipient { color: var(--muted); margin-bottom: 1rem; }

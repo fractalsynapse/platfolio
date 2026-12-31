@@ -1,8 +1,10 @@
+import {current} from '../../../fixtures/runtime/session.ts';
 import { timestamp, type World } from '../../../fixtures/entities/world.ts';
 import type { Model } from './contracts.ts';
 
 const missing = () => new Response('Unavailable in this review session', {status:404});
 export async function feedback(request: Request, state: World) {
+  if (state.scenario==='connect-feedback') return externalSession(request);
   const path = new URL(request.url);
   if (path.pathname === '/feedback-handoff') return Response.json({ code: 'x'.repeat(43) });
   if (path.searchParams.has('upload')) {
@@ -62,4 +64,11 @@ export async function feedback(request: Request, state: World) {
     }
     default: return new Response('Unsupported feedback action', {status:501});
   }
+}
+
+async function externalSession(request:Request) {
+  const input=await request.json();
+  const auth=request.headers.get('authorization');
+  const result=input.action==='session' && current().reporterGrant?.redeem({...input,handoff:auth?.slice(7)},auth);
+  return result?Response.json(result):new Response(null,{status:403});
 }

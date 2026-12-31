@@ -1282,6 +1282,11 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (action.reporterConsent) {
+        const {externalReporter}=await import('./external-reporter.ts');
+        record.transition=await externalReporter(live,preview,design,action.reporterConsent==='grant');
+        return record;
+      }
       if (approved && approvedDesign && denied) {
         const base='/preview/'+approved.run.id+'/'+projectEntry;
         const response=await fetch(approvedDesign.origin+base+'/fixtures/dock',{

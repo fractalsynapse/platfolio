@@ -354,15 +354,23 @@ export function productClient() {
   return createProductClient({ baseUrl: 'https://design.invalid/api/v2', fetch: request => dispatch(state, request) });
 }
 export function productApiOrigin(): never { throw new Error('Network access is unavailable in the design site'); }
-export async function feedbackProject() {
+import {ReporterGrant,reporterOrigin} from './external-feedback.ts';
+export async function feedbackProject(request?:Request) {
   const { installation,scenario } = current().state;
-  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:['https://studio.example'],
+  const address=current().reporterGrant?.origin??reporterOrigin;
+  if (scenario==='connect-feedback' && request && new URL(request.url).pathname.includes('/embed/support/platfolio/'))
+    return {id:'platfolio',title:'Platfolio',role:'private',allowedOrigins:[address],
+      hubOrigin:installation.origin,intakeOrigin:installation.origin};
+  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:[address],
     hubOrigin:installation.origin,intakeOrigin:installation.origin};
   return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
     hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: current().dock==='feedback' ? [] : [{id:'chat',label:'Chat',src:'/chat'}] };
 }
 
-export async function retainedFeedback(_request:Request, path:string) {
+export async function retainedFeedback(_request:Request, path:string,init?:RequestInit) {
   if (current().state.scenario!=='connect-feedback' || path!=='handoffs') return new Response(null,{status:404});
-  return Response.json({code:'example'.padEnd(43,'_')});
+  if (init?.method!=='POST' || typeof init.body!=='string') return new Response(null,{status:400});
+  const grant=current().reporterGrant??=new ReporterGrant();
+  const result=grant.issue(JSON.parse(init.body));
+  return result?Response.json(result):new Response(null,{status:403});
 }

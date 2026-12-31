@@ -10,7 +10,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { world, type World, type InitialInbox } from '../entities/world.ts';
 import type { Scenario } from '../scenarios/index.ts';
 
-interface Run extends IdentityMailbox { funding?: World; operator?: World; dock?: 'feedback'; id: string; screen: string; state: World; destination?: World; accessed: number }
+interface Run extends IdentityMailbox { reporterGrant?:import('../operations/external-feedback.ts').ReporterGrant; funding?: World; operator?: World; dock?: 'feedback'; id: string; screen: string; state: World; destination?: World; accessed: number }
 const registry = globalThis as typeof globalThis & { designRuns?: Map<string, Run>; designScope?: AsyncLocalStorage<Run> };
 const runs = registry.designRuns ??= new Map();
 export const context = registry.designScope ??= new AsyncLocalStorage<Run>();

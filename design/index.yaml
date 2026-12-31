@@ -6648,9 +6648,11 @@ screens:
     evidence:
       - "The feedback project, installation and return destination are visible before the reviewer continues."
     actions:
-      - label: "Continue to feedback"
-        destination: embed-support-platfolio-submit-e8edb3d0
+      - label: "Connect feedback"
+        previousDestination: embed-support-platfolio-submit-e8edb3d0
+        destination: embed-support-starter-web-submit-team-credits-draft-9bb12fc2
         kind: open
+        reporterConsent: grant
     references: {}
   server-spoke-owner-setup-preview:
     page: server-spoke-owner-setup
@@ -28381,10 +28383,11 @@ screens:
     evidence:
       - "The external reporter keeps its own message separate from operator access."
     actions:
-      - label: "Send feedback"
-        destination: embed-support-platfolio-submit-e8edb3d0
+      - label: "Connect to Platfolio"
+        previousDestination: embed-support-platfolio-submit-e8edb3d0
+        destination: feedback-connect-preview
         kind: open
-        control: {"role":"link","name":"Domains"}
+        reporterConsent: request
     references:
       compact-dark: embed/support/starter-web/submit/team-credits-draft/compact-dark.webp
       compact-light: embed/support/starter-web/submit/team-credits-draft/compact-light.webp

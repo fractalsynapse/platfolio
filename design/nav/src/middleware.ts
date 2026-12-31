@@ -1,3 +1,4 @@
+import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
 import {accessNotification} from '../../fixtures/runtime/access-notification.ts';
 import {savedMarketplace} from '../../fixtures/runtime/saved-marketplace.ts';
 import {observeZone} from '../../fixtures/operations/dns-choice.ts';
@@ -75,6 +76,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if ((path==='/fixtures/address-mail' || path==='/fixtures/address-mail/confirm') && ctx.request.method==='GET' && !query) {
     if (run.operator!==run.state || !screen.actions?.some(a=>a.addressMail)) return new Response(null,{status:409});
     return addressMail(run.state,path,base);
+  }
+  if (path==='/fixtures/reporter-origin' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || run.state.scenario!=='connect-feedback' || run.reporterGrant)
+      return new Response(null,{status:403});
+    const site=await ctx.request.text();
+    if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(site) || !URL.canParse(site) || site===origin)
+      return new Response(null,{status:400});
+    run.reporterGrant=new ReporterGrant(site);
+    return new Response(null,{status:204});
   }
   if (path==='/fixtures/access-approved' && ctx.request.method==='GET' && !query) {
     if (!screen.actions?.some(a=>a.accessStep==='notify') || run.operator!==run.state || run.destination)
@@ -257,7 +267,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const url = new URL(origin);
   url.pathname = path;
   url.search = query;
-  if (path==='/feedback-connect' && w.scenario==='connect-feedback' && ctx.request.method==='GET') {
+  if (path==='/feedback-connect' && w.scenario==='connect-feedback' && !query && ctx.request.method==='GET') {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
