@@ -916,10 +916,12 @@ export function accepted(edge: Edge) {
         catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
-    const studioDraft=event==='hosting-staging';
-    if (studioDraft && (edge.action.settingNotice!==event || id!==studioDraftViews[0] ||
+    const prepared=event==='hosting-prepared';
+    const studioDraft=prepared || event==='hosting-staging';
+    if (studioDraft && (edge.action.settingNotice!==event || id!==studioDraftViews[prepared?1:0] ||
         result.web.decision.scope!=='Product Engineering · staging' ||
-        !/^product-engineering-studio-web\/staging · sha256:[a-f0-9]{64}$/.test(result.web.decision.reference))) return false;
+        !(prepared?/^product-engineering-studio-web\/staging · CI · sha256:[a-f0-9]{64}$/:
+          /^product-engineering-studio-web\/staging · sha256:[a-f0-9]{64}$/).test(result.web.decision.reference))) return false;
     if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;

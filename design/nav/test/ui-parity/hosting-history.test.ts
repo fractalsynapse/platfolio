@@ -42,3 +42,17 @@ test('Studio Web draft evidence requires the matching starter pin and verified r
   w.access.byTeam.get('product-engineering')!.find(c=>c.id==='github')!.status='expired';
   assert.equal(receipt(),undefined);
 });
+
+test('organization build readiness requires the approval digest and verified setup workflow',()=>{
+  const w=world('job-starter-organization-created','http://127.0.0.1:4328');
+  const approval=w.change!.approval!;
+  const digest=approval.digest;
+  approval.digest='sha256:'+'0'.repeat(64);
+  assert.ok(!observeSetting(w,'hosting-prepared'));
+  approval.digest=digest;
+  assert.ok(observeSetting(w,'hosting-prepared'));
+  assert.ok(settingReceipt(w,'hosting-prepared'));
+  const workflow=w.change!.operation!.evidence.find(e=>e.reference?.includes('reviewed build workflow'))!;
+  workflow.result='failed';
+  assert.equal(settingReceipt(w,'hosting-prepared'),undefined);
+});

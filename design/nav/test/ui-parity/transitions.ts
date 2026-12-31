@@ -4580,13 +4580,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
       left.status=right.status='reached';
       reached=true;
-    } else if (action.settingNotice==='hosting-staging') {
-      if (catalog.screens[source!]?.scenario!=='app-choose' || id!==studioDraftViews[0] ||
-          !isDeepStrictEqual(visited,[source,'decision:hosting-staging']) ||
+    } else if (action.settingNotice==='hosting-staging' || action.settingNotice==='hosting-prepared') {
+      const prepared=action.settingNotice==='hosting-prepared';
+      if (catalog.screens[source!]?.scenario!==(prepared?'job-starter-organization-created':'app-choose') ||
+          id!==studioDraftViews[prepared?1:0] || !isDeepStrictEqual(visited,[source,'decision:'+action.settingNotice]) ||
           !isDeepStrictEqual(destinationAudit.matches,studioDraftViews) ||
           !('decision' in left) || !('decision' in right) || !isDeepStrictEqual(left.decision,right.decision) ||
           left.decision.scope!=='Product Engineering · staging' ||
-          !left.decision.reference.startsWith('product-engineering-studio-web/staging · sha256:'))
+          !left.decision.reference.startsWith('product-engineering-studio-web/staging · '+(prepared?'CI · ':'')+'sha256:'))
         throw Error('Unproven Studio Web staging definition '+JSON.stringify([visited,destinationAudit.matches,left]));
       left.status=right.status='reached';
       reached=true;

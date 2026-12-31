@@ -1280,6 +1280,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - apps
       - invitations
       - marketplace-listing
       - marketplace-release
@@ -1317,6 +1318,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -1694,6 +1696,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
+      - starter-organization-review
+      - starter-organization-created
       - dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
       - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
@@ -22258,6 +22262,11 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Inspect plan · Studio Web · Organization repository · review
+        destination: starter-organization-review
+        kind: open
+        decisionNotice: review-starter-organization-review
+        control: {role: link, name: Inspect plan · Studio Web · Organization repository · review}
       - label: Inspect the Studio Web staging definition from Starter Web
         destination: dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301
         kind: open
@@ -31958,6 +31967,11 @@ screens:
       - "Studio Web · Organization repository · prepare starter"
       - "The organization owns the new repository and its initial commit."
     actions:
+      - label: Inspect the verified organization build workflow
+        destination: dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
+        kind: open
+        settingNotice: hosting-prepared
+        control: {role: link, name: Inspect the verified organization build workflow}
       - label: "View plan"
         destination: starter-organization-review
         kind: open

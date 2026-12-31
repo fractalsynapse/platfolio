@@ -10,6 +10,7 @@ export const studioDraftViews=[
   'dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1',
 ] as const;
 export const settingNotices={
+  'hosting-prepared':['Inspect the verified organization build workflow','studio-web','staging','','app-prepared'],
   'hosting-staging':['Inspect the Studio Web staging definition from Starter Web','studio-web','staging','','app-staging'],
   'hosting-built':['Inspect the retained 88db17a build for Studio Web','studio-web','staging','build-88db17a','source-built'],
   'hosting-running':['Inspect the first healthy Studio Web deployment','studio-web','staging','ee34d84a-5a6e-45aa-bf16-a14e5f587727','source-running'],
@@ -30,9 +31,9 @@ export type SettingNotice=keyof typeof settingNotices;
 export function settingDetails(key:SettingNotice) {
   const [label,slug,environment,query,scenario]=settingNotices[key];
   const appId=team+'-'+slug;
-  const inspection=key==='hosting-staging' || key==='hosting-inspection' || key==='hosting-document';
+  const inspection=key==='hosting-prepared' || key==='hosting-staging' || key==='hosting-inspection' || key==='hosting-document';
   const history=key==='hosting-built' || key==='hosting-running';
-  return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
+  return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-prepared'?'job-starter-organization-created':key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
     path:history?base+slug+'/environments/'+environment+'/deployments/'+query:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query} as const;
 }
 
@@ -45,6 +46,19 @@ function observedApp(w:World,key:SettingNotice) {
   const env=w.deployments.environments.get(appId)?.find(e=>e.name===environment);
   if (!app || !env || (slug==='shared-identity' ? app.kind!=='shared_service' || app.state!=='ready' :
       app.state!=='running' || (key!=='hosting-running' && !env.applied) || (slug==='field-notes' && env.applied?.releaseId!=='0.2.2'))) return;
+  if (key==='hosting-prepared') {
+    const {plan,approval,operation}=w.change??{};
+    if (plan?.id!=='starter-organization-review' || plan.scope.teamId!==team || plan.scope.appId!==app.id ||
+        plan.scope.environment!==environment || plan.scope.installationId!==w.installation.id ||
+        plan.action!=='prepare_starter' || approval?.planId!==plan.id || approval.digest!==plan.digest ||
+        operation?.planId!==plan.id || operation.state!=='succeeded' ||
+        !operation.evidence.some(e=>e.source==='provider' && e.result==='verified' &&
+          e.reference==='Create the private repository in the selected GitHub organization.') ||
+        !operation.evidence.some(e=>e.source==='platfolio' && e.result==='verified' &&
+          e.reference==='Pin Starter Web and add the reviewed build workflow.') ||
+        !operation.evidence.some(e=>e.source==='application' && e.result==='verified' &&
+          e.reference==='The organization owns the new repository and its initial commit.')) return;
+  }
   return {app,env};
 }
 
@@ -79,7 +93,7 @@ export function observeSetting(w:World,key:SettingNotice) {
     const mode=key==='hosting-document'?'inspect-file':'inspect';
     const data=appConfiguration(mode,item.app,environment);
     if (data.reference.digest!==data.definition.definitionDigest || data.definition.issues.length) return false;
-    if (key==='hosting-staging') {
+    if (key==='hosting-staging' || key==='hosting-prepared') {
       if (data.definition.sourceKind!=='starter') return false;
     } else if (key==='hosting-document') {
       w.appRecords.sources.set(item.app.id,{kind:'compose_document',filename:data.reference.filename,text:data.text});
@@ -144,7 +158,7 @@ export function settingReceipt(w:World,key:SettingNotice) {
       data.definition.definitionDigest!==data.hosting.mappings?.definitionDigest) return;
   const session=data.config.secrets.find(s=>s.name==='SESSION_KEY');
   const inspection=settingDetails(key).inspection;
-  if (inspection && (data.definition.sourceKind!==(key==='hosting-staging'?'starter':key==='hosting-document'?'compose_document':'compose') ||
+  if (inspection && (data.definition.sourceKind!==((key==='hosting-staging' || key==='hosting-prepared')?'starter':key==='hosting-document'?'compose_document':'compose') ||
       data.definition.definitionDigest!==data.reference.digest || (key==='hosting-document'?
         !!data.reference.repository || !!data.reference.tag : !data.reference.repository || data.reference.tag!=='v0.1.0'))) return;
   if (key==='hosting-staging') {
@@ -162,6 +176,13 @@ export function settingReceipt(w:World,key:SettingNotice) {
       (data.hosting.issues.length!==1 || data.hosting.issues[0]?.code!=='precondition_failed' ||
        !data.hosting.issues[0].message.includes(key==='hosting-blocked'?'cannot run':'Choose a database'))) return;
   const scope='Product Engineering · '+environment;
+  if (key==='hosting-prepared') {
+    const {plan,operation}=w.change!;
+    const reference=record+' · CI · '+data.definition.definitionDigest;
+    const summary='Organization repository verified · '+data.reference.tag+' · '+data.reference.commit;
+    const digest=createHash('sha256').update(JSON.stringify([key,plan.digest,operation?.evidence,data.definition])).digest('hex');
+    return {path,label,scope,subject:item.app.displayName,reference,summary,digest};
+  }
   const reference=record+' · '+data.definition.definitionDigest;
   const subject=item.app.displayName;
   const summary=inspection?data.reference.filename+' · '+(data.reference.tag??'Uploaded document'):data.hosting.issues[0]?.message??(slug==='workbench'?'SESSION_KEY · '+session!.status:'Hosting revision '+data.hosting.revision+' · '+item.app.state);
