@@ -1,3 +1,4 @@
+import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
@@ -867,6 +868,20 @@ export function accepted(edge: Edge) {
       if (r.path!=='/dashboard/teams/product-engineering/marketplace?view=platforms' ||
           !isDeepStrictEqual(r.requests,[200,200]) || !('methods' in r) || !isDeepStrictEqual(r.methods,['GET','GET']) ||
           edge.contracts[side].some(line=>!line.startsWith('GET '))) return false;
+    }
+  }
+  if (edge.action.publisherMail) {
+    const result=edge.result;
+    const kind=edge.action.publisherMail;
+    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':publisher:'+kind))) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane];
+      const start=trace.findIndex(op=>op==='GET listPublishingListings 200  limit');
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          side.path!==publisherPath || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
+          trace.indexOf('GET listIntegrationSubmissions 200  limit')<=start) return false;
     }
   }
   if (edge.action.backupMail) {

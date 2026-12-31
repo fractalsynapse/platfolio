@@ -25701,6 +25701,16 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - label: "Read the integration submission decisions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
+        publisherMail: decisions
+        control: {role: link, name: "Read the integration submission decisions"}
+      - label: "Open the new integration publisher account"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-empty-78babe69
+        kind: open
+        publisherMail: onboarding
+        control: {role: link, name: "Open the new integration publisher account"}
       - label: "Open listing"
         destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
         kind: open

@@ -1,3 +1,4 @@
+import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
@@ -945,6 +946,21 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         page.url()!==base+target) throw Error('Saved marketplace view lost team or query');
     return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
+  }
+  if (action.publisherMail) {
+    const before=new URL(page.url());
+    const link=page.getByRole('link',{name:action.control!.name,exact:true});
+    const kind=action.publisherMail;
+    if (world?.installation.role!=='hub' || before.pathname!==prefix+'/fixtures/publisher-mail/'+kind ||
+        !await page.getByText(kind==='onboarding'?'Ready for the first integration':'Changes requested · @northline/zone-tools@1.0.1',{exact:true}).isVisible())
+      throw Error('Wrong publisher notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==(prefix?before.origin+prefix:world.installation.origin)+publisherPath ||
+        !await page.getByRole('link',{name:'Submit integration',exact:true}).isVisible() ||
+        await page.locator('main a[href*="submission="]').count()!==(kind==='onboarding'?0:7))
+      throw Error('Wrong publisher inventory '+page.url());
+    return {status:'ambiguous destination',path:publisherPath,requests:[response.status()],methods:[response.request().method()]};
   }
   if (action.backupMail) {
     const before=new URL(page.url());

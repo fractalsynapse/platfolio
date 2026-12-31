@@ -1,3 +1,4 @@
+import {publisherMail,publisherPath} from '../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../fixtures/operations/owner-observation.ts';
@@ -1600,6 +1601,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'access-upstream');
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
+    }
+    if (action.publisherMail!==undefined) {
+      const {scenario,label}=publisherMail[action.publisherMail];
+      assert.equal(s.scenario,'edition-list');
+      assert.equal(screens[action.destination]?.scenario,scenario);
+      assert.equal(screens[action.destination]?.url,publisherPath);
+      assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});
     }
     if (action.packageDraft!==undefined) {
       assert.equal(s.scenario,'edition-package-submit');

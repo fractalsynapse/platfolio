@@ -1,3 +1,4 @@
+import {publisherMail,publisherMessage,publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {decisionMail,receiveActivity} from '../../../fixtures/operations/decision-notice.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
@@ -536,7 +537,7 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
-  const spokeLane=managedPin || action?.backupMail || action?.privateInvitation?await lane():undefined;
+  const spokeLane=managedPin || action?.publisherMail || action?.backupMail || action?.privateInvitation?await lane():undefined;
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
@@ -556,13 +557,15 @@ async function runCase(
       linkFunding(run.state,funding.run.state);
     }
     if (spokeLane) {
-      spoke=action?.backupMail
+      spoke=action?.publisherMail
+        ? await spokeLane.prepare(action.destination,publisherMail[action.publisherMail].scenario,publisherPath,'journey')
+        : action?.backupMail
         ? await spokeLane.prepare(action.destination,backupMail[action.backupMail].scenario,'/dashboard/administration/recovery','journey')
         : action?.privateInvitation
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!=='spoke' ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.publisherMail?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -663,6 +666,11 @@ async function runCase(
           if (action?.notification==='saved-platforms' && ctx===live && url.href===origin+'/fixtures/saved-platforms' &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=savedMarketplace(run.state,'');
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.publisherMail && spoke && ctx===live && url.href===origin+'/fixtures/publisher-mail/'+action.publisherMail &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=publisherMessage(run.state,spoke.run.state,action.publisherMail,spoke.origin);
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.backupMail && spoke && ctx===live && url.href===origin+'/fixtures/backup-mail/'+action.backupMail &&
@@ -1358,6 +1366,24 @@ async function runCase(
         };
         web=await open(web,'','web');
         nav=await open(nav,prefix,'design');
+      }
+      if (action.publisherMail && spoke) {
+        const kind=action.publisherMail;
+        if (run.state.installation.role!=='spoke' || !spoke.signedIn || !signedIn ||
+            spoke.run.state.installation.role!=='hub') throw Error('Missing publisher session');
+        for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
+          if (page.url()!==base+'/dashboard/teams/product-engineering/publishing' ||
+              await page.getByRole('link',{name:'Manage listing',exact:true}).count()!==4)
+            throw Error('Missing source publisher listings');
+          const mail=await page.goto(base+'/fixtures/publisher-mail/'+kind,{waitUntil:'load'});
+          const link=page.getByRole('link',{name:publisherMail[kind].label,exact:true});
+          if (mail?.status()!==200 || mail.request().redirectedFrom() ||
+              !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:'Fractal Synapse · Platfolio Hub',exact:true}).isVisible() ||
+              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+publisherPath)
+            throw Error('Invalid publisher message on '+side);
+          anonymousChecks.push(side+':publisher:'+kind);
+        }
       }
       if ((action.privateInvitation || action.backupMail) && spoke) {
         const kind=action.backupMail;
