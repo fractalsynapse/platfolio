@@ -103,3 +103,20 @@ export function matchActions<A,E extends {action:A}>(declared:A[],observed:E[]) 
   });
   return {rows,stale:unused.length};
 }
+
+// Only propose a common entry if the same source is already reachable inside
+// every workflow in the group. A proposed entry never supplies an edge.
+export function entryQueue(rows:{workflow:string;reachable:string[];roots:string[][]}[]) {
+  const byGroup=new Map<string,{targets:string[];workflows:string[];sources:string[]}>();
+  for (const {workflow,reachable,roots} of rows) for (const group of roots) {
+    const targets=[...group].sort();
+    const key=JSON.stringify(targets);
+    const item=byGroup.get(key)??{targets,workflows:[],sources:[...reachable]};
+    item.workflows.push(workflow);
+    const available=new Set(reachable);
+    item.sources=item.sources.filter(id=>available.has(id));
+    byGroup.set(key,item);
+  }
+  return [...byGroup.values()].sort((a,b)=>b.workflows.length-a.workflows.length ||
+    a.targets[0]!.localeCompare(b.targets[0]!));
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchActions, missingChanges, gaps, bridges, leads } from './gaps.ts';
+import { matchActions, missingChanges, gaps, bridges, entryQueue, leads } from './gaps.ts';
 
 test('identify required incoming transitions even for cycles with no isolated screens', () => {
   const edges:Record<string,string[]> = {
@@ -61,4 +61,16 @@ test('focused graph evidence is consumed once and cannot cover a changed action'
   assert.deepEqual(matchActions([b,a,a],[read,{action:old}]),{
     rows:[undefined,read,undefined],stale:1,
   });
+});
+
+test('group only identical missing cycles and intersect their proven workflow sources',()=>{
+  assert.deepEqual(entryQueue([
+    {workflow:'1',reachable:['hub','team'],roots:[['a','b'],['c']]},
+    {workflow:'2',reachable:['team','profile'],roots:[['b','a'],['c','d']]},
+    {workflow:'3',reachable:['anonymous'],roots:[['c']]},
+  ]),[
+    {targets:['a','b'],workflows:['1','2'],sources:['team']},
+    {targets:['c'],workflows:['1','3'],sources:[]},
+    {targets:['c','d'],workflows:['2'],sources:['team','profile']},
+  ]);
 });

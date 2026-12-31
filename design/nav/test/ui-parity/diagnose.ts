@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
+import { entryQueue, matchActions, missingChanges, leads, type Lead, bridges, gaps, pairedLinks } from './gaps.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 import type { Inventory } from './inventory.ts';
 import { accepted, diagnosis, type readiness } from './readiness.ts';
@@ -11,6 +11,7 @@ import { accepted, diagnosis, type readiness } from './readiness.ts';
 const { values } = parseArgs({
   options: {
     graphs: { type: 'boolean' },
+    queue: { type: 'string' },
     outcomes: { type:'boolean' },
     selected: { type: 'boolean' },
     paths: { type: 'boolean' },
@@ -29,6 +30,7 @@ const { values } = parseArgs({
     reason: { type: 'string' },
   },
 });
+if(values.queue && !values.graphs) throw Error('--queue requires --graphs');
 const focused=new Map<string,string>();
 for(const dir of values.focused??[]) {
   const selection=JSON.parse(readFileSync(join(dir,'selection.json'),'utf8'));
@@ -44,7 +46,8 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     values.graphs && values.actions ? JSON.parse(readFileSync(join(values.actions,'report.json'),'utf8')):undefined;
   if (values.graphs && !report?.viewer) throw Error('Missing original workflow report');
   const previous=report?.viewer;
-  const totals={workflows:0,improved:0,regained:0,addedUnreachable:0,lost:0,removed:0,disconnected:0,unreachable:0};
+  const pending:Parameters<typeof entryQueue>[0]=[];
+  const totals={workflows:0,memberships:0,unreachableMemberships:0,requiredGroups:0,improved:0,regained:0,addedUnreachable:0,lost:0,removed:0,disconnected:0,unreachable:0};
   if (previous) for (const id of Object.keys(previous.workflows))
     if (!catalog.workflows[id]) throw Error('Lost workflow '+id);
   const pairs=new Map<string,{web:Inventory;design:Inventory}>();
@@ -105,6 +108,10 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
       const {lost,addedUnreachable}=missingChanges(members,prior.unreachable,clicked.missing);
       totals.addedUnreachable+=addedUnreachable.length;
       totals.workflows++;
+      totals.memberships+=w.screens.length;
+      totals.unreachableMemberships+=clicked.missing.length;
+      totals.requiredGroups+=clicked.roots.length;
+      pending.push({workflow:id,roots:clicked.roots,reachable:w.screens.filter(key=>!clicked.missing.includes(key))});
       if (regained.length) totals.improved++;
       totals.regained+=regained.length;
       totals.lost+=lost.length;
@@ -150,7 +157,13 @@ if (values.graphs || values.paths || values.branches || values.bridges) {
     console.error('Action diagnostics across catalog (mixed captures, not a fresh gate) · '+JSON.stringify(coverage));
     if(coverage.stale || coverage.uncaptured) process.exitCode=1;
   }
-  if (previous) console.error('Workflow diagnostics · '+JSON.stringify(totals));
+  if (previous) {
+    const queue=entryQueue(pending);
+    if (values.queue) writeFileSync(values.queue,JSON.stringify(queue,null,2)+'\n',{flag:'wx'});
+    console.error('Workflow diagnostics · '+JSON.stringify({...totals,distinctGroups:queue.length,
+      groupsWithoutCommonSource:queue.filter(item=>!item.sources.length).length}));
+    if (coverage.failed || totals.unreachable || totals.disconnected) process.exitCode=1;
+  }
   process.exitCode??=0;
   // Flush large reports even when stdout is a pipe.
   await new Promise<void>(resolve=>process.stdout.write('',()=>resolve()));
