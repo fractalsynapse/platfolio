@@ -803,6 +803,18 @@ export function accepted(edge: Edge) {
             trace.filter(t=>t==='GET '+op+' 200  ').length!==(side==='web'?3:6))) return false;
     }
   }
+  if (edge.action.label==='Inspect the included registry through Connections') {
+    const result=edge.result;
+    if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+        !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-connections-bd106fe5'])) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          trace.some(op=>!op.startsWith('GET ')) || !trace.some(op=>op.startsWith('GET listRegistryKeys 200 '))) return false;
+    }
+  }
   if (edge.action.destination==='managed-app-hosting-repair') {
     const result=edge.result;
     if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||

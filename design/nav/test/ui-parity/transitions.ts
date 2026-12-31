@@ -2336,6 +2336,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Members cannot edit roles or manage invitations');
     return {status:'ambiguous destination',path,heading,requests,methods};
   }
+  if (action.label==='Inspect the included registry through Connections') {
+    if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
+        after.hash || !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())
+      throw Error('Wrong registry or missing active key');
+    return {status:'ambiguous destination',path,heading,requests,methods};
+  }
   if (action.destination==='managed-app-hosting-repair') {
     const field=page.locator('form[aria-label="Railway workspace token"] input[type=password]');
     if (methods.join()!=='GET' || requests.join()!=='200' || path!==catalog.screens[action.destination]?.url ||
@@ -3317,6 +3323,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (diffs.length) throw Error('Team editor mismatch '+JSON.stringify(diffs[0]));
     visited.push('dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8');
   }
+  const inspectingRegistry=action.label==='Inspect the included registry through Connections';
+  if (inspectingRegistry) {
+    const team='product-engineering';
+    const keys=world?.access.keys.get(team);
+    if (source!=='dashboard-teams-product-engineering-d91ac6c7' || world?.installation.id!=='studio' ||
+        world.session.installationId!=='studio' || world.access.registries.get(team)?.mode!=='included' ||
+        keys?.length!==1 || keys[0]?.id!=='build-key' || keys[0].repository!=='workbench/web' || keys[0].revokedAt)
+      throw Error('Expected Product Engineering registry and an active Workbench key');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const cells=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(t=>semanticHash(t)===cells[source+'/1440/light']?.semantics))
+      throw Error('Incorrect team entry');
+  }
   for (const step of action.via ?? []) {
     const key='screen' in step ? step.screen : step.path;
     const target='screen' in step ? catalog.screens[step.screen]!.url! : step.path;
@@ -3444,6 +3463,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     }));
     const differences=compare(views[0]!,views[1]!);
     if (differences.length) throw Error('Intermediate UI mismatch on '+key+': '+JSON.stringify(differences[0]));
+    if (inspectingRegistry) {
+      const cells=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+      const samples=await lightSamples(web,nav,prefix,[views[0]!,views[1]!]);
+      if (![key,'dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef'].every(k=>
+          samples.every(t=>semanticHash(t)===cells[k+'/1440/light']?.semantics))) throw Error('Incorrect connections inventory');
+    }
     visited.push(key);
   }
   if (action.deploymentFilters) {

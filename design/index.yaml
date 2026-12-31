@@ -15392,6 +15392,11 @@ screens:
     evidence:
       - "The provider endpoint and exact digest are verified together."
     actions:
+      - label: Container registry
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
+        exactLink: true
+        control: {role: link, name: Container registry}
       - label: "Connections"
         destination: dashboard-teams-product-engineering-connections-bd106fe5
         kind: open
@@ -15455,6 +15460,11 @@ screens:
     evidence:
       - "The included registry lists scoped keys."
     actions:
+      - label: Connect an existing registry
+        destination: dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
+        kind: open
+        exactLink: true
+        control: {role: link, name: Connect an existing registry}
       - label: "Review rotation"
         destination: dashboard-teams-fractalsynapse-connections-registry-rotate-key-98ed15fc
         kind: open
@@ -15494,6 +15504,11 @@ screens:
     evidence:
       - "Revocation names the exact repository and key."
     actions:
+      - label: Cancel
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
+        exactLink: true
+        control: {role: link, name: Cancel}
       - label: "Revoke key"
         destination: dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486
         kind: submit
@@ -15513,6 +15528,11 @@ screens:
     evidence:
       - "The replacement inherits the original scope."
     actions:
+      - label: Cancel
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
+        exactLink: true
+        control: {role: link, name: Cancel}
       - label: "Create replacement"
         destination: dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0
         kind: submit
@@ -23871,6 +23891,12 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: Inspect the included registry through Connections
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
+        control: {role: link, name: Open registry}
+        via:
+          - {link: Connections, region: sidebar, screen: dashboard-teams-product-engineering-connections-bd106fe5}
       - label: Open Product Engineering settings
         destination: dashboard-teams-product-engineering-settings-e1139e68
         kind: open

@@ -898,6 +898,12 @@ for (const [id,s] of Object.entries(screens)) {
         ...(services?[{link:'Configure deployment',screen:'managed-app-install',region:'content'}]:[])
       ]);
       assert.deepEqual(action.control,{role:'link',...(!provision && {region:'content'}),name:identity?'Set up Shared Identity':services?'Workspace services':'Configure deployment'});
+    } else if (action.label==='Inspect the included registry through Connections') {
+      assert.equal(id,'dashboard-teams-product-engineering-d91ac6c7');
+      assert.equal(action.destination,'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,{role:'link',name:'Open registry'});
+      assert.deepEqual(action.via,[{link:'Connections',region:'sidebar',screen:'dashboard-teams-product-engineering-connections-bd106fe5'}]);
     } else if (action.label==='Repair Railway connection' && s.scenario==='managed') {
       assert.equal(id,'managed-app-hosting-blocked');
       assert.equal(action.destination,'managed-app-hosting-repair');
