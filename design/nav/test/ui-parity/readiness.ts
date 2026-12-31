@@ -1089,10 +1089,13 @@ export function accepted(edge: Edge) {
       const side=result[lane];
       const trace=edge.contracts[lane];
       const connections=kind==='connections';
-      const start=trace.indexOf(connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
+      const start=trace.indexOf(kind==='directory'?'GET discoverServices 200  teamId':connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==hubPath(kind) || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
-          (kind==='pricing' ? ['getSeller','listSellerSettlements','listSellerOffers'].some(op=>
+          (kind==='directory' ? !isDeepStrictEqual(trace.slice(start).filter(op=>!op.startsWith('GET get')),
+            ['GET discoverServices 200  teamId','GET listPlatforms 200  ']) ||
+            trace.lastIndexOf('GET getSession 200  ')>start || trace.at(-1)!=='GET listPlatforms 200  ' :
+          kind==='pricing' ? ['getSeller','listSellerSettlements','listSellerOffers'].some(op=>
             trace.indexOf('GET '+op+' 200  ')<=start || trace.filter(line=>line==='GET '+op+' 200  ').length!==1) :
           connections ? trace.filter(op=>op==='GET listConnections 200  limit').length!==2 ||
             trace.indexOf('GET getRegistry 200  ')<=start ||

@@ -1,6 +1,7 @@
 import type {World} from '../entities/world.ts';
 
 export const publisherMail={
+  directory:{scenario:'public',label:'Compare public platforms outside private service discovery'},
   pricing:{scenario:'commerce-seller-active-offer',label:'Inspect the Field Notes seller and first sale'},
   connections:{scenario:'access-hub',label:'Review connections in the linked Fractal Synapse hub'},
   onboarding:{scenario:'edition-package-empty',label:'Open the new integration publisher account'},
@@ -10,13 +11,14 @@ export type PublisherMail=keyof typeof publisherMail;
 export const publisherPath='/dashboard/teams/fractalsynapse/publishing?view=integrations';
 
 export function hubPath(kind:PublisherMail) {
+  if (kind==='directory') return '/marketplace';
   if (kind==='pricing') return '/dashboard/teams/fractalsynapse/seller';
   return kind==='connections'?'/dashboard/teams/fractalsynapse/connections':publisherPath;
 }
 
 export function publisherMessage(studio:World,hub:World,kind:PublisherMail,base:string) {
   const reject=()=>new Response(null,{status:409});
-  if (!Object.hasOwn(publisherMail,kind) || studio.scenario!==(kind==='connections'?'access-spoke':'edition-list') ||
+  if (!Object.hasOwn(publisherMail,kind) || studio.scenario!==(kind==='directory'?'service-discover':kind==='connections'?'access-spoke':'edition-list') ||
       studio.installation.role!=='spoke' || studio.installation.id!=='studio' ||
       hub.installation.role!=='hub' || hub.installation.id!=='hub' ||
       !studio.spokes.some(site=>site.id==='fractal-studio' && site.state==='succeeded') ||
@@ -39,6 +41,19 @@ export function publisherMessage(studio:World,hub:World,kind:PublisherMail,base:
       <main><p>To adrian@studio.example</p><h1>Fractal Synapse · Platfolio Hub</h1>
       <p>Studio Sandbox · Railway account</p>
       <a href="${base+hubPath(kind)}">${publisherMail[kind].label}</a></main></html>`,
+      {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
+  }
+  if (kind==='directory') {
+    const identity=studio.services.catalog.find(c=>c.id==='identity');
+    if (!studio.installation.capabilities.includes('cross_spoke_services') ||
+        !studio.apps.some(app=>app.id==='product-engineering-workbench' && app.environments.includes('staging')) ||
+        identity?.provider?.handle!=='northline' || identity.version!=='1.0.0' || identity.audience!=='allowed_teams' ||
+        identity.publicationState!=='published' || hub.listings.some(l=>l.id==='identity') ||
+        !['workbench','starter-web','field-notes'].every(id=>hub.listings.some(l=>l.id===id && l.status==='published'))) return reject();
+    return new Response(`<!doctype html><html lang="en"><title>Service discovery</title>
+      <main><p>To adrian@studio.example</p><h1>Fractal Synapse · Platfolio Hub</h1>
+      <p>Workbench staging · Northline Identity 1.0.0 stays restricted to allowed teams.</p>
+      <a rel="noreferrer" href="${base+hubPath(kind)}">${publisherMail[kind].label}</a></main></html>`,
       {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
   }
   if (kind==='pricing') {

@@ -1672,7 +1672,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.publisherMail!==undefined) {
       const {scenario,label}=publisherMail[action.publisherMail];
-      assert.equal(s.scenario,action.publisherMail==='connections'?'access-spoke':'edition-list');
+      assert.equal(s.scenario,action.publisherMail==='directory'?'service-discover':action.publisherMail==='connections'?'access-spoke':'edition-list');
       assert.equal(screens[action.destination]?.scenario,scenario);
       assert.equal(screens[action.destination]?.url,hubPath(action.publisherMail));
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});

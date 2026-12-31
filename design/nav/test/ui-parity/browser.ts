@@ -607,7 +607,15 @@ async function runCase(
           await ctx.clock.install({ time: new Date(Date.parse(timestamp) - 60000) });
           await ctx.clock.pauseAt(new Date(timestamp));
         } else await ctx.clock.setFixedTime(new Date(timestamp));
-        if ((signedIn || action?.hubRelease || action?.integrationOwner) && ctx === live)
+        if (ctx===live && action?.publisherMail==='directory') {
+          // The two isolated gateways share a loopback host. Keep the private
+          // operator on dashboard requests, outside the public visitor path.
+          if (!signedIn || !spoke || spoke.signedIn) throw Error('Wrong directory identities');
+          await ctx.addCookies([{name:'platfolio-session',value:handle,domain:new URL(origin).hostname,path:'/dashboard'}]);
+          if (!(await ctx.cookies(origin+'/dashboard')).some(c=>c.name==='platfolio-session' && c.value===handle) ||
+              (await ctx.cookies(spoke.origin+'/marketplace')).some(c=>c.name==='platfolio-session'))
+            throw Error('Public directory inherited private access');
+        } else if ((signedIn || action?.hubRelease || action?.integrationOwner) && ctx === live)
           await ctx.addCookies([{ name: 'platfolio-session', value: handle, url: origin }]);
         ctx.on('requestfailed', (request) => {
           const reason = request.failure()?.errorText;
@@ -1408,10 +1416,15 @@ async function runCase(
       }
       if (action.publisherMail && spoke) {
         const kind=action.publisherMail;
-        if (run.state.installation.role!=='spoke' || !spoke.signedIn || !signedIn ||
+        if (run.state.installation.role!=='spoke' || spoke.signedIn!==(kind!=='directory') || !signedIn ||
             spoke.run.state.installation.role!=='hub') throw Error('Missing publisher session');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (kind==='connections') {
+          if (kind==='directory') {
+            if (page.url()!==base+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?discover=1' ||
+                await page.getByRole('link',{name:'Review access request',exact:true}).count()!==2 ||
+                !await page.getByRole('button',{name:'Find services',exact:true}).isVisible())
+              throw Error('Wrong service discovery scope');
+          } else if (kind==='connections') {
             if (page.url()!==base+'/dashboard/teams/product-engineering/connections' ||
                 !await page.getByRole('link',{name:'Open marketplace connection',exact:true}).isVisible())
               throw Error('Missing private marketplace connection');
@@ -1419,6 +1432,14 @@ async function runCase(
               await page.getByRole('link',{name:'Manage listing',exact:true}).count()!==4)
             throw Error('Missing source publisher listings');
           const mail=await page.goto(base+'/fixtures/publisher-mail/'+kind,{waitUntil:'load'});
+          if (kind==='directory' && side==='web') {
+            // Operator activity renews a host-wide cookie. Isolate the anonymous
+            // handoff after renewal, retaining the original dashboard session.
+            await live.clearCookies({name:'platfolio-session',path:'/'});
+            if (!(await live.cookies(origin+'/dashboard')).some(c=>c.name==='platfolio-session' && c.value===handle) ||
+                (await live.cookies(spoke.origin+hubPath(kind))).some(c=>c.name==='platfolio-session'))
+              throw Error('Directory session was not isolated after renewal');
+          }
           const link=page.getByRole('link',{name:publisherMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||

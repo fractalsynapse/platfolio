@@ -249,7 +249,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       run.funding=hub;
     }
   }
-  const w = fundingPath ? run.funding! : run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  const w = fundingPath ? run.funding! : run.destination && (!path.startsWith('/marketplace') || run.destination.scenario==='public') ? run.destination : run.state;
   if (path==='/fixtures/integration-owner' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     if (!screen.actions?.some(a=>a.integrationOwner) || run.destination || run.operator ||

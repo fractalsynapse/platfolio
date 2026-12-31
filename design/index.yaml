@@ -2652,6 +2652,7 @@ workflows:
       - public
       - record_policy
     pages:
+      - marketplace
       - app
       - app-dependencies
       - dependencies
@@ -2681,6 +2682,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-requested-1dd5c4bc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
+      - marketplace-214020aa
       - marketplace-field-notes-9cb3a33f
       - marketplace-field-notes-retired-44f385a8
       - marketplace-field-notes-unlisted-124b7099
@@ -2721,6 +2723,7 @@ workflows:
       - public
       - record_policy
     pages:
+      - marketplace
       - app
       - app-dependencies
       - dependencies
@@ -2754,6 +2757,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+      - marketplace-214020aa
       - marketplace-field-notes-9cb3a33f
       - marketplace-field-notes-retired-44f385a8
       - marketplace-field-notes-unlisted-124b7099
@@ -24439,6 +24443,11 @@ screens:
     evidence:
       - "Find a compatible service. Verify the selected application and environment."
     actions:
+      - label: Compare public platforms outside private service discovery
+        destination: marketplace-214020aa
+        kind: open
+        publisherMail: directory
+        control: {role: link, name: Compare public platforms outside private service discovery}
       - label: "Request access"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770
         kind: open

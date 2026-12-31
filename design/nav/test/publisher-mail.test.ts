@@ -71,3 +71,15 @@ test('seller notification binds the linked publisher to the first Field Notes sa
   hub.commerce.settlements[1]!.amount.amountMinor++;
   assert.equal(message().status,409);
 });
+
+test('discovery links to a separate public directory without publishing the private contract',async()=>{
+  const studio=world('service-discover','http://127.0.0.1:4328');
+  const origin='http://127.0.0.1:4329';
+  const hub=world('public',origin);
+  const message=()=>publisherMessage(studio,hub,'directory',origin);
+  const mail=message();
+  assert.equal(mail.status,200);
+  assert.ok((await mail.text()).includes('href="'+origin+'/marketplace"'));
+  studio.installation.capabilities=[];
+  assert.equal(message().status,409);
+});
