@@ -2351,6 +2351,10 @@ review showed checkout unavailable and production checkout was still paused.
   its recipe digest is
   `sha256:42691b094768cb58d80b205ceb23bbe904617fcef975358d790adaee288c5951`.
   The owner stopped renewal, leaving coverage active through January 31 UTC.
+  Stripe invoice `in_1Usm5wHPG9ftOCV3XY371WDZ` identified the paid period. After
+  advancing its existing sandbox clock to January 31 at 00:38 UTC, Platfolio
+  showed renewal **Ended** and Fleet listed both exact receipts. The Hub was
+  still on December 31 and showed coverage through the same paid-through date.
   The staging offer review rejected new checkout after the pause was restored.
   [Hub order](https://preview.platfolio.dev/dashboard/teams/fractalsynapse/orders/0456ae11-724b-46b9-871d-a0c9d6a79a83) ·
   [Fleet receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/marketplace/acquisitions/acquisition-8a06da308e0098a33d) ·
@@ -2367,12 +2371,20 @@ review showed checkout unavailable and production checkout was still paused.
 - [ ] **Late priority-credit payment.** Requote after UTC rollover and verify a
   payment arriving after its original month enters reconciliation without a
   spendable grant. The recovered January invoice above was paid within its own
-  period and covers recovery only.
-- [ ] **Retain both versions after the successor's coverage ends.** The renewed
-  order is ending on January 31 UTC. After expiry, verify both exact receipts and
-  release pins remain. Existing `.4` recovery proves a cold start without the
-  Hub. Starter Web has no app data volume, so the hosted restore with
-  representative persisted data still needs an approved stateful target.
+  period and covers recovery only. On December 31 ET, Platfolio Staging Commerce
+  opened the reviewed $0.50 invoice `in_1UsmL8HPG9ftOCV3PbUCZguE` for one
+  December credit. At January 1 00:02 UTC on the isolated Stripe test clock,
+  Stripe refused payment because the invoice was void. Provider read-back showed
+  zero paid and Platfolio showed **No credits granted**. Platfolio's invoice
+  message still requested payment. This proves an unpaid invoice cannot fund the
+  team after rollover. A payment that clears and is first reconciled after its
+  original month still needs separate evidence.
+  [Staging invoice](https://preview.platfolio.dev/dashboard/teams/platfolio-staging-commerce/development?invoice=in_1UsmL8HPG9ftOCV3PbUCZguE)
+- [ ] **Retain both versions after the Hub's coverage date passes.** The sandbox
+  subscription ended and Fleet kept both receipts. Confirm both pins after the
+  Hub's wall clock reaches January 31 UTC. Existing `.4` recovery proves a cold
+  start without the Hub. Starter Web has no app data volume, so the hosted restore
+  with representative persisted data still needs an approved stateful target.
 
 ### Team priority credits acceptance
 
