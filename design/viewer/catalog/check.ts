@@ -1082,6 +1082,8 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.control?.record!==undefined) {
       const [name,target]={
+        starterListing:['Manage listing','dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69'],
+        deliveryRecord:['View delivery record','dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7'],
         invitation:['Review invitation','dashboard-invitations-review-9e479b46'],
         purchase:['Fulfilled','dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358'],
         identity:['Review access request','dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770'],

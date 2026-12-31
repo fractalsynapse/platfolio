@@ -1,3 +1,4 @@
+import {receiveStarter} from '../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage} from '../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice,buyerSource,receiptEvents,type ReceiptEvent} from '../../fixtures/operations/editions.ts';
 import {migrationMessage,observeDependency,type Visit} from '../../fixtures/runtime/dependency-events.ts';
@@ -121,6 +122,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
+  }
+  if (path==='/events/starter-source' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
+        !screen.actions?.some(a=>a.control?.record==='starterListing')) return new Response(null,{status:403});
+    return new Response(null,{status:receiveStarter(run.state)?204:409});
   }
   if (path==='/events/team-activity' || path==='/fixtures/team-activity') {
     if (run.operator!==run.state || run.destination) return new Response(null,{status:409});

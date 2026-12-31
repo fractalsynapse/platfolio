@@ -1188,6 +1188,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Fractal Synapse',{exact:true})})
     : action.control?.record==='purchase'
     ? container.locator('ul > li').filter({hasText:/^\s*Fulfilled\s*·\s*[$]1[.]00\s*$/})
+    : action.control?.record==='starterListing'
+    ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Starter Web',{exact:true})})
+    : action.control?.record==='deliveryRecord'
+    ? container.locator('ul.workspace-list > li').filter({has:page.getByText('0.2.1',{exact:true})})
+      .filter({has:page.getByText('published',{exact:true})})
     : action.control?.record==='listing' || action.control?.record==='publishedRelease'
     ? container.locator('ul.workspace-list > li').filter({has:page.getByText('Field Notes',{exact:true})})
     : action.control?.record==='identity'
@@ -1257,6 +1262,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    if (action.control.record==='starterListing') {
+      const {follow:prepare}=await import('./reach.ts');
+      const steps:string[]=[];
+      const pin=world?.apps.find(a=>a.id==='product-engineering-starter-web')?.source;
+      if (pin?.kind!=='source' || pin.sourceTag!=='v0.2.0' || pin.sourceCommit!=='a'.repeat(40) ||
+          !await page.getByText('Starter Web · v0.2.0',{exact:true}).isVisible() ||
+          await page.locator('textarea[name=changes]').inputValue()!=='') throw Error('Wrong source project');
+      await prepare(page,catalog.screens[action.destination]!,steps,async()=>{throw Error('Unexpected ballot')});
+      return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],link:name,steps};
+    }
     return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],link:name};
   }
   if (action.firstAdministrator) {

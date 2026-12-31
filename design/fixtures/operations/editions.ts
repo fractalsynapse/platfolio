@@ -30,6 +30,24 @@ function receipt(id:string,teamId:string,platformTitle:string,version:string,mod
 function retainedCopy(item:Model['Receipt']):Model['Pin'] {
   return {...item.pin,images:(item.pin.images??[]).map(image=>({...image,repository:'registry.studio.example/'+item.id}))};
 }
+function starterApp(teamId:string):Model['App'] {
+  return {id:teamId+'-starter-web',slug:'starter-web',displayName:'Starter Web',kind:'starter_template',
+      teamId,state:'running',environments:['staging'],source:{kind:'source',sourceTag:'v0.2.0',sourceCommit:'a'.repeat(40),composeDigest:digest('source'),digest:digest('starter')}};
+}
+
+// The provider reports a pinned source project, never a publication approval.
+export function receiveStarter(w:World) {
+  const team='product-engineering';
+  const app=starterApp(team);
+  if (w.scenario!=='edition-list' || w.installation.id!=='studio' || w.installation.role!=='spoke' ||
+      w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+      !w.teams.some(t=>t.id===team && t.role==='owner') || w.editions.teamId!==team ||
+      !w.editions.listings.some(l=>l.id==='starter-web' && l.status==='published') ||
+      w.apps.some(a=>a.id===app.id || (a.teamId===team && a.slug===app.slug)) || w.writes.size) return false;
+  w.apps.push(app);
+  return true;
+}
+
 export function editionsFor(scenario:string,spoke:boolean,publicList:Model['Listing'][],published:Model['Release'][],apps:Model['App'][]) {
   const mode=scenario.replace(/^edition-/,'');
   // The historical Fractal Synapse listing belongs to its publishing workspace.
@@ -65,8 +83,7 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
       for (const release of releases.filter(r=>r.listingId===field.id)) release.status='draft';
     }
     if (mode==='unlisted'||mode==='retired') field.status=mode;
-    if (mode==='source') apps.push({id:teamId+'-starter-web',slug:'starter-web',displayName:'Starter Web',kind:'starter_template',
-      teamId,state:'running',environments:['staging'],source:{kind:'source',sourceTag:'v0.2.0',sourceCommit:'a'.repeat(40),composeDigest:digest('source'),digest:digest('starter')}});
+    if (mode==='source') apps.push(starterApp(teamId));
     for (const release of releases) {
       release.delivery=mode==='upstream'?'private_proxy':release.id==='0.2.1'?'hub_registry':'public_upstream';
       release.pin.images=[{service:'web',digest:digest(release.id),repository:'registry.studio.example/'+release.listingId}];

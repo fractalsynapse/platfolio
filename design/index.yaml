@@ -25701,6 +25701,11 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - label: "Inspect Starter Web source"
+        destination: dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69
+        kind: open
+        exactLink: true
+        control: {role: link, name: "Manage listing", region: content, record: starterListing}
       - label: "Read the integration submission decisions"
         destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
         kind: open
@@ -25800,6 +25805,11 @@ screens:
     evidence:
       - "Open the listing and its release history. Confirm the team, release and applicable next action."
     actions:
+      - label: "Inspect Field Notes 0.2.1 delivery"
+        destination: dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7
+        kind: open
+        exactLink: true
+        control: {role: link, name: "View delivery record", region: content, record: deliveryRecord}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open

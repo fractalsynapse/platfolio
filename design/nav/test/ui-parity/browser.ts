@@ -1,3 +1,4 @@
+import {receiveStarter} from '../../../fixtures/operations/editions.ts';
 import {publisherMail,publisherMessage,publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {decisionMail,receiveActivity} from '../../../fixtures/operations/decision-notice.ts';
@@ -1251,6 +1252,11 @@ async function runCase(
         const response=await fetch(design+prefix+'/events/receipt-event',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveReceipt(run.state,event)) throw Error('Invalid receipt observation '+event);
         anonymousChecks.push(id,'receipt:'+event);
+      }
+      if (action.control?.record==='starterListing') {
+        const response=await fetch(design+prefix+'/events/starter-source',{method:'POST',headers:{origin:design}});
+        if (response.status!==204 || !receiveStarter(run.state)) throw Error('Invalid starter source observation '+response.status);
+        anonymousChecks.push(id,'starter-source:v0.2.0');
       }
       if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.sourceNotice) {
         const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.sourceNotice)!;

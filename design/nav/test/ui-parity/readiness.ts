@@ -449,6 +449,10 @@ export function accepted(edge: Edge) {
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
+      if (edge.action.control?.record==='starterListing' &&
+          (!('visited' in result) || !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-publishing-d39e0da2','starter-source:v0.2.0']) ||
+           !('steps' in side) || !isDeepStrictEqual(side.steps,['edition @content','Edit changes']) ||
+           !edge.contracts[lane].includes('GET resolveApp 200  '))) return false;
       if (!('link' in side) || side.link!==edge.action.control?.name ||
           side.path!==catalog.screens[edge.action.destination]?.url ||
           !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||

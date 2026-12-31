@@ -29,3 +29,20 @@ test('publisher notifications require independent owner sessions and the exact h
   assert.equal(studio.editions.submissions.length,7);
   assert.equal(studio.writes.size,0);
 });
+
+test('source observation adds one owner-scoped app without modifying releases',async()=>{
+  const {receiveStarter}=await import('../../fixtures/operations/editions.ts');
+  const studio=world('edition-list','http://127.0.0.1:4328');
+  const before=structuredClone(studio.editions.releases);
+  const team=studio.teams.find(t=>t.id==='product-engineering')!;
+  team.role='member';
+  assert.equal(receiveStarter(studio),false);
+  team.role='owner';
+  assert.equal(receiveStarter(studio),true);
+  assert.equal(receiveStarter(studio),false);
+  const rows=studio.apps.filter(a=>a.id==='product-engineering-starter-web');
+  assert.equal(rows.length,1);
+  assert.equal(rows[0]?.source?.sourceTag,'v0.2.0');
+  assert.deepEqual(studio.editions.releases,before);
+  assert.equal(studio.writes.size,0);
+});
