@@ -29236,8 +29236,10 @@ screens:
     evidence:
       - "Approved credits are deducted once. The reporter can return to the conversation."
     actions:
-      - label: "My feedback"
-        destination: embed-support-platfolio-feedback-4ef6cd44
+      - label: "Reopen report"
+        creditReturn: confirmed
+        destination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
+        previousDestination: embed-support-platfolio-feedback-4ef6cd44
         kind: open
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/confirmed/compact-dark.webp
@@ -29282,6 +29284,7 @@ screens:
       - "A stale review offers no active confirmation button."
     actions:
       - label: "Reopen report"
+        creditReturn: stale
         destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
         kind: recovery
     references:

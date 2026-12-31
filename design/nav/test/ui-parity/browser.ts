@@ -336,15 +336,19 @@ async function runCase(
   browser: Browser,
   service: Awaited<ReturnType<typeof lane>>,
   design: string,
-  [id, s]: (typeof screens)[number],
+  [sourceID, sourceScreen]: (typeof screens)[number],
   action?: Action,
 ) {
+  const id=action?.creditReturn
+    ? action.creditReturn==='confirmed'?'embed-support-platfolio-feedback-pf-1047-4e13caa5':'embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a'
+    : sourceID;
+  const s=id===sourceID?sourceScreen:entries[id]!;
   const journey = options[0] === '--journeys' || ((!!action || discovering) && needsJourney(id));
   const results: Awaited<ReturnType<typeof sample>>[] = [];
   const proposed = !!s.proposed || s.state === 'proposed';
   const observations = new Set<string>();
   const record = {
-    id,
+    id:sourceID,
     ...(s.resultActivityTeam && { steps: [] as string[] }),
     ...(journey && { mode: 'journey' as const, steps: [] as string[] }),
     proposed,
@@ -524,7 +528,7 @@ async function runCase(
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
   const spokeLane=managedPin || action?.privateInvitation?await lane():undefined;
-  const fundingLane=action?.creditRequest?await lane():undefined;
+  const fundingLane=action?.creditRequest || action?.creditReturn?await lane():undefined;
   let funding:Awaited<ReturnType<typeof service.prepare>>|undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
@@ -741,7 +745,9 @@ async function runCase(
             }
             return route.fulfill({ response });
           }
-          if (ctx===live && funding && url.origin===funding.origin && route.request().method()==='GET' &&
+          if (ctx===live && funding && url.origin===funding.origin &&
+              (route.request().method()==='GET' || action?.creditReturn==='confirmed' && route.request().method()==='POST' &&
+                url.pathname===creditPath && route.request().isNavigationRequest()) &&
               (!route.request().isNavigationRequest() || url.pathname===creditPath)) return route.continue();
           if (ctx===live && spoke && url.origin===spoke.origin) return route.continue();
           if ((ctx === live ? origin : design) === url.origin) return route.continue();
@@ -805,7 +811,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.dockStep || action?.control?.frame === 'feedback') {
+    if (action?.creditReturn || action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
@@ -1264,6 +1270,22 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (funding && action.creditReturn) {
+        const stale=action.creditReturn==='stale';
+        if (!stale) for (const p of [web,nav])
+          await p.frameLocator('[data-dock-app=feedback]').getByRole('spinbutton').fill('3');
+        const [a,b]=await Promise.all([openFunding(web,funding.origin,'',3,stale,stale),openFunding(nav,design,prefix,3,stale,stale)]);
+        pendingFunding(funding.run.state,3,stale);
+        const from=stale?id:'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
+        const decision=entries[from]!.actions![0]!;
+        funding.beginInteraction();
+        const proof=await transition(a,b,prefix,decision,undefined,undefined,stale?run.state:funding.run.state,undefined,from);
+        if (!proof.passed || decision.destination!==sourceID || proof.destinationAudit?.matches.join()!==sourceID)
+          throw Error('Unproven credit receipt '+JSON.stringify(proof));
+        if (stale) pendingFunding(funding.run.state,3,true);
+        await Promise.all([a.close(),b.close()]);
+        anonymousChecks.push(id,from,sourceID,'pf-1047',stale?'unallocated':'reserved:3');
+      }
       if (funding && action.creditRequest) {
         const preset=action.label==='Open credit review';
         const stale=s.scenario==='report-changed';
@@ -1273,7 +1295,7 @@ async function runCase(
         anonymousChecks.push(s.scenario!,'pf-1047',String(action.creditRequest),stale?'stale':'pending');
       }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
-        explain ? join(output, 'details', action.destination + '.entry.json') : undefined, id, anonymousChecks, enrollmentPage);
+        explain ? join(output, 'details', action.destination + '.entry.json') : undefined, sourceID, anonymousChecks, enrollmentPage);
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

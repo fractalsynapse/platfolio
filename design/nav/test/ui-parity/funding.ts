@@ -54,3 +54,35 @@ export function pendingFunding(hub:World,n:number,stale:boolean) {
   assert.equal(hub.reports.get('pf-1047')?.priorityCredits,undefined);
   assert.deepEqual([budget.revision,budget.reserved,budget.usable],[1,0,150]);
 }
+
+export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale') {
+  const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
+  const url=page.url();
+  assert.equal(new URL(url).pathname,prefix+path);
+  const report=page.frameLocator('[data-dock-app=feedback]').locator('[data-feedback-list]');
+  const name='DNS verification status disappears after I reopen Domains';
+  const heading=report.getByRole('heading',{name,exact:true});
+  assert.ok(await heading.isVisible());
+  await report.getByRole('button',{name:'Back to my feedback',exact:true}).click();
+  const [response]=await Promise.all([
+    page.waitForResponse(r=>r.url().endsWith('/embed/support/platfolio/transport') && r.request().method()==='POST' &&
+      r.request().postDataJSON()?.action==='detail'),
+    report.getByRole('button',{name,exact:true}).click(),
+  ]);
+  assert.equal(response.status(),200);
+  const detail=await response.json();
+  const requested=response.request().postDataJSON().id;
+  const expected=prefix?'pf-1047':'00000000-0000-4000-8000-000000001047';
+  assert.equal(requested,expected,'Requested '+requested+' and received '+detail.id+' for '+receipt);
+  assert.equal(detail.id,expected,'Returned report id '+detail.id+' keys '+Object.keys(detail));
+  assert.equal(detail.message,name,'Returned report title '+detail.message);
+  assert.equal(detail.status,'clarification_needed','Returned status '+detail.status);
+  if (receipt==='confirmed')
+    assert.deepEqual([detail.priorityCredits.state,detail.priorityCredits.activeCredits,detail.priorityCredits.revision],['reserved',3,1]);
+  else assert.equal(detail.priorityCredits,undefined);
+  await heading.waitFor();
+  assert.equal(await report.locator('article > p').first().innerText(),receipt==='confirmed'
+    ? 'clarification needed · reserved · 3 priority credits':'clarification needed');
+  assert.equal(page.url(),url);
+  return path;
+}

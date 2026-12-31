@@ -206,6 +206,21 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.creditReturn) {
+    const result=edge.result;
+    const stale=edge.action.creditReturn==='stale';
+    const initial=stale?'report-changed':'report-clarification';
+    const expected=['GET getFeedbackCreditReview '+(stale?409:200)+'  '];
+    if (!stale) expected.push('POST approveFeedbackCredit 200 reviewDigest,teamId ');
+    if (!edge.contracts || !result || !('visited' in result) || !result.visited ||
+        !isDeepStrictEqual(result.visited.slice(0,3).map(id=>catalog.screens[id]?.scenario),
+          [initial,stale?initial:'report-review','report-'+edge.action.creditReturn]) ||
+        !isDeepStrictEqual(result.visited.slice(3),['pf-1047',stale?'unallocated':'reserved:3']) ||
+        catalog.screens[edge.action.destination]?.scenario!==(stale?'report-clarification':'report-reserved')) return false;
+    for (const side of ['web','design'] as const)
+      if (result[side].path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('FeedbackCredit')),expected)) return false;
+  }
   if (edge.action.creditRequest) {
     const result=edge.result;
     const count=edge.action.creditRequest;

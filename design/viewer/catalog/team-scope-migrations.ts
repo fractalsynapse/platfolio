@@ -1,6 +1,10 @@
 import type {Screen} from './index.ts';
 type Action=NonNullable<Screen['actions']>[number];
 export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>([
+  ['priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5/Reopen report',{
+    previous:{label:'My feedback',kind:'open',destination:'embed-support-platfolio-feedback-4ef6cd44'},
+    destination:'embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e',
+  }],
   ['dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa/Guide custom domain setup',{
     previous:{label:'Guide custom domain setup',kind:'open',destination:'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b'},
     destination:'northstar-domain-proposal',
