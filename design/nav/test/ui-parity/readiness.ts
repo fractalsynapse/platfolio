@@ -349,6 +349,27 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.settingStep) {
+    const step=edge.action.settingStep;
+    const edit=step==='header'||step.endsWith('-editor');
+    const fragment=edit?'#'+step:step==='save-brand'?'#environment-variables':'#environment-secrets';
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const writes=edge.contracts[lane].filter(x=>!x.startsWith('GET '));
+      const reached=step==='header'
+        ? 'draft' in side && side.draft==='Studio Field Log'
+        : 'arrivalAnchor' in side && side.arrivalAnchor===fragment;
+      if (!reached || !('methods' in side) || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,edit?['GET']:['POST','GET']) ||
+          !isDeepStrictEqual(side.requests,edit?[200]:[303,200]) ||
+          !isDeepStrictEqual(writes,edit?[]:[step==='save-brand'?'PUT setConfiguration 200 nonsecretValues ':'PUT placeSecret 204 value '])) return false;
+    }
+  }
   if (edge.action.exactLink) {
     const result=edge.result;
     const hashes=result?.destinationAudit?.hashes;

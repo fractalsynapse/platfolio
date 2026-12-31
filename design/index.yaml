@@ -22425,6 +22425,11 @@ screens:
     evidence:
       - "View the app’s public header label. Confirm the application, deployment source and target environment."
     actions:
+      - label: Edit header label
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-edit-label-4645460e
+        kind: open
+        settingStep: header
+        control: {role: link, name: "Edit header label"}
       - label: "Configuration"
         destination: config-studio
         previousDestination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
@@ -23259,6 +23264,11 @@ screens:
     evidence:
       - "A blocked newer build does not replace the healthy release serving staging."
     actions:
+      - label: Configuration
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
+        exactLink: true
+        control: {role: link, name: "Configuration"}
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
         kind: open
@@ -23356,6 +23366,21 @@ screens:
     evidence:
       - "Variables and secret presence. Confirm the application, deployment source and target environment."
     actions:
+      - label: Replace SESSION_KEY
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-rotate-secret-4f107dfb
+        kind: open
+        settingStep: secret-editor
+        control: {role: link, name: "Replace SESSION_KEY"}
+      - label: Edit UI_BRAND
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-edit-variable-3afd3a3c
+        kind: open
+        settingStep: variable-editor
+        control: {role: link, name: "Edit UI_BRAND"}
+      - label: App access
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-access-acd48ad1
+        kind: open
+        exactLink: true
+        control: {role: link, name: "App access"}
       - label: "Add variable"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-add-variable-daa0c39f
         kind: open
@@ -23379,6 +23404,11 @@ screens:
     evidence:
       - "Edit an environment override. Confirm the application, deployment source and target environment."
     actions:
+      - label: Save variable
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
+        kind: submit
+        settingStep: save-brand
+        control: {role: button, name: "Save variable"}
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open
@@ -23440,6 +23470,11 @@ screens:
     evidence:
       - "Replace a secret. Confirm the application, deployment source and target environment."
     actions:
+      - label: Replace secret
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-secret-saved-6b82f1e1
+        kind: submit
+        settingStep: rotate-key
+        control: {role: button, name: "Replace secret"}
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
         kind: open

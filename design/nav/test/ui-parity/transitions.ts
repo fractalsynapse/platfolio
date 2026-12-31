@@ -1285,6 +1285,44 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.settingStep) {
+    const step=action.settingStep;
+    if (step==='header') {
+      const path=catalog.screens[action.destination]!.url!;
+      const href=await control.evaluate(node=>(node as HTMLAnchorElement).href);
+      if (![before.origin+prefix+path,before.origin+path].includes(href)) throw Error('Wrong display editor');
+      await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+      const input=page.getByRole('textbox',{name:'Public header label',exact:true});
+      if (page.url()!==before.origin+prefix+path || await input.inputValue()!=='Studio Web') throw Error('Incorrect saved label');
+      await input.fill('Studio Field Log');
+      await input.blur();
+      if (await input.inputValue()!=='Studio Field Log' || methods.join()!=='GET' || requests.join()!=='200') throw Error('Incorrect draft');
+      return {status:'ambiguous destination',path,requests,methods,draft:'Studio Field Log'};
+    }
+    const edit=step.endsWith('-editor');
+    const variable=step==='save-brand' || step==='variable-editor';
+    const field=variable?'#variable-editor input[name=variableValue]':'#secret-editor textarea.secret-entry';
+    const target=page.locator(field);
+    const path=catalog.screens[action.destination]!.url!;
+    const fragment=edit?'#'+step:variable?'#environment-variables':'#environment-secrets';
+    const destination=before.origin+prefix+path+fragment;
+    if (edit) {
+      const href=await control.evaluate(node=>(node as HTMLAnchorElement).href);
+      if (![destination,before.origin+path+fragment].includes(href)) throw Error('Wrong editor link '+href);
+    } else {
+      if (!await target.isVisible() || await target.inputValue()!==(variable?'Workbench':'') ||
+          !await target.locator('xpath=ancestor::form').getByRole('button',{name,exact:true}).and(control).isVisible())
+        throw Error('Unexpected initial setting '+step);
+      await target.fill(variable?'Studio Field Log':'example-app-secret');
+    }
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (page.url()!==destination || !await page.locator(fragment).isVisible() ||
+        methods.join()!==(edit?'GET':'POST,GET') || requests.join()!==(edit?'200':'303,200') ||
+        (edit ? !await target.isVisible() || await target.inputValue()!==(variable?'Workbench':'') : await target.count()!==0) ||
+        (!edit && variable && !await page.getByText('Studio Field Log',{exact:true}).first().isVisible()) ||
+        (await page.content()).includes('example-app-secret')) throw Error('Wrong setting result '+step+' '+page.url());
+    return {status:'ambiguous destination',path,requests,methods,arrivalAnchor:fragment};
+  }
   if (action.label==='Verify registry connection') {
     const path='/dashboard/teams/product-engineering/connections/registry';
     const base=before.origin+prefix;
@@ -3643,7 +3681,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingStep || action.exactLink || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -4154,7 +4192,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.decisionNotice || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.decisionNotice || action.agentNotice || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

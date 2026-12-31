@@ -1598,6 +1598,19 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
     }
+    if (action.settingStep!==undefined) {
+      const [query,target,name]={
+        header:['?view=app-settings','?view=app-settings&edit=display','Edit header label'],
+        'variable-editor':['','?variable=UI_BRAND','Edit UI_BRAND'],
+        'secret-editor':['','?secret=SESSION_KEY','Replace SESSION_KEY'],
+        'save-brand':['?variable=UI_BRAND','?saved=variable&savedName=UI_BRAND','Save variable'],
+        'rotate-key':['?secret=SESSION_KEY','?secretSaved=SESSION_KEY','Replace secret'],
+      }[action.settingStep];
+      const address='/dashboard/teams/product-engineering/apps/'+(action.settingStep==='header'?'studio-web':'workbench')+'/environments/staging/configuration';
+      assert.equal(s.url,address+query);
+      assert.equal(screens[action.destination]?.url,address+target);
+      assert.deepEqual(action.control,{role:query && action.settingStep!=='header'?'button':'link',name});
+    }
     if (action.exactLink!==undefined) {
       assert.equal(action.exactLink,true);
       assert.equal(action.kind,'open');
