@@ -41,6 +41,14 @@ export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>
     previous:{label:'Retry upload',kind:'submit',destination:'dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9'},
     destination:'failed-upload-operation',
   }],
+  ['dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd/Review renewal',{
+    previous:{label:'Continue to Stripe',kind:'submit',destination:'dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb'},
+    destination:'fractal-pending-renewal',
+  }],
+  ['dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d/0.2.1',{
+    previous:{label:'Publishing',kind:'open',destination:'dashboard-teams-product-engineering-publishing-d39e0da2'},
+    destination:'marketplace-field-notes-releases-0-2-1-70d097eb',
+  }],
 ]);
 
 // A second read-only recovery path from the same failed upload, independent

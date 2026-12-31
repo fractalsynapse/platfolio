@@ -1313,6 +1313,27 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await page.mouse.move(0,0);
     await page.evaluate(async()=>{await document.fonts.ready});
     return {status:'ambiguous destination',path,requests,methods,tokenReview:'connect'};
+  } else if (action.scheduledReview) {
+    const planning=action.scheduledReview==='plan';
+    const base='/dashboard/teams/fractalsynapse/development';
+    const path='/dashboard/changes/change-development-capacity';
+    const sub=world?.commerce.subscriptions[0];
+    const order=world?.commerce.orders.get('development-inv-1042');
+    if (!sub || !order || order.teamId!=='fractalsynapse' || order.state!=='processing' ||
+        sub.status!=='pending' || sub.capacity!==0 || sub.nextCapacity!==50 || sub.revision!==1 ||
+        before.href!==before.origin+prefix+(planning?base:path)) throw Error('Expected pending Fractal Synapse subscription');
+    const initial=structuredClone({sub,order});
+    if (planning && (await page.locator('[name=paidCreditQuantity]').inputValue()!=='50' ||
+        await page.locator('[name=action][value=change_next_quantity]').count()!==1)) throw Error('Wrong renewal inputs');
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    if (page.url()!==before.origin+prefix+(planning?path:base) ||
+        requests.join()!==(planning?'303,200':'200') || methods.join()!==(planning?'POST,GET':'GET') ||
+        !isDeepStrictEqual(initial,{sub,order})) throw Error("Pending subscription changed");
+    if (!prefix && (world?.change?.plan.scope.teamId!=='fractalsynapse' || world.change.plan.id!=='change-development-capacity' ||
+        world.change.approval || world.change.operation ||
+        !isDeepStrictEqual(world.change.plan.changes,['50 paid credits next month · $25.00','Current credits remain available until 2027-01-01.'])))
+      throw Error('Unexpected scheduled renewal '+JSON.stringify([page.url(),requests,world?.change?.plan.changes]));
+    return {status:'ambiguous destination',path:planning?path:base,requests,methods};
   } else if (action.resumeSubscription) {
     const form=control.locator('xpath=ancestor::form');
     const base='/dashboard/teams/'+action.resumeSubscription+'/development';
@@ -3495,7 +3516,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     await Promise.all(
       [web, nav].map(async (page) => {
         await page.mouse.move(0, 0);
-        if (action.publisherEvent==='checkout-paused') {
+        if (action.publisherEvent==='checkout-paused' || (source==='dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d' &&
+            action.destination==='marketplace-field-notes-releases-0-2-1-70d097eb')) {
           // Apply the entry preset before reading closed release details. A first
           // geometry read forces Chromium to lay out the hidden pin.
           await page.emulateMedia({colorScheme:'light'});
@@ -3656,7 +3678,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
       ...((removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
-      ...(entryFile && { explanation: explanation ?? 'unapproved reference' }),
+      ...(entryFile && { explanation: explanation ?? 'unapproved reference',
+        ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
       matches: siblings.filter(key => hashes.every(hash=>reference[key+'/1440/light']?.semantics===hash)),
     };

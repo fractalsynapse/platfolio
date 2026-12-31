@@ -18,7 +18,7 @@ export function commerce(scenario:string,origin:string) {
   const canceled = mode.endsWith('canceled');
   const refunded = mode.endsWith('refunded');
   const newPlan = ['new','choose-plan','credits-purchase','credits-quantity'].some(k=>mode==='development-'+k);
-  const pending = mode.endsWith('scheduled') || mode.endsWith('credits-pending');
+  const pending = mode==='development-scheduled-review' || mode.endsWith('scheduled') || mode.endsWith('credits-pending');
   const paid = newPlan || due || refunded || pending ? 0 : 50;
   const quantity = ending ? 0 : mode.endsWith('changed') ? 100 : 50;
   const budget:Model['Credits'] = {periodId:'december-2026',projectId:'platfolio',freeCredits:100,paidCredits:paid,

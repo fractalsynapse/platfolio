@@ -164,6 +164,15 @@ for (const [id,action] of ballotMigrations) {
 }
 for (const [key,{previous,destination}] of teamScopeMoves) {
   const source=screens[key.split('/')[0]!]!;
+  if (source.scenario==='commerce-development-scheduled' || source.scenario==='edition-preview') {
+    const label=key.split('/')[1]!;
+    assert.deepEqual(source.actions?.find(a=>a.label===label),{
+      label,destination,previousDestination:previous.destination,kind:previous.kind,
+      ...(source.scenario==='edition-preview'?{control:{role:'link',name:'0.2.1'}}:
+        {scheduledReview:'plan',control:{role:'button',name:'Review renewal'}})
+    },key);
+    continue;
+  }
   if (source.actions?.some(a=>a.recoveryLink)) {
     const label=key.split('/')[1]!;
     assert.deepEqual(source.actions.find(a=>a.label===label),{

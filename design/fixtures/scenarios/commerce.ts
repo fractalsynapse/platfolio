@@ -39,6 +39,7 @@ export const commerceScenarios = {
   'commerce-development-new': publisher,
   'commerce-development-payment-due': publisher,
   'commerce-development-scheduled': publisher,
+  'commerce-development-scheduled-review': publisher,
   'commerce-development-credits': buyer,
   'commerce-development-credits-ending': buyer,
   'commerce-development-credits-resume': buyer,

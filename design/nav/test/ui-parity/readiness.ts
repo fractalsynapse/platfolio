@@ -1171,7 +1171,16 @@ export function accepted(edge: Edge) {
             ['POST draftRelease 422 delivery,listingId,taggedCompose,visibility '])) return false;
     }
   }
-  if (edge.action.resumeSubscription) {
+  if (edge.action.scheduledReview==='cancel') {
+    if (!edge.contracts || !isDeepStrictEqual(edge.result?.destinationAudit?.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=edge.result?.[side];
+      if (!trip || !('methods' in trip) || trip.methods?.join()!=='GET' || trip.requests?.join()!=='200' ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          edge.contracts[side].some(op=>!op.startsWith('GET '))) return false;
+    }
+  }
+  if (edge.action.resumeSubscription || edge.action.scheduledReview==='plan') {
     const result=edge.result;
     const write='POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ';
     if (!result?.destinationAudit || !edge.contracts ||

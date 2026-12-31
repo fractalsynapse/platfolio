@@ -437,9 +437,10 @@ export function gatewayDecision(scenario: string, currentAction?: string) {
   // gateway review. The progress routes can render the recorded checkpoint.
   // Harbor's review is also a direct catalog entry. Impact analysis and
   // gateway preparation resolve it before the current action is available.
+  if (scenario==='commerce-development-scheduled-review') return true;
   if (scenario==='commerce-development-credits-resume') return true;
   if (currentAction==='review_development_renewal' &&
-      ['commerce-development-credits-ending','commerce-development-ending'].includes(scenario)) return true;
+      ['commerce-development-credits-ending','commerce-development-ending','commerce-development-scheduled'].includes(scenario)) return true;
   if (scenario.startsWith('launch-')) return true;
   if (scenario.startsWith('store-')) return scenario !== 'store-spoke-cloudflare-disconnect';
   if (['service-rollback', 'service-rolled-back', 'service-restore', 'service-restored',

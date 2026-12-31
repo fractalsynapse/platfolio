@@ -26952,6 +26952,30 @@
     "secondary-dns-delegation/360/dark": {
       "pixels": "57cd73c3842aa045affed1b54c8c59317acc92ab2684092c5c3a48ba29f59e40",
       "semantics": "5ba85b08d5e7fe066684c39bc48b9995db03477f2b51e6f8fcea3a57e3c41121"
+    },
+    "fractal-pending-renewal/1440/light": {
+      "pixels": "f8853e0e90164ecafbf191c9a2c9c83cd8410008af67a18dea46cdc58403f12d",
+      "semantics": "0593b008cc8e3f3763ec1a3ecf0926c314553557969653cb0146088355db72e2"
+    },
+    "fractal-pending-renewal/1440/dark": {
+      "pixels": "20aedc721fe22b87a0a9788e04bd71f6d0c3ecf92dda196dd559c727f0935283",
+      "semantics": "3e6884642aff539444ffbc0941d75d6c69394ac7ac05728441d0fdade93ed2eb"
+    },
+    "fractal-pending-renewal/768/light": {
+      "pixels": "a0d3c004c0692c443f0dec0d2af67c4d18b278f36708c058c463b2db2e7104f5",
+      "semantics": "4886bf8aa3dc31dccbba099b9b676e016b705312e6bc5796989e7c5516455712"
+    },
+    "fractal-pending-renewal/768/dark": {
+      "pixels": "67b31b2fe264fb5ee7980d0956f96e4e0ef925f9e35e9bcf1277d3d409951ed6",
+      "semantics": "8be88374d4efdae35efeba9a1dc4b7bda8f4abc37239993cf99b29ce171a1db8"
+    },
+    "fractal-pending-renewal/360/light": {
+      "pixels": "e4023472062482f0f610d10ac9a25b03752dd9e1b81be619c45508b16962824d",
+      "semantics": "08dd7aba1d23cce699708a11ce1a320979f389de1275d94b5be3ff6d40f0c837"
+    },
+    "fractal-pending-renewal/360/dark": {
+      "pixels": "81e78cb61937d5ff6a1eeee736429c8520500aa1b1db6a4d7d10ea3a05846646",
+      "semantics": "3798f0ee82f0b37d0e92561f641c9997c9b1c9e199d42a336e0742bcb6b7f622"
     }
   },
   "semanticRevisions": [
@@ -27702,6 +27726,13 @@
       "screens": [
         "secondary-dns-review",
         "secondary-dns-delegation"
+      ]
+    },
+    {
+      "revision": "7425fe3b074aab90e3ff00269ab5af49a18efd33",
+      "reason": "Preserve pending payment on the Fractal Synapse 50-credit review without entering Harbor Studio checkout.",
+      "screens": [
+        "fractal-pending-renewal"
       ]
     }
   ]

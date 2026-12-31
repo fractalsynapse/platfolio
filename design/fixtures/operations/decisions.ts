@@ -8,6 +8,8 @@ export type DecisionSeed = SubmittedDecision | typeof decisionScenarios[keyof ty
 const apps = {web:'studio-web',field:'field-notes',studio:'studio-workbench',wb:'workbench',identity:'shared-identity'};
 const statuses = ['waiting','applying','verifying','succeeded','failed','uncertain'] as const;
 export function decisionFor(key:string, installation:Model['Installation'], time:string): Change | undefined {
+  const scheduled=key==='commerce-development-scheduled-review';
+  if (scheduled) key='review-change-development-capacity';
   const harbor=key==='commerce-development-credits-resume';
   if (harbor) key='review-resume-development-renewal';
   if (!Object.hasOwn(decisionScenarios,key)) return;
@@ -39,6 +41,10 @@ export function decisionFor(key:string, installation:Model['Installation'], time
   }
   const change:Change = {plan,time,origin:installation.origin,decision:seed,
     environment:{name:scope.environment ?? 'production',state:'healthy',evidence:[]}};
+  if (scheduled) {
+    change.plan.changes=['50 paid credits next month · $25.00','Current credits remain available until 2027-01-01.'];
+    change.plan.digest='sha256:'+createHash('sha256').update(JSON.stringify([id,scope,plan.changes])).digest('hex');
+  }
   const state = statuses.find(status=>status===phase);
   if (state || phase==='approved') change.approval={id:'approval-'+id,digest,planId:id,expiresAt:plan.expiresAt};
   if (state) recordDecision(change,seed,state,note);

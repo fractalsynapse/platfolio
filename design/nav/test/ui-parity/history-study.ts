@@ -21,10 +21,14 @@ const commerce=['fractal-development-november-refund','fractal-development-janua
 const hosting=['workbench-hosting-from-file','workbench-hosting-from-repository'];
 const scoped=['studio-marketplace-approved','northstar-domain-proposal','restore-comparison-delivered'];
 const recovery=['missing-image-hosting','field-rollback-lifecycle','failed-upload-operation','failed-upload-settings','worker-rollback-lifecycle'];
-if(ids.length===5) assert.deepEqual(ids,recovery);
+const pending=ids[0]==='fractal-pending-renewal';
+if(pending) assert.deepEqual(ids,['fractal-pending-renewal']);
+else if(ids.length===5) assert.deepEqual(ids,recovery);
 else if(ids.length===3) assert.deepEqual(ids,scoped);
 else if (ids.length!==1) assert.deepEqual(ids,ids.length===2?hosting:commerce);
-const study=ids.length===5?{
+const study=pending?{
+  base:'7425fe3b0',reason:'Preserve pending payment on the Fractal Synapse 50-credit review without entering Harbor Studio checkout.',
+}:ids.length===5?{
   base:'76981bc96',reason:'Follow the two failed upload links, blocked rollback Lifecycle links and missing-image hosting return without claiming a retry or verification.',
 }:ids.length===3?{
   base:'1ad9cd9c4',reason:'Preserve the approved Studio Sandbox pairing, Northstar account balance and Delivered archive filter.',
@@ -50,11 +54,21 @@ for (const id of ids) {
   const [key,move]=moves[0]!;
   const rows=read(journey,'actions',key.split('/')[0]+'.json');
   const recoveryLink=recovery.includes(id);
-  const label=settings?uploadSettings.label:recoveryLink?key.split('/')[1]:move.previous.label;
+  const scheduled=id==='fractal-pending-renewal';
+  const label=scheduled?'Review renewal':settings?uploadSettings.label:recoveryLink?key.split('/')[1]:move.previous.label;
   const matching=Object.keys(rows).filter(index=>rows[index].action.label===label);
   assert.equal(matching.length,1);
   const edge=rows[matching[0]!];
   assert.equal(edge.action.label,label);
+  if (scheduled) {
+    assert.equal(move.previous.label,'Continue to Stripe');
+    assert.equal(edge.action.scheduledReview,'plan');
+    for (const side of ['web','design']) {
+      assert.deepEqual(edge.result[side].requests,[303,200]);
+      assert.deepEqual(edge.contracts[side].filter((op:string)=>!op.startsWith('GET ')),
+        ['POST planSubscription 201 action,effectiveAt,expectedPrice,expectedRevision,offerId,offerRevision,paidCreditQuantity ']);
+    }
+  }
   if (recoveryLink) {
     assert.deepEqual(edge.action.control,{role:'link',name:label,...(settings?{navigation:'Environment navigation'}:{})});
     assert.equal(edge.action.recoveryLink,true);

@@ -3111,6 +3111,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - marketplace-release
       - apps
       - app
       - app-new
@@ -3214,6 +3215,7 @@ workflows:
       - dashboard-teams-product-engineering-publishing-field-notes-oci-hub-registry-27e2b286
       - dashboard-teams-product-engineering-publishing-field-notes-oci-private-upstream-7f2ba9b8
       - dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d
+      - marketplace-field-notes-releases-0-2-1-70d097eb
       - dashboard-teams-product-engineering-publishing-field-notes-public-delivery-unavailable-7d36661f
       - dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0
       - dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7
@@ -4134,6 +4136,7 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - marketplace-release
       - home
       - run-spoke
       - team
@@ -4211,6 +4214,7 @@ workflows:
       - dashboard-teams-product-engineering-publishing-field-notes-oci-hub-registry-27e2b286
       - dashboard-teams-product-engineering-publishing-field-notes-oci-private-upstream-7f2ba9b8
       - dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d
+      - marketplace-field-notes-releases-0-2-1-70d097eb
       - dashboard-teams-product-engineering-publishing-field-notes-public-delivery-unavailable-7d36661f
       - dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0
       - dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7
@@ -5264,6 +5268,7 @@ workflows:
       - dashboard-teams-fractalsynapse-development-new-8a0c3b47
       - dashboard-teams-fractalsynapse-development-payment-due-316d034e
       - dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd
+      - fractal-pending-renewal
       - dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5
       - dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9
       - dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
@@ -5480,6 +5485,7 @@ workflows:
       - dashboard-teams-fractalsynapse-development-new-8a0c3b47
       - dashboard-teams-fractalsynapse-development-payment-due-316d034e
       - dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd
+      - fractal-pending-renewal
       - dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5
       - dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9
       - dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
@@ -15961,6 +15967,23 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/development/payment-due/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/development/payment-due/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/development/payment-due/light.webp
+  fractal-pending-renewal:
+    page: review-plan
+    title: Review next month’s paid credits with payment still pending
+    review: draft
+    implementation: interactive
+    scenario: commerce-development-scheduled-review
+    url: /dashboard/changes/change-development-capacity
+    state: pending-renewal
+    evidence:
+      - "Review 50 paid credits for Fractal Synapse without settling the outstanding order."
+    actions:
+      - label: Cancel
+        kind: open
+        destination: dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd
+        scheduledReview: cancel
+        control: {role: link, name: Cancel}
+    references: {}
   dashboard-teams-fractalsynapse-development-scheduled-16ac5fdd:
     page: subscriptions
     title: First invoice scheduled
@@ -15972,9 +15995,12 @@ screens:
     evidence:
       - "Superseded first-invoice timing. New subscriptions fund the reviewed open month after verified payment."
     actions:
-      - label: "Continue to Stripe"
-        destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
+      - label: "Review renewal"
+        previousDestination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
+        destination: fractal-pending-renewal
         kind: submit
+        scheduledReview: plan
+        control: {role: button, name: "Review renewal"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/scheduled/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/scheduled/compact-light.webp
@@ -24923,9 +24949,11 @@ screens:
     evidence:
       - "Preview the public listing privately. Confirm the team, release and applicable next action."
     actions:
-      - label: "Publishing"
-        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+      - label: "0.2.1"
+        previousDestination: dashboard-teams-product-engineering-publishing-d39e0da2
+        destination: marketplace-field-notes-releases-0-2-1-70d097eb
         kind: open
+        control: {role: link, name: "0.2.1"}
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/preview/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/preview/compact-light.webp

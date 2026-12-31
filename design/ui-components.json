@@ -63910,6 +63910,12 @@
     "secondary-dns-delegation/768/light": 740,
     "secondary-dns-delegation/768/dark": 740,
     "secondary-dns-delegation/360/light": 741,
-    "secondary-dns-delegation/360/dark": 741
+    "secondary-dns-delegation/360/dark": 741,
+    "fractal-pending-renewal/1440/light": 18,
+    "fractal-pending-renewal/1440/dark": 18,
+    "fractal-pending-renewal/768/light": 19,
+    "fractal-pending-renewal/768/dark": 19,
+    "fractal-pending-renewal/360/light": 20,
+    "fractal-pending-renewal/360/dark": 20
   }
 }
