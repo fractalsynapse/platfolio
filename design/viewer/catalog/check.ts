@@ -164,6 +164,13 @@ for (const [id,action] of ballotMigrations) {
 }
 for (const [key,{previous,destination}] of teamScopeMoves) {
   const source=screens[key.split('/')[0]!]!;
+  if (source.actions?.some(a=>a.recoveryLink)) {
+    const label=key.split('/')[1]!;
+    assert.deepEqual(source.actions.find(a=>a.label===label),{
+      label,destination,previousDestination:previous.destination,kind:'recovery',recoveryLink:true,control:{role:'link',name:label}
+    },key);
+    continue;
+  }
   if (destination===key.split('/')[0]) {
     const payment=source.scenario==='commerce-orders-pf-1059-renewed';
     if (!payment) assert.equal(source.scenario,'domains-workspace-verified');

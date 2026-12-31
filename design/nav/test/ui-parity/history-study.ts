@@ -1,4 +1,4 @@
-import {teamScopeMoves} from '../../../viewer/catalog/team-scope-migrations.ts';
+import {teamScopeMoves,uploadSettings} from '../../../viewer/catalog/team-scope-migrations.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 // Verify the original browser arrival against two independent six-cell captures.
 import assert from 'node:assert/strict';
@@ -20,9 +20,13 @@ const commerce=['fractal-development-november-refund','fractal-development-janua
   'fractal-saved-release-draft','fractal-saved-service-draft'];
 const hosting=['workbench-hosting-from-file','workbench-hosting-from-repository'];
 const scoped=['studio-marketplace-approved','northstar-domain-proposal','restore-comparison-delivered'];
-if(ids.length===3) assert.deepEqual(ids,scoped);
+const recovery=['missing-image-hosting','field-rollback-lifecycle','failed-upload-operation','failed-upload-settings','worker-rollback-lifecycle'];
+if(ids.length===5) assert.deepEqual(ids,recovery);
+else if(ids.length===3) assert.deepEqual(ids,scoped);
 else if (ids.length!==1) assert.deepEqual(ids,ids.length===2?hosting:commerce);
-const study=ids.length===3?{
+const study=ids.length===5?{
+  base:'76981bc96',reason:'Follow the two failed upload links, blocked rollback Lifecycle links and missing-image hosting return without claiming a retry or verification.',
+}:ids.length===3?{
   base:'1ad9cd9c4',reason:'Preserve the approved Studio Sandbox pairing, Northstar account balance and Delivered archive filter.',
 }:ids.length===hosting.length?{
   base:'af373f5cc',reason:'Keep the inspected Workbench source when configuring staging from an upload or repository.',
@@ -40,17 +44,28 @@ const signature=inputs();
 assert.equal(read(journey,'selection.json').signature,signature);
 for (const dir of [prior,out]) assert.deepEqual(read(dir,'selection.json'),{kind:'matrix',ids,signature});
 for (const id of ids) {
-  const moves=[...historyMoves,...launchMoves,...teamScopeMoves].filter(([,m])=>m.destination===id);
+  const settings=id===uploadSettings.destination;
+  const moves=[...historyMoves,...launchMoves,...teamScopeMoves].filter(([key,m])=>settings?key===uploadSettings.source+'/Review operation':m.destination===id);
   assert.equal(moves.length,1);
   const [key,move]=moves[0]!;
   const rows=read(journey,'actions',key.split('/')[0]+'.json');
-  const matching=Object.keys(rows).filter(index=>rows[index].action.label===move.previous.label);
+  const recoveryLink=recovery.includes(id);
+  const label=settings?uploadSettings.label:recoveryLink?key.split('/')[1]:move.previous.label;
+  const matching=Object.keys(rows).filter(index=>rows[index].action.label===label);
   assert.equal(matching.length,1);
   const edge=rows[matching[0]!];
-  assert.equal(edge.action.label,move.previous.label);
+  assert.equal(edge.action.label,label);
+  if (recoveryLink) {
+    assert.deepEqual(edge.action.control,{role:'link',name:label,...(settings?{navigation:'Environment navigation'}:{})});
+    assert.equal(edge.action.recoveryLink,true);
+    for (const side of ['web','design']) {
+      assert.deepEqual(edge.result[side].requests,[200]);
+      assert.ok(edge.contracts[side].every((op:string)=>op.startsWith('GET ')));
+    }
+  }
   assert.deepEqual(edge.errors,[]);
   assert.equal(edge.action.destination,id);
-  assert.equal(edge.action.previousDestination,move.previous.destination);
+  assert.equal(edge.action.previousDestination,settings?undefined:move.previous.destination);
   assert.equal(edge.result.differences,0);
   for(const dir of [prior,out]){
     const row=read(dir,'screens',id+'.json');

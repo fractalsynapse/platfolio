@@ -1,4 +1,4 @@
-import {teamScopeMoves} from '../../../viewer/catalog/team-scope-migrations.ts';
+import {teamScopeMoves,uploadSettings} from '../../../viewer/catalog/team-scope-migrations.ts';
 import {withState} from './evidence.ts';
 import {assess} from './isolation.ts';
 import {reportMoves} from '../../../viewer/catalog/report-migrations.ts';
@@ -181,7 +181,9 @@ for (const id of ids) {
         e.action.destination==='dashboard-changes-remove-studio-sandbox-3e07d9b6') &&
       before.screens['dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb']?.actions.some(e=>
         e.action.destination==='dashboard-administration-hub-ed3ec7f5');
-    const newHistory=[...historyMoves,...scopeMoves,...launchMoves,...teamScopeMoves].some(([key,move])=>move.destination===id &&
+    const newHistory=[...historyMoves,...scopeMoves,...launchMoves,...teamScopeMoves].some(([key,move])=>(move.destination===id ||
+      id===uploadSettings.destination && key===uploadSettings.source+'/Review operation' &&
+        catalog.screens[uploadSettings.source]?.actions?.some(a=>a.label===uploadSettings.label && a.destination===id && a.recoveryLink)) &&
       !Object.hasOwn(before.screens,id) && before.screens[key.split('/')[0]!]?.actions.some(e=>isDeepStrictEqual(e.action,move.previous) && !accepted(e)));
     if(!original && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));

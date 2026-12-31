@@ -206,6 +206,16 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.recoveryLink) {
+    const result=edge.result;
+    if (!result?.destinationAudit || !edge.contracts ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (trip.requests?.join()!=='200' || edge.contracts[side].some(t=>!t.startsWith('GET ')) ||
+          trip.path+('query' in trip ? trip.query ?? '' : '')!==catalog.screens[edge.action.destination]?.url) return false;
+    }
+  }
   if (edge.action.retainRecord) {
     const result=edge.result;
     if (!result?.destinationAudit || !edge.contracts ||

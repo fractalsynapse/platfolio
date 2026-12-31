@@ -25,4 +25,28 @@ export const teamScopeMoves=new Map<string,{previous:Action;destination:string}>
     previous:{label:'Review stopping renewal',kind:'submit',destination:'dashboard-changes-cancel-field-notes-renewal-9e476ff7'},
     destination:'dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468',
   }],
+  ['dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba/Open Lifecycle',{
+    previous:{label:'Review checkpoint restore',kind:'recovery',destination:'dashboard-changes-restore-previous-workbench-staging-0b6d560e'},
+    destination:'field-rollback-lifecycle',
+  }],
+  ['dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af/Open Lifecycle',{
+    previous:{label:'Verify',kind:'submit',destination:'dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb'},
+    destination:'worker-rollback-lifecycle',
+  }],
+  ['dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489/Back to deployment',{
+    previous:{label:'Inspect retained source',kind:'recovery',destination:'dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788'},
+    destination:'missing-image-hosting',
+  }],
+  ['dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/Review operation',{
+    previous:{label:'Retry upload',kind:'submit',destination:'dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9'},
+    destination:'failed-upload-operation',
+  }],
 ]);
+
+// A second read-only recovery path from the same failed upload, independent
+// of the migration of Retry upload to Review operation.
+export const uploadSettings={
+  source:'dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa',
+  destination:'failed-upload-settings',
+  label:'Configuration',
+};

@@ -2045,6 +2045,8 @@ workflows:
       - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reuse-github-0acfdec0
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa
+      - failed-upload-settings
+      - failed-upload-operation
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
@@ -2056,6 +2058,7 @@ workflows:
       - dashboard-changes-deploy-studio-web-retried-42bbecb7
       - dashboard-changes-redeploy-studio-web-staging-83e1b0d9
       - dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489
+      - missing-image-hosting
       - dashboard-changes-restart-studio-web-web-38e496be
       - dashboard-operations-build-studio-web-first-4f29a9a0
       - dashboard-operations-deploy-studio-web-retried-38e4c8ae
@@ -2100,6 +2103,7 @@ workflows:
       - dashboard-changes-deploy-studio-web-retried-42bbecb7
       - dashboard-changes-redeploy-studio-web-staging-83e1b0d9
       - dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489
+      - missing-image-hosting
       - dashboard-changes-restart-studio-web-web-38e496be
       - dashboard-operations-build-studio-web-first-4f29a9a0
       - dashboard-operations-deploy-studio-web-retried-38e4c8ae
@@ -3172,6 +3176,8 @@ workflows:
       - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reuse-github-0acfdec0
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa
+      - failed-upload-settings
+      - failed-upload-operation
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
@@ -3590,12 +3596,14 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba
+      - field-rollback-lifecycle
       - dashboard-changes-rollback-field-notes-021-4b7a9c4f
       - dashboard-operations-rollback-field-notes-021-28bb56e8
       - rollback-verified
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-review-43bdd114
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-verified-61d0c626
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af
+      - worker-rollback-lifecycle
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
     operations:
       - getDeployment
@@ -3614,6 +3622,7 @@ workflows:
     acceptance: Read-back confirms the previous images and the intended data state.
     handoffs:
       - dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba
+      - field-rollback-lifecycle
       - dashboard-changes-rollback-field-notes-021-4b7a9c4f
       - dashboard-operations-rollback-field-notes-021-28bb56e8
   "7.2":
@@ -10015,6 +10024,22 @@ screens:
       compact-light: dashboard/changes/redeploy-studio-web-staging/compact-light.webp
       desktop-dark: dashboard/changes/redeploy-studio-web-staging/dark.webp
       desktop-light: dashboard/changes/redeploy-studio-web-staging/light.webp
+  missing-image-hosting:
+    page: configuration
+    title: Inspect hosting after a missing image
+    review: draft
+    implementation: interactive
+    scenario: cold-redeploy-blocked
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit
+    state: missing-image-hosting
+    evidence:
+      - "Inspect hosting after a missing image without executing a recovery or changing the application."
+    actions:
+      - label: Product Engineering workspace home
+        kind: open
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        control: {role: link, name: Product Engineering workspace home}
+    references: {}
   dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489:
     page: review-plan
     title: Cold redeploy blocked by missing retained digest
@@ -10029,9 +10054,12 @@ screens:
     evidence:
       - "A missing retained digest blocks the cold pull and leaves the serving release unchanged."
     actions:
-      - label: "Inspect retained source"
-        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
+      - label: "Back to deployment"
+        destination: missing-image-hosting
+        previousDestination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
         kind: recovery
+        recoveryLink: true
+        control: {role: link, name: Back to deployment}
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-light.webp
@@ -10623,6 +10651,22 @@ screens:
       compact-light: dashboard/changes/revoke-workbench-app-user/compact-light.webp
       desktop-dark: dashboard/changes/revoke-workbench-app-user/dark.webp
       desktop-light: dashboard/changes/revoke-workbench-app-user/light.webp
+  field-rollback-lifecycle:
+    page: lifecycle
+    title: Review Field Notes production recovery options
+    review: draft
+    implementation: interactive
+    scenario: rollback-blocked
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/lifecycle
+    state: field-rollback-lifecycle
+    evidence:
+      - "Review Field Notes production recovery options without executing a recovery or changing the application."
+    actions:
+      - label: Product Engineering workspace home
+        kind: open
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        control: {role: link, name: Product Engineering workspace home}
+    references: {}
   dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba:
     page: review-plan
     title: Image rollback blocked by schema compatibility
@@ -10634,9 +10678,12 @@ screens:
     evidence:
       - "An incompatible schema blocks the earlier image before deployment."
     actions:
-      - label: "Review checkpoint restore"
-        destination: dashboard-changes-restore-previous-workbench-staging-0b6d560e
+      - label: "Open Lifecycle"
+        destination: field-rollback-lifecycle
+        previousDestination: dashboard-changes-restore-previous-workbench-staging-0b6d560e
         kind: recovery
+        recoveryLink: true
+        control: {role: link, name: Open Lifecycle}
     references:
       compact-dark: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-dark.webp
       compact-light: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-light.webp
@@ -22044,6 +22091,38 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/light.webp
+  failed-upload-operation:
+    page: operation
+    title: Review the failed Studio Web upload
+    review: draft
+    implementation: interactive
+    scenario: upload-failed
+    url: /dashboard/operations/build-9c1f4c2
+    state: failed-upload-operation
+    evidence:
+      - "Review the failed Studio Web upload without executing a recovery or changing the application."
+    actions:
+      - label: Product Engineering workspace home
+        kind: open
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        control: {role: link, name: Product Engineering workspace home}
+    references: {}
+  failed-upload-settings:
+    page: configuration
+    title: Inspect Studio Web configuration after upload failure
+    review: draft
+    implementation: interactive
+    scenario: upload-failed
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration
+    state: failed-upload-settings
+    evidence:
+      - "Inspect Studio Web configuration after upload failure without executing a recovery or changing the application."
+    actions:
+      - label: Product Engineering workspace home
+        kind: open
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        control: {role: link, name: Product Engineering workspace home}
+    references: {}
   dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa:
     page: deployment
     title: Diagnose a failed image upload
@@ -22055,9 +22134,17 @@ screens:
     evidence:
       - "The failed image upload names the blocking step and preserves the previous deployment."
     actions:
-      - label: "Retry upload"
-        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
-        kind: submit
+      - label: "Review operation"
+        destination: failed-upload-operation
+        previousDestination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
+        kind: recovery
+        recoveryLink: true
+        control: {role: link, name: Review operation}
+      - label: "Configuration"
+        destination: failed-upload-settings
+        kind: recovery
+        recoveryLink: true
+        control: {role: link, name: Configuration, navigation: Environment navigation}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-light.webp
@@ -26306,6 +26393,22 @@ screens:
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/compact-light.webp
       desktop-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/dark.webp
       desktop-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/light.webp
+  worker-rollback-lifecycle:
+    page: lifecycle
+    title: Review Starter Worker staging recovery options
+    review: draft
+    implementation: interactive
+    scenario: service-blocked
+    url: /dashboard/teams/product-engineering/apps/starter-worker/environments/staging/lifecycle
+    state: worker-rollback-lifecycle
+    evidence:
+      - "Review Starter Worker staging recovery options without executing a recovery or changing the application."
+    actions:
+      - label: Product Engineering workspace home
+        kind: open
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        control: {role: link, name: Product Engineering workspace home}
+    references: {}
   dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af:
     page: lifecycle
     title: Server rollback · Recovery evidence needed
@@ -26317,9 +26420,12 @@ screens:
     evidence:
       - "Server rollback · Recovery evidence needed. Verify the selected application and environment."
     actions:
-      - label: "Verify"
-        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
-        kind: submit
+      - label: "Open Lifecycle"
+        destination: worker-rollback-lifecycle
+        previousDestination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
+        kind: recovery
+        recoveryLink: true
+        control: {role: link, name: Open Lifecycle}
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-light.webp

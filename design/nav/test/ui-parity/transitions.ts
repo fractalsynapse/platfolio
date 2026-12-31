@@ -2591,7 +2591,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return { status: 'invalid submitted plan', heading };
   }
   return {
-    status: (action.shortlistLink || action.destination==='restore-comparison-delivered') &&
+    status: (action.recoveryLink || action.shortlistLink || action.destination==='restore-comparison-delivered') &&
       destination(action,path,heading)==='reached'?'ambiguous destination':destination(action,path,heading),
     ...(after.search && {query:after.search}),
     ...(action.credentialReturn && {methods}),
