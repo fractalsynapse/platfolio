@@ -589,6 +589,8 @@ workflows:
       - signed_in
       - record_policy
     pages:
+      - team
+      - workspace
       - spoke
       - sign-in
       - keycloak-sign-in
@@ -639,6 +641,8 @@ workflows:
       - dashboard-administration-workspace-updates-binding-required-0400f991
       - dashboard-administration-workspace-updates-unverified-2ba15c59
       - dashboard-administration-workspace-updates-repository-ci-67fb1514
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
       - dashboard-administration-recovery-backup-overdue-c9c60a4a
       - dashboard-administration-recovery-backup-saved-d40f6439
       - dashboard-administration-recovery-9fed4866
@@ -695,6 +699,8 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - invitations
+      - app
       - team
       - spoke
       - owner-setup
@@ -723,6 +729,9 @@ workflows:
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-marketplace-connect-later-2c9f1f24
       - dashboard-teams-fractalsynapse-connections-marketplace-disconnected-4907ddf8
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
@@ -1246,6 +1255,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - invitations
       - marketplace-listing
       - marketplace-release
       - team-marketplace
@@ -1276,6 +1286,10 @@ workflows:
       - marketplace-starter-web-releases-0-1-0-0e07c9e2
       - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
       - marketplace-workbench-releases-0-4-0-deploy-7398223c
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-apps-new-d5ae839b
@@ -1309,6 +1323,7 @@ workflows:
       - dashboard-operations-prepare-studio-web-repository-waiting-for-pr-deb0c2c9
       - starter-organization-created
       - dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
@@ -1479,6 +1494,9 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - invitations
+      - app
+      - registry
       - apps
       - marketplace-listing
       - marketplace-release
@@ -1509,6 +1527,10 @@ workflows:
       - marketplace-starter-web-releases-0-1-0-0e07c9e2
       - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
       - marketplace-workbench-releases-0-4-0-deploy-7398223c
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
@@ -1545,6 +1567,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
+      - dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+      - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-changes-deploy-shared-identity-130-retained-b7f986e6
       - dashboard-operations-acquire-field-notes-022-52c500af
@@ -1611,6 +1635,8 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - team
+      - registry
       - apps
       - app-new
       - app
@@ -1641,13 +1667,16 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
       - dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
       - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-dbe9d3d7
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152
+      - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
       - config-identity
@@ -1661,6 +1690,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-add-variable-daa0c39f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-access-acd48ad1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-invite-sent-5b1a31c9
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-edit-variable-3afd3a3c
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-invite-app-user-dc775662
@@ -1673,6 +1703,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
       - config-saved-brand
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
+      - dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+      - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-changes-deploy-field-notes-23a8e93c
       - dashboard-changes-deploy-studio-web-first-0f861b43
@@ -2076,6 +2108,8 @@ workflows:
       - dashboard-operations-retry-studio-web-build-9c1f4c2-a4e375bd
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
       - dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
       - field-notes-optional-vault-input
       - field-notes-optional-vault-saved
@@ -2134,6 +2168,8 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - team
+      - app
       - apps
       - configuration
       - deployment
@@ -2179,6 +2215,8 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-d3b10720
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-product-engineering-connections-bd106fe5
@@ -2868,6 +2906,9 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
@@ -3122,6 +3163,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - environment
       - marketplace-release
       - apps
       - app
@@ -3184,6 +3226,8 @@ workflows:
       - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
       - config-saved-brand
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b
@@ -3283,6 +3327,10 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - workspace
+      - team
+      - app
+      - team-marketplace
       - owner-setup
       - connections
       - registry
@@ -3317,9 +3365,14 @@ workflows:
       - dashboard-teams-product-engineering-connections-railway-038843e5
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+      - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-update-available-d4d835d0
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
@@ -3737,6 +3790,11 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - workspace
+      - team
+      - app
+      - team-marketplace
+      - deployments
       - sign-in
       - keycloak-sign-in
       - owner-setup
@@ -3772,16 +3830,23 @@ workflows:
       - dashboard-administration-recovery-point-1030-34ff0c1a
       - dashboard-administration-recovery-policy-74185e0c
       - dashboard-administration-recovery-storage-0d7345c4
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+      - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
       - dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a
       - dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
       - dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0
       - dashboard-teams-fractalsynapse-connections-registry-revoke-old-f5a43350
@@ -3790,9 +3855,12 @@ workflows:
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+      - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-update-available-d4d835d0
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
@@ -3816,6 +3884,7 @@ workflows:
       - workbench-staging-restored-lifecycle
       - dashboard-operations-restore-workbench-staging-verifying-1f559c29
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-checkpoint-764e6b10
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-restored-24399e81
@@ -3939,6 +4008,9 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - team
+      - app
+      - team-marketplace
       - apps
       - configuration
       - lifecycle
@@ -3973,18 +4045,27 @@ workflows:
       - config-missing-secret
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-variable-saved-c32bafc8
       - config-saved-brand
+      - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-d9fa7edc
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-a6670167
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77
+      - dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+      - dashboard-operations-resume-workbench-staging-96af84af
+      - dashboard-operations-resume-workbench-staging-verified-d18d1fca
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+      - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+      - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-update-available-d4d835d0
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
@@ -23451,6 +23532,61 @@ screens:
     evidence:
       - "App access policy and verified identity binding. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect plan · Workbench · Staging · review"
+        destination: dashboard-changes-bind-northline-workbench-staging-4099a34e
+        kind: open
+        decisionNotice: review-bind-northline-workbench-staging
+        control: {role: link, name: "Inspect plan · Workbench · Staging · review"}
+      - label: "Inspect plan · Workbench · Staging · review"
+        destination: dashboard-changes-disconnect-workbench-staging-3a08f7fc
+        kind: open
+        decisionNotice: review-disconnect-workbench-staging
+        control: {role: link, name: "Inspect plan · Workbench · Staging · review"}
+      - label: "Inspect plan · Northline Identity · Production · review"
+        destination: dashboard-changes-offer-northline-identity-next-3f919c88
+        kind: open
+        decisionNotice: review-offer-northline-identity-next
+        control: {role: link, name: "Inspect plan · Northline Identity · Production · review"}
+      - label: "Inspect plan · Northline Identity · Production · blocked"
+        destination: dashboard-changes-retire-northline-identity-blocked-5bf7046a
+        kind: open
+        decisionNotice: review-retire-northline-identity-blocked
+        control: {role: link, name: "Inspect plan · Northline Identity · Production · blocked"}
+      - label: "Inspect plan · Workbench · Previous identity client · review"
+        destination: dashboard-changes-revoke-old-northline-workbench-client-f89ae64d
+        kind: open
+        decisionNotice: review-revoke-old-northline-workbench-client
+        control: {role: link, name: "Inspect plan · Workbench · Previous identity client · review"}
+      - label: "Inspect operation · Workbench · Staging · failed"
+        destination: dashboard-operations-connect-workbench-staging-network-f207afdf
+        kind: open
+        decisionNotice: job-connect-workbench-staging-network
+        control: {role: link, name: "Inspect operation · Workbench · Staging · failed"}
+      - label: "Inspect operation · Workbench · Staging · waiting"
+        destination: dashboard-operations-connect-workbench-staging-sign-in-ready-ca1ae9af
+        kind: open
+        decisionNotice: job-connect-workbench-staging-sign-in-ready
+        control: {role: link, name: "Inspect operation · Workbench · Staging · waiting"}
+      - label: "Inspect operation · Workbench · Staging · failed"
+        destination: dashboard-operations-verify-workbench-identity-next-role-mismatch-58fd0ba3
+        kind: open
+        decisionNotice: job-verify-workbench-identity-next-role-mismatch
+        control: {role: link, name: "Inspect operation · Workbench · Staging · failed"}
+      - label: "Inspect plan · Workbench · App access · review"
+        destination: dashboard-changes-enable-workbench-app-registration-be8707a3
+        kind: open
+        decisionNotice: review-enable-workbench-app-registration
+        control: {role: link, name: "Inspect plan · Workbench · App access · review"}
+      - label: "Inspect plan · Workbench · App access · blocked"
+        destination: dashboard-changes-enable-workbench-app-registration-unsupported-7ec480c1
+        kind: open
+        decisionNotice: review-enable-workbench-app-registration-unsupported
+        control: {role: link, name: "Inspect plan · Workbench · App access · blocked"}
+      - label: "Inspect plan · Workbench · App access · review"
+        destination: dashboard-changes-revoke-workbench-app-user-cbba2239
+        kind: open
+        decisionNotice: review-revoke-workbench-app-user
+        control: {role: link, name: "Inspect plan · Workbench · App access · review"}
       - label: "Approve member registration for Workbench staging"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-public-registration-30e0ad0b
         kind: submit
