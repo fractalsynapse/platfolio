@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {workbenchPin} from '../entities/deployments.ts';
 import { changedProductionPin, type World } from '../entities/world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { changeFor } from './lifecycle.ts';
@@ -25,6 +27,24 @@ export function checkpoints(installation:Model['Installation'],scenario:string) 
   save('latest',pin('0.3.9','9'),'2026-12-25T14:41:00Z');
   if (scenario.startsWith('checkpoint-')) save('checkpoint-workbench-staging',pin('0.3.9','9'),time,scenario==='checkpoint-verifying');
   return {jobs,points,save};
+}
+
+// The provider's later environment snapshot reports the stopped workload.
+// Keep the signed operation and both storage observations in the job history.
+export function refreshStoppedSummary(w:World) {
+  const change=w.change;
+  const job=change?.operation;
+  if (w.scenario!=='stop-verified' || !change || !job || job.state!=='succeeded' ||
+      job.action!=='stop_keep_data' || job.scope.teamId!==teamId || job.scope.appId!==appId ||
+      job.scope.environment!=='staging' || job.scope.installationId!==w.installation.id ||
+      change.approval?.digest!==change.plan.digest || change.environment.state!=='stopped' ||
+      !isDeepStrictEqual(change.environment.applied,workbenchPin()) ||
+      !isDeepStrictEqual(change.environment.evidence,job.evidence) ||
+      !job.evidence.some(e=>e.link?.rel==='retained-lifecycle' && e.reference==='87f6a3fc-e332-4dd4-a094-128482dcf067') ||
+      !job.evidence.some(e=>e.link?.rel==='retained-volume' && e.reference==='PostgreSQL · workbench-staging')) return false;
+  change.environment.evidence=[{source:'provider',observedAt:'2026-12-26T15:30:00Z',
+    result:'verified',freshness:'current',reference:'Staging workloads stopped'}];
+  return true;
 }
 
 export function advanceCheckpoint(w:World,id:string) {

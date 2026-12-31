@@ -1,3 +1,4 @@
+import {workbenchPin} from '../entities/deployments.ts';
 import { decisionScenarios } from '../scenarios/decisions.ts';
 import { identityBlocker, decisionFor, recordDecision, type DecisionSeed } from './decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -66,6 +67,7 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
   const teamId = 'product-engineering';
   const scope = {installationId:installation.id,teamId,appId:teamId+'-'+slug,environment:fieldNotes?'production':'staging'};
   const expected:Model['Pin'] = action==='redeploy' ? {kind:'source',composeDigest:digest('f'),sourceCommit:'9c1f4c2',sourceTag:'9c1f4c2',digest:digest('a')} :
+    action==='stop_keep_data' || action==='resume' ? workbenchPin() :
     {kind:'release',recipeDigest:digest('e'),releaseId:promotion ? 'field-notes-0.2.1':'workbench-0.3.0',digest:digest('b')};
   const proposed:Model['Pin'] = promotion ? {kind:'release',recipeDigest:digest('e'),releaseId:'field-notes-0.2.2',digest:digest('c')} : expected;
   if (action==='rollback_images') {

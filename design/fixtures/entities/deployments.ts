@@ -7,6 +7,7 @@ type Deployment = Model['Deployment'];
 const digest = (digit:string) => 'sha256:' + digit.repeat(64);
 const release = (releaseId:string,digit:string):Model['Pin'] =>
   ({kind:'release',releaseId,digest:digest(digit),recipeDigest:digest('f')});
+export const workbenchPin = () => release('0.3.9','9');
 const source = (sourceCommit:string,digit:string):Model['Pin'] =>
   ({kind:'source',sourceCommit,sourceTag:sourceCommit,digest:digest(digit),composeDigest:digest('f'),
     images:[{service:'web',repository:'studio.example/web',digest:digest(digit)}]});
@@ -84,7 +85,7 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
         const staging = name==='staging';
         if (app.slug==='workbench') {
           if (staging) add('3cf7bfe5-30ad-465e-9425-012b8046cb54',release('0.3.8','8'),5200);
-          add(staging?'87f6a3fc-e332-4dd4-a094-128482dcf067':'b1426c03-8a01-4fda-8341-42c6e80a3427',release('0.3.9','9'),staging?2400:3100);
+          add(staging?'87f6a3fc-e332-4dd4-a094-128482dcf067':'b1426c03-8a01-4fda-8341-42c6e80a3427',workbenchPin(),staging?2400:3100);
           if (staging) add('example-build',release('0.4.0','4'),56,'build_source','GitHub access expired. Applied 0.3.9 remains active.');
           else {
             add('88e2cb2b-39ba-49bc-8ea1-91b7f11e3fef',release('0.4.0','4'),117,'promote_release');
