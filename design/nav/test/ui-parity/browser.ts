@@ -1565,6 +1565,19 @@ async function runCase(
         anonymousChecks.push(id,from,sourceID,'pf-1047',stale?'unallocated':'reserved:3');
       }
       if (funding && action.creditRequest) {
+        if (s.scenario==='report-question' || s.scenario==='report-clarification') {
+          const record=run.state.reports.get('pf-1047');
+          if (record?.status!=='clarification_needed' || record.priorityCredits || action.creditRequest!==3 ||
+              run.state.messages.get('pf-1047')?.[0]?.authorKind!=='maintainer') throw Error('Wrong clarification context');
+          for (const page of [web,nav]) {
+            const frame=page.frameLocator('[data-dock-app=feedback]');
+            const amount=frame.getByRole('spinbutton');
+            if (await amount.inputValue()!=='1' || !await frame.getByRole('button',{name:'Send reply',exact:true}).isVisible() ||
+                await frame.locator('[data-feedback-list] article > p').first().innerText()!=='clarification needed')
+              throw Error('Expected the unanswered PF-1047 thread before review');
+            await amount.fill('3');
+          }
+        }
         const preset=action.label==='Open credit review';
         const stale=s.scenario==='report-changed';
         [web,nav]=await Promise.all([openFunding(web,funding.origin,'',action.creditRequest,preset,stale),

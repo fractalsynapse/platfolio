@@ -5261,6 +5261,7 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-returned-d0949f80
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
       - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66
@@ -5930,6 +5931,7 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-returned-d0949f80
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
       - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+      - priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66
@@ -17081,6 +17083,10 @@ screens:
     evidence:
       - "The support question appears above the reply editor."
     actions:
+      - label: Review priority credits
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+        kind: submit
+        creditRequest: 3
       - label: "Send reply"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
         kind: submit
@@ -29443,6 +29449,10 @@ screens:
     evidence:
       - "The reporter can reply to the clarification."
     actions:
+      - label: Review priority credits
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+        kind: submit
+        creditRequest: 3
       - label: "Send reply"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
         kind: submit
