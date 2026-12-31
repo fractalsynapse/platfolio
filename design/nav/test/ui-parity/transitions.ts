@@ -1,3 +1,4 @@
+import {ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1180,6 +1181,35 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
           !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())))
       throw Error('Wrong Studio history '+page.url());
+    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
+  }
+  if (action.ballotMail) {
+    const before=new URL(page.url());
+    const kind=action.ballotMail;
+    const {path,scenario,label}=ballotMail[kind];
+    if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/ballot-mail/'+kind ||
+        !await page.getByText('December 2026 · Domain guide 5 · Expiry alerts 4 · Available 141',{exact:true}).isVisible())
+      throw Error('Wrong December ballot');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
+        world.writes.size || !await page.getByText('Harbor Studio · 141 team credits available',{exact:true}).isVisible())
+      throw Error('Wrong team allocation '+page.url());
+    const {readOnlyBallot}=await import('./ballot.ts');
+    const link=await readOnlyBallot(page,'inspect');
+    if (await page.locator('main form[method=post]').count()) throw Error('Unexpected proposal submission');
+    if (kind.startsWith('personal-')) {
+      if (!await page.getByText('Personal ballots are closed. Only eligible teams can allocate credits.',{exact:true}).isVisible())
+        throw Error('Historical personal ballot must be closed');
+    } else {
+      const review=kind.endsWith('review');
+      const draft=review || kind==='reallocate';
+      for (const [title,current,proposed] of [['Guide custom domain setup',5,7],['Notify owners when a custom domain expires',4,2]] as const)
+        if (!await page.getByText(title+' · '+(review?current+' → ':'')+(draft?proposed:current),{exact:true}).isVisible())
+          throw Error('Wrong draft for '+title);
+    }
+    if (kind==='edit') await link.focus();
     return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
   }
   if (action.publisherMail) {

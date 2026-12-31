@@ -1,3 +1,4 @@
+import {teamPriorities,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
@@ -542,7 +543,7 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
-  const spokeLane=managedPin || action?.publisherMail || action?.studioMail || action?.backupMail || action?.privateInvitation?await lane():undefined;
+  const spokeLane=managedPin || action?.publisherMail || action?.studioMail || action?.ballotMail || action?.backupMail || action?.privateInvitation?await lane():undefined;
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
@@ -566,13 +567,15 @@ async function runCase(
         ? await spokeLane.prepare(action.destination,publisherMail[action.publisherMail].scenario,hubPath(action.publisherMail),'journey')
         : action?.studioMail
         ? await spokeLane.prepare(action.destination,studioMail[action.studioMail].scenario,studioMail[action.studioMail].path,'journey')
+        : action?.ballotMail
+        ? await spokeLane.prepare(action.destination,ballotMail[action.ballotMail].scenario,new URL(ballotMail[action.ballotMail].path,origin).pathname,'journey')
         : action?.backupMail
         ? await spokeLane.prepare(action.destination,backupMail[action.backupMail].scenario,'/dashboard/administration/recovery','journey')
         : action?.privateInvitation
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.publisherMail?'hub':'spoke') ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -691,6 +694,11 @@ async function runCase(
           if (action?.studioMail && spoke && ctx===live && url.href===origin+'/fixtures/studio-mail/'+action.studioMail &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=studioMessage(run.state,spoke.run.state,action.studioMail,spoke.origin);
+            return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
+          }
+          if (action?.ballotMail && spoke && ctx===live && url.href===origin+'/fixtures/ballot-mail/'+action.ballotMail &&
+              route.request().isNavigationRequest() && route.request().method()==='GET') {
+            const message=ballotMessage(run.state,spoke.run.state,action.ballotMail,spoke.origin);
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.backupMail && spoke && ctx===live && url.href===origin+'/fixtures/backup-mail/'+action.backupMail &&
@@ -1473,6 +1481,22 @@ async function runCase(
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);
+        }
+      }
+      if (action.ballotMail && spoke) {
+        const kind=action.ballotMail;
+        if (!signedIn || !spoke.signedIn) throw Error('Expected two local ballot sessions');
+        for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
+          if (page.url()!==base+teamPriorities || !await page.getByRole('button',{name:'Save team ballot',exact:true}).isVisible())
+            throw Error('Missing owner ballot');
+          const mail=await page.goto(base+'/fixtures/ballot-mail/'+kind,{waitUntil:'load'});
+          const link=page.getByRole('link',{name:ballotMail[kind].label,exact:true});
+          if (mail?.status()!==200 || mail.request().redirectedFrom() ||
+              !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:'Harbor Studio · Platfolio priorities',exact:true}).isVisible() ||
+              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+ballotMail[kind].path)
+            throw Error('Invalid ballot notification on '+side);
+          anonymousChecks.push(side+':ballot:'+kind);
         }
       }
       if (action.publisherMail && spoke) {

@@ -1,3 +1,4 @@
+import {ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
@@ -1207,6 +1208,22 @@ export function accepted(edge: Edge) {
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
           !isDeepStrictEqual(trace.filter(t=>listing?/Publishing/.test(t):/Registry/.test(t)),[...reads,...reads])) return false;
+    }
+  }
+  if (edge.action.ballotMail) {
+    const {result,contracts}=edge;
+    const kind=edge.action.ballotMail;
+    const {destination,path}=ballotMail[kind];
+    if (!contracts || !result?.destinationAudit || edge.action.destination!==destination ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[destination]) ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':ballot:'+kind))) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane], trace=contracts[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+          side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+          trace.filter(t=>t==='GET getTeamBallot 200  ').length!==2 ||
+          !trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 ')) ||
+          !trace.some(t=>t==='GET getProposal 200  ')) return false;
     }
   }
   if (edge.action.publisherMail) {

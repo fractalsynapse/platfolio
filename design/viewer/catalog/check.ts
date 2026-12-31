@@ -1,3 +1,4 @@
+import {ballotMail} from '../../fixtures/runtime/ballot-mail.ts';
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
 import {outcomes} from '../../fixtures/operations/report-settlement.ts';
 import {blockedBuild,domainVisits,editionLinks,uploadTargets} from './index.ts';
@@ -768,32 +769,6 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.equal(action.destination,'dashboard-teams-product-engineering-publishing-field-notes-listing-details-saved-5bf82b97');
       assert.deepEqual(action.control,{role:'button',name:'Save listing',region:'content'});
-    }
-    if (action.studioMail!==undefined) {
-      const {scenario,destination,label,path}=studioMail[action.studioMail];
-      assert.equal(id,scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
-        scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
-      assert.equal(action.destination,destination);
-      assert.equal(screens[destination]?.scenario,scenario);
-      assert.equal(screens[destination]?.url,path);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-    }
-    if (action.backupMail!==undefined) {
-      const {scenario,destination,label}=backupMail[action.backupMail];
-      assert.equal(id,'dashboard-ee4d911e');
-      assert.equal(action.destination,destination);
-      assert.equal(screens[destination]?.scenario,scenario);
-      assert.equal(action.kind,'open');
-      assert.equal(action.label,label);
-      assert.deepEqual(action.control,{role:'link',name:label});
-    }
-    if (action.privateInvitation) {
-      assert.equal(id,'dashboard-ee4d911e');
-      assert.equal(action.destination,'dashboard-invitations-continue-to-app-55930638');
-      assert.equal(action.kind,'open');
-      assert.deepEqual(action.control,{role:'link',name:'Review Fractal Synapse invitation'});
     }
     if (action.privateTeam) {
       const [from,to]={
@@ -2008,6 +1983,42 @@ writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.studioMail!==undefined) {
+    const {scenario,destination,label,path}=studioMail[action.studioMail];
+    assert.equal(id,scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
+      scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
+    assert.equal(action.destination,destination);
+    assert.equal(screens[destination]?.scenario,scenario);
+    assert.equal(screens[destination]?.url,path);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+  }
+  if (action.ballotMail!==undefined) {
+    const {scenario,destination,label,path}=ballotMail[action.ballotMail];
+    assert.equal(id,'dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8');
+    assert.equal(action.destination,destination);
+    assert.equal(screens[destination]?.scenario,scenario);
+    assert.equal(screens[destination]?.url,path);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+  }
+  if (action.backupMail!==undefined) {
+    const {scenario,destination,label}=backupMail[action.backupMail];
+    assert.equal(id,'dashboard-ee4d911e');
+    assert.equal(action.destination,destination);
+    assert.equal(screens[destination]?.scenario,scenario);
+    assert.equal(action.kind,'open');
+    assert.equal(action.label,label);
+    assert.deepEqual(action.control,{role:'link',name:label});
+  }
+  if (action.privateInvitation) {
+    assert.equal(id,'dashboard-ee4d911e');
+    assert.equal(action.destination,'dashboard-invitations-continue-to-app-55930638');
+    assert.equal(action.kind,'open');
+    assert.deepEqual(action.control,{role:'link',name:'Review Fractal Synapse invitation'});
+  }
   if (action.buildStep!==undefined) {
     const step=action.buildStep;
     assert.equal(id,buildScreens[step==='expired'?'history':step==='built'?'expired':'built']);

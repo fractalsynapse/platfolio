@@ -21285,6 +21285,41 @@ screens:
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f
         kind: open
         ballotStep: redistribute
+      - label: Inspect the team editor link from the proposal
+        kind: open
+        ballotMail: edit
+        control: {role: link, name: Inspect the team editor link from the proposal}
+        destination: proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+      - label: Check both proposed votes before editing the team ballot
+        kind: open
+        ballotMail: vote-review
+        control: {role: link, name: Check both proposed votes before editing the team ballot}
+        destination: proposals-guided-custom-domains-vote-review-8bed9457
+      - label: Read the current team allocation from the proposal
+        kind: open
+        ballotMail: vote
+        control: {role: link, name: Read the current team allocation from the proposal}
+        destination: proposals-guided-custom-domains-vote-2994880d
+      - label: Compare the proposed redistribution with both current allocations
+        kind: open
+        ballotMail: reallocation-review
+        control: {role: link, name: Compare the proposed redistribution with both current allocations}
+        destination: proposals-guided-custom-domains-reallocation-review-846ef0b5
+      - label: Open the proposed redistribution of two credits
+        kind: open
+        ballotMail: reallocate
+        control: {role: link, name: Open the proposed redistribution of two credits}
+        destination: proposals-guided-custom-domains-reallocate-eced3036
+      - label: Inspect the historical personal ballot receipt
+        kind: open
+        ballotMail: personal-saved
+        control: {role: link, name: Inspect the historical personal ballot receipt}
+        destination: proposals-guided-custom-domains-personal-saved-c6751067
+      - label: Open the archived personal review link
+        kind: open
+        ballotMail: personal-review
+        control: {role: link, name: Open the archived personal review link}
+        destination: proposals-guided-custom-domains-personal-review-a1f1fe8a
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp

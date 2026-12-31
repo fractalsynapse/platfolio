@@ -65,14 +65,19 @@ export async function editShortlist(page:Page, world:World, step:BallotStep) {
 }
 
 const editor='/dashboard/teams/harbor-studio/projects/platfolio/priorities';
-export async function teamHandoff(page:Page,prefix:string,world:World,task:'save'|'review'|'refresh') {
+export async function readOnlyBallot(page:Page,task:'save'|'review'|'refresh'|'inspect') {
   const link=page.getByRole('link',{name:'Team priorities',exact:true});
   const panel=page.locator('main section.panel.panel-body').filter({has:link});
-  const origin=new URL(page.url()).origin;
   if (await panel.count()!==1 || await panel.locator('input,button,form,select,textarea').count() ||
       await link.getAttribute('href')!==editor || !await link.isVisible() ||
       (task==='refresh' && !await panel.getByRole('alert').isVisible()))
     throw Error('Expected a read-only ballot and team handoff');
+  return link;
+}
+
+export async function teamHandoff(page:Page,prefix:string,world:World,task:'save'|'review'|'refresh') {
+  const origin=new URL(page.url()).origin;
+  const link=await readOnlyBallot(page,task);
   const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click()]);
   if (response?.status()!==200 || response.request().method()!=='GET' || page.url()!==origin+prefix+editor ||
       await page.locator('[data-preview-error]').count()) throw Error('Wrong team editor');
