@@ -1033,6 +1033,67 @@ test('verified fleet updates and rollback keep one placement and release predece
   assert.equal(readFleetWorkload(fleet, hub, 'workspace', now + 2000)?.placement.state, 'verified');
 });
 
+test('a removal stays on the verified predecessor runner and releases its reservation only after absence evidence', () => {
+  const { fleet, state } = enrolled();
+  const invitation = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', consumer: spoke, expectedRevision: fleet.revision });
+  assert.ok('body' in invitation);
+  const delegationId = invitation.body.id;
+  assert.equal(changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', expectedRevision: fleet.revision,
+    delegationId }).status, 200);
+  const recipe: Model['SharedServerFleetAppRecipe'] = { kind: 'app_environment', appId: 'starter-app', scope: spoke,
+    environment: 'staging', releaseId: 'reviewed-release', inputs: [], services: [
+      { name: 'web', image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('1'), cpuMillis: 6000, memoryBytes: 16000,
+        volumes: [], environment: {}, privatePort: 8080, healthPath: '/healthz' },
+    ] };
+  const servicePlanDigest = runnerDocumentDigest(recipe);
+  const selection = { fabricId: fleet.id, fabricRevision: fleet.revision, resources, policy: 'first_eligible',
+    subject: { kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId },
+    integrationDigest: previous.release.bundleDigest, servicePlanDigest, serviceNames: ['web'],
+    candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }] } satisfies Model['ServerFabricPlacementPlan'];
+  const offer = { workloadId: 'starter-web', delegationId, operationId: 'deploy-app', requirements: resources,
+    planDigest: digest('f'), desiredPin: { kind: 'release', releaseId: recipe.releaseId, digest: digest('1') },
+    servicePlanDigest } satisfies Model['SharedServerFleetOfferInput'];
+  const report = observation(previous, now);
+  const claim = () => {
+    const [available] = listFleetOffers(fleet, state, runnerId, now);
+    assert.ok(available);
+    const result = claimFleetOffer(fleet, state, runnerId, { offerId: available.id, planDigest: available.planDigest,
+      round: available.round, bindingRevision: 1, capacity: report.capacity }, randomUUID(), now);
+    assert.ok('body' in result);
+    return result.body;
+  };
+  const event = (assignmentId: string, sequence: number, stage: 'started' | 'verified', verified: boolean) =>
+    observeFleetRunner(fleet, state, runnerId, { ...report, deployment: { assignmentId, sequence, state: stage,
+      ...(stage === 'verified' ? { observedDigest: servicePlanDigest } : {}) } }, verified, now);
+  assert.equal(submitFleetOffer(fleet, spoke, offer, selection, now, { recipe,
+    plan: { rel: 'execution-recipe', href: localhost }, scopedInputRefs: [] }).status, 201);
+  const applied = claim();
+  assert.equal(event(applied.id, 1, 'started', false).status, 200);
+  assert.equal(event(applied.id, 2, 'verified', true).status, 200);
+  const removal = { ...offer, operationId: 'remove-app', planDigest: digest('d'),
+    successor: { action: 'remove', placementId: applied.placementId, predecessorPlanDigest: offer.planDigest } } as const;
+  assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 422);
+  fleet.rollouts[fleet.desiredRolloutId!]!.desired.appRemoval = true;
+  assert.equal(submitFleetOffer(fleet, spoke, { ...removal, desiredPin: { ...offer.desiredPin, digest: digest('4') } }, selection, now).status, 412);
+  assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 201);
+  assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 200);
+  const removing = claim();
+  assert.equal(removing.placementId, applied.placementId);
+  assert.equal(removing.removePredecessor, offer.operationId);
+  assert.equal(event(removing.id, 1, 'started', false).status, 200);
+  assert.equal(readFleetWorkload(fleet, spoke, 'starter-web', now, state)?.inputLease, undefined);
+  assert.equal(event(removing.id, 2, 'verified', false).status, 409);
+  assert.equal(fleet.placements[offer.operationId]?.released, undefined);
+  assert.equal(event(removing.id, 2, 'verified', true).status, 200);
+  assert.equal(event(removing.id, 2, 'verified', true).status, 200);
+  assert.equal(fleet.placements[offer.operationId]?.released, true);
+  assert.equal(fleet.placements[removal.operationId]?.released, true);
+  const removed = readFleetWorkload(fleet, spoke, 'starter-web', now, state);
+  assert.equal(removed?.removed, true);
+  assert.deepEqual(removed?.routes, []);
+  assert.deepEqual(listFleetOffers(fleet, state, runnerId, now), []);
+});
+
 test('the fleet attests only the current approved host address and withdraws revoked peer trust', async t => {
   const { fleetPeerName, fleetPeerPort } = await import('../src/fleet/fleet-peer-trust.ts');
   const { fleet, state } = enrolled();

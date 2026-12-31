@@ -49,6 +49,7 @@ export const serverNativeDistribution = z.strictObject({
   publisherKeyId: z.string().regex(/^ed25519-[A-Za-z0-9_-]{43}$/),
   appExecutionProfiles: z.array(z.literal('server-app-private-registry-v1')).max(1).optional(),
   managedPostgres: z.literal(true).optional(),
+  appRemoval: z.literal(true).optional(),
   workspaceFeatures: z.array(z.enum(['attested_workspace_manifest', 'shared_workspace_ingress', 'floating_workspace_ingress'])).max(2)
     .refine(values => new Set(values).size === values.length).optional(),
   proxyImage: z.string().regex(/^docker[.]io\/library\/caddy@sha256:[a-f0-9]{64}$/).optional(),

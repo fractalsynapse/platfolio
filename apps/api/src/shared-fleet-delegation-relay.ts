@@ -88,6 +88,9 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
               const value: unknown = JSON.parse(raw);
               if (!validateRequestBody(contract.api, name, value).ok) return { status: 400 } as const;
               const { offer, placement, recipe, signedApproval } = value as Model['DelegatedServerFleetOfferSubmission'];
+              const subject = placement.subject;
+              const removing = offer.successor?.action === 'remove';
+              if (subject.kind !== 'app_environment' || removing === Boolean(recipe)) return { status: 422 } as const;
               const link = activeFleetConsumer(ledger.managed, fleet, offer.delegationId, spokeId, source);
               if (!link) return { status: 404 } as const;
               const verified = readFleetTransport('approval', signedApproval, link.consumerKey);
@@ -95,14 +98,14 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
                 return { status: 403 } as const;
               }
               const claims = verified as Model['DelegatedServerFleetApprovalClaims'];
-              const recipeDigest = runnerDocumentDigest(recipe);
+              const recipeDigest = recipe ? runnerDocumentDigest(recipe) : placement.servicePlanDigest;
               if (claims.fleetId !== fleet.id || claims.delegationId !== offer.delegationId ||
                   claims.delegationRevision !== link.delegation.revision || claims.operationId !== offer.operationId ||
                   requestKey !== offer.operationId || claims.offerDigest !== runnerDocumentDigest(offer) ||
                   claims.placementDigest !== runnerDocumentDigest(placement) || claims.recipeDigest !== recipeDigest ||
                   runnerDocumentDigest(claims.consumer) !== runnerDocumentDigest(link.consumer) ||
                   offer.servicePlanDigest !== recipeDigest || placement.servicePlanDigest !== recipeDigest ||
-                  offer.workloadId !== 'app-' + runnerDocumentDigest([recipe.scope, recipe.appId, recipe.environment]).slice(7, 39) ||
+                  offer.workloadId !== 'app-' + runnerDocumentDigest([link.consumer, subject.appId, subject.environment]).slice(7, 39) ||
                   Date.parse(claims.expiresAt) <= Date.now() || Date.parse(claims.expiresAt) > Date.now() + 120_000) return { status: 412 } as const;
               const workspace = (await store.listInstallationJournals(hubTeamId, grant.actorId)).find(row =>
                 row.teamId === hubTeamId && row.projectId === spokeId && row.state === 'ready' && !row.removedAt);
@@ -118,18 +121,18 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
                     active?.delegation.revision !== claims.delegationRevision || Date.parse(claims.expiresAt) <= now) return { status: 412 } as const;
                 if (!current.workloadOperations?.[offer.operationId]) {
                   const capacity = adapter.delegatedFleetCapacity?.(current, managed, active.delegation, now);
-                  if (!capacity?.candidates.some(candidate => placement.candidates.some(reviewed => reviewed.state === 'eligible' &&
+                  if (removing && !capacity?.appRemoval || !capacity?.candidates.some(candidate => placement.candidates.some(reviewed => reviewed.state === 'eligible' &&
                       reviewed.runnerId === candidate.runnerId && reviewed.bindingRevision === candidate.bindingRevision))) return { status: 412 } as const;
                 }
-                const result = adapter.submitFleetOffer?.(current, link.consumer, offer, placement, now, {
+                const result = adapter.submitFleetOffer?.(current, link.consumer, offer, placement, now, recipe ? {
                   recipe, consumerApi: claims.consumerApi, plan: { rel: 'execution-recipe', href: api },
                   scopedInputRefs: recipe.inputs.map(input => input.ref),
-                });
+                } : undefined);
                 if (!result || !('body' in result)) return { status: result?.status ?? 503 } as const;
                 const status = adapter.readFleetWorkload?.(current, link.consumer, offer.workloadId, now, managed);
                 const operation: Model['Operation'] = { id: offer.operationId, planId: offer.operationId,
-                  scope: { installationId: link.consumer.installationId, teamId: link.consumer.teamId, appId: recipe.appId, environment: recipe.environment },
-                  action: offer.successor?.action === 'rollback' ? 'rollback_images' : 'deploy',
+                  scope: { installationId: link.consumer.installationId, teamId: link.consumer.teamId, appId: subject.appId, environment: subject.environment },
+                  action: removing ? 'remove' : offer.successor?.action === 'rollback' ? 'rollback_images' : 'deploy',
                   state: status?.placement.state === 'verified' ? 'succeeded' : 'queued', createdAt: new Date(now).toISOString(),
                   ...(status ? { serverFabricPlacement: status.placement } : {}), blockers: [], evidence: [],
                   link: { rel: 'workload', href: api + contract.base + '/bridge/extensions/server/fleets/' + current.id + '/workloads/' + offer.workloadId } };

@@ -4,6 +4,7 @@ import type { HostingTarget, InfraPlan } from '@platfolio/contracts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import type { DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
 import type { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../../../integrations/server/src/fleet/app-deployments.ts';
+import { reviewLocalFleetRemoval } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { serverConnectionInfo } from '../../../packages/contracts/src/app-provider-integrations.ts';
 
@@ -58,7 +59,20 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         return (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp?.(fleet, managed, target, plan, pin.bundleDigest, pin.revision, Date.now());
       });
     },
-    async execute(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
+    async reviewRemoval(target: HostingTarget, infra: InfraPlan, previous: DeploymentReview) {
+      if (target.teamId !== teamId || !previous.plan.serverFabricPlacement) return;
+      const placement = previous.plan.serverFabricPlacement;
+      return runtime.use(scope(target.id), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
+        if (!(binding as { fleet?: AppFleet }).fleet?.reviewFleetApp) return;
+        const { managed } = await ledger.read(teamId);
+        const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
+        if (grant) return delegated?.reviewRemoval(grant, infra, previous, pin.bundleDigest);
+        const fleet = managed.sharedFleet;
+        if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
+        return reviewLocalFleetRemoval(fleet, managed, previous.plan.id, placement, pin.bundleDigest, Date.now());
+      });
+    },
+    async execute(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback' | 'remove', target: HostingTarget,
       plan: InfraPlan, review?: DeploymentReview) {
       if (target.teamId !== teamId || !target.workspaceId?.startsWith('fleet-')) return;
       return runtime.use(scope(target.id), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
@@ -68,8 +82,26 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
         const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
+        const healthPath = plan.environments[0]?.services.find(service =>
+          service.name === target.appIntegrations?.server?.ingress?.service)?.healthPath ?? '/';
+        async function confirmRouteWithdrawal() {
+          const hostname = target.appIntegrations?.server?.ingress?.hostname;
+          if (!hostname) return true;
+          try {
+            const response = await request('https://' + hostname + healthPath, { redirect: 'manual', signal: AbortSignal.timeout(4000) });
+            await response.body?.cancel();
+            return response.status === 404;
+          } catch { return false; }
+        }
         if (delegated && grant) {
-          if (mode === 'observe') return delegated.observe(grant, plan, reviewed?.id, probe);
+          if (mode === 'observe') {
+            const state = await delegated.observe(grant, plan, reviewed?.id, probe);
+            return state === 'removed' && !await confirmRouteWithdrawal() ? 'pending' as const : state;
+          }
+          if (mode === 'remove') {
+            if (!review || review.plan.action !== 'remove' || reviewed?.serverFabricPlacement?.consumerIntegrationDigest !== pin.bundleDigest) return;
+            return await delegated.submitRemoval(grant, target, review, plan) ? 'pending' as const : undefined;
+          }
           const placement = reviewed?.serverFabricPlacement;
           if (!review || (placement?.consumerIntegrationDigest ?? placement?.integrationDigest) !== pin.bundleDigest ||
               placement?.appExecutionProfile && review.appIntegrations?.server?.vaultRevision !== pin.revision + ':0') return;
@@ -78,15 +110,15 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         }
         if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
         if (mode === 'observe') {
-          return adapter.observeFleetApp?.(fleet, managed, target, plan,
-            reviewed?.id, Date.now(), probe);
+          const state = await adapter.observeFleetApp?.(fleet, managed, target, plan, reviewed?.id, Date.now(), probe);
+          return state === 'removed' && !await confirmRouteWithdrawal() ? 'pending' as const : state;
         }
         if (!reviewed?.serverFabricPlacement || reviewed.serverFabricPlacement.integrationDigest !== pin.bundleDigest) return;
         if (mode === 'rollback-check') return adapter.canRollbackFleetApp?.(fleet, reviewed) ? true as const : undefined;
         const queued = await ledger.change(teamId, undefined, ({ managed: active }, now) => {
           const current = active.sharedFleet;
           if (!current || current.activationRevision !== pin.revision || current.id !== fleet.id) return false;
-          return adapter.queueFleetApp?.(current, target, plan, reviewed, api, mode === 'rollback', now) === true;
+          return adapter.queueFleetApp?.(current, target, plan, reviewed, api, mode === 'rollback', now, mode === 'remove') === true;
         });
         return queued ? 'pending' as const : undefined;
       });

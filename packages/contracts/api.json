@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "60.11.0",
-  "bump": "MINOR 60.10.0 -> 60.11.0 (surface diff: 0 removed, 0 widened, 9 added, 0 reordered)",
-  "digest": "77e5eb78be505c21",
+  "version": "60.12.0",
+  "bump": "MINOR 60.11.0 -> 60.12.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "40bbdc997a589fdb",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -25832,6 +25832,8 @@
     "runtime-integration.d.ts: api: \"api\";",
     "runtime-integration.d.ts: appExecutionProfiles: z.ZodOptional<z.ZodArray<z.ZodLiteral<\"server-app-private-registry-v1\">>>;",
     "runtime-integration.d.ts: appExecutionProfiles: z.ZodOptional<z.ZodArray<z.ZodLiteral<\"server-app-private-registry-v1\">>>;",
+    "runtime-integration.d.ts: appRemoval: z.ZodOptional<z.ZodLiteral<true>>;",
+    "runtime-integration.d.ts: appRemoval: z.ZodOptional<z.ZodLiteral<true>>;",
     "runtime-integration.d.ts: artifact: z.ZodURL;",
     "runtime-integration.d.ts: artifact: z.ZodURL;",
     "runtime-integration.d.ts: artifactDigest: z.ZodString;",

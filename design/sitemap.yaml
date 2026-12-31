@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.54
+version: 0.1.55
 governance:
   state: versioned
   initialApproval:
@@ -1031,6 +1031,7 @@ routes:
     mutationAccess: team_owner
     visibility: environment_consumes_or_provides_services_or_can_add_binding
   lifecycle:
+    # Owners use the same reviewed removal flow for Railway and verified Server Fleet placements.
     label: Lifecycle
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/lifecycle
     parent: environment

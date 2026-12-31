@@ -1,5 +1,5 @@
 import type { LocalJob } from './diagnostics.ts';
-import { lstat, readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -159,6 +159,89 @@ export async function emptyFleetAppPlacement(root: string, lease: Lease, signal:
   }
   signal.throwIfAborted();
   return true;
+}
+
+/** Only the signed successor may remove its exact predecessor's local project. */
+export async function removeFleetApp(root: string, lease: Lease, signal: AbortSignal,
+  withdrawIngress: (recipe: Recipe) => Promise<void>, runDocker: Docker = dockerRun) {
+  if (!lease.removePredecessor || lease.subject.kind !== 'app_environment' || !placementPattern.test(lease.placementId)) {
+    throw new Error('An exact Fleet app removal lease is required');
+  }
+  const directory = join(root, lease.placementId);
+  const directoryInfo = await lstat(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!directoryInfo) {
+    if (await emptyFleetAppPlacement(root, lease, signal, runDocker)) return;
+    throw new Error('The Fleet app removal has no matching local placement');
+  }
+  if (!directoryInfo.isDirectory()) throw new Error('Invalid Fleet app placement directory');
+  const activePath = join(directory, 'active.json');
+  const removalPath = join(directory, 'removing.json');
+  const retiring = await existing(removalPath);
+  const active = await existing(activePath);
+  const record = retiring ?? active;
+  if (!record || retiring && active || record.operationId !== lease.removePredecessor ||
+      record.digest !== lease.servicePlanDigest || runnerDocumentDigest(record.recipe) !== record.digest ||
+      runnerDocumentDigest(record.recipe.scope) !== runnerDocumentDigest(lease.scope) ||
+      record.recipe.appId !== lease.subject.appId || record.recipe.environment !== lease.subject.environment ||
+      record.recipe.releaseId !== lease.subject.releaseId ||
+      record.compose !== join(directory, record.digest.slice(7) + '.json')) {
+    throw new Error('The local Fleet app no longer matches the reviewed removal');
+  }
+  const project = 'platfolio-app-' + lease.placementId;
+  const allowedDisks = new Set(record.recipe.services.flatMap(({ volumes }) => volumes.map(({ name }) => project + '_' + name)));
+  const list = async (command: string[]) => (await runDocker([...command, '--quiet', '--filter',
+    'label=com.docker.compose.project=' + project], { signal })).trim().split(/\s+/).filter(Boolean);
+  const [containers, volumes, networks] = await Promise.all([
+    list(['ps', '--all', '--no-trunc']), list(['volume', 'ls']),
+    (await runDocker(['network', 'ls', '--filter', 'label=com.docker.compose.project=' + project,
+      '--format', '{{.Name}}'], { signal })).trim().split(/\s+/).filter(Boolean),
+  ]);
+  if (containers.some(id => !/^[a-f0-9]{64}$/.test(id)) || volumes.some(name => !allowedDisks.has(name)) ||
+      networks.some(name => name !== project + '_default')) throw new Error('The Fleet app has resources outside the reviewed scope');
+  const seen = new Set<string>();
+  for (const container of containers) {
+    const output = await runDocker(['inspect', '--type', 'container', '--format',
+      '{{json .Config.Image}}\t{{json .Config.Labels}}\t{{json .Mounts}}', container], { signal });
+    const [imageText, labelsText, mountsText] = output.trim().split('\t');
+    const labels = z.record(z.string(), z.string()).parse(JSON.parse(labelsText!));
+    const mounts = z.array(z.object({ Type: z.string(), Name: z.string().optional(), Destination: z.string() })).parse(JSON.parse(mountsText!));
+    const service = record.recipe.services.find(row => row.name === labels['com.docker.compose.service']);
+    if (labels['com.docker.compose.project'] !== project || !service || seen.has(service.name) ||
+        JSON.parse(imageText!) !== service.image || mounts.some(mount => mount.Type !== 'volume' ||
+          !service.volumes.some(volume => project + '_' + volume.name === mount.Name && volume.target === mount.Destination))) {
+      throw new Error('A container in the Fleet removal scope no longer matches the reviewed service');
+    }
+    seen.add(service.name);
+  }
+  for (const volume of volumes) {
+    const users = (await runDocker(['ps', '--all', '--no-trunc', '--quiet', '--filter', 'volume=' + volume], { signal })).trim().split(/\s+/).filter(Boolean);
+    if (users.some(id => !containers.includes(id))) throw new Error('A reviewed disk is attached outside the Fleet removal scope');
+  }
+  for (const network of networks) {
+    const attachments = await runDocker(['network', 'inspect', '--format', '{{json .Containers}}', network], { signal });
+    if (Object.keys(JSON.parse(attachments) ?? {}).some(id => !containers.includes(id))) {
+      throw new Error('A reviewed network is attached outside the Fleet removal scope');
+    }
+  }
+  signal.throwIfAborted();
+  if (!retiring) await rename(activePath, removalPath);
+  await withdrawIngress(record.recipe);
+  for (const [command, ids] of [
+    [['container', 'stop', '--time', '10'], containers], [['container', 'rm'], containers],
+    [['volume', 'rm'], volumes], [['network', 'rm'], networks],
+  ] as const) {
+    for (const id of ids) {
+      signal.throwIfAborted();
+      await runDocker([...command, id], { signal });
+    }
+  }
+  for (const command of [['ps', '--all'], ['volume', 'ls'], ['network', 'ls']]) {
+    if ((await list(command)).length) throw new Error('The Fleet app resources have not been removed');
+  }
+  signal.throwIfAborted();
+  await rm(directory, { recursive: true });
 }
 
 export async function readActiveFleetApps(root: string) {

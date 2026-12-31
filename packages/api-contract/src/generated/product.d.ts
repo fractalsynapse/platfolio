@@ -2460,7 +2460,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. Railway removal can review the currently observed scope of a previously verified deployment even when its images changed or its journal predates release pins. Reject changes to the reviewed scope at apply. For an unused environment with no deployment work that could have reached a provider, remove the Portfolio entry through the same review without sending hosting commands. When all app environments have been removed, exclude the app from the active Portfolio and retain its operation history. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. Railway removal can review the currently observed scope of a previously verified deployment even when its images changed or its journal predates release pins. Server Fleet removal binds the exact verified deployment and its hosting runner, removes its local workloads, route, and reviewed disks, and releases capacity only after signed absence evidence. Reject changes to the reviewed scope at apply. For an unused environment with no deployment work that could have reached a provider, remove the Portfolio entry through the same review without sending hosting commands. When all app environments have been removed, exclude the app from the active Portfolio and retain its operation history. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -6042,6 +6042,11 @@ export interface components {
              * @constant
              */
             managedPostgres?: true;
+            /**
+             * @description The signed native runner supports reviewed app removal.
+             * @constant
+             */
+            appRemoval?: true;
             /** @description Capabilities advertised in the verified native distribution descriptor for this exact package. */
             workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress" | "floating_workspace_ingress")[];
             /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
@@ -6852,7 +6857,7 @@ export interface components {
             desiredPin: components["schemas"]["Pin"];
             successor?: {
                 /** @enum {string} */
-                action: "update" | "rollback";
+                action: "update" | "rollback" | "remove";
                 placementId: components["schemas"]["Id"];
                 predecessorPlanDigest: components["schemas"]["Digest"];
             };
@@ -6870,6 +6875,11 @@ export interface components {
              * @constant
              */
             managedPostgres?: true;
+            /**
+             * @description The admitted fleet release supports reviewed app removal.
+             * @constant
+             */
+            appRemoval?: true;
             /** @description Verified shared private suffix for exposed app routes. */
             appIngressDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             candidates: components["schemas"]["ServerFabricPlacementPlan"]["candidates"];
@@ -6878,9 +6888,10 @@ export interface components {
         DelegatedServerFleetOfferSubmission: {
             offer: components["schemas"]["SharedServerFleetOfferInput"];
             placement: components["schemas"]["ServerFabricPlacementPlan"];
-            recipe: components["schemas"]["SharedServerFleetAppRecipe"];
+            /** @description Required for deployment and rollback. For removal, omit it and bind the recorded predecessor recipe digest. */
+            recipe?: components["schemas"]["SharedServerFleetAppRecipe"];
             signedApproval: string;
-        };
+        } & unknown;
         /** @description Consumer Ed25519 proof of one durably recorded human apply. Match the current delegation, the linked consumer's pinned HTTPS origin and the exact nonce-bound request. A retry reuses the same reviewed operation. */
         DelegatedServerFleetApprovalClaims: {
             fleetId: components["schemas"]["Id"];
@@ -7006,6 +7017,11 @@ export interface components {
             placement: components["schemas"]["ServerFabricPlacementProgress"];
             routes: components["schemas"]["SharedServerFleetRoute"][];
             verifiedServicePlanDigest?: components["schemas"]["Digest"];
+            /**
+             * @description Absence verified and the placement reservation released.
+             * @constant
+             */
+            removed?: true;
             /** @description Present only for the current, acknowledged execute lease on this exact workload and an active delegation. Omit during reconciliation or after revocation, expiry, supersession or completion. */
             inputLease?: {
                 assignmentId: components["schemas"]["Id"];
@@ -7217,6 +7233,8 @@ export interface components {
             resources: components["schemas"]["ServerFabricPlacementResources"];
             /** @enum {string} */
             mode: "execute" | "reconcile";
+            /** @description Exact previous deployment operation to remove on this placement. No new workloads or input grants are permitted. */
+            removePredecessor?: components["schemas"]["Id"];
             expiresAt: components["schemas"]["Timestamp"];
         };
         ServerFabricPlacementLease: {

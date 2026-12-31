@@ -2278,10 +2278,24 @@ review showed checkout unavailable and production checkout was still paused.
   `9d2fa17c-e00c-498e-b8f6-3fb345407a06` selected the spoke's empty local Fleet.
   The reconciled Hub rejected the installed Server contribution's exact prior
   schema digest. The regression check reproduced that rejection before adding
-  the verified build and digest to the compatibility policy. Applying a native
-  Server placement and removing a deployed Server environment remain separate
-  checks. The currently deployed removal path for active workloads uses Railway.
+  the verified build and digest to the compatibility policy.
   [Fleet access](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/teams/workspace/connections/server-runners/access) · [Compatibility fix](https://github.com/fractalsynapse/platfolio/pull/779)
+- [x] **Verify native Fleet placement review and draft cleanup.** After both
+  Development runs and Server candidate checks passed, PR #779 merged to
+  staging as `abc4ca42c4f551735a9c66eaada28bea46bb2a20`. The Hub-only Integration
+  run passed, and both staging gateways reported that commit. A fresh review from the
+  paid receipt selected the delegated Hub Fleet `fleet-6a5b6e72e202162661d638275c8d07bf`,
+  showed all three runners eligible and scoped private registry access to the
+  assigned runner and the exact image digest. The saved review had no blockers.
+  Platfolio removed the unused test environment. The only operation on that app
+  was the successful removal, with zero provider attempts. The existing Starter
+  Web and Shared Identity endpoints both returned HTTP 200. Production checkout
+  remained paused. [Hub-only rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52887007156) · [Placement review](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/changes/ddd1e22e-8620-4374-86e8-04f087b39a3d) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/8d52c271-4ced-4b23-8a02-b93f5b042174)
+- [ ] **Verify a new native deployment and removal.** Apply the paid receipt plan,
+  verify the assigned runner and HTTPS route, then remove the active workload
+  and verify that Fleet releases its reserved capacity. Platfolio currently supports removal
+  of deployed workloads through Railway. The Server Fleet review stayed unapproved
+  so the test created no workload that would require manual teardown.
 - [x] **Recover the paid release with Hub access blocked.** At 8:43 p.m. ET on
   December 30, cp3 cold-pulled the exact retained Starter Web image above from
   Fleet's private registry using a 30-minute pull-only key issued for the paid

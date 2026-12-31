@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,7 +10,7 @@ import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import { fleetPostgresImage, fleetPostgresVolume } from '../../../packages/contracts/src/fleet-postgres.ts';
 import { fleetAppRecipe } from '../src/fleet/app-recipe.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../src/fleet/server-runner-wire.ts';
-import { emptyFleetAppPlacement, executeFleetApp, readActiveFleetApps, reconcileFleetApp } from '../src/runner/app-execution.ts';
+import { emptyFleetAppPlacement, executeFleetApp, readActiveFleetApps, reconcileFleetApp, removeFleetApp } from '../src/runner/app-execution.ts';
 
 const scope = { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: 'fixture-team' } as const;
 const digest = 'sha256:c126f032d43b941ed7c5ccca7d6571596d8eab84d748afd7c86989e48ef07b8f';
@@ -72,6 +72,82 @@ test('Fleet compiles the retained Keycloak pin and only known managed PostgreSQL
   assert.equal(fleetAppRecipe(scope, 'fixture-release', malformed), undefined);
   malformed.environments[0]!.services[0]!.references = [{ database: 'foreign-db', variable: 'KC_DB_URL_HOST', output: 'PGHOST' }];
   assert.equal(fleetAppRecipe(scope, 'fixture-release', malformed), undefined);
+});
+
+test('Fleet removal refuses foreign resources and resumes an interrupted cleanup on the exact placement', async () => {
+  const recipe = fleetAppRecipe(scope, 'fixture-release', sharedIdentityPlan(keycloak))!;
+  const placementId = randomUUID();
+  const previousId = randomUUID();
+  const servicePlanDigest = runnerDocumentDigest(recipe);
+  const lease = { placementId, operationId: randomUUID(), mode: 'execute', scope,
+    removePredecessor: previousId, servicePlanDigest,
+    subject: { kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId },
+  } as Model['ServerFabricAssignment'];
+  const root = await mkdtemp(join(tmpdir(), 'platfolio-fleet-remove-'));
+  const directory = join(root, placementId);
+  const project = 'platfolio-app-' + placementId;
+  const database = recipe.services.find(service => service.name === 'keycloak-db')!;
+  const containerId = 'a'.repeat(64);
+  const foreignId = 'b'.repeat(64);
+  const disk = project + '_' + fleetPostgresVolume.name;
+  const network = project + '_default';
+  let container = true;
+  let volume = true;
+  let bridge = true;
+  let foreign = true;
+  let interrupt = true;
+  let withdrawals = 0;
+  const writes: string[][] = [];
+  const signal = new AbortController().signal;
+  const docker = async (args: string[]) => {
+    const [category, command] = args;
+    if (category === 'ps') return args.includes('volume=' + disk)
+      ? [container && containerId, foreign && foreignId].filter(Boolean).join('\n') : container ? containerId : '';
+    if (category === 'inspect') return [
+      database.image, { 'com.docker.compose.project': project, 'com.docker.compose.service': database.name },
+      [{ Type: 'volume', Name: disk, Destination: fleetPostgresVolume.target }],
+    ].map(value => JSON.stringify(value)).join('\t');
+    if (category === 'volume' && command === 'ls') return volume ? disk : '';
+    if (category === 'network' && command === 'ls') return bridge ? network : '';
+    if (category === 'network' && command === 'inspect') return JSON.stringify(container ? { [containerId]: {} } : {});
+    writes.push(args);
+    if (category === 'container' && command === 'stop') return '';
+    if (category === 'container' && command === 'rm') container = false;
+    else if (category === 'volume' && command === 'rm') {
+      if (interrupt) throw new Error('interrupted');
+      volume = false;
+    } else if (category === 'network' && command === 'rm') bridge = false;
+    else assert.fail('unexpected Docker command ' + args.join(' '));
+    return '';
+  };
+  const withdraw = async () => { withdrawals++; };
+  try {
+    await mkdir(directory);
+    await writeFile(join(directory, 'active.json'), JSON.stringify({ operationId: previousId, recipe, digest: servicePlanDigest,
+      compose: join(directory, servicePlanDigest.slice(7) + '.json') }));
+    await assert.rejects(removeFleetApp(root, { ...lease, removePredecessor: 'wrong' }, signal, withdraw, docker), /no longer matches/);
+    await assert.rejects(removeFleetApp(root, lease, signal, withdraw, docker), /outside the Fleet removal scope/);
+    assert.equal(withdrawals, 0);
+    assert.deepEqual(writes, []);
+    foreign = false;
+    await assert.rejects(removeFleetApp(root, lease, signal, withdraw, docker), /interrupted/);
+    assert.equal(container, false);
+    assert.equal(volume, true);
+    assert.equal(await readFile(join(directory, 'removing.json'), 'utf8').then(() => true), true);
+    interrupt = false;
+    const retry = { ...lease, mode: 'reconcile' } as const;
+    await removeFleetApp(root, retry, signal, withdraw, docker);
+    assert.equal(withdrawals, 2);
+    assert.equal(volume, false);
+    assert.equal(bridge, false);
+    assert.equal(await emptyFleetAppPlacement(root, retry, signal, docker), true);
+    await removeFleetApp(root, retry, signal, withdraw, docker);
+    assert.equal(withdrawals, 2);
+    assert.deepEqual(writes, [['container', 'stop', '--time', '10', containerId],
+      ['container', 'rm', containerId], ['volume', 'rm', disk], ['volume', 'rm', disk], ['network', 'rm', network]]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('the native runner starts Shared Identity with PostgreSQL and recovers data without a hub', {
@@ -139,6 +215,9 @@ test('the native runner starts Shared Identity with PostgreSQL and recovers data
     assert.deepEqual(recovered.ports, retained[0]!.ports);
     assert.equal(sql('SELECT id FROM retained_record'), '7');
     assert.equal(docker(['inspect', '--format', '{{range .Mounts}}{{println .Name}}{{end}}', databaseId]), volume);
+    await removeFleetApp(root, { ...lease, operationId: randomUUID(), removePredecessor: lease.operationId }, signal, async () => {});
+    assert.equal(await emptyFleetAppPlacement(root, { ...lease, mode: 'reconcile' }, signal), true);
+    assert.deepEqual(await readActiveFleetApps(root), []);
   } finally {
     const containers = docker(['ps', '--all', '--quiet', '--filter', 'label=com.docker.compose.project=' + project]).split('\n').filter(Boolean);
     if (containers.length) docker(['rm', '--force', ...containers]);

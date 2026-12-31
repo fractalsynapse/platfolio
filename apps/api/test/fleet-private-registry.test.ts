@@ -224,6 +224,9 @@ test('a Compose app with an existing private image updates the existing staging 
   let observedPredecessor: string | undefined;
   let vaultAccess = false;
   let reportReady = false;
+  let removalId: string | undefined;
+  let removalSubmissions = 0;
+  let absenceVerified = false;
   const unavailable = async () => undefined;
   const execution = deploymentExecution(store, api, teamId, readConnection, {
     checkVolumes: async () => false, apply: unavailable, rollback: unavailable, restore: unavailable,
@@ -231,7 +234,20 @@ test('a Compose app with an existing private image updates the existing staging 
     async checkFleetVault() {
       return vaultAccess ? undefined : { code: 'provider_authorization_required', message: 'Verify Vault access first.' };
     },
+    async reviewServerRemoval(_target, _plan, applied) {
+      const { serverFabricPlacement } = applied.plan;
+      assert.ok(serverFabricPlacement);
+      const { appExecutionProfile: _profile, ...placement } = serverFabricPlacement;
+      return placement;
+    },
     async serverApp(mode, target) {
+      if (mode === 'remove') {
+        assert.equal(target.serverOperation?.previous, update.body.serverFabricPlacement?.servicePlanDigest);
+        assert.equal(target.serverOperation?.id, removalId);
+        removalSubmissions++;
+        return 'pending';
+      }
+      if (mode === 'observe' && removalId && target.serverOperation?.id === removalId) return absenceVerified ? 'removed' : 'pending';
       if (mode === 'apply') observedPredecessor = target.serverOperation?.previous;
       if (!reportReady) return 'pending';
       return {
@@ -291,7 +307,32 @@ test('a Compose app with an existing private image updates the existing staging 
   assert.deepEqual(publication.body.publication?.images?.map(({ digest }) => digest), [nextDigest]);
   assert.doesNotMatch(JSON.stringify(publication.body.publication), /registry\.spoke\.example\.test/);
 
-
+  const planRemoval = deploymentReviews(store, api, installationId, readConnection,
+    undefined, undefined, undefined, undefined, undefined, undefined, execution.previewRetainedLifecycle);
+  const removal = await planRemoval(address, { action: 'remove' }, randomUUID());
+  assert.ok('body' in removal);
+  assert.deepEqual(removal.body.blockers, []);
+  assert.ok(removal.body.serverFabricPlacement);
+  assert.match(removal.body.changes.join(' '), /Remove hostname/);
+  removalId = removal.body.id;
+  assert.equal(removalSubmissions, 0);
+  const removalApproval = randomUUID();
+  const approvedRemoval = await store.approveWorkspaceReview(removalId, personId, removal.body.digest, removalApproval, new Date().toISOString());
+  assert.ok(approvedRemoval);
+  vaultAccess = false;
+  const applyRemoval = () => execution.apply(approvedRemoval.document as DeploymentReview, approvedRemoval, removalApproval);
+  assert.equal((await applyRemoval()).status, 202);
+  assert.equal((await applyRemoval()).status, 202);
+  for (let attempt = 0; attempt < 50 && !removalSubmissions; attempt++) await delay(20);
+  assert.equal(removalSubmissions, 1);
+  assert.equal((await store.readAppDeployment(removalId))?.state, 'applying');
+  assert.equal((await store.latestAppDeployment(address))?.id, update.body.id);
+  absenceVerified = true;
+  for (let attempt = 0; attempt < 100 && (await store.latestAppDeployment(address))?.id !== removalId; attempt++) await delay(20);
+  const removed = await store.latestAppDeployment(address);
+  assert.equal(removed?.id, removalId);
+  assert.equal(removed?.state, 'succeeded');
+  assert.equal(removalSubmissions, 1);
 });
 
 test('the assigned runner receives only its verified image graph and registry authorization ends with the lease', async t => {

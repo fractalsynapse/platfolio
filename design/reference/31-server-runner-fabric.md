@@ -558,6 +558,24 @@ Community DNS code stays within its existing broker and sandbox permissions.
 Offer native package build and protocol conformance checks from the Server
 integration directory. [Cordis seams](10-cordis-kernel-and-extension-seams.md)
 
+## Remove a Server Fleet app environment
+
+Use the existing Lifecycle removal review. The spoke owner confirms the exact
+running environment, placement, workloads, local disks, and HTTPS route. The
+review preserves the acquired receipt and its images and protects active
+dependants. The approving spoke submits a signed removal for the verified
+predecessor to the Fleet owner. The Fleet grants a lease only on the runner
+and binding that hold the placement, with a signed reference to the exact
+deployment being removed. The admitted runner must advertise removal support.
+
+The runner checks the retained recipe and resource ownership before any writes.
+It withdraws the placement's local route and removes only the reviewed project
+containers, networks, and local volumes. It reads back absence before confirming
+completion. A signed read-back releases the existing Fleet reservation and
+withdraws the shared gateway route. An interrupted or repeated removal uses the
+same placement and cannot recreate the workload or target another runner.
+Retain the operation and acquired release records in the spoke.
+
 ## Observe the fabric and place a new deployment
 
 The runner periodically reports signed observations covering CPU capacity and
