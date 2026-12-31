@@ -60,7 +60,7 @@ export async function returnToBilling(page:Page,control:Locator,prefix:string,ja
   await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
   const values=await page.locator('main dl dd').allTextContents();
   if (page.url()!==base || methods.join()!=='GET' || requests.join()!=='200' ||
-      !await page.getByRole('heading',{name:'Development subscriptions',exact:true}).isVisible() ||
+      !await page.getByRole('heading',{name:'Priority credits',exact:true}).isVisible() ||
       !isDeepStrictEqual(values.slice(0,5),['100','0','100','0','50']) ||
       await page.locator('input[name=effectiveAt]').inputValue({timeout:3000})!==end ||
       await page.getByRole('link',{name:'Pay invoice on Stripe',exact:true}).count()!==Number(january) ||

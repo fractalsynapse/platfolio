@@ -160,12 +160,13 @@ for (const [key,{previous,destination}] of historyMoves) {
   const id=key.split('/')[0]!;
   const source=screens[id]!;
   const arrival=screens[destination]!;
+  const billing=destination==='fractal-development-november-refund' || destination==='fractal-development-january-unpaid';
   const workbench=destination==='workbench-hosting-from-file' || destination==='workbench-hosting-from-repository';
   assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
     {...previous,destination,previousDestination:previous.destination,
-      ...(workbench && {control:{role:'link',name:'Configure staging'}})},id);
+      ...(workbench && {control:{role:'link',name:'Configure staging'}}),
+      ...(billing && {control:{role:'link',name:'Priority credits',region:'content'}})},id);
   const saved=destination==='fractal-saved-release-draft' || destination==='fractal-saved-service-draft';
-  const billing=destination==='fractal-development-november-refund' || destination==='fractal-development-january-unpaid';
   if (saved) {
     assert.equal(source.page,'seller');
     assert.equal(arrival.scenario,destination==='fractal-saved-release-draft'?'commerce-seller-saved-release':'commerce-seller-saved-service');

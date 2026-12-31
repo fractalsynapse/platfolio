@@ -15726,7 +15726,7 @@ screens:
       - label: "Development subscriptions"
         destination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
-        control: {"role":"link","name":"Development subscriptions","region":"content"}
+        control: {"role":"link","name":"Priority credits","region":"content"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-december/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-december/compact-light.webp
@@ -15751,7 +15751,7 @@ screens:
       - label: "Development subscriptions"
         destination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
-        control: {"role":"link","name":"Development subscriptions","region":"content"}
+        control: {"role":"link","name":"Priority credits","region":"content"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-light.webp
@@ -15795,7 +15795,7 @@ screens:
         destination: fractal-development-november-refund
         previousDestination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
-        control: {"role":"link","name":"Development subscriptions","region":"content"}
+        control: {"role":"link","name":"Priority credits","region":"content"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-light.webp
@@ -15847,7 +15847,7 @@ screens:
         destination: fractal-development-january-unpaid
         previousDestination: dashboard-teams-fractalsynapse-development-3146f801
         kind: open
-        control: {"role":"link","name":"Development subscriptions","region":"content"}
+        control: {"role":"link","name":"Priority credits","region":"content"}
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoices/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoices/compact-light.webp
