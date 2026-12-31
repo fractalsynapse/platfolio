@@ -19,7 +19,8 @@ jobs:
     if: github.event.created && !github.event.deleted
     name: Full acceptance suite
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Match the time budget for the same full suite in Production CI.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:

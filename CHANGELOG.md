@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Give tagged Release verification the same 90-minute budget as Production CI (#288).
+
 - Keep the installed staging Server Fleet release available to delegated spokes after the Hub contract update (#288).
 
 - Keep tagged platform publishing and seller tools together on the hub. Team members can open published releases directly from Publishing (#288).
