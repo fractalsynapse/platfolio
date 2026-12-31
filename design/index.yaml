@@ -840,6 +840,7 @@ workflows:
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
       - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -1581,6 +1582,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-public-upstream-481e7c45
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-retained-60b45164
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -2134,6 +2136,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-from-team-deployments-46d9fb01
+      - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-fractalsynapse-connections-github-expired-ef34c392
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
@@ -4781,6 +4784,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - account
       - marketplace-listing
       - marketplace-release
       - orders
@@ -4889,6 +4893,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
       - dashboard-changes-deploy-field-notes-021-81617a18
+      - dashboard-account-4d4a04b5
       - dashboard-operations-acquire-field-notes-022-52c500af
       - dashboard-operations-acquire-field-notes-023-upstream-61e8264b
       - dashboard-operations-deploy-field-notes-021-9ddcb3d9
@@ -23377,6 +23382,31 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench
     actions:
+      - label: "Inspect plan · Northline Identity · Production · review"
+        destination: dashboard-changes-publish-northline-identity-46c15268
+        kind: open
+        decisionNotice: review-publish-northline-identity
+        control: {role: link, name: "Inspect plan · Northline Identity · Production · review"}
+      - label: "Inspect plan · Fractal Studio · Recovery · blocked"
+        destination: dashboard-changes-restore-studio-workspace-blocked-aac2861a
+        kind: open
+        decisionNotice: review-restore-studio-workspace-blocked
+        control: {role: link, name: "Inspect plan · Fractal Studio · Recovery · blocked"}
+      - label: "Inspect operation · Fractal Studio · Recovery · waiting"
+        destination: dashboard-operations-restore-studio-workspace-seal-required-924de3ff
+        kind: open
+        decisionNotice: job-restore-studio-workspace-seal-required
+        control: {role: link, name: "Inspect operation · Fractal Studio · Recovery · waiting"}
+      - label: "Inspect operation · Fractal Studio · Recovery · succeeded"
+        destination: dashboard-operations-restore-studio-workspace-verified-bd5e4bad
+        kind: open
+        decisionNotice: job-restore-studio-workspace-verified
+        control: {role: link, name: "Inspect operation · Fractal Studio · Recovery · succeeded"}
+      - label: "Inspect operation · Fractal Studio · Recovery · waiting"
+        destination: dashboard-operations-restore-studio-workspace-verify-bc121789
+        kind: open
+        decisionNotice: job-restore-studio-workspace-verify
+        control: {role: link, name: "Inspect operation · Fractal Studio · Recovery · waiting"}
       - label: Inspect the workspace deployment alert
         kind: open
         destination: dashboard-notifications-9cb0fcfc
@@ -24766,6 +24796,11 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: "Inspect operation · Fractal Studio · Marketplace · succeeded"
+        destination: dashboard-operations-enroll-studio-marketplace-verified-d239b7d2
+        kind: open
+        decisionNotice: job-enroll-studio-marketplace-verified
+        control: {role: link, name: "Inspect operation · Fractal Studio · Marketplace · succeeded"}
       - label: Open Studio Workbench from the team overview
         destination: dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
         kind: open
@@ -24831,6 +24866,21 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: "Inspect operation · Studio OCI · Registry · verifying"
+        destination: dashboard-operations-verify-existing-registry-f6536ab3
+        kind: open
+        decisionNotice: job-verify-existing-registry
+        control: {role: link, name: "Inspect operation · Studio OCI · Registry · verifying"}
+      - label: "Inspect operation · Studio OCI · Registry · failed"
+        destination: dashboard-operations-verify-existing-registry-unreachable-89e23d2d
+        kind: open
+        decisionNotice: job-verify-existing-registry-unreachable
+        control: {role: link, name: "Inspect operation · Studio OCI · Registry · failed"}
+      - label: "Inspect operation · Studio OCI · Registry · succeeded"
+        destination: dashboard-operations-verify-existing-registry-verified-1e8a0872
+        kind: open
+        decisionNotice: job-verify-existing-registry-verified
+        control: {role: link, name: "Inspect operation · Studio OCI · Registry · succeeded"}
       - label: Review connections in the linked Fractal Synapse hub
         destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
         kind: open
