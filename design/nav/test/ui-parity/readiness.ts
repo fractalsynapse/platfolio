@@ -745,6 +745,20 @@ export function accepted(edge: Edge) {
       if (!isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ') || /^GET (getPublishingListing|listPublishingReleases) /.test(line)),
           ['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit'])) return false;
   }
+  if (edge.action.pairingApproval || edge.action.shortlistLink) {
+    const pairing=edge.action.pairingApproval;
+    const result=edge.result;
+    if (!edge.contracts || !result || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[pairing?'fractalsynapse:studio-sandbox:approved':'northstar-studio:guided-custom-domains']) ||
+        !isDeepStrictEqual(result.destinationAudit?.matches,[edge.action.destination]) ||
+        (pairing && result.destinationAudit?.beforeHashes?.length!==2)) return false;
+    for (const side of ['web','design'] as const) {
+      const trace=edge.contracts[side];
+      if (!isDeepStrictEqual(result[side].requests,pairing?[303,200]:[200]) ||
+          !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),pairing?['POST approveMarketplacePairing 200 reviewDigest ']:[]) ||
+          (pairing && trace.filter(line=>line==='GET getMarketplacePairingReview 200  ').length!==2)) return false;
+    }
+  }
   if (edge.action.pinReview) {
     const reviewing=edge.action.pinReview==='inspect';
     const result=edge.result;

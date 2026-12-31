@@ -1,3 +1,4 @@
+import {teamScopeMoves} from '../../../viewer/catalog/team-scope-migrations.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
 // Verify the original browser arrival against two independent six-cell captures.
 import assert from 'node:assert/strict';
@@ -18,8 +19,12 @@ const ids:string[]=read(out,'selection.json').ids;
 const commerce=['fractal-development-november-refund','fractal-development-january-unpaid',
   'fractal-saved-release-draft','fractal-saved-service-draft'];
 const hosting=['workbench-hosting-from-file','workbench-hosting-from-repository'];
-if (ids.length!==1) assert.deepEqual(ids,ids.length===2?hosting:commerce);
-const study=ids.length===hosting.length?{
+const scoped=['studio-marketplace-approved','northstar-domain-proposal','restore-comparison-delivered'];
+if(ids.length===3) assert.deepEqual(ids,scoped);
+else if (ids.length!==1) assert.deepEqual(ids,ids.length===2?hosting:commerce);
+const study=ids.length===3?{
+  base:'1ad9cd9c4',reason:'Preserve the approved Studio Sandbox pairing, Northstar account balance and Delivered archive filter.',
+}:ids.length===hosting.length?{
   base:'af373f5cc',reason:'Keep the inspected Workbench source when configuring staging from an upload or repository.',
 }:ids.length===commerce.length?{
   base:'69ae3489f',reason:'Retain November refunded and January unpaid credit periods. Keep both active offers after a release or service draft is saved.',
@@ -35,7 +40,7 @@ const signature=inputs();
 assert.equal(read(journey,'selection.json').signature,signature);
 for (const dir of [prior,out]) assert.deepEqual(read(dir,'selection.json'),{kind:'matrix',ids,signature});
 for (const id of ids) {
-  const moves=[...historyMoves,...launchMoves].filter(([,m])=>m.destination===id);
+  const moves=[...historyMoves,...launchMoves,...teamScopeMoves].filter(([,m])=>m.destination===id);
   assert.equal(moves.length,1);
   const [key,move]=moves[0]!;
   const rows=read(journey,'actions',key.split('/')[0]+'.json');

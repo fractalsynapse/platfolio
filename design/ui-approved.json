@@ -26712,6 +26712,78 @@
     "studio-sandbox-previous-review/360/dark": {
       "pixels": "7cf14fc346786b5e8f617b1ef17f2948de40aaa58ddef0f184846785b1e48a7d",
       "semantics": "8f7d68511d27bf878cd03d6bb7f97b6da4507066d29647dc46c27d3d23675370"
+    },
+    "studio-marketplace-approved/1440/light": {
+      "pixels": "55270e18fbe46a358c6cbfd686e7da6dee6d06737318e35386f837c2e02ba98f",
+      "semantics": "12ac6fbedc1cee30ff414ec5f005018632e3c61d4f4cee35e39c455936fe5ddb"
+    },
+    "studio-marketplace-approved/1440/dark": {
+      "pixels": "dd67d225b22be9c762492a9f15915044a840341fd526894c2421381f9b0b5730",
+      "semantics": "9b8fb23d7f7373e467aedd4d93b5282d2e2c6cd6320bf10e7e609821e4dc1c1f"
+    },
+    "studio-marketplace-approved/768/light": {
+      "pixels": "d669a9c68290f165343dcd234afbb21b0ee5ff4cbe1236dfb7c18dcab647150f",
+      "semantics": "8f3371505cbec668c0cde57d31f7514605a143b076f4443f8827f380495fc83f"
+    },
+    "studio-marketplace-approved/768/dark": {
+      "pixels": "2d90826bf3acb9fcdd3588fa7b6956a9fd1089a5c74c7bf62dda7d1cac1c9d80",
+      "semantics": "4f719721e81f88c3e2e0cfb54cfbfb14ab9adb434059451b87bd3ed9a08fceb4"
+    },
+    "studio-marketplace-approved/360/light": {
+      "pixels": "77df56206fcbe247100520d99b319e5309bedda154be54cc08c414e758c57387",
+      "semantics": "25ca868b6e9a5761d0a071c624126e77bfdb3ce4116a206bfbafb02d6c6aae2f"
+    },
+    "studio-marketplace-approved/360/dark": {
+      "pixels": "b1ac68f641cb0765786f1ec970055da92471a013e113176922b07a80d0ad33cf",
+      "semantics": "ddd56daa06fb534b2861e5cb786b679f9f2fac2867108a852adbaa5c0c4dbf2b"
+    },
+    "northstar-domain-proposal/1440/light": {
+      "pixels": "c316fcdf0977f56a96b0c4fe814bd6362febde411afcfb8c9b5e02246fe566c9",
+      "semantics": "1a79e4a80c9bfcec161ebbc006b71c208b4d1b43260a8ddcd3a5fa698593124e"
+    },
+    "northstar-domain-proposal/1440/dark": {
+      "pixels": "f1587d4cd4248868ce6f36008bb3545b71d179ff79f5e62dc217c94debeb952a",
+      "semantics": "695a0eafd38476c17c60f757f89fce6ee59060b70bd83db9c79fcfe5fe3c5ef6"
+    },
+    "northstar-domain-proposal/768/light": {
+      "pixels": "69abfc1a459b18bdf20d5e5f2aa7c47102b9a1e491e85172d1372ad098656327",
+      "semantics": "8ebc7bf019fa5a286ae561875d3c44eed59e4fc98f3bbd15dae9fc11cf95b48a"
+    },
+    "northstar-domain-proposal/768/dark": {
+      "pixels": "e27b1424c2c964c12102e095fcaa20a263d29958cc26929861d290fad34d3071",
+      "semantics": "2988c7266bd321c18dcbeae112872fea34feb3fdc48f67eeb6f2d7b1fe3541a9"
+    },
+    "northstar-domain-proposal/360/light": {
+      "pixels": "33f76e53e352fed76a9866d83c9dda75b76ad8476708744c9ff108245fc59aee",
+      "semantics": "4c400802b2c5429d718dbd8eea835ae72dd2216c038d4d5201f443c1031b4d52"
+    },
+    "northstar-domain-proposal/360/dark": {
+      "pixels": "07dd11db1d4ade0b9ca6d10325c236da5c0c60fc9e94ec2a72446ef3ff9a8ce8",
+      "semantics": "b056cbe968aab5ddd0fa31950eec361120e6cf37281b9549672c1c67cdae8478"
+    },
+    "restore-comparison-delivered/1440/light": {
+      "pixels": "feea9ec3465289ffb1388077c217ab51e3a9cf8a233590f9c5d862e1321a6e53",
+      "semantics": "d47ec7f0ca945af208badbc251ab21d49aa22eb870542230e8f66f9d88544479"
+    },
+    "restore-comparison-delivered/1440/dark": {
+      "pixels": "419b1bd1d88ea78a460501a7c310ee61905d2dd211235080664ca001b5044d4a",
+      "semantics": "96c44e0b15157bdd75ac791715d0af9661288e88fcf7f57706bea5570ac250b7"
+    },
+    "restore-comparison-delivered/768/light": {
+      "pixels": "f6b1eab2ef87c07c0c67c878beaae1efe4415c0530f71f1ab86553d6ac800329",
+      "semantics": "20ec85627ea9ee9140270c8499730c939aefa0df74f9deb312cb67ce225c082d"
+    },
+    "restore-comparison-delivered/768/dark": {
+      "pixels": "e9184e9bdf76de5311a82d055888e643a630d3ce8e3ca1eeecee6c673b78652e",
+      "semantics": "02f48a7206435384e40663de8d9140a6f2226c594d87015678761750a4dd1347"
+    },
+    "restore-comparison-delivered/360/light": {
+      "pixels": "49ecabc75cd68195485a7a4b401a6b76573662605f9cde5c20fc29905247be1b",
+      "semantics": "143be794bff8a63d9966e7fbebbc071faa62b00d2a6db5f76570844a6c89d44c"
+    },
+    "restore-comparison-delivered/360/dark": {
+      "pixels": "04d9aae3dcc0604827e3ab9a6a08b05f61d8fcba68bf5fc29c39842406d53d60",
+      "semantics": "672d4885dccf2757e42ec24526ef858cb3652df868d7ee6decd17f5b2cb672ad"
     }
   },
   "semanticRevisions": [
@@ -27435,6 +27507,15 @@
         "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8"
       ],
       "reason": "Expose the scoped read-only synthetic screenshot alongside the original text evidence on PF-1047."
+    },
+    {
+      "revision": "1ad9cd9c43f34ea32a76fb7dcd29cde760733137",
+      "reason": "Preserve the approved Studio Sandbox pairing, Northstar account balance and Delivered archive filter.",
+      "screens": [
+        "studio-marketplace-approved",
+        "northstar-domain-proposal",
+        "restore-comparison-delivered"
+      ]
     }
   ]
 }

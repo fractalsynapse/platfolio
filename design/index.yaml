@@ -734,6 +734,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
       - dashboard-operations-enroll-studio-marketplace-verified-d239b7d2
       - dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed
+      - studio-marketplace-approved
       - dashboard-ee4d911e
     operations:
       - getSetup
@@ -5267,6 +5268,7 @@ workflows:
       - proposals-team-credits-draft-8eec0ae3
       - proposals-team-credits-draft-filtered-06bb06e7
       - proposals-team-credits-draft-delivered-1523d549
+      - restore-comparison-delivered
       - proposals-team-credits-draft-no-results-9b169da3
       - proposals-guided-custom-domains-4fb34af6
       - proposals-guided-custom-domains-converted-761a54b9
@@ -5443,10 +5445,12 @@ workflows:
       - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
       - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-stale-ece064ca
       - dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa
+      - northstar-domain-proposal
       - proposals-e9ed4fb3
       - proposals-team-credits-draft-8eec0ae3
       - proposals-team-credits-draft-filtered-06bb06e7
       - proposals-team-credits-draft-delivered-1523d549
+      - restore-comparison-delivered
       - proposals-team-credits-draft-no-results-9b169da3
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
       - dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
@@ -5570,6 +5574,7 @@ workflows:
       - proposals-team-credits-draft-8eec0ae3
       - proposals-team-credits-draft-filtered-06bb06e7
       - proposals-team-credits-draft-delivered-1523d549
+      - restore-comparison-delivered
       - proposals-team-credits-draft-no-results-9b169da3
       - dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca
       - dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-filtered-1bb1857c
@@ -16317,6 +16322,22 @@ screens:
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/track/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/feedback/spoke/track/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/feedback/spoke/track/light.webp
+  studio-marketplace-approved:
+    page: marketplace-pairing-review
+    title: Marketplace pairing approved for Studio Sandbox
+    review: draft
+    implementation: interactive
+    scenario: admin-paired
+    url: /dashboard/teams/fractalsynapse/marketplace-pairings/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    state: paired
+    evidence:
+      - Approval retains the workspace, key fingerprint and repository deployment control.
+    actions:
+      - label: Emails
+        destination: dashboard-account-emails-f6da9b48
+        kind: open
+        control: {role: link, name: Emails, menu: Account menu}
+    references: {}
   dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed:
     page: marketplace-pairing-review
     title: Hub team pairing review · pending approval
@@ -16329,8 +16350,11 @@ screens:
       - "Hub team pairing review · pending approval. Check the installation and the permission required for the next step."
     actions:
       - label: "Approve marketplace access"
-        destination: dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
+        previousDestination: dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
+        destination: studio-marketplace-approved
         kind: submit
+        pairingApproval: true
+        control: {role: button, name: Approve marketplace access}
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png
@@ -20813,6 +20837,22 @@ screens:
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/compact-light.webp
       desktop-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/dark.webp
       desktop-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/light.webp
+  northstar-domain-proposal:
+    page: team-proposal-priorities
+    title: Northstar Studio domain proposal
+    review: draft
+    implementation: interactive
+    scenario: priorities-northstar
+    url: /dashboard/teams/northstar-studio/projects/platfolio/priorities?proposalId=guided-custom-domains
+    state: northstar-proposal
+    evidence:
+      - The shortlisted proposal opens under Northstar Studio with the same free allowance.
+    actions:
+      - label: Back to proposal search
+        destination: dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa
+        kind: open
+        control: {role: link, name: Back to proposal search}
+    references: {}
   dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa:
     page: team-proposal-priorities
     title: Compare a different team’s budget
@@ -20828,8 +20868,11 @@ screens:
       - "Northstar has a separate free allowance and no paid credits."
     actions:
       - label: "Guide custom domain setup"
-        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        previousDestination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        destination: northstar-domain-proposal
         kind: open
+        shortlistLink: true
+        control: {role: link, name: Guide custom domain setup}
     references:
       compact-dark: dashboard/teams/northstar-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/northstar-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp
@@ -28962,7 +29005,8 @@ screens:
       - "An account without an eligible team can start team creation."
     actions:
       - label: "Create team"
-        destination: dashboard-create-team-team-credits-draft-06a700bf
+        previousDestination: dashboard-create-team-team-credits-draft-06a700bf
+        destination: dashboard-create-team-74a6dac9
         kind: open
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/no-team/compact-dark.webp
@@ -29560,6 +29604,22 @@ screens:
       compact-light: proposals/team-credits-draft/compact-light.webp
       desktop-dark: proposals/team-credits-draft/dark.webp
       desktop-light: proposals/team-credits-draft/light.webp
+  restore-comparison-delivered:
+    page: proposal
+    title: Read the restore comparison from Delivered
+    review: draft
+    implementation: interactive
+    scenario: priorities-archive
+    url: /proposals/restore-diff?delivery=delivered
+    state: delivered-detail
+    evidence:
+      - The delivered detail retains the archive filter on return to the list.
+    actions:
+      - label: Back to proposals
+        destination: proposals-team-credits-draft-delivered-1523d549
+        kind: open
+        control: {role: link, name: Back to proposals}
+    references: {}
   proposals-team-credits-draft-delivered-1523d549:
     page: proposals
     title: Find delivered public proposals
@@ -29575,8 +29635,10 @@ screens:
       - "The delivered tab includes the released restore comparison."
     actions:
       - label: "Compare restore points"
-        destination: proposals-restore-diff-team-credits-draft-c5dbd1c3
+        previousDestination: proposals-restore-diff-team-credits-draft-c5dbd1c3
+        destination: restore-comparison-delivered
         kind: open
+        control: {role: link, name: Compare backups before restoring}
     references:
       compact-dark: proposals/team-credits-draft/delivered/compact-dark.webp
       compact-light: proposals/team-credits-draft/delivered/compact-light.webp

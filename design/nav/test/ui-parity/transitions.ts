@@ -811,6 +811,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   const group = grantReview ? grant : action.destination==='marketplace-workbench-releases-0-4-0-deploy-7398223c'
     ? container.locator('article.release-entry').filter({has:page.getByRole('link',{name:'0.4.0',exact:true})})
+    : action.shortlistLink
+    ? container.locator('details[open] li').filter({has:page.locator('input[data-credits="guided-custom-domains"]')})
     : action.control?.capturedAt
     ? container.locator('ul.recovery-list > li')
       .filter({has:page.locator('time[datetime="'+action.control.capturedAt+'"]')})
@@ -2568,7 +2570,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return { status: 'invalid submitted plan', heading };
   }
   return {
-    status: destination(action, path, heading),
+    status: (action.shortlistLink || action.destination==='restore-comparison-delivered') &&
+      destination(action,path,heading)==='reached'?'ambiguous destination':destination(action,path,heading),
+    ...(after.search && {query:after.search}),
     ...(action.credentialReturn && {methods}),
     ...(heading ? { heading } : {}),
     path: after.pathname.slice(prefix.length),
@@ -3251,11 +3255,30 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // shared postconditions, even if the design server completes first.
   if (action.accessStep==='approve' && (!world || world.scenario!=='service-review' ||
       !authorizedBinding(world,'requested'))) throw Error('Expected a single pending Workbench binding');
+  const priorPair=action.pairingApproval && world?structuredClone(world.admin.pairing):undefined;
+  const priorBudget=action.shortlistLink && world?structuredClone(world.commerce.budget):undefined;
   const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
     webResult,
     follow(nav, prefix, action, receipt, reports, world, action.observeThrough ? webResult : undefined),
   ]);
+  if (action.pairingApproval) {
+    if (!priorPair || !world || priorPair.state!=='pending' || priorPair.hubTeamId!=='fractalsynapse' ||
+        priorPair.spokeId!=='studio-sandbox' || !world.spokes.some(row=>row.id===priorPair.spokeId) ||
+        !isDeepStrictEqual(world.admin.pairing,{...priorPair,state:'approved'}))
+      throw Error('Workspace pairing did not retain its reviewed key and owner');
+    for (const page of [web,nav]) {
+      if (!await page.getByText('Marketplace access approved. Return to the private workspace tab.',{exact:true}).isVisible() ||
+          await page.getByRole('button',{name:'Approve marketplace access'}).count())
+        throw Error('Missing marketplace-only approval');
+    }
+    visited.push('fractalsynapse:studio-sandbox:approved');
+  }
+  if (action.shortlistLink) {
+    if (!world || !priorBudget || world.commerce.teamId!=='northstar-studio' || priorBudget.paidCredits!==0 ||
+        !isDeepStrictEqual(priorBudget,world.commerce.budget)) throw Error('Lost Northstar credit balance');
+    visited.push('northstar-studio:guided-custom-domains');
+  }
   if (tokenCheck) {
     const [pending]=world!.access.reviews.values();
     if (!pending || world!.access.reviews.size!==1 || pending.teamId!=='product-engineering' ||

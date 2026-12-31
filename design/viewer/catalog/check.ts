@@ -1,3 +1,4 @@
+import {teamScopeMoves} from './team-scope-migrations.ts';
 import {reportMoves} from './report-migrations.ts';
 import {accessMoves} from './access-migrations.ts';
 import {scopeMoves} from './scope-migrations.ts';
@@ -160,6 +161,14 @@ for (const [id,action] of ballotMigrations) {
   assert.equal(screens[action.migratedFrom.destination]?.page,'proposal',id);
   assert.equal(screens[action.destination]?.page,'team-proposal-priorities',id);
   assert.ok(screens[id]?.actions?.some(a=>a.teamBallot===action.teamBallot),id);
+}
+for (const [key,{previous,destination}] of teamScopeMoves) {
+  const source=screens[key.split('/')[0]!]!;
+  const extra=destination==='northstar-domain-proposal'?{shortlistLink:true,control:{role:'link',name:previous.label}}:
+    destination==='studio-marketplace-approved'?{pairingApproval:true,control:{role:'button',name:previous.label}}:
+    destination==='restore-comparison-delivered'?{control:{role:'link',name:'Compare backups before restoring'}}:{};
+  assert.deepEqual(source.actions?.find(a=>a.label===previous.label),
+    {...previous,destination,previousDestination:previous.destination,...extra},key);
 }
 for (const [key,{previous,destination}] of scopeMoves) {
   const source=screens[key.split('/')[0]!]!;
@@ -340,7 +349,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'managed-app-catalog',id);
       assert.deepEqual(action.control,{role:'link',name:'Marketplace',region:'sidebar'},id);
     }
-    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? accessMoves.get(id+'/'+action.label) ?? reportMoves.get(id+'/'+action.label) ?? scopeMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
+    if (action.previousDestination!==undefined) assert.equal((localMoves.get(id+'/'+action.label) ?? marketMoves.get(id+'/'+action.label) ?? workspaceMoves.get(id+'/'+action.label) ?? launchMoves.get(id+'/'+action.label) ?? accessMoves.get(id+'/'+action.label) ?? reportMoves.get(id+'/'+action.label) ?? teamScopeMoves.get(id+'/'+action.label) ?? scopeMoves.get(id+'/'+action.label) ?? dnsMoves.get(id+'/'+action.label) ?? historyMoves.get(id+'/'+action.label) ?? subscriptionMoves.get(id+'/'+action.label) ?? identityMoves.get(id+'/'+action.label))?.previous.destination,action.previousDestination,id);
     if (action.reviewObservation!==undefined) {
       assert.equal(action.reviewObservation,reviewObservations[s.scenario as keyof typeof reviewObservations],id);
       assert.equal(action.kind,'recovery',id);

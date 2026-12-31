@@ -18,7 +18,7 @@ export function administration(scenario:string,origin:string) {
       status:mode==='upgrade'?'update_available':mode==='binding-required'?'binding_required':mode==='unreachable'?'hub_unavailable':'up_to_date',
       installed,lastCheckedAt:time,...(mode==='upgrade'?{releases:[release]}:{})};
   const pairing:Model['MarketplacePairingReview']={id:'a'.repeat(43),spokeId:'studio-sandbox',hubTeamId:'fractalsynapse',
-    workspaceName:'Studio Sandbox',keyFingerprint:digest,reviewDigest:digest,expiresAt,state:'pending'};
+    workspaceName:'Studio Sandbox',keyFingerprint:digest,reviewDigest:digest,expiresAt,state:mode==='paired'?'approved':'pending'};
   const backup:Model['BackupStatus']={policy:{enabled:mode!=='empty',cadenceMinutes:1440,retentionDays:14,coverage:[],storageConnectionId:'studio-recovery'},
     coverage:mode==='empty'?[]:['Workspace configuration','Local identities','Vault data','Managed app volumes'],
     gaps:mode==='overdue'?[{code:'precondition_failed',message:'Storage unreachable. The last verified point is retained.'}]:[],
