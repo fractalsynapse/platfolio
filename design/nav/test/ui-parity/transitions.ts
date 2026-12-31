@@ -1,3 +1,4 @@
+import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
@@ -1182,13 +1183,14 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='preferences' ?
+        world.writes.size || (packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+          kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
           !await page.getByRole('link',{name:'Review enabling',exact:true}).isVisible() :
@@ -1200,6 +1202,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
           !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())))
       throw Error('Wrong Studio history '+page.url());
+    if (packageNotice(kind)) {
+      const {hub}=packageContext(kind);
+      if (path.includes('/changes/')) {
+        if (!world.change || world.change.plan.id!==path.split('/').at(-1) || world.change.approval || world.change.operation ||
+            !await page.locator('main h1').isVisible()) throw Error('Wrong pending package plan');
+      } else if (kind==='hub-northline-unavailable') {
+        if (!await page.getByRole('heading',{name:'Integration unavailable on this hub',exact:true}).isVisible() ||
+            await page.getByRole('link',{name:'Browse hub integrations',exact:true}).getAttribute('href')!=='/dashboard/teams/fractalsynapse/marketplace?view=integrations' ||
+            await page.locator('main form[method=post]').count()) throw Error('Unavailable release offered');
+      } else if (path.includes('&manage=')) {
+        const pin=world.store.pins[0]!;
+        const selected=page.locator('main details[data-activation][open]');
+        if (await selected.count()!==1 || await selected.getAttribute('data-activation')!==pin.id ||
+            !await selected.getByRole('button',{name:pin.state==='disabled'?'Review re-enable':'Review disable',exact:true}).isVisible() ||
+            !await page.getByText(pin.package,{exact:true}).isVisible()) throw Error('Wrong integration management scope');
+      } else {
+        const issue=await installed(page,world,path,hub?'hub':'spoke');
+        if (issue) throw Error('Invalid installed history: '+issue);
+      }
+    }
     return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
   }
   if (action.ballotMail) {

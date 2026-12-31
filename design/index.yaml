@@ -17621,6 +17621,51 @@ screens:
     evidence:
       - "Hub Installed · Team pins · Check the release and its available actions in this context."
     actions:
+      - label: Manage the GitHub team pin at 1.3.0
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-github-team-manage-0d27f44b
+        kind: open
+        studioMail: hub-github-managed
+        control: {role: link, name: Manage the GitHub team pin at 1.3.0}
+      - label: Manage the Railway team pin at 1.3.0
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-manage-pin-d9f7e9d0
+        kind: open
+        studioMail: hub-railway-managed
+        control: {role: link, name: Manage the Railway team pin at 1.3.0}
+      - label: Inspect the incompatible Railway 1.4.0 update
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-update-blocked-2602a0a3
+        kind: open
+        studioMail: hub-railway-incompatible
+        control: {role: link, name: Inspect the incompatible Railway 1.4.0 update}
+      - label: Inspect the pending Railway 1.4.0 team plan
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-update-review-222ce702
+        kind: open
+        studioMail: hub-railway-update
+        control: {role: link, name: Inspect the pending Railway 1.4.0 team plan}
+      - label: Verify the installed Railway 1.4.0 release
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-update-verified-c57fb0ec
+        kind: open
+        studioMail: hub-railway-updated
+        control: {role: link, name: Verify the installed Railway 1.4.0 release}
+      - label: Inspect withdrawal of Railway 1.3.0
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-withdrawal-blocked-2f2f49b3
+        kind: open
+        studioMail: hub-railway-withdrawn
+        control: {role: link, name: Inspect withdrawal of Railway 1.3.0}
+      - label: Read the verified Server staging receipt
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-finished-b58cba59
+        kind: open
+        studioMail: hub-server-verified
+        control: {role: link, name: Read the verified Server staging receipt}
+      - label: Read the paused Server staging receipt
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-paused-8d54ed87
+        kind: open
+        studioMail: hub-server-paused
+        control: {role: link, name: Read the paused Server staging receipt}
+      - label: Check the unavailable Northline DNS release
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-community-store-spoke-only-78159d99
+        kind: open
+        studioMail: hub-northline-unavailable
+        control: {role: link, name: Check the unavailable Northline DNS release}
       - label: "Browse integrations"
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-hub-3a7ab307
         kind: open
@@ -29295,6 +29340,71 @@ screens:
     evidence:
       - "Spoke Installed · Platform and workspace pins · Check the release and its available actions in this context."
     actions:
+      - label: Read the Cloudflare activation receipt for Workbench
+        destination: dashboard-teams-product-engineering-marketplace-integrations-cloudflare-enabled-cf8e7188
+        kind: open
+        studioMail: spoke-cloudflare-active
+        control: {role: link, name: Read the Cloudflare activation receipt for Workbench}
+      - label: Compare Studio Workbench and Workbench package pins
+        destination: dashboard-teams-product-engineering-marketplace-integrations-installed-43a83234
+        kind: open
+        studioMail: spoke-all-independent
+        control: {role: link, name: Compare Studio Workbench and Workbench package pins}
+      - label: Inspect the separate studio.example credential disconnection plan
+        destination: dashboard-teams-workspace-marketplace-integrations-cloudflare-disconnect-review-ba20aad8
+        kind: open
+        studioMail: spoke-cloudflare-disconnect
+        control: {role: link, name: Inspect the separate studio.example credential disconnection plan}
+      - label: Manage Cloudflare 1.3.0 for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-cloudflare-manage-pin-d2cdcf9b
+        kind: open
+        studioMail: spoke-cloudflare-managed
+        control: {role: link, name: Manage Cloudflare 1.3.0 for Workbench}
+      - label: Review the disabled Cloudflare override on Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30
+        kind: open
+        studioMail: spoke-cloudflare-masked
+        control: {role: link, name: Review the disabled Cloudflare override on Workbench}
+      - label: Inspect the pending Cloudflare 1.4.0 plan for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-cloudflare-update-review-490906ab
+        kind: open
+        studioMail: spoke-cloudflare-update
+        control: {role: link, name: Inspect the pending Cloudflare 1.4.0 plan for Workbench}
+      - label: Manage Codex 1.3.0 for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-codex-manage-pin-dcdb4f58
+        kind: open
+        studioMail: spoke-codex-managed
+        control: {role: link, name: Manage Codex 1.3.0 for Workbench}
+      - label: Inspect the pending Codex 1.4.0 plan for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-codex-update-review-89445691
+        kind: open
+        studioMail: spoke-codex-update
+        control: {role: link, name: Inspect the pending Codex 1.4.0 plan for Workbench}
+      - label: Manage GitHub 1.3.0 for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-github-manage-pin-34a719b0
+        kind: open
+        studioMail: spoke-github-managed
+        control: {role: link, name: Manage GitHub 1.3.0 for Workbench}
+      - label: Inspect the pending GitHub 1.4.0 plan for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-github-update-review-13601fee
+        kind: open
+        studioMail: spoke-github-update
+        control: {role: link, name: Inspect the pending GitHub 1.4.0 plan for Workbench}
+      - label: Inspect the inherited Railway 1.3.0 workspace default
+        destination: dashboard-teams-workspace-marketplace-integrations-railway-spoke-inherited-5d14f359
+        kind: open
+        studioMail: spoke-railway-inherited
+        control: {role: link, name: Inspect the inherited Railway 1.3.0 workspace default}
+      - label: Manage Server 1.3.0 for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-server-manage-pin-92ad44a0
+        kind: open
+        studioMail: spoke-server-managed
+        control: {role: link, name: Manage Server 1.3.0 for Workbench}
+      - label: Inspect the pending Server 1.4.0 plan for Workbench
+        destination: dashboard-teams-workspace-marketplace-integrations-server-update-review-371b108e
+        kind: open
+        studioMail: spoke-server-update
+        control: {role: link, name: Inspect the pending Server 1.4.0 plan for Workbench}
       - label: "Browse integrations"
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
         kind: open

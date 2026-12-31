@@ -1,3 +1,4 @@
+import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {teamPriorities,ownerLink,ownerLedger,ballotMail,ballotMessage} from '../../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
@@ -15,6 +16,7 @@ import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations
 import {savedMarketplace} from '../../../fixtures/runtime/saved-marketplace.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {observeZone} from '../../../fixtures/operations/dns-choice.ts';
+import {installed} from './installed.ts';
 import {catalogEvent} from '../../../fixtures/operations/store.ts';
 import { receiveReview } from '../../../fixtures/operations/editions.ts';
 import {observeTeam,reissueInvitation} from '../../../fixtures/operations/team-events.ts';
@@ -575,7 +577,7 @@ async function runCase(
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail?'hub':'spoke') ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -1476,7 +1478,12 @@ async function runCase(
         const admin=studioMail[kind].scenario.startsWith('admin-');
         if (!signedIn || !spoke.signedIn) throw Error('Expected two local Studio sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (kind==='preferences') {
+          if (packageNotice(kind)) {
+            const {team,hub}=packageContext(kind);
+            const path='/dashboard/teams/'+team+'/marketplace?view=installed';
+            if (page.url()!==base+path || await installed(page,run.state,path,hub?'hub':'spoke'))
+              throw Error('Incorrect installation inventory before notice');
+          } else if (kind==='preferences') {
             if (page.url()!==base+studioMail.local.path ||
                 !await page.getByRole('link',{name:'Review disabling',exact:true}).isVisible())
               throw Error('Missing Studio sign-in registration');
@@ -1497,7 +1504,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);

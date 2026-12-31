@@ -1,3 +1,4 @@
+import {packageNotice} from '../../fixtures/runtime/integration-mail.ts';
 import {ballotMail,ballotMessage} from '../../fixtures/runtime/ballot-mail.ts';
 import {studioMail,studioMessage} from '../../fixtures/runtime/studio-mail.ts';
 import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
@@ -17,7 +18,7 @@ import {ReporterGrant} from '../../fixtures/operations/external-feedback.ts';
 import {accessNotification,requestNotification} from '../../fixtures/runtime/access-notification.ts';
 import {savedMarketplace} from '../../fixtures/runtime/saved-marketplace.ts';
 import {observeZone} from '../../fixtures/operations/dns-choice.ts';
-import {catalogEvent} from '../../fixtures/operations/store.ts';
+import {catalogEvent,startStoreReview} from '../../fixtures/operations/store.ts';
 import { receiveReview } from '../../fixtures/operations/editions.ts';
 import {addressMail,observeAccount} from '../../fixtures/operations/account-events.ts';
 import {receiveActivity,decisionMail,type Activity} from '../../fixtures/operations/decision-notice.ts';
@@ -266,6 +267,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const kind=screen.actions?.find(a=>a.studioMail && path==='/fixtures/studio-mail/'+a.studioMail)?.studioMail;
     if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
     const site=world(studioMail[kind].scenario,origin);
+    if (packageNotice(kind)) startStoreReview(site);
     const mail=studioMessage(run.state,site,kind,base);
     if (mail.ok) run.destination=site;
     return mail;
@@ -505,7 +507,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const delivered=w===run.destination && screen.actions?.find(a=>a.studioMail && studioMail[a.studioMail].scenario===w.scenario);
   const active=delivered?delivered.destination:run.screen;
   if (ctx.request.method==='GET' && path+query===catalog.screens[active]?.url && !w.writes.size) {
-    const message=w.scenario==='admin-saved' || delivered?undefined:entryOutcome(w);
+    const message=w.scenario==='admin-saved' || (delivered && !w.scenario.startsWith('store-'))?undefined:entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
   }
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.scenario.startsWith('store-') ? {...w.session,activeTeamId:w.store.teamId} : w.session } : {state:'anonymous'};

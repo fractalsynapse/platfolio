@@ -1,3 +1,4 @@
+import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
@@ -1240,6 +1241,20 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (packageNotice(kind)) {
+        const {hub}=packageContext(kind);
+        const inventory=['listIntegrationActivations',hub?'listStagingIntegrationCandidates':'listApps'];
+        // The disconnect projection loads the record before the gateway reads
+        // the same plan. Both reads must succeed without an approval or write.
+        const reads=kind==='spoke-cloudflare-disconnect' && lane==='design'?['getPlan','getPlan']:
+          path.includes('/changes/')?['getPlan']:kind==='hub-northline-unavailable'?
+          ['listIntegrationActivations','listIntegrationPackageReleases','getIntegration']:inventory;
+        const expected=[...inventory,...reads].map(op=>'GET '+op+' 200  '+(['getPlan','getIntegration'].includes(op)?'':'limit'));
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(op=>/^GET (listIntegrationActivations|listStagingIntegrationCandidates|listApps|getPlan|getIntegration|listIntegrationPackageReleases) /.test(op)),expected)) return false;
+        continue;
+      }
       if (kind==='preferences') {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(op=>!op.startsWith('GET ')) ||
