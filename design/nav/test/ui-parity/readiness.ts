@@ -1152,12 +1152,22 @@ export function accepted(edge: Edge) {
     const {result,contracts}=edge;
     const kind=edge.action.studioMail;
     const {destination,path}=studioMail[kind];
-    if (!contracts || !result?.destinationAudit || edge.action.destination!==destination ||
-        !isDeepStrictEqual(result.destinationAudit.matches,[destination]) ||
+    const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
+    if (!contracts || !result || !evidence || edge.action.destination!==destination ||
+        !isDeepStrictEqual(evidence.matches,[destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (studioMail[kind].scenario.startsWith('admin-')) {
+        const op=kind==='verified'?'GET getSpokeBackupStatus 200  ':kind==='checked'?'GET getWorkspaceUpdates 200  ':'GET getFederation 200  ';
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ')) || trace.filter(t=>t===op).length!==(kind==='local'?4:2) ||
+            trace.filter(t=>t==='GET listActivity 200  limit').length!==(kind==='local'?0:1) ||
+            trace.filter(t=>t==='GET getSession 200  ').length!==(lane==='web'?2:0) ||
+            trace.filter(t=>t==='GET getSetup 200  ').length!==2) return false;
+        continue;
+      }
       const reads=listing?['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit']:['GET getRegistry 200  ','GET listRegistryKeys 200  '];
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
@@ -2134,7 +2144,21 @@ export function accepted(edge: Edge) {
     if (!isDeepStrictEqual(edge.contracts.web,['GET getSession 200  ',...setupReads]) ||
         !isDeepStrictEqual(edge.contracts.design,setupReads)) return false;
   }
-  if (edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).protectedRelay) {
+  if (edge.action.replaceRelay) {
+    const {result,contracts}=edge;
+    if (!contracts || !result || !('relayEvidence' in result) || !result.relayEvidence ||
+        result.relayEvidence.hash!==mailReturns[edge.action.destination] || !('visited' in result) ||
+        result.visited?.length!==3 || result.visited[0]!=='dashboard-administration-mail-edit-480634fd' ||
+        !/^[a-f0-9]{64}$/.test(result.visited[1]!) || result.visited[2]!=='/dashboard/operations/verify-mail-1?from=administration') return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET','GET']) ||
+          side.path!=='/dashboard/administration' || !isDeepStrictEqual(side.requests,[303,200,200]) ||
+          !isDeepStrictEqual(contracts[lane].filter(t=>!t.startsWith('GET ') || t.startsWith('GET getOperation ')),
+            ['PUT verifyMail 202 from,host,password,port,transport,username ','GET getOperation 202  '])) return false;
+    }
+  }
+  if (edge.action.replaceRelay || edge.action.studioMail==='checked' || edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).protectedRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (edge.action.localJourney==='administration') {
       const pin=mailReturns[edge.action.destination];

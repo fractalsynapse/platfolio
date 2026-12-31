@@ -7675,6 +7675,16 @@ screens:
     evidence:
       - "Private workspace administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Review Studio sign-in before hub enrollment
+        destination: dashboard-administration-identity-7e61abef
+        kind: open
+        studioMail: local
+        control: {role: link, name: Review Studio sign-in before hub enrollment}
+      - label: Read the completed Studio package check
+        destination: dashboard-administration-workspace-updates-up-to-date-ffd56201
+        kind: open
+        studioMail: checked
+        control: {role: link, name: Read the completed Studio package check}
       - label: Inspect the failed hub registration
         destination: dashboard-administration-identity-failed-95bf7786
         kind: open
@@ -8125,6 +8135,11 @@ screens:
     evidence:
       - "Replace private relay settings. Check the installation and the permission required for the next step."
     actions:
+      - label: Verify the replacement relay and inspect saved settings
+        destination: dashboard-administration-mail-saved-15268d68
+        kind: submit
+        replaceRelay: true
+        control: {role: button, name: Verify and save relay}
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
@@ -8319,6 +8334,11 @@ screens:
     evidence:
       - "Workspace backup coverage and restore points. Check the installation and the permission required for the next step."
     actions:
+      - label: Read the verified Studio backup policy receipt
+        destination: dashboard-administration-recovery-backup-saved-d40f6439
+        kind: open
+        studioMail: verified
+        control: {role: link, name: Read the verified Studio backup policy receipt}
       - label: Investigate the Studio outage on the independent recovery runner
         destination: dashboard-administration-recovery-offline-owner-entry-d6876d39
         kind: open

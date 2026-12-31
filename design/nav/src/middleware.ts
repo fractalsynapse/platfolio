@@ -468,15 +468,18 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     supportAuthorization: '/support-authorization',
     ...(w.mode==='unsupported' || w.mode==='unavailable' ? {captureIssue:w.mode} : {}),
   };
-  if (ctx.request.method==='GET' && path+query===screen.url && !w.writes.size) {
-    const message=w.scenario==='admin-saved'?undefined:entryOutcome(w);
+  // Read a delivered result only within its authenticated, scoped notification session.
+  const delivered=w===run.destination && screen.actions?.find(a=>a.studioMail && studioMail[a.studioMail].scenario===w.scenario);
+  const active=delivered?delivered.destination:run.screen;
+  if (ctx.request.method==='GET' && path+query===catalog.screens[active]?.url && !w.writes.size) {
+    const message=w.scenario==='admin-saved' || delivered?undefined:entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
   }
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.scenario.startsWith('store-') ? {...w.session,activeTeamId:w.store.teamId} : w.session } : {state:'anonymous'};
-  return context.run({...run,state:w}, async () => {
+  return context.run({...run,state:w,screen:active}, async () => {
     // Re-read backup verification under the operator's scope. A query for
     // an individual restore point must not inherit the inventory receipt.
-    if (w.scenario==='admin-saved' && authenticated && ctx.request.method==='GET') {
+    if ((w.scenario==='admin-saved' || (delivered && w.scenario==='admin-current')) && authenticated && ctx.request.method==='GET') {
       const event=receipt(w);
       const teamId=event?.target.teamId;
       if (event && teamId) {

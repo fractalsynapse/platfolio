@@ -1449,9 +1449,14 @@ async function runCase(
       if (action.studioMail && spoke) {
         const kind=action.studioMail;
         const listing=studioMail[kind].scenario.startsWith('edition-');
+        const admin=studioMail[kind].scenario.startsWith('admin-');
         if (!signedIn || !spoke.signedIn) throw Error('Expected two local Studio sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (listing) {
+          if (admin) {
+            if (page.url()!==base+(kind==='verified'?studioMail.verified.path:studioMail.checked.path) ||
+                !await page.getByRole('link',{name:kind==='verified'?'Edit backup policy':'View recovery',exact:true}).isVisible() ||
+                await page.locator('[data-region=outcome]').count()) throw Error('Wrong operator source');
+          } else if (listing) {
             if (page.url()!==base+studioMail.retired.path || !await page.getByText('Published',{exact:true}).first().isVisible() ||
                 !await page.getByRole('link',{name:'Listing visibility',exact:true}).isVisible() ||
                 await page.getByRole('link',{name:'View delivery record',exact:true}).count()!==3)
@@ -1464,7 +1469,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);

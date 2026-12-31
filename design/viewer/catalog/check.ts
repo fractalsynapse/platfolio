@@ -764,7 +764,8 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.studioMail!==undefined) {
       const {scenario,destination,label,path}=studioMail[action.studioMail];
-      assert.equal(id,scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
+      assert.equal(id,scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
+        scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
       assert.equal(action.destination,destination);
       assert.equal(screens[destination]?.scenario,scenario);
       assert.equal(screens[destination]?.url,path);
@@ -1630,6 +1631,13 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.destination,'dashboard-setup-7a5facda');
       assert.equal(action.expectedHeading,'Set up email');
       assert.deepEqual(action.control,{role:'button',name:first?'Save new password':'Set password'});
+    }
+    if (action.replaceRelay!==undefined) {
+      assert.equal(id,'dashboard-administration-mail-edit-480634fd');
+      assert.equal(action.replaceRelay,true);
+      assert.equal(action.kind,'submit');
+      assert.equal(action.destination,'dashboard-administration-mail-saved-15268d68');
+      assert.deepEqual(action.control,{role:'button',name:'Verify and save relay'});
     }
     if (action.verifyRelay!==undefined) {
       assert.equal(action.verifyRelay,true);

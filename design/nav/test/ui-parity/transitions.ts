@@ -1,4 +1,5 @@
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
+import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
@@ -1114,6 +1115,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
+  if (action.replaceRelay) {
+    const admin='/dashboard/administration';
+    const operation='/dashboard/operations/verify-mail-1?from=administration';
+    const host=page.locator('[data-smtp-settings] input[name=host]');
+    if (await host.inputValue()!=='mail.studio.example') throw Error('Missing unsaved relay edit');
+    await host.fill('relay.studio.example');
+    await paymentDocument(page,page.getByRole('button',{name:'Verify and save relay',exact:true}));
+    const url=new URL(page.url());
+    if (url.pathname+url.search!==prefix+operation ||
+        !await page.getByRole('heading',{name:'Mail relay verified',exact:true}).isVisible() ||
+        !await page.getByText('Your installation sent the verification email and saved the relay.',{exact:true}).isVisible())
+      throw Error('Wrong relay receipt '+url.pathname+url.search);
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('link',{name:'Open Administration',exact:true}).click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==url.origin+prefix+admin || await host.inputValue()!=='relay.studio.example')
+      throw Error('Replacement not retained in Administration');
+    return {status:'relay replaced',path:admin,methods:['POST','GET','GET'],requests:[303,200,200]};
+  }
   if (action.saveListing) {
     const draft=world && fieldHistory(world,'draft');
     const summary='Collect research and decisions with your team.';
@@ -1137,15 +1157,19 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const kind=action.studioMail;
     const {path,scenario,label}=studioMail[kind];
     const initial=kind==='initial';
+    const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (listing ? !await page.getByText(kind[0]!.toUpperCase()+kind.slice(1),{exact:true}).first().isVisible() ||
+        world.writes.size || (admin ? kind==='local' ?
+          !await page.getByRole('link',{name:'Review enabling',exact:true}).isVisible() :
+          (await page.locator('[data-region=outcome]').innerText({timeout:3000})).trim()!==adminCaption[kind] :
+        listing ? !await page.getByText(kind[0]!.toUpperCase()+kind.slice(1),{exact:true}).first().isVisible() ||
           (kind==='draft')!==await page.getByRole('button',{name:'Save listing',exact:true}).isVisible() :
         await page.locator('.registry-key-row').count()!==(initial?0:1) ||
         (initial ? !await page.getByText('No workspace keys yet.',{exact:true}).isVisible() :
@@ -4064,6 +4088,20 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   // Require exact unique approved trees on BOTH sides of such a transition.
   const url = catalog.screens[action.destination]?.url;
   let beforeHashes: string[] | undefined;
+  if (action.replaceRelay) {
+    if (!source || world?.scenario!=='admin-relay' || world.owner?.relay.host!=='smtp.studio.example' ||
+        world.owner.relay.state!=='ready' || world.owner.jobs.size || world.installation.id!=='studio')
+      throw Error('Unexpected replacement relay scope');
+    const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
+    const protectedHash=semanticHash((await lightSamples(web,nav,prefix,initial))[1]);
+    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    if (protectedHash!==reference[source+'/1440/light']?.semantics) throw Error('Wrong relay editor');
+    const {isolate}=await import('./reach.ts');
+    await isolate(nav,'synthetic-password');
+    if (compare(await inspect(web,''),await inspect(nav,prefix)).length) throw Error('Unpaired relay drafts');
+    await nav.locator('[data-smtp-settings] input[name=password]').evaluate((f:HTMLInputElement)=>{f.readOnly=true});
+    visited.push(source,protectedHash,'/dashboard/operations/verify-mail-1?from=administration');
+  }
   if (action.verifyRelay) {
     if (!source || world?.owner?.setup.currentStep!=='verify_mail' || world.owner.relay.state!=='unconfigured')
       throw Error('Expected first relay verification');
@@ -4493,7 +4531,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       }),
     );
   const monitor=action.ownerObservation && observationDetails(action.ownerObservation);
-  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.protectedRelay) {
+  const checked=action.studioMail==='checked';
+  if (action.replaceRelay || checked || action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.protectedRelay) {
     if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
         await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
       throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
@@ -4501,7 +4540,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const target=catalog.screens[id]!;
     const hub=world?.installation.role==='hub';
     if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
-        (monitor?.protectedRelay ? hub!==(monitor.source==='admin-hub') || target.scenario!==monitor.scenario || target.url!==monitor.path ||
+        (action.replaceRelay ? hub || target.scenario!=='admin-relay-saved' || world.owner?.relay.host!=='relay.studio.example' ||
+          world.owner.relay.state!=='ready' || world.owner.relay.transport!=='tls' || world.owner.relay.port!==465 ||
+          world.owner.jobs.size!==1 || world.owner.jobs.get('verify-mail-1')?.state!=='succeeded' ||
+          ![left,right].every(r=>r.status==='relay replaced') :
+        checked ? hub || world.scenario!=='admin-current' || target.scenario!==world.scenario ||
+          ![left,right].every(r=>r.status==='ambiguous destination' && r.path===target.url && r.requests?.join()==='200') :
+        monitor?.protectedRelay ? hub!==(monitor.source==='admin-hub') || target.scenario!==monitor.scenario || target.url!==monitor.path ||
           ![left,right].every(r=>r.status==='ambiguous destination' && r.path===monitor.path && r.requests?.join()==='200,200') :
         action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
           target.scenario!=='setup-mail' || target.url!=='/dashboard/setup' ||
@@ -4544,9 +4589,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected administration changes '+JSON.stringify(delta.slice(0,6)));
     // Keep the original source requirement above. On return compare against
     // every base route sibling plus both explicit mail continuation states.
-    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===(adminEntry?'/dashboard/administration':target.url));
+    const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===(adminEntry || action.replaceRelay?'/dashboard/administration':target.url));
     const returns={...reference};
-    if (adminEntry) for(const [screen,semantics] of Object.entries(mailReturns)) {
+    if (adminEntry || action.replaceRelay) for(const [screen,semantics] of Object.entries(mailReturns)) {
       siblings.push(screen);
       returns[screen+'/1440/light']={semantics};
     }
@@ -4566,7 +4611,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const proven=uniqueState(id,siblings,returns,hash);
     if (proven && !isolated.length) left.status=right.status='reached';
     return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
-      ...(action.localJourney==='administration'?{visited}:{}),
+      ...(action.replaceRelay || checked || action.localJourney==='administration'?{visited}:{}),
       ...(monitor?.protectedRelay?{visited,beforeHashes}:{}),
       destinationAudit:undefined, examples:(!proven && adminEntry ? compare(adminEntry,protectedTree) : isolated).slice(0,6), relayEvidence:{raw,typed,hash,matches,isolated,delta}};
   }
