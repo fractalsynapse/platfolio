@@ -1,3 +1,4 @@
+import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,connectionScope,connectionSource,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
@@ -1189,13 +1190,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1208,7 +1209,42 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
           !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())))
       throw Error('Wrong Studio history '+page.url());
-    if (kind==='owner-invitation') {
+    if (domainNotice(kind)) {
+      const {hostname,state,environment}=domainContext(kind);
+      const check=page.getByRole('button',{name:'Check DNS now',exact:true});
+      if (!await page.getByRole('link',{name:'Add custom domain',exact:true}).isVisible() ||
+          (state!=='absent')!==await check.isVisible() ||
+          world.domains.items.some(row=>row.hostname!==hostname) ||
+          !await page.locator('main').getByRole('link',{name:environment==='production'?'Production':'Staging',exact:true}).isVisible())
+        throw Error('Wrong team domain context');
+      if (kind==='domain-records') {
+        for (const label of ['CNAME value for preview','TXT value for _verify']) {
+          const copy=page.getByRole('button',{name:'Copy '+label,exact:true});
+          if (!await copy.isVisible() || !await copy.isEnabled()) throw Error('Unavailable DNS record');
+        }
+      } else if (kind==='domain-verified') {
+        if (!await page.getByText('Cloudflare · DNS records, certificate and application endpoint verified.',{exact:true}).isVisible())
+          throw Error('Missing Cloudflare verification');
+      } else if (kind==='domain-railway' || kind==='domain-starter') {
+        const starter=kind==='domain-starter';
+        const name=starter?hostname:'studio.host.example';
+        const links=page.getByRole('link',{name,exact:true});
+        if (await links.count()!==(starter?2:1)) throw Error('Incorrect number of active address links');
+        for (const link of await links.all()) {
+          if (!await link.isVisible() || await link.evaluate(a=>(a as HTMLAnchorElement).href)!=='https://'+name+'/')
+            throw Error('Incorrect active address');
+        }
+        if (starter && !await page.getByRole('region',{name:'Verification for '+hostname,exact:true})
+            .getByRole('link',{name,exact:true}).isVisible()) throw Error('Missing verified Starter Web address');
+      } else {
+        if (!await page.getByRole('button',{name:'Authorize studio.example',exact:true}).isVisible() ||
+            !await page.getByRole('button',{name:'Use manual DNS',exact:true}).isVisible())
+          throw Error('Missing DNS provider choice');
+        if (state==='failed' && !await page.getByText(kind==='domain-wrong-zone'?
+            'The selected zone does not contain this hostname.':'The provider could not verify these records.',{exact:true}).isVisible())
+          throw Error('Missing provider blocker');
+      }
+    } else if (kind==='owner-invitation') {
       if (!await page.getByRole('heading',{name:'Set your workspace password',exact:true}).isVisible() ||
           !await page.getByRole('button',{name:'Set password',exact:true}).isVisible() ||
           await page.locator('main input[type=password]').count()!==2)
@@ -5189,6 +5225,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           id!==expiredGithubViews[build?1:0] ||
           !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail==='domain-verified' || action.studioMail==='domain-needed') {
+      const event=action.studioMail;
+      const mode=event==='domain-verified'?'verified':'needed';
+      if (source!=='dashboard-teams-product-engineering-d91ac6c7' || world?.scenario!=='domains-'+mode ||
+          world.domains.history.length || world.domains.observation || world.domains.provider!=='Cloudflare' ||
+          !isDeepStrictEqual(visited,['web:studio:'+event,'design:studio:'+event]) ||
+          !isDeepStrictEqual(destinationAudit.matches,dnsStates(mode)) || !destinationAudit.matches.includes(id))
+        throw Error('Unproven existing DNS provider history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='access-overview') {

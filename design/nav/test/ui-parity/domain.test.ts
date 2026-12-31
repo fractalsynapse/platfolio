@@ -35,3 +35,24 @@ test('app DNS needs a real phase change and the exact verified surface shared wi
   assert.ok(!domainMatches(target,[host,target,'unexpected']));
   assert.ok(!domainMatches(host,[host,target]));
 });
+
+import {domainMail,domainMessage} from '../../../fixtures/runtime/domain-mail.ts';
+
+test('team DNS histories keep their environment, owner, record state and provider scope',()=>{
+  const origin='http://127.0.0.1:4328';
+  for (const key of Object.keys(domainMail) as (keyof typeof domainMail)[]) {
+    const source=world('spoke',origin);
+    const target=world(domainMail[key].scenario,origin);
+    const team=source.teams.find(t=>t.id==='product-engineering')!;
+    const deliver=()=>domainMessage(source,target,key,origin).status;
+    assert.equal(deliver(),200,key);
+    team.role='member';
+    assert.equal(deliver(),409);
+    team.role='owner';
+    const row=target.domains.items[0];
+    if (row) row.records[0]!.value='other.example';
+    else target.domains.hostname='other.example';
+    assert.equal(deliver(),409);
+    assert.equal(source.writes.size+target.writes.size,0);
+  }
+});

@@ -25517,6 +25517,61 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering
     actions:
+      - label: "Inspect operation · Field Notes · Production · uncertain"
+        destination: app-removal-dedicated-project-disk-hold
+        kind: open
+        decisionNotice: job-remove-field-notes-project-held
+        control: {role: link, name: "Inspect operation · Field Notes · Production · uncertain"}
+      - label: "Inspect operation · Workbench · Staging · uncertain"
+        destination: app-removal-shared-project-disk-hold
+        kind: open
+        decisionNotice: job-remove-workbench-staging-held
+        control: {role: link, name: "Inspect operation · Workbench · Staging · uncertain"}
+      - label: "Inspect plan · Workbench · Staging · blocked"
+        destination: dashboard-changes-remove-workbench-staging-blocked-53d36680
+        kind: open
+        decisionNotice: review-remove-workbench-staging-blocked
+        control: {role: link, name: "Inspect plan · Workbench · Staging · blocked"}
+      - label: Inspect Studio Workbench before attaching a hostname
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a
+        kind: open
+        studioMail: domain-railway
+        control: {role: link, name: Inspect Studio Workbench before attaching a hostname}
+      - label: Copy the issued Studio Workbench DNS records
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30
+        kind: open
+        studioMail: domain-records
+        control: {role: link, name: Copy the issued Studio Workbench DNS records}
+      - label: Check the Starter Web production endpoint
+        destination: dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645
+        kind: open
+        studioMail: domain-starter
+        control: {role: link, name: Check the Starter Web production endpoint}
+      - label: Inspect the first Cloudflare connection request
+        destination: dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connection-needed-a603d3c6
+        kind: open
+        studioMail: domain-missing
+        control: {role: link, name: Inspect the first Cloudflare connection request}
+      - label: Investigate the rejected Cloudflare zone
+        destination: dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14
+        kind: open
+        studioMail: domain-wrong-zone
+        control: {role: link, name: Investigate the rejected Cloudflare zone}
+      - label: Inspect the outstanding Cloudflare access request
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf
+        kind: open
+        studioMail: domain-needed
+        control: {role: link, name: Inspect the outstanding Cloudflare access request}
+      - label: Inspect the failed Cloudflare record check
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-failed-55e4f73c
+        kind: open
+        studioMail: domain-failed
+        control: {role: link, name: Inspect the failed Cloudflare record check}
+      - label: Inspect the existing verified Cloudflare address
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411
+        kind: open
+        studioMail: domain-verified
+        control: {role: link, name: Inspect the existing verified Cloudflare address}
       - label: "Inspect operation · Fractal Studio · Backups · verifying"
         destination: dashboard-operations-verify-studio-backup-policy-601ef885
         kind: open
@@ -28098,6 +28153,11 @@ screens:
     evidence:
       - "The verified hostname serves this application."
     actions:
+      - label: Use manual DNS
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-manual-review-68f94a59
+        kind: submit
+        dnsChoice: verified
+        control: {role: button, name: Use manual DNS}
       - label: "Add custom domain"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
         kind: open
@@ -28296,6 +28356,11 @@ screens:
     evidence:
       - "A provider or manual entry can be selected."
     actions:
+      - label: Review managed DNS
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092
+        kind: submit
+        dnsChoice: choose
+        control: {role: button, name: Review managed DNS}
       - label: "Add custom domain"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
         kind: open

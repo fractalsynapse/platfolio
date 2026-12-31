@@ -2,6 +2,8 @@ import type {Screen} from './index.ts';
 
 // Each transition requires a real submit. Provider observations must arrive separately.
 export const choices={
+  choose:['Review managed DNS','review','local','review'],
+  verified:['Use manual DNS','return','local','return'],
   switch:['Review managed DNS','review','local','secondary-review'],
   'secondary-review':['Confirm changes','delegation','local','secondary-delegation'],
   'secondary-delegation':['Verify delegation','verified','secondary-delegated','changed'],

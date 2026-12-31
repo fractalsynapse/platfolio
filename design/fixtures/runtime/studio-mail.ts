@@ -1,3 +1,4 @@
+import {domainMail,domainNotice,domainMessage} from './domain-mail.ts';
 import {connectionMail,connectionNotice,connectionMessage} from './connection-mail.ts';
 import {integrationMail,packageNotice,integrationMessage} from './integration-mail.ts';
 import {adminMail,adminMessage} from './admin-mail.ts';
@@ -7,6 +8,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...domainMail,
   ...reviewerMail,
   'owner-invitation':{scenario:'setup-mail',path:'/setup/server-owner',destination:'server-spoke-owner-setup-preview',
     label:'Open the original Fractal Studio owner invitation'} as const,
@@ -17,6 +19,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (domainNotice(event)) return domainMessage(source,target,event,origin);
   if (event==='owner-invitation') {
     const setup=target.owner?.setup;
     const records=[source,target].map(w=>w.spokes.find(row=>row.id==='fractal-studio'));

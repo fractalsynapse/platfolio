@@ -1,3 +1,4 @@
+import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
 import {connectionNotice,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
@@ -1264,11 +1265,20 @@ export function accepted(edge: Edge) {
     const {destination,path}=studioMail[kind];
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
-        !isDeepStrictEqual(evidence.matches,kind==='access-overview'?overviewViews:[destination]) ||
+        !isDeepStrictEqual(evidence.matches,kind==='access-overview'?overviewViews:
+          kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (domainNotice(kind)) {
+        const calls=trace.filter(t=>/ (resolveApp|listEnvironments|getHostingMappings|listDomains) /.test(t));
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==domainContext(kind).path || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(calls,['GET resolveApp 200  ','GET listEnvironments 200  limit',
+              'GET getHostingMappings 200  ','GET listDomains 200  '])) return false;
+        continue;
+      }
       if (kind==='owner-invitation') {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ') || t.includes('getSetup')) ||
