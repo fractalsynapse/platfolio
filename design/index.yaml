@@ -4284,6 +4284,9 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - marketplace-releases
+      - account
+      - workspace
       - marketplace-release
       - home
       - run-spoke
@@ -4310,6 +4313,10 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
       - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
+      - marketplace-starter-web-releases-c33766dc
+      - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
       - dashboard-setup-7a5facda
       - dashboard-setup-marketplace-blocked-55eaf581
@@ -4434,6 +4441,10 @@ workflows:
       - public
       - record_policy
     pages:
+      - seller
+      - workspace
+      - home
+      - marketplace
       - publishing
       - listing-editor
       - hub-publishing
@@ -4488,6 +4499,11 @@ workflows:
       - marketplace-field-notes-9cb3a33f
       - marketplace-field-notes-retired-44f385a8
       - marketplace-field-notes-unlisted-124b7099
+      - dashboard-teams-fractalsynapse-seller-active-offer-56e1a375
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
+      - home-c14cecec
+      - marketplace-214020aa
       - marketplace-starter-web-5d1fc054
       - marketplace-workbench-support-70cda459
       - marketplace-starter-web-releases-c33766dc
@@ -4610,6 +4626,9 @@ workflows:
       - public
       - record_policy
     pages:
+      - workspace
+      - home
+      - marketplace
       - team
       - publishing
       - listing-editor
@@ -4657,6 +4676,9 @@ workflows:
       - marketplace-field-notes-9cb3a33f
       - marketplace-field-notes-retired-44f385a8
       - marketplace-field-notes-unlisted-124b7099
+      - dashboard-ee4d911e
+      - home-c14cecec
+      - marketplace-214020aa
       - marketplace-starter-web-5d1fc054
       - marketplace-workbench-support-70cda459
       - marketplace-field-notes-releases-0-2-0-85a7abea
@@ -4938,6 +4960,11 @@ workflows:
       - public
       - record_policy
     pages:
+      - marketplace-listing
+      - team
+      - workspace
+      - home
+      - marketplace
       - orders
       - order
       - receipts
@@ -4990,8 +5017,14 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-shared-identity-130-retained-60b45164
       - dashboard-teams-product-engineering-marketplace-acquisitions-workbench-040-fede8208
       - marketplace-field-notes-releases-0-2-0-85a7abea
+      - marketplace-field-notes-9cb3a33f
       - marketplace-field-notes-releases-0-2-1-checkout-paused-f083773c
       - marketplace-field-notes-releases-0-2-1-70d097eb
+      - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
+      - home-c14cecec
+      - marketplace-214020aa
+      - marketplace-starter-web-5d1fc054
       - marketplace-starter-web-releases-0-1-0-0e07c9e2
       - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
       - marketplace-workbench-releases-0-4-0-deploy-7398223c
@@ -5149,6 +5182,8 @@ workflows:
       - reporter
       - team_owner
     pages:
+      - workspace
+      - invitations
       - feedback-credit-review
       - team
       - app-domains
@@ -5164,6 +5199,9 @@ workflows:
     entry: dashboard-teams-fractalsynapse-c58a1a61
     screens:
       - dashboard-teams-fractalsynapse-c58a1a61
+      - dashboard-ee4d911e
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a
