@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   capture:
-    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/staging'
     runs-on: [self-hosted, linux, demogen]
     environment: demo-acceptance
     timeout-minutes: 60

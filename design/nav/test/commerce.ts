@@ -20,7 +20,7 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await expect(page).toHaveURL(/development-invoice-recovered-6c7a3026$/);
   await page.reload();
   await expect(main).toContainText('Invoice paid');
-  await main.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Development subscriptions'}).click();
+  await main.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Priority credits',exact:true}).click();
   await expect(main.locator('dt:has-text("Credits available") + dd')).toHaveText('150');
   await go('dashboard-teams-harbor-studio-orders-review-246bc622');
   await click('Continue to Stripe');

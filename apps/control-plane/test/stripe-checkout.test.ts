@@ -193,6 +193,17 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
   assert.deepEqual(stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(approval) }, site)?.checkout,
     { paused: false, pilot: approval });
 
+  const firstPartyRelease = { kind: 'first_party_release', ...approval };
+  const firstParty = { ...env, PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: approval.sellerTeamId,
+    PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(firstPartyRelease) };
+  assert.deepEqual(stripeCheckoutConfig(firstParty, site)?.checkout, { paused: true, firstPartyRelease });
+  assert.deepEqual(stripeCheckoutConfig({ ...firstParty, PLATFOLIO_STRIPE_MODE: 'sandbox',
+    PLATFOLIO_STRIPE_KEY: config.apiKey }, site)?.checkout, { paused: true, firstPartyRelease });
+  assert.deepEqual(stripeCheckoutConfig({ ...firstParty, PLATFOLIO_STRIPE_CHECKOUT: 'open' }, site)?.checkout,
+    { paused: false, firstPartyRelease });
+  assert.throws(() => stripeCheckoutConfig({ ...firstParty, PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: 'other-seller' }, site),
+    /configured publisher/);
+
   const { offerId, revision, amountMinor } = approval;
   const coveragePilot = { kind: 'sandbox_coverage', sellerTeamId: 'seller',
     oneTime: { offerId, revision, amountMinor, buyerTeamId: 'one-time-buyer' },

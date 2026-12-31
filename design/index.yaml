@@ -5306,7 +5306,7 @@ workflows:
       - getContributorPreference
     tools:
       - platfolio_list_contributors
-    acceptance: One eligible team gets 100 free credits per project and cycle. A verified $25 invoice for 50 extra units yields 150 total. Contributor recognition uses net paid units and confirmed opt-in.
+    acceptance: One eligible team gets 100 free credits per project and UTC month. A verified $25 first payment funds 50 extra credits in the same open month, yielding 150 before spending. Contributor recognition uses net paid units and confirmed opt-in.
     handoffs:
       - dashboard-changes-change-development-capacity-4e79f756
       - dashboard-changes-resume-development-renewal-1e39be99
@@ -15908,7 +15908,7 @@ screens:
     url: "/dashboard/teams/fractalsynapse/development"
     state: development-scheduled
     evidence:
-      - "Pending credits are excluded from the current period."
+      - "Superseded first-invoice timing. New subscriptions fund the reviewed open month after verified payment."
     actions:
       - label: "Continue to Stripe"
         destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
@@ -19627,7 +19627,8 @@ screens:
     url: "/dashboard/teams/harbor-studio/development?quantity=50"
     state: development-credits-purchase
     evidence:
-      - "The quote matches the paid quantity and effective period."
+      - "Revised design requires the amount due now, credits available after verified payment, UTC credit expiry, and the next renewal date and charge."
+      - "Historical artwork shows the earlier billing timing."
     actions:
       - label: "Continue to Stripe"
         destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
@@ -19712,7 +19713,7 @@ screens:
     url: "/dashboard/teams/harbor-studio/orders/development-inv-1042"
     state: orders-development-inv-1042-credits-pending
     evidence:
-      - "The pending invoice adds no paid credits."
+      - "The pending invoice adds no paid credits. Once verified, the first invoice funds its reviewed open month immediately."
     actions:
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
@@ -19732,7 +19733,7 @@ screens:
     url: "/dashboard/teams/harbor-studio/orders/pf-1042"
     state: orders-pf-1042-coverage-ended
     evidence:
-      - "The original release remains accessible after coverage expires."
+      - "The same exact acquisitions remain available to run, redeploy, and restore after coverage ends. New covered acquisitions require active coverage."
     actions:
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
@@ -23767,7 +23768,7 @@ screens:
     url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
     state: ended
     evidence:
-      - "Buyer sees coverage ended and opens an acquired version. Confirm the team, release and applicable next action."
+      - "Buyer opens the original team receipt after coverage ends. The exact retained release remains available for redeploy or restore."
     actions:
       - label: "Open receipt"
         acquisition: retained

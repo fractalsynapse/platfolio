@@ -27,6 +27,7 @@ const { base, view, invoices, error } = Astro.props;
     </dd></>}
     {view.coverage && <><dt>Coverage</dt><dd>{view.coverage.state}{view.coverage.endsAt && ' · Through ' + view.coverage.endsAt.slice(0, 10) + ' UTC'}</dd></>}
   </dl>
+  {view.coverage && view.receiptId && <p>Acquired releases remain available to run and restore after coverage ends.</p>}
   {invoices?.items.length ? <section class="workspace-block panel">
     <h2>Invoices</h2>
     <ul>{invoices.items.map(invoice => <li>{invoice.periodStartsAt?.slice(0, 10)} · {orderPrice(invoice.amount)} · {invoice.state}

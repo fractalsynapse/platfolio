@@ -70,6 +70,7 @@ const {
       <h2>Team budget</h2>
       <p><strong>{budget.usable}</strong> credits available · {budget.allocated} allocated</p>
       <p>{budget.freeCredits} free · {budget.paidCredits} paid · {budget.periodId} UTC</p>
+      <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development'}>Manage priority credits</a>
       {saved && <p role="status">Team ballot saved.</p>}
       {failure && <p class="workspace-error" role="alert">{failure}</p>}
       <p data-draft-status role="status" hidden></p>

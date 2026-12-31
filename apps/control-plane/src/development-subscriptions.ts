@@ -79,16 +79,25 @@ export async function reconcileDevelopmentEvent(store: BillingStore, provider: S
       if (line.quantity !== expected) return false;
       const price = base.unitQuantity === undefined ? base : developmentUnitPrice(base, line.quantity);
       const evidence = await provider.invoicePayment(invoice, price);
+      const observedAt = await provider.testClockTime({ ...record, subscriptionRef: ref }) ?? now;
+      const expired = observedAt.getTime() >= Date.parse(line.cycleEnd);
+      const previous = expired ? await store.getDevelopmentPeriod(record.teamId, record.projectId, line.cycleStart) : undefined;
+      const late = Boolean(previous?.late || (expired && evidence.payment !== 'unpaid' && price.unitQuantity !== undefined &&
+        (!previous || previous.payment === 'unpaid')));
       await store.recordDevelopmentPeriod({ subscriptionId: record.id, scope: record.scope,
-        invoiceRef: invoice.id, cycleStart: line.cycleStart, cycleEnd: line.cycleEnd, price, ...evidence });
+        invoiceRef: invoice.id, cycleStart: line.cycleStart, cycleEnd: line.cycleEnd, price,
+        ...evidence, ...(late ? { late: true } : {}) });
     }
 
+    const initialInvoice = record.initialInvoice && invoice?.billing_reason === 'subscription_create'
+      ? { ...record.initialInvoice, invoiceRef: invoice.id } : record.initialInvoice;
     const canceled = ['canceled', 'incomplete_expired'].includes(subscription.status);
     if (record.status === 'canceled' && !canceled) return false;
     const status = canceled ? 'canceled' : ['past_due', 'unpaid', 'paused'].includes(subscription.status) ? 'past-due'
       : record.startsAt > now.toISOString() || subscription.status === 'incomplete' ? 'scheduled' : 'active';
     await store.recordDevelopmentSubscription({ ...record, next, subscriptionRef: ref, status,
-      renews: !canceled && !subscription.cancel_at_period_end, ...(session ? { sessionRef: session.id } : {}) });
+      renews: !canceled && !subscription.cancel_at_period_end, ...(session ? { sessionRef: session.id } : {}),
+      ...(initialInvoice ? { initialInvoice } : {}) });
     return true;
   }) ?? false;
 }
@@ -100,8 +109,8 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
   const provider = deps.developmentSubscriptions;
   const canStart = (teamId: string, unitPrice: boolean) => {
     const policy = deps.marketplaceCheckoutPolicy;
-    if (policy?.paused || policy?.coveragePilot || policy?.connectPilot) return false;
-    const pilot = provider?.config.pilot;
+    if (policy?.paused || policy?.firstPartyRelease || policy?.coveragePilot || policy?.connectPilot) return false;
+    const pilot = provider?.immediateFunding ? undefined : provider?.config.pilot;
     return pilot ? unitPrice && teamId === pilot.teamId : !deps.marketplaceCheckoutPolicy?.pilot;
   };
   const now = () => deps.now?.() ?? new Date();
@@ -114,7 +123,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       store.getDevelopmentPeriod(teamId, projectId, cycleStart),
       store.getDevelopmentContributor(teamId, projectId),
     ]);
-    const paid = period?.payment === 'paid' ? period : undefined;
+    const paid = period?.payment === 'paid' && !period.late ? period : undefined;
     const capacity = paid?.netPaidCredits ?? paid?.price.plan.monthlyCredits ?? 0;
     const allocatedCredits = paid ? await store.getDevelopmentAllocatedCredits(paid.scope, paid.invoiceRef) : 0;
     return {
@@ -131,24 +140,33 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
   }
 
   const planFor = (id: string) => provider?.config.prices.find(({ plan, unitQuantity }) => plan.id === id && unitQuantity === undefined);
-  const quantityFor = (quantity: number) => {
-    const base = provider?.config.prices.find(price => price.unitQuantity === 1);
+  const canQuoteQuantity = (quantity: number) => Boolean(provider?.hasUnitPrice && paidUnits.safeParse(quantity).success);
+  const quantityFor = async (quantity: number) => {
+    const base = await provider?.unitPrice();
     return base ? developmentUnitPrice(base, quantity) : undefined;
   };
 
-  async function begin(store: KernelContext['store'], teamId: string, personId: string, raw: unknown): Promise<Response_> {
+  async function begin(store: KernelContext['store'], teamId: string, personId: string, raw: unknown,
+    expectedCreditPeriodStart?: string): Promise<Response_> {
     if (!provider) return disabled();
     const operation = 'beginDevelopmentSubscription';
     const input = startInput.safeParse(raw);
     if (!input.success) return badRequest('Select a reviewed monthly plan and provide a request ID.');
     if (!canStart(teamId, 'paidCreditQuantity' in input.data)) return checkoutPaused();
-    const price = 'paidCreditQuantity' in input.data ? quantityFor(input.data.paidCreditQuantity) : planFor(input.data.planId);
-    if (!price) return notFound('available development plan', '');
+    const unitPurchase = 'paidCreditQuantity' in input.data;
+    const immediate = unitPurchase && provider.immediateFunding;
     const projectId = provider.config.projectId;
-    if (price.unitQuantity !== undefined && !await store.readTeamPriority({ projectId, teamId, personId, now: now().toISOString() })) {
+    const reviewedAt = now();
+    const reviewCycle = developmentCycle(reviewedAt);
+    if (expectedCreditPeriodStart && expectedCreditPeriodStart !== (immediate ? reviewCycle.cycleStart : reviewCycle.cycleEnd)) {
+      return conflict('Review the current credit quantity, price and period.');
+    }
+    if (unitPurchase && !await store.readTeamPriority({ projectId, teamId, personId, now: now().toISOString() })) {
       return notFound('reviewed team credit program', '');
     }
     try {
+      const price = 'paidCreditQuantity' in input.data ? await quantityFor(input.data.paidCreditQuantity) : planFor(input.data.planId);
+      if (!price) return notFound('available development plan', '');
       return await store.withMarketplacePaymentExecution(billingLock(teamId, projectId), async () => {
         const requested = await store.findDevelopmentSubscription(input.data.requestId, provider.scope);
         if (requested && (requested.teamId !== teamId || requested.projectId !== projectId)) return notFound('checkout', '');
@@ -156,20 +174,60 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
         if (record?.status === 'checkout' && (record.next.plan.id !== price.plan.id || record.next.unitQuantity !== price.unitQuantity)) {
           return conflict('Finish the open Checkout for the selected plan before changing capacity.');
         }
-        if (record && (requested || record.status !== 'canceled') && record.status !== 'checkout') {
+        if (record && (requested || record.status !== 'canceled') && record.status !== 'checkout' &&
+            !(record.initialInvoice && record.status === 'scheduled')) {
           return send(operation, 200, await view(store, teamId, record));
         }
         if (!record || record.status === 'canceled') {
           const current = now();
-          const { cycleEnd } = developmentCycle(current);
-          if (Date.parse(cycleEnd) - current.getTime() < 32 * 60_000) return conflict('The voting cycle is closing. Start Checkout after the new cycle begins.');
-          if (!await remember(store, price)) return conflict('This price version has changed. Select a newly versioned plan.');
+          const { cycleStart, cycleEnd } = developmentCycle(current);
+          if (cycleStart !== reviewCycle.cycleStart) return conflict('The credit period changed. Review the purchase again.');
+          if (!immediate && Date.parse(cycleEnd) - current.getTime() < 32 * 60_000) {
+            return conflict('The voting cycle is closing. Start Checkout after the new cycle begins.');
+          }
+          if (immediate && await store.getDevelopmentPeriod(teamId, projectId, cycleStart)) {
+            return conflict('This credit month already has a development invoice. Review that invoice first.');
+          }
+          const initial = immediate ? await provider.initialPrice(price) : undefined;
+          if ((immediate && !initial) || !await remember(store, price) || (initial && !await remember(store, initial))) {
+            return conflict('This price version has changed. Select a newly versioned plan.');
+          }
+          const startsAt = immediate ? cycleStart : cycleEnd;
           record = { id: input.data.requestId, projectId, teamId, scope: provider.scope, createdAt: current.toISOString(),
-            startsAt: cycleEnd, status: 'checkout', renews: true, next: price,
-            ...(price.unitQuantity === undefined ? {} : { quantityTerms: [{ startsAt: cycleEnd, quantity: price.unitQuantity }] }) };
+            startsAt, status: 'checkout', renews: true, next: price,
+            ...(initial ? { initialInvoice: { price: initial } } : {}),
+            ...(price.unitQuantity === undefined ? {} : { quantityTerms: [{ startsAt, quantity: price.unitQuantity }] }) };
           await store.recordDevelopmentSubscription(record);
         }
         if (record.scope !== provider.scope) return conflict('This Checkout belongs to another payment configuration.');
+        if (record.initialInvoice) {
+          const pending = record;
+          const initial = record.initialInvoice;
+          let customer = initial.customerRef;
+          const started = await provider.startInvoice(record, async customerRef => {
+            customer = customerRef;
+            await store.recordDevelopmentSubscription({ ...pending, initialInvoice: { ...initial, customerRef } });
+          });
+          if (!started) {
+            const canceled = { ...pending, status: 'canceled' as const, renews: false };
+            await store.recordDevelopmentSubscription(canceled);
+            return conflict('The credit period ended. Review the current month to start a new subscription.');
+          }
+          const saved = { ...pending, subscriptionRef: started.subscriptionRef, initialInvoice: {
+            ...initial, ...(customer ? { customerRef: customer } : {}), invoiceRef: started.invoiceRef,
+          } };
+          await store.recordDevelopmentSubscription(saved);
+          if (started.invoice.status === 'open') {
+            const { cycleStart, cycleEnd } = developmentCycle(new Date(saved.startsAt));
+            await store.recordDevelopmentPeriod({ subscriptionId: saved.id, scope: saved.scope, invoiceRef: started.invoiceRef,
+              cycleStart, cycleEnd, price: initial.price, payment: 'unpaid', netPaidCredits: 0 });
+          }
+          if (started.invoice.status === 'void' || started.invoice.status === 'uncollectible') {
+            await store.recordDevelopmentSubscription({ ...saved, status: 'canceled', renews: false });
+            return conflict('The original payment closed. Review the invoice before purchasing again.');
+          }
+          return send(operation, 200, await view(store, teamId, saved, started.url));
+        }
         const session = await provider.start(record);
         const expired = !session || session.status === 'expired';
         const current = { ...record, ...(session ? { sessionRef: session.id } : {}),
@@ -187,7 +245,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
     if (!provider) return { status: 404 as const };
     if (intent.quantity > 0 && !canStart(teamId, true)) return { status: 503 as const, reason: 'New payments are paused.' };
     const projectId = provider.config.projectId;
-    const next = intent.quantity > 0 ? quantityFor(intent.quantity) : undefined;
+    const next = intent.quantity > 0 ? await quantityFor(intent.quantity) : undefined;
     if (intent.quantity > 0 && !next) return { status: 404 as const };
     return await store.withMarketplacePaymentExecution(billingLock(teamId, projectId), async () => {
       const record = await store.getDevelopmentSubscription(teamId, projectId);
@@ -230,8 +288,8 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       const input = changeInput.safeParse(request.body);
       if (!input.success) return badRequest('Select a plan change or stop renewal.');
       if (input.data.action !== 'cancel-renewal' && !canStart(teamId, false)) return checkoutPaused();
-      const next = input.data.action === 'change-plan' ? planFor(input.data.planId)
-        : input.data.action === 'change-quantity' ? quantityFor(input.data.paidCreditQuantity) : undefined;
+      if (input.data.action === 'change-quantity') return conflict('Review the renewal on the team’s Priority credits page.');
+      const next = input.data.action === 'change-plan' ? planFor(input.data.planId) : undefined;
       if (input.data.action !== 'cancel-renewal' && !next) return notFound('available development plan', '');
       const projectId = provider.config.projectId;
       try {
@@ -283,7 +341,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       },
     },
   ] };
-  return { ...extension, begin, canStart, quantityFor, updateRenewal };
+  return { ...extension, begin, canStart, canQuoteQuantity, immediateFunding: Boolean(provider?.immediateFunding), updateRenewal };
 }
 
 function developmentProgramHandler(deps: DevelopmentDependencies, authorize: ProgramAuthorizer): RouteDefinition {

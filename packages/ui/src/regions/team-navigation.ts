@@ -25,7 +25,7 @@ export function teamNavigation({ base, pathname, project, owner, backups, hostin
     destination('Publishing', '/publishing', 'publish'),
     ...(hub ? [destination('Proposals', '/projects/' + encodeURIComponent(project) + '/proposals', 'activity', 'Team'),
       ...(owner ? [destination('Orders', '/orders', 'marketplace', 'Team'),
-        destination('Development subscriptions', '/development', 'activity', 'Team')] : []),
+        destination('Priority credits', '/development', 'activity', 'Team')] : []),
       ...(owner && pathname.endsWith('/priorities') ? [destination('Proposal priorities', '/projects/' + encodeURIComponent(project) + '/priorities', 'activity', 'Team')] : []),
     ] : []),
     destination('Members', '/members', 'person', 'Team'),

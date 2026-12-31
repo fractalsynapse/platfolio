@@ -129,6 +129,7 @@ services:
       - .:/workspace
     ports: ['127.0.0.1:5173:4321']
     environment:
+      CI: ${CI:-false}
       PORT: '4321'
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       PLATFOLIO_DEPLOY_PROFILE: *development-deploy-profile

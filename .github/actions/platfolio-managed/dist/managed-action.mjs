@@ -19972,7 +19972,7 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.10.0";
+var CONTRACT_VERSION = "60.11.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";

@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.59
+version: 0.1.62
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -2005,7 +2005,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: receipts
   platfolio_list_publishing_listings:
-    description: Read drafts and published listings belonging to the publisher
+    description: Read the publishing team’s listings and drafts within its installation.
     audience: product
     operationId: listPublishingListings
     installation: both

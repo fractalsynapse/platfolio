@@ -174,13 +174,14 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
     return verified.observed!;
   }
 
-  assert.equal(stage.proposed?.sourceCommit, commit);
+  assert.ok(stage.proposed);
+  assert.equal(stage.proposed.sourceCommit, commit);
   const unstaged = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
   // A newer successful build in Production cannot displace the starter image
   // that actually passed deployment in Staging.
-  assert.notEqual(unstaged.digest, stage.proposed!.digest);
-  const previous = await proveBuildReview(client, mcp, headers, production, stage.proposed!);
-  await apply(previous);
+  assert.notEqual(unstaged.digest, stage.proposed.digest);
+  const previous = await proveBuildReview(client, mcp, headers, production, stage.proposed);
+  assert.deepEqual((await apply(previous)).observed, stage.proposed);
   const stageScope = { ...app, environment: 'staging' };
   const next = await requestBuild(newerSourceTag, header(), stageScope);
   assert.equal(next.response.status, 202, JSON.stringify(next.error));

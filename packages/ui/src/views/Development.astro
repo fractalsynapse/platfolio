@@ -19,10 +19,12 @@ interface Props {
 const { team, projectId, priorityHref, quantity, valid, budget, subscriptions, quote, contributor, error } = Astro.props;
 const subscription = subscriptions?.items[0];
 const terms = quote?.developmentCredits;
-const canStart = Boolean(budget && subscriptions && (!subscription || subscription.status === 'ended' || (subscription.status === 'pending' && subscription.revision === undefined)));
+const canStart = Boolean(budget && subscriptions && (!subscription || subscription.status === 'ended' ||
+  (subscription.status === 'pending' && subscription.revision === undefined && !subscription.outstandingInvoice)));
+const date = (value: string) => new Date(value).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'medium' }) + ' UTC';
 const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', ending: 'Renewal stopped', ended: 'Ended' };
 ---
-  <WorkspaceHeading title="Development subscriptions" />
+  <WorkspaceHeading title="Priority credits" description={team.displayName} />
   {error && <p role="alert">{error}</p>}
   {budget && <section class="workspace-block panel">
     <h2>Current team credits</h2>
@@ -43,6 +45,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
     {subscription.outstandingInvoice && <p>Payment due · {orderPrice(subscription.outstandingInvoice.amount)}
       {subscription.outstandingInvoice.paymentRecovery && <a class="button secondary" href={subscription.outstandingInvoice.paymentRecovery.href} rel="noreferrer">Pay invoice on Stripe</a>}
     </p>}
+    <a href="?invoice=all">Invoice history</a>
     {subscription.nextCreditTerms && <p>{orderPrice(subscription.nextCreditTerms.monthlyPrice)} per month</p>}
     {subscription.renewsAt && subscription.revision !== undefined && <form method="post" class="workspace-form">
       <input type="hidden" name="subscriptionId" value={subscription.id} />
@@ -66,8 +69,15 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
       <button class="button secondary" type="submit">Review purchase</button>
     </form>
     {valid && (terms && quote ? <>
-      <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
-      <p>Effective {terms.effectiveAt.slice(0, 10)} UTC</p>
+      {terms.initialPayment ? <dl>
+        <dt>Due today</dt><dd>{orderPrice(terms.initialPayment.amount)}</dd>
+        <dt>Credits after payment</dt><dd>{terms.paidCreditQuantity}</dd>
+        <dt>Credits expire</dt><dd>{date(terms.initialPayment.periodEndsAt)}</dd>
+        <dt>Next renewal</dt><dd>{date(terms.initialPayment.nextRenewalAt)} · {orderPrice(terms.monthlyPrice)}</dd>
+      </dl> : <>
+        <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
+        <p>Effective {date(terms.effectiveAt)}</p>
+      </>}
       {quote.eligibility === 'eligible' && <form method="post" class="workspace-form">
         <input type="hidden" name="action" value="purchase" />
         <input type="hidden" name="key" value={randomUUID()} />

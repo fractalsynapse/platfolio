@@ -132,8 +132,14 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
           quantity.focus();
         }
       }
-      if (state === 'commerce-development-contributor')
-        document.getElementById('contributor')?.scrollIntoView();
+      if (state === 'commerce-development-contributor') {
+        // Let the site's scroll region reach its final height before aligning the section.
+        void document.fonts.ready.then(() => {
+          requestAnimationFrame(() => {
+            document.getElementById('contributor')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+          });
+        });
+      }
       if (state.startsWith('commerce-seller-sales') || state === 'commerce-seller-manage-platform-offers') {
         const heading = state.endsWith('offers')
           ? 'Offers'

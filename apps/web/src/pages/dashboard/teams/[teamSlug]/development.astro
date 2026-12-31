@@ -30,7 +30,8 @@ if (Astro.request.method === 'POST') {
     }).catch(() => undefined);
     if (result?.data) {
       const checkout = result.data.checkout && URL.parse(result.data.checkout.href);
-      if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
+      if (checkout && ['https://checkout.stripe.com', 'https://invoice.stripe.com'].includes(checkout.origin) &&
+          !checkout.username && !checkout.password) return redirect(checkout);
       return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders/' + encodeURIComponent(result.data.id));
     }
     error = result?.error?.detail ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
@@ -78,8 +79,9 @@ const [budget, subscriptions, quote, contributor] = await Promise.all([
 ]);
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
 const invoiceId = Astro.url.searchParams.get('invoice');
-const invoices = invoiceId ? (await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
-  params: { path: { teamId: team.id, orderId: 'development' } },
+const subscription = subscriptions?.data?.items[0];
+const invoices = invoiceId && subscription ? (await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
+  params: { path: { teamId: team.id, orderId: subscription.id } },
 }).catch(() => null))?.data?.items : undefined;
 const selected = invoices?.find(row => row.id === invoiceId);
 const history = invoices && budget?.data && (selected || invoiceId === 'all')
