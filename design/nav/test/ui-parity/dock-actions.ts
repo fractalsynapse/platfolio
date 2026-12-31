@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import type { Page, Response } from '@playwright/test';
-import { dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
+import { dockEntries, type DockEntry, dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
 import { attachScreenshot, feedbackReady } from './ready.ts';
 
 const message='DNS verification status disappears after I reopen Domains';
@@ -149,4 +149,94 @@ export async function exerciseDock(page:Page,source:DockStep) {
   assert.equal(page.url(),url);
   assert.equal(await page.locator('main h1').innerText(),heading);
   return {source,target,name,requests:requests.map(r=>r.status()),screenshot:await shot.isVisible(),files:await fileData()};
+}
+
+export async function enterDock(page:Page,key:DockEntry,prefix:string) {
+  const [source,target,,name]=dockEntries[key];
+  const url=page.url();
+  const heading=await page.locator('main h1').innerText();
+  const widget=page.frameLocator('[data-dock-app=feedback]');
+  const text=widget.locator('textarea');
+  const list=widget.locator('[data-feedback-list]');
+  const shot=widget.locator('[data-feedback-screenshot]');
+  const files=widget.getByLabel('Files',{exact:true});
+  const preview=page.locator('[data-capture-preview]');
+  const tab=widget.getByRole('button',{name,exact:true});
+  const requests:Response[]=[];
+  const record=(r:Response)=>{
+    if (new URL(r.url()).pathname.endsWith('/embed/support/platfolio/transport')) requests.push(r);
+  };
+  const reports:string[]=[];
+  const checkList=async()=>{
+    const rows=list.locator('article');
+    const items=[
+      ['pf-1047',message,'clarification needed'],
+      ['pf-1040','Show the exact DNS records to copy','proposed'],
+      ['pf-1024','Show the applied version in Deployments','delivered'],
+    ] as const;
+    assert.equal(await rows.count(),items.length);
+    for (const [i,[id,subject,status]] of items.entries()){
+      assert.ok(await rows.nth(i).getByRole('button',{name:subject,exact:true}).isVisible());
+      assert.equal(await rows.nth(i).locator('p').innerText(),status);
+      reports.push(id);
+    }
+  };
+  const checkFiles=async()=>assert.deepEqual(await files.evaluate(async el=>
+    Promise.all(Array.from((el as HTMLInputElement).files!,async f=>[f.name,f.type,await f.text()]))),
+    key==='together'?[[filename,'text/plain',contents]]:[]);
+  await feedbackReady(page,source);
+  assert.equal(await shot.isVisible(),false);
+  assert.equal(await preview.isVisible(),key==='redact');
+  await checkFiles();
+  page.on('response',record);
+  try {
+    if (key==='compose' || key==='mine') {
+      if (key==='compose') await checkList();
+      assert.equal(await text.inputValue(),'');
+      assert.equal(await tab.getAttribute('aria-pressed'),'false');
+      await tab.click();
+      await feedbackReady(page,target);
+      assert.equal(await tab.getAttribute('aria-pressed'),'true');
+      assert.equal(await list.isVisible(),key==='mine');
+      assert.equal(await text.isVisible(),key==='compose');
+      assert.equal(await text.inputValue(),'');
+      if (key==='mine') {
+        await checkList();
+        assert.equal(requests.length,1);
+        assert.equal(requests[0]!.request().postDataJSON().action,'list');
+        const body=await requests[0]!.json();
+        assert.deepEqual(body.items.map((r:{id:string})=>r.id),prefix?reports:
+          reports.map(id=>"00000000-0000-4000-8000-00000000"+id.slice(3)));
+      }
+    } else {
+      if (key==='capture') {
+        assert.equal(await text.inputValue(),'');
+        await text.fill(message);
+        await text.blur();
+      }
+      assert.equal(await text.inputValue(),message);
+      if (key!=='redact') {
+        assert.ok(await page.evaluate(()=>Object.hasOwn(navigator,'mediaDevices') &&
+          (navigator.mediaDevices as MediaDevices & {synthetic?:boolean}).synthetic));
+        await page.getByRole('button',{name,exact:true}).click();
+        await feedbackReady(page,'report-dock-preview');
+      }
+      assert.ok(await preview.isVisible());
+      assert.ok(await page.getByRole('button',{name:'Attach screenshot',exact:true}).isEnabled());
+      if (key!=='capture') {
+        await attachScreenshot(page);
+        assert.ok(await shot.getByRole('button',{name:'Remove screenshot',exact:true}).isVisible());
+      }
+      await feedbackReady(page,target);
+      assert.equal(await text.inputValue(),message);
+    }
+    await checkFiles();
+    assert.equal(page.url(),url);
+    assert.equal(await page.locator('main h1').innerText(),heading);
+    return {source,target,name,requests:requests.map(r=>r.status()),reports,
+      attached:await shot.isVisible(),file:await files.evaluate(el=>(el as HTMLInputElement).files!.length===1),
+      preview:await preview.isVisible()};
+  } finally {
+    page.off('response',record);
+  }
 }

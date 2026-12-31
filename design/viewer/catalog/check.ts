@@ -34,7 +34,7 @@ import {transfers,receiptPath} from '../../fixtures/operations/registry-observat
 import {buyerSource,receiptEvents} from '../../fixtures/operations/editions.ts';
 import {notices as agentNotices} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,recoveryAlerts} from '../../fixtures/operations/rollback-alert.ts';
-import {dockSteps} from './dock.ts';
+import {dockEntries,dockSteps} from './dock.ts';
 import {teamEvents} from '../../fixtures/operations/team-events.ts';
 import {serviceEvents} from '../../fixtures/managed/events.ts';
 import {identityMoves, issuerRestarts} from './identity-migrations.ts';
@@ -753,6 +753,13 @@ for (const [id,s] of Object.entries(screens)) {
         start==='history' && end!=='decision'?'Inspect '+end:'Review decisions',id);
       assert.equal(action.kind,end==='stale'?'submit':'open',id);
       assert.deepEqual(action.control,control,id);
+    }
+    if (action.dockEntry!==undefined) {
+      const [from,to,label,name]=dockEntries[action.dockEntry];
+      assert.equal(s.scenario,from,id);
+      assert.equal(screens[action.destination]?.scenario,to,id);
+      assert.equal(screens[action.destination]?.url,s.url,id);
+      assert.deepEqual(action,{label,destination:action.destination,kind:'open',dockEntry:action.dockEntry,control:{role:'button',name}},id);
     }
     if (action.dockStep!==undefined) {
       const [label,kind,target,name]=dockSteps[action.dockStep];

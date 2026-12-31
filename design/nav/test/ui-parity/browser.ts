@@ -586,11 +586,12 @@ async function runCase(
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
     }
+    const simulateCapture=action?.dockStep==='report-metadata' || action?.dockEntry==='capture' || action?.dockEntry==='together';
     if (
-      action?.dockStep==='report-metadata' || dock &&
+      simulateCapture || dock &&
       /^(unsupported|unavailable|redacted|dock-attachment|expand|preview|dock-preview)$/.test(run.state.mode)
     )
-      for (const context of action?.dockStep==='report-metadata'?[live,preview]:[live]) await context.addInitScript({
+      for (const context of simulateCapture?[live,preview]:[live]) await context.addInitScript({
         content:
           '(() => { const __name = f => f; (' +
           syntheticDisplay.toString() +
@@ -919,7 +920,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.settlement || action?.creditReturn || action?.dockStep || action?.control?.frame === 'feedback') {
+    if (action?.settlement || action?.creditReturn || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });

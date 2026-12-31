@@ -24,7 +24,7 @@ import {starterArrival,starterTrace} from './starter-hosting.ts';
 import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {enrollmentHistory} from './workbench.ts';
 import {enrollmentStep,operator} from '../../../viewer/catalog/enrollment.ts';
-import { dockSteps } from '../../../viewer/catalog/dock.ts';
+import { dockEntries, dockSteps } from '../../../viewer/catalog/dock.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
 import {releasePaths} from './hub-release.ts';
 import { domainMatches,domainTrace } from './domain.ts';
@@ -937,6 +937,21 @@ export function accepted(edge: Edge) {
           trace.some(t=>!t.startsWith('GET ')) ||
           !isDeepStrictEqual(trace.filter(t=>t.includes('IntegrationReview')),start==='history'?[list,list,get,list]:
             event==='history-synced'?[list,list,list,list]:[get,list,list,list])) return false;
+    }
+  }
+  if (edge.action.dockEntry) {
+    const key=edge.action.dockEntry;
+    const [source,target,label,name]=dockEntries[key];
+    const expected={source,target,name,requests:key==='mine'?[200]:[],
+      reports:['mine','compose'].includes(key)?['pf-1047','pf-1040','pf-1024']:[],
+      attached:key==='redact'||key==='together',file:key==='together',preview:key==='capture'};
+    if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts || edge.action.label!==label ||
+        edge.action.control?.name!==name || catalog.screens[edge.action.destination]?.scenario!==target) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=edge.result[lane];
+      if (!('entry' in side) || !isDeepStrictEqual(side.entry,expected) ||
+          side.path!=='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains' ||
+          edge.contracts[lane].some(t=>!t.startsWith('GET '))) return false;
     }
   }
   if (edge.action.dockStep) {

@@ -17367,6 +17367,7 @@ screens:
     evidence:
       - "The reporter can select a private conversation."
     actions:
+      - {"label":"Return to an empty private report","destination":"embed-support-platfolio-submit-e8edb3d0","kind":"open","dockEntry":"compose","control":{"role":"button","name":"Submit"}}
       - label: "Open conversation"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042
         kind: open
@@ -30631,6 +30632,7 @@ screens:
     evidence:
       - "The widget accepts a message without requiring attachments."
     actions:
+      - {"label":"Find my previous private reports","destination":"embed-support-platfolio-feedback-team-credits-draft-8dbed454","kind":"open","dockEntry":"mine","control":{"role":"button","name":"My feedback"}}
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
@@ -30660,6 +30662,7 @@ screens:
     evidence:
       - "The file chooser retains the prepared text attachment."
     actions:
+      - {"label":"Add a redacted image while retaining the DNS file","destination":"dashboard-teams-fractalsynapse-feedback-spoke-screenshot-4e22419e","kind":"open","dockEntry":"together","control":{"role":"button","name":"Capture page"}}
       - label: "Send feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
@@ -30709,6 +30712,7 @@ screens:
     evidence:
       - "The Feedback tab opens without replacing the current workspace."
     actions:
+      - {"label":"Preview the current Domains tab","destination":"dashboard-teams-fractalsynapse-feedback-spoke-screenshot-expanded-b1190e56","kind":"open","dockEntry":"capture","control":{"role":"button","name":"Capture page"}}
       - label: "My feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
         kind: open
@@ -30809,6 +30813,7 @@ screens:
     evidence:
       - "The reviewer can discard or attach the redacted image."
     actions:
+      - {"label":"Attach the reviewed redacted image","destination":"embed-support-platfolio-submit-team-credits-draft-screenshot-attached-3b813588","kind":"open","dockEntry":"redact","control":{"role":"button","name":"Attach screenshot"}}
       - label: "Back to feedback"
         destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
         kind: open
