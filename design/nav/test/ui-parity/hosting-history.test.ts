@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {world} from '../../../fixtures/entities/world.ts';
+import {observeSetting,settingReceipt} from '../../../fixtures/operations/configuration-notice.ts';
+
+test('Studio Web history preserves the current pin and first readiness requires the original verified build',()=>{
+  for(const key of ['hosting-built','hosting-running'] as const) {
+    const first=key==='hosting-running';
+    const w=world(first?'source-built':'app-choose','http://127.0.0.1:4328');
+    const env=w.deployments.environments.get('product-engineering-studio-web')![0]!;
+    const before=structuredClone(env);
+    assert.ok(observeSetting(w,key));
+    if (first) {
+      assert.equal(before.applied,undefined);
+      assert.equal(env.applied?.sourceCommit,'88db17a');
+      assert.ok(!observeSetting(world('app-choose','http://127.0.0.1:4328'),key));
+    } else {
+      assert.equal(before.applied?.sourceCommit,'9c1f4c2');
+      assert.deepEqual(env,before);
+    }
+    assert.ok(settingReceipt(w,key));
+    assert.ok(!observeSetting(w,key));
+    const row=w.deployments.entries.find(d=>d.id==='build-88db17a')!;
+    row.evidence.find(e=>e.source==='registry')!.result='failed';
+    assert.equal(settingReceipt(w,key),undefined);
+  }
+});

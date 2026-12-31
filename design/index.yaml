@@ -1704,6 +1704,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-dbe9d3d7
+      - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7
@@ -22257,6 +22258,11 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Inspect the retained 88db17a build for Studio Web
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
+        kind: open
+        settingNotice: hosting-built
+        control: {role: link, name: Inspect the retained 88db17a build for Studio Web}
       - label: "Inspect access · Run GitHub Actions with workload identity"
         destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-actions-review-3b11e537
         kind: open
@@ -22949,6 +22955,11 @@ screens:
     evidence:
       - "Trace the first build to its source commit and retained artifact."
     actions:
+      - label: Inspect the first healthy Studio Web deployment
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152
+        kind: open
+        settingNotice: hosting-running
+        control: {role: link, name: Inspect the first healthy Studio Web deployment}
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
         kind: open

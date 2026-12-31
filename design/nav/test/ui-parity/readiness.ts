@@ -931,7 +931,7 @@ export function accepted(edge: Edge) {
       const side=result[lane];
       const trace=edge.contracts[lane];
       const grant=edge.action.providerNotice;
-      const operation=grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.recovery?'GET getSpokeBackupStatus 200  ':observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
+      const operation=grant?(grant.endsWith('-review')?'GET getPlan 200  ':'GET getConfiguration 200  '):publication?(publication.scenario==='app-acquire'?'GET resolveTeam 200  ':'GET getReceipt 200  '):setting?(setting.history?'GET getDeployment 200  ':setting.inspection?'GET getAppComposeSource 200  ':'GET getConfiguration 200  '):observation?(observation.recovery?'GET getSpokeBackupStatus 200  ':observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (publication && (trace.filter(line=>line===operation).length!==(publication.scenario==='app-acquire'?2:1) ||
           !('prepared' in side) || !isDeepStrictEqual(side.prepared,{
@@ -942,7 +942,10 @@ export function accepted(edge: Edge) {
           }[publication.scenario]))) return false;
       if (setting?.inspection && ['GET getApp 200  ','GET getAppDeploymentDefinition 200  ','GET getAppComposeSource 200  '].some(
         read=>trace.filter(line=>line===read).length!==1)) return false;
-      if (setting && !setting.inspection && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
+      if (setting?.history && (trace.filter(line=>line===operation).length!==(event==='hosting-running'?2:1) ||
+          result.web.decision.reference!==setting.path.split('/').at(-1)+' · 88db17a' ||
+          result.web.decision.scope!=='Product Engineering · staging')) return false;
+      if (setting && !setting.inspection && !setting.history && ['GET getConfiguration 200  ','GET getAppDeploymentDefinition 200  ','GET getEnvironment 200  '].some(
         read=>trace.filter(line=>line===read).length!==(setting.source==='app-choose'?1:2))) return false;
       if (observation) {
         if (observation.recovery) {

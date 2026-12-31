@@ -1,10 +1,13 @@
 import {createHash} from 'node:crypto';
-import type {World} from '../entities/world.ts';
+import {journal} from '../entities/deployments.ts';
+import {timestamp,type World} from '../entities/world.ts';
 import {appConfiguration,includeAppliedSecret} from './apps.ts';
 
 const team='product-engineering';
 const base='/dashboard/teams/'+team+'/apps/';
 export const settingNotices={
+  'hosting-built':['Inspect the retained 88db17a build for Studio Web','studio-web','staging','build-88db17a','source-built'],
+  'hosting-running':['Inspect the first healthy Studio Web deployment','studio-web','staging','ee34d84a-5a6e-45aa-bf16-a14e5f587727','source-running'],
   'hosting-inspection':['Inspect the Workbench repository definition','workbench','production','','app-inspect'],
   'hosting-document':['Inspect the Workbench Compose document','workbench','production','','app-inspect-file'],
   'hosting-missing':['Resolve the missing Studio Web database mapping','studio-web','staging','?hosting=edit','app-unmapped'],
@@ -23,8 +26,9 @@ export function settingDetails(key:SettingNotice) {
   const [label,slug,environment,query,scenario]=settingNotices[key];
   const appId=team+'-'+slug;
   const inspection=key==='hosting-inspection' || key==='hosting-document';
-  return {label,slug,environment,scenario,appId,inspection,source:key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
-    path:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query};
+  const history=key==='hosting-built' || key==='hosting-running';
+  return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
+    path:history?base+slug+'/environments/'+environment+'/deployments/'+query:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query};
 }
 
 function observedApp(w:World,key:SettingNotice) {
@@ -35,7 +39,7 @@ function observedApp(w:World,key:SettingNotice) {
   const app=w.apps.find(a=>a.teamId===team && a.id===appId && a.slug===slug && a.environments.includes(environment));
   const env=w.deployments.environments.get(appId)?.find(e=>e.name===environment);
   if (!app || !env || (slug==='shared-identity' ? app.kind!=='shared_service' || app.state!=='ready' :
-      app.state!=='running' || !env.applied || (slug==='field-notes' && env.applied.releaseId!=='0.2.2'))) return;
+      app.state!=='running' || (key!=='hosting-running' && !env.applied) || (slug==='field-notes' && env.applied?.releaseId!=='0.2.2'))) return;
   return {app,env};
 }
 
@@ -44,7 +48,26 @@ export function observeSetting(w:World,key:SettingNotice) {
   if (!item || w.writes.size || w.appRecords.notice) return false;
   const {slug,record,environment}=settingDetails(key);
   const {settings}=w.appRecords;
-  if (settingDetails(key).inspection) {
+  if (key==='hosting-running') {
+    // Only the original pre-deployment timeline can receive the first readiness event.
+    const pending=w.deployments.entries.find(d=>d.id==='build-88db17a');
+    const next=journal(w.installation,[item.app],timestamp,'source-running');
+    const deployment=next.entries.find(d=>d.summary?.change==='deploy');
+    const environmentUpdate=next.environments.get(item.app.id)?.find(e=>e.name===environment);
+    if (item.env.applied || item.env.webUrl || pending?.state!=='succeeded' ||
+        pending.desired?.sourceCommit!=='88db17a' || pending.desired.digest!==item.env.desired?.digest ||
+        !pending.evidence.some(e=>e.source==='registry' && e.result==='verified') ||
+        !deployment || !environmentUpdate || deployment.applied?.digest!==pending.desired.digest ||
+        w.deployments.entries.some(r=>r.id===deployment.id)) return false;
+    w.deployments.entries.unshift(deployment);
+    Object.assign(item.env,environmentUpdate);
+  } else if (key==='hosting-built') {
+    // Import only older immutable records. Never apply an old build over the running release.
+    const records=journal(w.installation,[item.app],timestamp,'source-running').entries;
+    if (records.length!==2 || records.some(d=>w.deployments.entries.some(r=>r.id===d.id)) ||
+        item.env.applied?.sourceCommit!=='9c1f4c2') return false;
+    w.deployments.entries.push(...records);
+  } else if (settingDetails(key).inspection) {
     if (settings.has(record) || w.appRecords.sources.has(item.app.id) ||
         item.app.environments[0]!==environment) return false;
     const mode=key==='hosting-document'?'inspect-file':'inspect';
@@ -82,7 +105,32 @@ export function observeSetting(w:World,key:SettingNotice) {
 export function settingReceipt(w:World,key:SettingNotice) {
   const item=observedApp(w,key);
   if (!item || w.appRecords.notice!==key) return;
-  const {record,path,label,environment,appId,slug}=settingDetails(key);
+  const {record,path,label,environment,appId,slug,history}=settingDetails(key);
+  if (history) {
+    const rows=w.deployments.entries.filter(d=>d.scope.installationId===w.installation.id && d.scope.teamId===team &&
+      d.scope.appId===appId && d.scope.environment===environment && d.state==='succeeded');
+    const build=rows.find(d=>d.id==='build-88db17a');
+    const live=rows.find(d=>d.id==='ee34d84a-5a6e-45aa-bf16-a14e5f587727');
+    const current=rows.find(d=>d.id==='786bb67b-d5fd-4cce-ab06-129924ff26dd');
+    if (build?.summary?.change!=='build_source' || build.summary.origin!=='github_actions' ||
+        build.desired?.sourceCommit!=='88db17a' || !build.desired.images?.length ||
+        !['ci','registry'].every(source=>build.evidence.some(e=>e.source===source && e.result==='verified')) ||
+        live?.summary?.change!=='deploy' || live.applied?.digest!==build.desired.digest ||
+        live.applied?.images?.[0]?.digest!==build.desired.images[0]?.digest ||
+        !live.evidence.some(e=>e.source==='application' && e.result==='verified') ||
+        !(build.summary.updatedAt<live.summary.updatedAt)) return;
+    if (key==='hosting-running') {
+      if (current || rows.length!==2 || item.env.applied?.digest!==live.applied.digest ||
+          item.env.webUrl!=='https://studio-web-staging.studio.example') return;
+    } else if (current?.applied?.sourceCommit!=='9c1f4c2' || current.applied.digest!==item.env.applied?.digest ||
+        !current.summary || !(live.summary.updatedAt<current.summary.updatedAt)) return;
+    const entry=key==='hosting-built'?build:live;
+    if (!path.endsWith('/'+entry.id)) return;
+    const reference=entry.id+' · 88db17a';
+    const summary=key==='hosting-built'?'GitHub Actions and registry verified':'HTTPS readiness passed';
+    const digest=createHash('sha256').update(JSON.stringify([key,build,live,current])).digest('hex');
+    return {path,label,scope:'Product Engineering · staging',subject:item.app.displayName,reference,summary,digest};
+  }
   const data=w.appRecords.settings.get(record);
   if (!data || data.scope.teamId!==team || data.scope.appId!==appId || data.scope.environment!==environment ||
       data.definition.definitionDigest!==data.hosting.mappings?.definitionDigest) return;
