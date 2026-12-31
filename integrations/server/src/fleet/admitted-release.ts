@@ -21,6 +21,5 @@ export function admittedFleetRelease(releaseId: string, evidence: IntegrationPac
   return { release, ...(release.version !== manifest.version ? { stagingCandidate: true as const } : {}), workspaceFeatures: nativeDistribution.workspaceFeatures,
     appExecutionProfiles: nativeDistribution.appExecutionProfiles,
     ...(nativeDistribution.managedPostgres ? { managedPostgres: nativeDistribution.managedPostgres } : {}),
-    ...(nativeDistribution.appRemoval ? { appRemoval: nativeDistribution.appRemoval } : {}),
     native: Object.fromEntries(targets.map(target => [target.platform, target])) };
 }

@@ -1072,8 +1072,8 @@ test('a removal stays on the verified predecessor runner and releases its reserv
   assert.equal(event(applied.id, 2, 'verified', true).status, 200);
   const removal = { ...offer, operationId: 'remove-app', planDigest: digest('d'),
     successor: { action: 'remove', placementId: applied.placementId, predecessorPlanDigest: offer.planDigest } } as const;
-  assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 422);
-  fleet.rollouts[fleet.desiredRolloutId!]!.desired.appRemoval = true;
+  assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 412);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, appRemoval: true }, false, now).status, 200);
   assert.equal(submitFleetOffer(fleet, spoke, { ...removal, desiredPin: { ...offer.desiredPin, digest: digest('4') } }, selection, now).status, 412);
   assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 201);
   assert.equal(submitFleetOffer(fleet, spoke, removal, selection, now).status, 200);

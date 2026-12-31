@@ -23,7 +23,7 @@ type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' 
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
-type RecordedRelease = { release: Release; appExecutionProfiles?: Model['IntegrationNativeDistributionEvidence']['appExecutionProfiles']; managedPostgres?: true; appRemoval?: true; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
+type RecordedRelease = { release: Release; appExecutionProfiles?: Model['IntegrationNativeDistributionEvidence']['appExecutionProfiles']; managedPostgres?: true; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
 type Update = NonNullable<Observation['update']>;
 
 export type SharedServerFleetJournal = {
@@ -154,7 +154,7 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   const active = activeRollout(fleet)?.desired;
   const desired = active?.release;
   const profile = reviewed.appExecutionProfile;
-  if (removing && !active?.appRemoval || recipe?.managedPostgres && !active?.managedPostgres) return failure.invalid;
+  if (recipe?.managedPostgres && !active?.managedPostgres) return failure.invalid;
   if (recipe?.appIngressDomain && (!profile || recipe.appIngressDomain !== fleet.workspaceIngress?.workspaceDomain) ||
       profile && recipe?.services.some(service => service.privatePort) && !recipe.appIngressDomain ||
       Boolean(recipe?.privateRegistryServices?.length) !== Boolean(profile) ||
@@ -179,7 +179,8 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
     if (input.successor.action === 'rollback' && !Object.values(fleet.placements).some(row => row.verified &&
         row.attempt?.assignment.placementId === input.successor!.placementId && equals(row.pin, input.desiredPin) &&
         row.review.servicePlanDigest === input.servicePlanDigest)) return failure.invalid;
-    if (removing && (serving.review.servicePlanDigest !== input.servicePlanDigest ||
+    if (removing && (fleet.observations[serving.attempt.assignment.runnerId]?.appRemoval !== true ||
+        serving.review.servicePlanDigest !== input.servicePlanDigest ||
         !equals(serving.pin, input.desiredPin) || !equals(serving.review.subject, reviewed.subject) ||
         !equals(serving.review.resources, reviewed.resources) || !equals(serving.review.serviceNames, reviewed.serviceNames))) return failure.stale;
     const { placementId, runnerId, bindingRevision } = serving.attempt.assignment;
@@ -201,10 +202,11 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   return { status: 201, body: row } as const;
 }
 
-function availableAppProfile(fleet: SharedServerFleetJournal, placement: ServerFabricPlacements[string]) {
+function availableAppProfile(fleet: SharedServerFleetJournal, placement: ServerFabricPlacements[string], runnerId: string) {
   const { review, predecessor } = placement;
   const desired = activeRollout(fleet)?.desired;
-  if (predecessor?.remove) return desired?.appRemoval === true && desired.release.bundleDigest === review.integrationDigest;
+  if (predecessor?.remove) return fleet.observations[runnerId]?.appRemoval === true &&
+    desired?.release.bundleDigest === review.integrationDigest;
   const profile = review.appExecutionProfile;
   if (!profile) return true;
   return desired?.release.bundleDigest === review.integrationDigest && desired.appExecutionProfiles?.includes(profile) === true;
@@ -229,7 +231,7 @@ export function listFleetOffers(fleet: SharedServerFleetJournal, managed: Manage
     const ingressReady = !placement.workspace?.installer.provenance ||
       fleetSupportsWorkspace(fleet, runnerId) && projectWorkspaceIngress(fleet, managed, now, false)?.state === 'ready';
     return listFabricPlacementOffers({ [row.operationId]: placement }, runner, now)
-      .filter(offer => offer.mode === 'reconcile' || ingressReady && availableAppProfile(fleet, placement) && canUse(fleet, row.consumer, row.delegationId));
+      .filter(offer => offer.mode === 'reconcile' || ingressReady && availableAppProfile(fleet, placement, runnerId) && canUse(fleet, row.consumer, row.delegationId));
   }).slice(0, 100);
 }
 
@@ -243,7 +245,7 @@ export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: Manage
   if (placement?.review.subject.kind === 'app_environment' && runnerUpdating(fleet, runnerId)) return failure.stale;
   if (!placement?.attempt?.started) {
     if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
-    if (placement && !availableAppProfile(fleet, placement)) return failure.stale;
+    if (placement && !availableAppProfile(fleet, placement, runnerId)) return failure.stale;
     if (placement?.workspace?.installer.provenance &&
         (!fleetSupportsWorkspace(fleet, runnerId) || projectWorkspaceIngress(fleet, managed, now, false)?.state !== 'ready')) return failure.stale;
   }
@@ -307,7 +309,7 @@ export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope,
       servicePlanDigest: assignment.servicePlanDigest, expiresAt: assignment.expiresAt } } : {}) };
 }
 
-export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, delegate: Delegation, now: number):
+export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, delegate: Delegation, now: number, removal = false):
   Model['DelegatedServerFleetCapacity'] | undefined {
   const inventory = fleetInventory(fleet, managed, delegate.consumer, now);
   if (inventory?.mode !== 'delegated' || !inventory.desiredRelease || delegate.state !== 'active') return;
@@ -317,9 +319,10 @@ export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed:
     desiredRelease: inventory.desiredRelease,
     ...(appExecutionProfiles ? { appExecutionProfiles } : {}),
     ...(admitted?.managedPostgres ? { managedPostgres: admitted.managedPostgres } : {}),
-    ...(admitted?.appRemoval ? { appRemoval: admitted.appRemoval } : {}),
+    ...(removal ? { appRemoval: true as const } : {}),
     ...(inventory.workspaceIngress?.state === 'ready' ? { appIngressDomain: inventory.workspaceIngress.workspaceDomain } : {}),
-    candidates: inventory.servers.slice(0, 100).map(server => ({
+    candidates: inventory.servers.filter(server => !removal || fleet.observations[server.id]?.appRemoval === true)
+      .slice(0, 100).map(server => ({
       runnerId: server.id, bindingRevision: server.bindingRevision, state: 'eligible',
       ...(server.capacity ? { capacity: server.capacity } : {}),
     })) };

@@ -98,9 +98,10 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
     return { approvalId: saved.approvalId, recipe, review, deployment };
   }
 
-  async function capacity(grant: Grant) {
-    const data = await call<Model['DelegatedServerFleetCapacity']>(grant, 'getDelegatedServerFleetCapacity',
-      '/delegations/' + encodeURIComponent(grant.id) + '/capacity');
+  async function capacity(grant: Grant, removing = false) {
+    const name = removing ? 'getDelegatedServerFleetRemovalCapacity' : 'getDelegatedServerFleetCapacity';
+    const data = await call<Model['DelegatedServerFleetCapacity']>(grant, name,
+      '/delegations/' + encodeURIComponent(grant.id) + (removing ? '/removal-capacity' : '/capacity'));
     return data?.fleetId === grant.fleet && data.delegationRevision === grant.revision ? data : undefined;
   }
 
@@ -152,7 +153,7 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       const recipe = fleetRecipeFor(scope, infra);
       const placement = previous.plan.serverFabricPlacement;
       if (!recipe || !placement) return;
-      const [current, serving] = await Promise.all([capacity(grant), workload(grant, fleetAppWorkloadId(recipe))]);
+      const [current, serving] = await Promise.all([capacity(grant, true), workload(grant, fleetAppWorkloadId(recipe))]);
       if (!current || serving?.operationId !== previous.plan.id || serving.placement.state !== 'verified' ||
           serving.removed || serving.verifiedServicePlanDigest !== placement.servicePlanDigest || !serving.placement.placementId) return;
       return reviewFleetRemovalPlacement(placement, current, serving.placement, bundleDigest);

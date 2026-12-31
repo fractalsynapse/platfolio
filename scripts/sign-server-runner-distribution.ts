@@ -62,7 +62,7 @@ for (const { platform, file } of builds) {
 }
 const descriptor = serverNativeDistribution.parse({
   publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length),
-  targets, appExecutionProfiles: ['server-app-private-registry-v1'], managedPostgres: true, appRemoval: true,
+  targets, appExecutionProfiles: ['server-app-private-registry-v1'], managedPostgres: true,
   workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'],
   proxyImage: serverProxyImage,
 });

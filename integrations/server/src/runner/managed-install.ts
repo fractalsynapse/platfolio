@@ -321,10 +321,13 @@ export async function runManagedRunner(contract: SpecDocument) {
         const bindingRevision = current.bindingRevision;
         const fleet = shared ? fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: current.runnerId,
           bindingRevision }, key) : undefined;
+        let appRemoval = false;
         if (fleet) {
           // Read routing changes through the approved binding during TLS checks.
           // Readiness still controls workload dispatch and fleet observations.
-          const work = await fleet('getSharedServerFleetRunnerWork', 'work').catch(() => undefined) as
+          const work = await fleet('getSharedServerFleetRunnerWork', 'work', undefined, undefined, undefined, headers => {
+            appRemoval = headers.get('Platfolio-Fleet-App-Removal') === 'supported';
+          }).catch(() => undefined) as
             Model['SharedServerFleetRunnerWork'] | undefined;
           if (work?.signedRouteConfiguration) await engineRequest('/routes', work.signedRouteConfiguration).catch(() => undefined);
           if (!active) {
@@ -422,7 +425,8 @@ export async function runManagedRunner(contract: SpecDocument) {
               observedAt: new Date().toISOString(), capacity: observation, proxy, ...(peer ? { peer } : {}),
               ...(workspaceOwnerSetup?.length ? { workspaceOwnerSetup } : {}),
               ...(network ? { ingressNetwork: { address: network.address, prefixLength: network.prefixLength } } : {}),
-              artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease };
+              artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease,
+              ...(appRemoval ? { appRemoval: true as const } : {}) };
             await fleet('recordSharedServerFleetObservation', 'observations', currentObservation, randomUUID());
             fleetObservation = currentObservation;
           }

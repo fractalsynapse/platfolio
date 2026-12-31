@@ -566,7 +566,9 @@ review preserves the acquired receipt and its images and protects active
 dependants. The approving spoke submits a signed removal for the verified
 predecessor to the Fleet owner. The Fleet grants a lease only on the runner
 and binding that hold the placement, with a signed reference to the exact
-deployment being removed. The admitted runner must advertise removal support.
+deployment being removed. The runner reports removal support in a signed observation
+after the issuing Hub advertises protocol support. The delegated removal
+capacity view includes only current runners that reported that support.
 
 The runner checks the retained recipe and resource ownership before any writes.
 It withdraws the placement's local route and removes only the reviewed project

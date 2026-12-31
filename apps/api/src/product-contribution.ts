@@ -59,9 +59,13 @@ export function productContributionPolicy(contract: ProductContract) {
     // Retain the exact installed staging predecessors while they report readiness and receive the next signed update.
     const acceptsStagingServerPredecessor = manifest.name === '@platfolio/server' &&
       stagingServerPredecessors.get(manifest.version) === candidate.schemaDigest;
-    const expectedOperations = acceptsPreviousServerUpdater
-      ? approved?.operationIds.filter(name => name !== 'downloadSharedServerFleetUpdateArtifact')
-      : approved?.operationIds;
+    // Installed predecessors can finish their work before the new Server package
+    // advertises the owner-reviewed removal capability.
+    const predecessorWithoutRemoval = manifest.name === '@platfolio/server' &&
+      candidate.schemaDigest !== approved?.schemaDigest && !candidate.operationIds.includes('getDelegatedServerFleetRemovalCapacity');
+    const expectedOperations = approved?.operationIds.filter(name =>
+      !(acceptsPreviousServerUpdater && name === 'downloadSharedServerFleetUpdateArtifact') &&
+      !(predecessorWithoutRemoval && name === 'getDelegatedServerFleetRemovalCapacity'));
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
       (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater ||
         acceptsServerBeforeSharedBootstrap || acceptsServerBeforeIdleSessions || acceptsServerBeforeAppPlacementReview ||

@@ -3175,6 +3175,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/server/fleets/{fleetId}/delegations/{delegationId}/removal-capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read removal-capable runners for an accepted fleet delegation
+         * @description Verify the installation link and both approved delegation decisions. Return the current fleet revision, desired release and eligible runners with current signed app-removal support. Omit host addresses, hostnames, peer keys, unrelated work and approval records. A private spoke initiates this request outbound while preparing its local deployment review.
+         */
+        get: operations["getDelegatedServerFleetRemovalCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/offers": {
         parameters: {
             query?: never;
@@ -6042,11 +6062,6 @@ export interface components {
              * @constant
              */
             managedPostgres?: true;
-            /**
-             * @description The signed native runner supports reviewed app removal.
-             * @constant
-             */
-            appRemoval?: true;
             /** @description Capabilities advertised in the verified native distribution descriptor for this exact package. */
             workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress" | "floating_workspace_ingress")[];
             /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
@@ -6876,7 +6891,7 @@ export interface components {
              */
             managedPostgres?: true;
             /**
-             * @description The admitted fleet release supports reviewed app removal.
+             * @description This removal view includes only runners with current signed removal support.
              * @constant
              */
             appRemoval?: true;
@@ -7110,6 +7125,11 @@ export interface components {
             proxy: components["schemas"]["SharedServerFleetProxyObservation"];
             artifactDigest: components["schemas"]["Digest"];
             installedRelease: components["schemas"]["SharedServerFleetRelease"];
+            /**
+             * @description The authenticated currently installed runner supports reviewed app removal. Send only after the issuer advertises acceptance.
+             * @constant
+             */
+            appRemoval?: true;
             deployment?: components["schemas"]["ServerFabricPlacementEvent"];
             /** @description Fresh readback from local APIs of verified private workspaces owned by this authenticated runner. The signed observation binds the runner, fleet, installation and binding revision. Reject entries for another placement or runner, and discard evidence on reassignment, revocation or expiry. Omit unreachable or unverified workspaces. Report only the state of the managed initial credential. */
             workspaceOwnerSetup?: components["schemas"]["ServerWorkspaceOwnerSetupObservation"][];
@@ -17458,6 +17478,39 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getDelegatedServerFleetRemovalCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                delegationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current sanitized placement capacity */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegatedServerFleetCapacity"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     submitSharedServerFleetOffer: {
         parameters: {
             query?: never;
@@ -17512,6 +17565,8 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
+                    /** @description The current issuer accepts signed app-removal capability evidence. */
+                    "Platfolio-Fleet-App-Removal"?: "supported";
                     [name: string]: unknown;
                 };
                 content: {

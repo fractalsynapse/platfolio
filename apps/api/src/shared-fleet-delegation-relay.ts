@@ -16,7 +16,7 @@ import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 
 const operations = ['listSharedServerFleetDelegationDecisions', 'recordSharedServerFleetDelegationDecision', 'getSharedServerFleetWorkload',
-  'getDelegatedServerFleetCapacity', 'submitSharedServerFleetOffer'] as const;
+  'getDelegatedServerFleetCapacity', 'getDelegatedServerFleetRemovalCapacity', 'submitSharedServerFleetOffer'] as const;
 type FleetHandlers = {
   readFleetWorkload?: typeof readFleetWorkload;
   delegatedFleetCapacity?: typeof delegatedFleetCapacity;
@@ -67,7 +67,8 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
           async (binding, pin) => {
             const release = await store.runtimeIntegrations.release(pin.releaseId);
             if (!release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds.includes(name)) return;
-            if (name === 'getSharedServerFleetWorkload' || name === 'getDelegatedServerFleetCapacity' || name === 'submitSharedServerFleetOffer') {
+            if (name === 'getSharedServerFleetWorkload' || name === 'getDelegatedServerFleetCapacity' ||
+                name === 'getDelegatedServerFleetRemovalCapacity' || name === 'submitSharedServerFleetOffer') {
               const adapter = (binding as { fleet?: FleetHandlers }).fleet;
               const { fleetId, workloadId, delegationId } = parsed.input.path as Record<string, string>;
               const ledger = await state.read(hubTeamId);
@@ -79,9 +80,10 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
                 const found = link && adapter.readFleetWorkload?.(fleet, link.consumer, workloadId!, Date.now(), ledger.managed);
                 return found ? { status: 200, body: found } as const : { status: 404 } as const;
               }
-              if (name === 'getDelegatedServerFleetCapacity') {
+              if (name === 'getDelegatedServerFleetCapacity' || name === 'getDelegatedServerFleetRemovalCapacity') {
                 const link = activeFleetConsumer(ledger.managed, fleet, delegationId!, spokeId, source);
-                const capacity = link && adapter.delegatedFleetCapacity?.(fleet, ledger.managed, link.delegation, Date.now());
+                const capacity = link && adapter.delegatedFleetCapacity?.(fleet, ledger.managed, link.delegation, Date.now(),
+                  name === 'getDelegatedServerFleetRemovalCapacity');
                 return capacity ? { status: 200, body: capacity } as const : { status: 404 } as const;
               }
 
@@ -120,7 +122,7 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
                 if (!current || current.id !== fleetId || current.activationRevision !== pin.revision ||
                     active?.delegation.revision !== claims.delegationRevision || Date.parse(claims.expiresAt) <= now) return { status: 412 } as const;
                 if (!current.workloadOperations?.[offer.operationId]) {
-                  const capacity = adapter.delegatedFleetCapacity?.(current, managed, active.delegation, now);
+                  const capacity = adapter.delegatedFleetCapacity?.(current, managed, active.delegation, now, removing);
                   if (removing && !capacity?.appRemoval || !capacity?.candidates.some(candidate => placement.candidates.some(reviewed => reviewed.state === 'eligible' &&
                       reviewed.runnerId === candidate.runnerId && reviewed.bindingRevision === candidate.bindingRevision))) return { status: 412 } as const;
                 }

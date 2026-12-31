@@ -90,7 +90,7 @@ export function reviewLocalFleetRemoval(fleet: SharedServerFleetJournal, managed
   const recorded = fleet.placements[previousId];
   const assignment = recorded?.attempt?.assignment;
   const desired = fleet.desiredRolloutId && fleet.rollouts[fleet.desiredRolloutId]?.desired;
-  if (!recorded?.verified || recorded.released || !assignment || !desired || !desired.appRemoval ||
+  if (!recorded?.verified || recorded.released || !assignment || !desired || fleet.observations[assignment.runnerId]?.appRemoval !== true ||
       runnerDocumentDigest(recorded.review) !== runnerDocumentDigest(previous) ||
       !Object.values(fleet.workloads).some(workload => workload.operationId === previousId)) return;
   const runner = projectFleetServer(fleet, managed, assignment.runnerId, now);

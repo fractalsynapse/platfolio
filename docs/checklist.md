@@ -2293,9 +2293,11 @@ review showed checkout unavailable and production checkout was still paused.
   remained paused. [Hub-only rollout](https://github.com/fractalsynapse/platfolio/actions/runs/52887007156) · [Placement review](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/changes/ddd1e22e-8620-4374-86e8-04f087b39a3d) · [Removal receipt](https://platfolio-fleet-rehearsal.staging.treeseed.dev/dashboard/operations/8d52c271-4ced-4b23-8a02-b93f5b042174)
 - [ ] **Verify a new native deployment and removal.** Apply the paid receipt plan,
   verify the assigned runner and HTTPS route, then remove the active workload
-  and verify that Fleet releases its reserved capacity. Platfolio currently supports removal
-  of deployed workloads through Railway. The Server Fleet review stayed unapproved
-  so the test created no workload that would require manual teardown.
+  and verify that Fleet releases its reserved capacity. Local tests covered an
+  interrupted removal, foreign disk attachments and release of the reservation
+  only after verified absence. The native runner also removed a real local
+  Compose deployment with its managed PostgreSQL disk. Hosted apply and removal
+  await the signed staging rollout.
 - [x] **Recover the paid release with Hub access blocked.** At 8:43 p.m. ET on
   December 30, cp3 cold-pulled the exact retained Starter Web image above from
   Fleet's private registry using a 30-minute pull-only key issued for the paid

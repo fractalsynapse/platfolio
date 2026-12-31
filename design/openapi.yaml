@@ -7520,6 +7520,40 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/delegations/{delegationId}/removal-capacity:
+    get:
+      operationId: getDelegatedServerFleetRemovalCapacity
+      summary: Read removal-capable runners for an accepted fleet delegation
+      description: >-
+        Verify the installation link and both approved delegation decisions. Return the current fleet revision, desired
+        release and eligible runners with current signed app-removal support. Omit host addresses, hostnames, peer keys, unrelated work
+        and approval records. A private spoke initiates this request outbound while preparing its local deployment review.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:read, effect: read }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: delegationId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Current sanitized placement capacity
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DelegatedServerFleetCapacity" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/extensions/server/fleets/{fleetId}/offers:
     post:
       operationId: submitSharedServerFleetOffer
@@ -7583,6 +7617,9 @@ paths:
           description: Authorized result
           headers:
             Cache-Control: { schema: { const: no-store } }
+            Platfolio-Fleet-App-Removal:
+              schema: { const: supported }
+              description: The current issuer accepts signed app-removal capability evidence.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SharedServerFleetRunnerWork" }
@@ -14128,7 +14165,6 @@ components:
           uniqueItems: true
           items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         managedPostgres: { type: boolean, const: true, description: The signed native distribution supports managed PostgreSQL. }
-        appRemoval: { type: boolean, const: true, description: The signed native runner supports reviewed app removal. }
         workspaceFeatures:
           type: array
           maxItems: 2
@@ -15554,7 +15590,7 @@ components:
           items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
           description: Profiles supported by the exact admitted fleet release and its eligible verified runners.
         managedPostgres: { type: boolean, const: true, description: The admitted fleet release supports managed PostgreSQL. }
-        appRemoval: { type: boolean, const: true, description: The admitted fleet release supports reviewed app removal. }
+        appRemoval: { type: boolean, const: true, description: This removal view includes only runners with current signed removal support. }
         appIngressDomain:
           $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
           description: Verified shared private suffix for exposed app routes.
@@ -15949,6 +15985,10 @@ components:
         proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }
         installedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        appRemoval:
+          type: boolean
+          const: true
+          description: The authenticated currently installed runner supports reviewed app removal. Send only after the issuer advertises acceptance.
         deployment: { $ref: "#/components/schemas/ServerFabricPlacementEvent" }
         workspaceOwnerSetup:
           type: array

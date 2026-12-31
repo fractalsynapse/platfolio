@@ -202,7 +202,8 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
               readFleetRecipe(active, managed, runnerId, leasedPlan.placementId, leasedPlan.lease, clock()).status !== 200) return productProblem(412);
         }
         if (!validateResponse(contract.api, name, outcome.status, reply).ok) return productProblem(503);
-        return Response.json(reply, { status: outcome.status, headers: { 'Cache-Control': 'no-store' } });
+        return Response.json(reply, { status: outcome.status, headers: { 'Cache-Control': 'no-store',
+          ...(name === 'getSharedServerFleetRunnerWork' ? { 'Platfolio-Fleet-App-Removal': 'supported' } : {}) } });
       } catch (error) {
         return productProblem(error instanceof SyntaxError ? 400 : 503);
       }
