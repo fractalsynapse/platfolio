@@ -11,6 +11,7 @@ import { accepted, diagnosis, type readiness } from './readiness.ts';
 const { values } = parseArgs({
   options: {
     graphs: { type: 'boolean' },
+    selected: { type: 'boolean' },
     paths: { type: 'boolean' },
     focused: { type: 'string', multiple:true },
     bridges: { type: 'boolean' },
@@ -160,8 +161,14 @@ const read = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
 type Edge = ReturnType<typeof readiness>['screens'][string]['actions'][number];
 const workflow = values.workflow && catalog.workflows[values.workflow];
 if (values.workflow && !workflow) throw Error('Unknown workflow');
+// Keep a focused control inventory separate from the full action report.
+const selected=values.selected?read(join(values.inventory,'selection.json')):undefined;
+if(selected && (selected.kind!=='inventory' || !selected.ids?.length ||
+  selected.ids.some((id:string)=>!Object.hasOwn(catalog.screens,id)) ||
+  new Set(selected.ids).size!==selected.ids.length)) throw Error('Invalid focused inventory');
 const arrivals: Record<string, string[]> = {};
 for (const [id, s] of Object.entries(catalog.screens)) {
+  if(selected && !selected.ids.includes(id))continue;
   if (values.page && values.page !== s.page) continue;
   if (workflow && !workflow.screens.includes(id)) continue;
   if (values.screen && id !== values.screen) continue;
@@ -193,6 +200,10 @@ for (const [id, s] of Object.entries(catalog.screens)) {
     if (values.label) console.log(id, s.url, '→',target.url, '·',
       shared.filter(c=>c.role==='link' && !c.disabled && c.targets.length)
         .map(c=>[c.region,c.name,c.targets.includes(a.destination)?'target':''].filter(Boolean).join('/')).join(' · '));
+    if (selected) {
+      const options=shared.filter(c=>!c.disabled && !['header','footer','navigation','sidebar'].includes(c.region));
+      console.log(s.scenario,'·',a.label,'→',target.scenario,'·',options.map(c=>c.name).join(' / '));
+    }
     const controls = shared
       .filter(
         (c) =>
@@ -237,14 +248,14 @@ for (const [id, s] of Object.entries(catalog.screens)) {
 }
 const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
 writeFileSync(
-  join(values.actions ?? values.inventory, 'groups.json'),
+  join(selected ? values.inventory : values.actions ?? values.inventory, 'groups.json'),
   JSON.stringify(Object.fromEntries(rows), null, 2),
 );
 if (Object.keys(arrivals).length) {
-  writeFileSync(join(values.actions!, 'arrivals.json'),JSON.stringify(arrivals,null,2));
+  writeFileSync(join(selected ? values.inventory : values.actions!, 'arrivals.json'),JSON.stringify(arrivals,null,2));
   for (const [reason,items] of Object.entries(arrivals)) console.log(reason,items.length);
 }
-for (const [name, items] of rows.slice(0, workflow ? 0 : 30))
+for (const [name, items] of rows.slice(0, workflow || selected ? 0 : 30))
   console.log(
     name,
     items.length,
