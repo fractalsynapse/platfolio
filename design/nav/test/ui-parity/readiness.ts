@@ -1250,6 +1250,12 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (kind==='owner-invitation') {
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(t=>!t.startsWith('GET ') || t.includes('getSetup')) ||
+            !trace.includes('GET listTeams 200  limit')) return false;
+        continue;
+      }
       if (reviewerNotice(kind)) {
         const list='GET listIntegrationReviews 200  limit';
         const get='GET getIntegrationReview 200  ';

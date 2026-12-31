@@ -704,6 +704,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - server-spoke-owner-setup
       - invitations
       - app
       - team
@@ -723,6 +724,7 @@ workflows:
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+      - server-spoke-owner-setup-preview
       - dashboard-setup-7a5facda
       - dashboard-setup-marketplace-blocked-55eaf581
       - dashboard-setup-marketplace-connected-779343f2
@@ -1154,6 +1156,7 @@ workflows:
       - authentication_entry
       - local_owner
     pages:
+      - server-spoke-owner-setup
       - installation-recovery
       - team
       - spoke
@@ -1190,6 +1193,7 @@ workflows:
       - dashboard-operations-update-studio-sandbox-from-spoke-reauthorize-e3363822
       - dashboard-operations-update-studio-sandbox-from-spoke-verify-local-c28c1e2a
       - dashboard-operations-update-studio-sandbox-from-spoke-complete-2ce97e8b
+      - server-spoke-owner-setup-preview
       - dashboard-setup-7a5facda
       - dashboard-setup-marketplace-blocked-55eaf581
       - dashboard-setup-marketplace-connected-779343f2
@@ -4327,6 +4331,7 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - server-spoke-owner-setup
       - apps
       - app
       - invitations
@@ -4364,6 +4369,7 @@ workflows:
       - dashboard-account-4d4a04b5
       - dashboard-ee4d911e
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+      - server-spoke-owner-setup-preview
       - dashboard-setup-7a5facda
       - dashboard-setup-marketplace-blocked-55eaf581
       - dashboard-setup-marketplace-connected-779343f2
@@ -11739,6 +11745,11 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Open the original Fractal Studio owner invitation
+        destination: server-spoke-owner-setup-preview
+        kind: open
+        studioMail: owner-invitation
+        control: {role: link, name: Open the original Fractal Studio owner invitation}
       - label: Review the staged GitHub integration before publication
         destination: dashboard-administration-integration-reviews-store-official-review-0f2333f8
         kind: open

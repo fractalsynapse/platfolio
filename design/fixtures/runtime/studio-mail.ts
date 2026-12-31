@@ -8,6 +8,8 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
   ...reviewerMail,
+  'owner-invitation':{scenario:'setup-mail',path:'/setup/server-owner',destination:'server-spoke-owner-setup-preview',
+    label:'Open the original Fractal Studio owner invitation'} as const,
   ...integrationMail,
   ...connectionMail,
   preferences:{scenario:'spoke',path:'/dashboard/account/notifications',destination:'dashboard-account-notifications-a46cbb3f',
@@ -15,6 +17,24 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (event==='owner-invitation') {
+    const setup=target.owner?.setup;
+    const records=[source,target].map(w=>w.spokes.find(row=>row.id==='fractal-studio'));
+    if (source.scenario!=='hub' || source.installation.role!=='hub' || source.installation.id!=='hub' ||
+        target.scenario!=='setup-mail' || target.installation.role!=='spoke' || target.installation.id!=='studio' ||
+        !setup?.required || setup.currentStep!=='verify_mail' || setup.mail!=='unconfigured' ||
+        setup.vault!=='uninitialized' || setup.marketplace!=='unconnected' ||
+        [source,target].some(w=>w.writes.size || w.session.subjectId!=='adrian' ||
+          w.session.installationId!==w.installation.id || w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
+          !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner')) ||
+        records.some(site=>site?.state!=='succeeded' || site.name!=='Fractal Studio' ||
+          site.site!=='https://studio.example' || site.packageReleaseId!=='studio-release')) return new Response(null,{status:409});
+    const {label,path}=studioMail[event];
+    return new Response(`<!doctype html><html lang="en"><title>Workspace invitation</title>
+      <main><h1>Fractal Studio · Owner setup</h1><p>To adrian@studio.example</p>
+      <p>Initial access · studio.example</p><a href="${origin+path}">${label}</a></main></html>`,
+      {headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
+  }
   if (reviewerNotice(event)) return reviewerMessage(source,target,event,origin);
   if (connectionNotice(event)) return connectionMessage(source,target,event,origin);
   if (packageNotice(event)) return integrationMessage(source,target,event,origin);

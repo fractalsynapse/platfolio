@@ -827,7 +827,9 @@ async function runCase(
           }
           // The isolated site is HTTP loopback. Supply the redeemed Secure handle
           // only to this request, never to the viewer or to other routes.
-          if (ctx === live && url.origin === origin && url.pathname === '/setup/server-owner') {
+          if (ctx === live && url.pathname === '/setup/server-owner' &&
+              (url.origin === origin || (action?.studioMail==='owner-invitation' && url.origin===spoke?.origin &&
+                route.request().method()==='GET' && route.request().isNavigationRequest() && !url.search))) {
             const response = await route.fetch({
               maxRedirects: 0,
               headers: { ...route.request().headers(), cookie: '__Host-platfolio-server-owner=' + handle },
@@ -1479,9 +1481,9 @@ async function runCase(
         const kind=action.studioMail;
         const listing=studioMail[kind].scenario.startsWith('edition-');
         const admin=studioMail[kind].scenario.startsWith('admin-');
-        if (!signedIn || !spoke.signedIn) throw Error('Expected two local Studio sessions');
+        if (!signedIn || spoke.signedIn!==(kind!=='owner-invitation')) throw Error('Wrong Studio session identities');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (reviewerNotice(kind)) {
+          if (kind==='owner-invitation' || reviewerNotice(kind)) {
             if (page.url()!==base+'/dashboard' || !await page.getByRole('heading',{name:'Private workspaces',exact:true}).isVisible())
               throw Error('Missing original hub session for reviewer');
           } else if (connectionNotice(kind)) {
@@ -1514,7 +1516,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:kind==='owner-invitation'?'Fractal Studio · Owner setup':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);

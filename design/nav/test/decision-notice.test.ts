@@ -221,3 +221,21 @@ test('a local owner check cannot be exchanged for renewed Railway authorization'
     assert.equal(w.writes.size,0);
   }
 });
+
+import {studioMessage} from '../../fixtures/runtime/studio-mail.ts';
+
+test('the owner invitation only opens the matching isolated pre-setup workspace',async()=>{
+  const hub=world('hub',origin);
+  const setup=world('setup-mail',origin);
+  const invite=()=>studioMessage(hub,setup,'owner-invitation',origin);
+  const mail=invite();
+  assert.equal(mail.status,200);
+  assert.ok((await mail.text()).includes('href="'+origin+'/setup/server-owner"'));
+  assert.equal(studioMessage(hub,world('setup-ready',origin),'owner-invitation',origin).status,409);
+  hub.teams.find(t=>t.id==='fractalsynapse')!.role='member';
+  assert.equal(invite().status,409);
+  hub.teams.find(t=>t.id==='fractalsynapse')!.role='owner';
+  setup.spokes.find(s=>s.id==='fractal-studio')!.site='https://other.example';
+  assert.equal(invite().status,409);
+  assert.equal(setup.writes.size+hub.writes.size,0);
+});
