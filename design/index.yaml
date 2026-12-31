@@ -17949,6 +17949,11 @@ screens:
     evidence:
       - "The active offer includes the price and terms."
     actions:
+      - label: "Inspect active monthly pricing"
+        destination: dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420
+        kind: open
+        sellerNotice: monthly-active
+        control: {role: link, name: "Inspect active monthly pricing"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -17974,6 +17979,21 @@ screens:
     evidence:
       - "Both one-time and recurring offers are listed."
     actions:
+      - label: "Inspect the new sale and fee"
+        destination: dashboard-teams-fractalsynapse-seller-sales-04692dee
+        kind: open
+        sellerNotice: sale-posted
+        control: {role: link, name: "Inspect the new sale and fee"}
+      - label: "Open the Workbench service pricing request"
+        destination: dashboard-teams-fractalsynapse-seller-new-service-offer-47e3aca2
+        kind: open
+        sellerNotice: service-form
+        control: {role: link, name: "Open the Workbench service pricing request"}
+      - label: "Open the Field Notes pricing request"
+        destination: dashboard-teams-fractalsynapse-seller-new-offer-3340f7bb
+        kind: open
+        sellerNotice: release-form
+        control: {role: link, name: "Open the Field Notes pricing request"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18037,6 +18057,11 @@ screens:
     evidence:
       - "The dispute is open against the original sale."
     actions:
+      - label: "Inspect the failed payout with the open dispute"
+        destination: dashboard-teams-fractalsynapse-seller-financial-exceptions-32682318
+        kind: open
+        sellerNotice: payout-failed
+        control: {role: link, name: "Inspect the failed payout with the open dispute"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18108,6 +18133,11 @@ screens:
     evidence:
       - "The inactive price can be reviewed for activation."
     actions:
+      - label: "Read the pause confirmation"
+        destination: dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9
+        kind: open
+        sellerNotice: pause-detail
+        control: {role: link, name: "Read the pause confirmation"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18129,6 +18159,16 @@ screens:
     evidence:
       - "Listed prices show the benefit and revision."
     actions:
+      - label: "Inspect offers after the publisher paused sales"
+        destination: dashboard-teams-fractalsynapse-seller-manage-paused-offers-a584bef0
+        kind: open
+        sellerNotice: offers-paused
+        control: {role: link, name: "Inspect offers after the publisher paused sales"}
+      - label: "Inspect outstanding account requirements"
+        destination: dashboard-teams-fractalsynapse-seller-requirements-due-68bd6361
+        kind: open
+        sellerNotice: stripe-due
+        control: {role: link, name: "Inspect outstanding account requirements"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18298,6 +18338,11 @@ screens:
     evidence:
       - "The pending refund is not counted as settled."
     actions:
+      - label: "Inspect the partial refund settlement"
+        destination: dashboard-teams-fractalsynapse-seller-partial-confirmed-9037afa3
+        kind: open
+        sellerNotice: partial-paid
+        control: {role: link, name: "Inspect the partial refund settlement"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18341,6 +18386,11 @@ screens:
     evidence:
       - "Payouts are distinguishable from sales."
     actions:
+      - label: "Inspect the payout reconciliation"
+        destination: dashboard-teams-fractalsynapse-seller-payouts-231-580cb40d
+        kind: open
+        sellerNotice: payout-detail
+        control: {role: link, name: "Inspect the payout reconciliation"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18387,6 +18437,11 @@ screens:
     evidence:
       - "The missing onboarding requirement is visible."
     actions:
+      - label: "Inspect paused processing"
+        destination: dashboard-teams-fractalsynapse-seller-restricted-8ae14ae9
+        kind: open
+        sellerNotice: stripe-limited
+        control: {role: link, name: "Inspect paused processing"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18408,6 +18463,11 @@ screens:
     evidence:
       - "The restriction prevents a new offer."
     actions:
+      - label: "Inspect completed verification"
+        destination: dashboard-teams-fractalsynapse-seller-reverified-53c02012
+        kind: open
+        sellerNotice: stripe-cleared
+        control: {role: link, name: "Inspect completed verification"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open
@@ -18451,6 +18511,21 @@ screens:
     evidence:
       - "Sales are grouped with their related adjustments."
     actions:
+      - label: "Inspect the settled payout"
+        destination: dashboard-teams-fractalsynapse-seller-payouts-c2edbc0a
+        kind: open
+        sellerNotice: payout-paid
+        control: {role: link, name: "Inspect the settled payout"}
+      - label: "Inspect the open dispute"
+        destination: dashboard-teams-fractalsynapse-seller-disputed-sale-320982cf
+        kind: open
+        sellerNotice: sale-disputed
+        control: {role: link, name: "Inspect the open dispute"}
+      - label: "Read the PF-1042 breakdown"
+        destination: dashboard-teams-fractalsynapse-seller-sales-pf-1042-af4e7cf8
+        kind: open
+        sellerNotice: sale-breakdown
+        control: {role: link, name: "Read the PF-1042 breakdown"}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open

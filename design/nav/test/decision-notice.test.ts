@@ -159,3 +159,32 @@ test('resource mail is owner-only and keeps existing connections and applied pin
     assert.equal(providerReceipt(w,key),undefined);
   }
 });
+import {sellerEvents,sellerReceipt,notifySeller,type SellerEvent} from '../../fixtures/operations/seller-notice.ts';
+
+test('seller notices require the owner, original ledger, exact provider state and one delivery',()=>{
+  const origin='http://127.0.0.1:4328';
+  for (const event of Object.keys(sellerEvents) as SellerEvent[]) {
+    const [source,destination,,reference]=sellerEvents[event];
+    const initial=()=>world(source,origin);
+    const w=initial();
+    assert.equal(sellerReceipt(w,event),undefined);
+    const orders=structuredClone(w.commerce.orders);
+    assert.ok(notifySeller(w,event),event);
+    assert.equal(notifySeller(w,event),false);
+    assert.equal(sellerReceipt(w,event)?.reference,reference);
+    const target=world(destination,origin).commerce;
+    for (const key of ['seller','offers','settlements'] as const)
+      assert.deepEqual(w.commerce[key],target[key],event+' '+key);
+    assert.deepEqual(w.commerce.orders,orders);
+    assert.equal(w.writes.size,0);
+    w.commerce.offers[0]!.price.amountMinor++;
+    assert.equal(sellerReceipt(w,event),undefined);
+    const denied=initial();
+    denied.teams.find(t=>t.id==='fractalsynapse')!.role='member';
+    assert.equal(notifySeller(denied,event),false);
+    const stale=initial();
+    stale.commerce.offers[0]!.price.amountMinor++;
+    assert.equal(notifySeller(stale,event),false);
+    assert.equal(notifySeller(world('spoke',origin),event),false);
+  }
+});

@@ -163,7 +163,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (ctx.request.method!==(write?'POST':'GET') || write && ctx.request.headers.get('origin')!==origin)
       return new Response(null,{status:403});
     const event=(write?await ctx.request.text():ctx.url.searchParams.get('event')) as Activity;
-    if (!event || !screen.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice??a.providerNotice??a.sourceNotice)===event)) return new Response(null,{status:400});
+    if (!event || !screen.actions?.some(a=>(a.decisionNotice??a.ownerObservation??a.settingNotice??a.providerNotice??a.sourceNotice??a.sellerNotice)===event)) return new Response(null,{status:400});
     if (write) return new Response(null,{status:receiveActivity(run.state,event)?204:409});
     return decisionMail(run.state,event,base);
   }

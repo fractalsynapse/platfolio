@@ -651,7 +651,7 @@ async function runCase(
             const message=receiptNotice(run.state,action.receiptEvent,'');
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
-          const activity=action?.decisionNotice??action?.ownerObservation??action?.settingNotice??action?.providerNotice??action?.sourceNotice;
+          const activity=action?.decisionNotice??action?.ownerObservation??action?.settingNotice??action?.providerNotice??action?.sourceNotice??action?.sellerNotice;
           if (activity && ctx===live && url.href===origin+'/fixtures/team-activity?event='+activity &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
             const message=decisionMail(run.state,activity,'');
@@ -1283,8 +1283,8 @@ async function runCase(
         if (response.status!==204 || !receiveStarter(run.state)) throw Error('Invalid starter source observation '+response.status);
         anonymousChecks.push(id,'starter-source:v0.2.0');
       }
-      if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.providerNotice || action.sourceNotice) {
-        const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.providerNotice??action.sourceNotice)!;
+      if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.providerNotice || action.sourceNotice || action.sellerNotice) {
+        const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.providerNotice??action.sourceNotice??action.sellerNotice)!;
         const response=await fetch(design+prefix+'/events/team-activity',{method:'POST',headers:{origin:design},body:event});
         if (response.status!==204 || !receiveActivity(run.state,event)) throw Error('Invalid team activity '+event+' '+response.status);
         anonymousChecks.push(id,'decision:'+event);

@@ -9,6 +9,7 @@ import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
+import {sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
@@ -875,8 +876,8 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
-  if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.providerNotice || action.sourceNotice) {
-    const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.providerNotice??action.sourceNotice)!;
+  if (action.decisionNotice || action.ownerObservation || action.settingNotice || action.providerNotice || action.sourceNotice || action.sellerNotice) {
+    const event=(action.decisionNotice??action.ownerObservation??action.settingNotice??action.providerNotice??action.sourceNotice??action.sellerNotice)!;
     const record=world && activityReceipt(world,event);
     if (!record || !world || world.writes.size) throw Error('Missing independent decision');
     const {label,path,scope,subject,reference,summary,digest}=record;
@@ -3913,7 +3914,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4458,7 +4459,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4613,6 +4614,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !isDeepStrictEqual(destinationAudit.matches,fieldSourceViews) || !('commit' in left) || !('commit' in right) ||
           left.commit!=='381f7ac' || right.commit!==left.commit) throw Error('Unverified Compose history '+destinationAudit.matches);
       visited.push(source!,'field-notes-staging:381f7ac');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.sellerNotice==='monthly-active' || action.sellerNotice==='sale-posted') {
+      const event=action.sellerNotice;
+      const [from,,,reference]=sellerEvents[event];
+      if (catalog.screens[source!]?.scenario!==from || id!==sellerViews[event==='monthly-active'?0:1] ||
+          !isDeepStrictEqual(visited,[source,'decision:'+event]) || !isDeepStrictEqual(destinationAudit.matches,sellerViews) ||
+          !('decision' in left) || !('decision' in right) || !isDeepStrictEqual(left.decision,right.decision) ||
+          left.decision.scope!==sellerScope || left.decision.reference!==reference ||
+          !world || activityReceipt(world,event)?.digest!==left.decision.digest)
+        throw Error('Wrong seller statement history '+event);
       left.status=right.status='reached';
       reached=true;
     } else if (action.settingNotice==='hosting-staging' || action.settingNotice==='hosting-prepared') {

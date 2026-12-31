@@ -3,6 +3,7 @@ import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
 import {orderEvents} from '../../fixtures/operations/commerce.ts';
 import {publisherMail,hubPath} from '../../fixtures/runtime/publisher-mail.ts';
+import {sellerEvents,sellerPath,statementPath} from '../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../fixtures/operations/owner-observation.ts';
@@ -1851,6 +1852,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,action.providerNotice);
       assert.equal(screens[action.destination]?.url,path);
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,providerNotice:action.providerNotice,control:{role:'link',name:label}});
+    }
+    if (action.sellerNotice!==undefined) {
+      const [from,to,label]=sellerEvents[action.sellerNotice];
+      assert.equal(s.scenario,from);
+      assert.equal(s.url,sellerPath);
+      assert.equal(screens[action.destination]?.scenario,to);
+      assert.equal(screens[action.destination]?.url,statementPath(action.sellerNotice));
+      assert.ok(Object.values(workflows).some(w=>w.screens.includes(id) && w.screens.includes(action.destination)));
+      assert.deepEqual(action,{label,kind:'open',destination:action.destination,sellerNotice:action.sellerNotice,control:{role:'link',name:label}});
     }
     if (action.sourceNotice!==undefined) {
       const {label,path,scenario}=sourceNotices[action.sourceNotice];

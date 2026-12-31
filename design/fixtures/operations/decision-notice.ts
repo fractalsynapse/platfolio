@@ -1,3 +1,4 @@
+import {notifySeller,sellerReceipt,sellerEvents,type SellerEvent} from './seller-notice.ts';
 import {notifyProvider,providerReceipt,providerNotices,type ProviderNotice} from './providers.ts';
 import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
 import {decisionScenarios,decisions} from '../scenarios/decisions.ts';
@@ -63,7 +64,10 @@ export function decisionReceipt(w:World,key:DecisionNotice) {
 }
 
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export type Activity=ProviderNotice|DecisionNotice|Observation|SettingNotice|SourceNotice;
+export type Activity=ProviderNotice|DecisionNotice|Observation|SettingNotice|SourceNotice|SellerEvent;
+function isSeller(key:Activity):key is SellerEvent {
+  return Object.hasOwn(sellerEvents,key);
+}
 function isProvider(key:Activity):key is ProviderNotice {
   return Object.hasOwn(providerNotices,key);
 }
@@ -77,12 +81,14 @@ export function isObservation(key:Activity):key is Observation {
   return Object.hasOwn(observations,key);
 }
 export function receiveActivity(w:World,key:Activity) {
+  if (isSeller(key)) return notifySeller(w,key);
   if (isProvider(key)) return notifyProvider(w,key);
   if (isSource(key)) return notifySource(w,key);
   if (isSetting(key)) return observeSetting(w,key);
   return isObservation(key)?observeOwner(w,key):receiveDecision(w,key);
 }
 export function activityReceipt(w:World,key:Activity) {
+  if (isSeller(key)) return sellerReceipt(w,key);
   if (isProvider(key)) return providerReceipt(w,key);
   if (isSource(key)) return sourceReceipt(w,key);
   if (isSetting(key)) return settingReceipt(w,key);
