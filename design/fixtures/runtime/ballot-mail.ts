@@ -46,6 +46,10 @@ export const ballotMail={
     destination:'proposals-guided-custom-domains-4fb34af6'},
   'guide-delivery':{scenario:'delivered',path:'/proposals/guided-custom-domains',label:'Read the public delivery announcement for domain setup',
     destination:'proposals-guided-custom-domains-delivered-a2530bbf'},
+  'directory':{scenario:'contributors',path:'/contributors',label:'Open the public Platfolio contributor directory',
+    destination:'contributors-5725bafd'},
+  'recognition':{scenario:'credit-tiers',path:'/contributors',label:'Compare the public credit tiers for four participating teams',
+    destination:'contributors-team-credits-draft-cf3782fc'},
   'edit':{scenario:'priorities-edit',path:guide+'edit',label:'Inspect the team editor link from the proposal',
     destination:'proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d'},
 } as const;
@@ -57,13 +61,18 @@ export function ownerLink(kind:BallotMail) {
 export function merger(kind:BallotMail) {
   return kind==='merged'||kind==='merge-result';
 }
+export function recognition(kind:BallotMail) {
+  return kind==='directory'||kind==='recognition';
+}
 export function publicNotice(kind:BallotMail) {
-  return merger(kind)||kind==='delivered'||guideNotice(kind);
+  return merger(kind)||kind==='delivered'||guideNotice(kind)||recognition(kind);
 }
 export function guideNotice(kind:BallotMail) {
   return kind==='guide-opening'||kind==='guide-delivery';
 }
 export function proposalNotice(kind:BallotMail) {
+  if (kind==='directory') return 'Platfolio · Ten listed teams · Four public tiers';
+  if (kind==='recognition') return 'Platfolio · Priority credit recognition · One team per tier';
   if (kind==='guide-opening') return 'Guide custom domain setup · Voting open · Public edition 2';
   if (kind==='guide-delivery') return 'Guide custom domain setup · Delivered · Public edition 2';
   if (kind==='delivered') return 'Compare backups before restoring · Delivered';
@@ -114,6 +123,16 @@ export function ballotMessage(source:World,target:World,event:BallotMail,base:st
     }
     // The archived announcement opens a separate public visitor document.
     // It cannot inherit or modify the recipient's private team ballot.
+    if (w===target && recognition(event)) {
+      const expected=event==='directory'?['northstar,harbor','meridian,daybreak,signalgrove','openfield,paperline','fern,blueoak,copperline']:
+        ['northstar','harbor','meridian','fern'];
+      if (w.teams.some(t=>t.id===ledger.team) || allocations.size ||
+          w.contributors.length!==(event==='directory'?10:4) ||
+          expected.some((handles,i)=>w.contributors.filter(t=>t.tier===i+1).map(t=>t.team).join()!==handles) ||
+          w.contributors.some(t=>!t.profile.public || t.profile.handle!==t.team ||
+            t.profile.website!=='https://'+t.team+'.example')) return reject();
+      continue;
+    }
     if (w===target && guideNotice(event)) {
       const guide=proposals.find(p=>p.id===guided);
       const active=event==='guide-opening';

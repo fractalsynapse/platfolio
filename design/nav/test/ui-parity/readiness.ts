@@ -6,7 +6,7 @@ import {connectionNotice,expiredLaunchViews,overviewViews} from '../../../fixtur
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
-import {merger,publicNotice,proposalNotice,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {merger,publicNotice,recognition,proposalNotice,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
@@ -1495,7 +1495,7 @@ export function accepted(edge: Edge) {
           (publicNotice(kind) && (!('notice' in side) || side.notice!==proposalNotice(kind))) ||
           trace.filter(t=>t==='GET getTeamBallot 200  ').length!==(ownerLink(kind)||publicNotice(kind)?1:2) ||
           (merger(kind)?trace.filter(t=>t==='GET getProposal 200  ').length!==3:!trace.some(t=>t.startsWith('GET listTeamPriorityProposals 200 '))) ||
-          (ownerLink(kind)?!trace.includes('GET resolveTeam 200  '):!trace.some(t=>t==='GET getProposal 200  '))) return false;
+          (ownerLink(kind)?!trace.includes('GET resolveTeam 200  '):recognition(kind)?trace.filter(t=>t==='GET listContributors 200  ').length!==1:!trace.some(t=>t==='GET getProposal 200  '))) return false;
     }
   }
   if (edge.action.publisherMail) {

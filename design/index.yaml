@@ -21809,6 +21809,16 @@ screens:
     evidence:
       - "The selected team’s budget and shortlist reconcile."
     actions:
+      - label: Compare the public credit tiers for four participating teams
+        kind: open
+        ballotMail: recognition
+        control: {role: link, name: Compare the public credit tiers for four participating teams}
+        destination: contributors-team-credits-draft-cf3782fc
+      - label: Open the public Platfolio contributor directory
+        kind: open
+        ballotMail: directory
+        control: {role: link, name: Open the public Platfolio contributor directory}
+        destination: contributors-5725bafd
       - label: Read the public delivery announcement for domain setup
         kind: open
         ballotMail: guide-delivery

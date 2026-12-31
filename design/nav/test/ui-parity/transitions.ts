@@ -5,7 +5,7 @@ import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-ma
 import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
-import {savedLink,merger,publicNotice,guideNotice,proposalNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
+import {savedLink,merger,publicNotice,recognition,guideNotice,proposalNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
@@ -1480,6 +1480,24 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
     }
     const details=page.locator('.proposal-details');
+    if (recognition(kind)) {
+      const main=page.locator('main');
+      const tiers=main.locator('section.supporter-tier');
+      if (!await page.getByRole('link',{name:'Sign in',exact:true}).isVisible() ||
+          !await main.getByRole('heading',{name:'Contributors',exact:true,level:1}).isVisible() ||
+          await main.locator('#contributor-project').inputValue()!=='platfolio' ||
+          await tiers.count()!==4 || /[$€£]|\bUSD\b|\d+ credits/i.test(await main.innerText()))
+        throw Error('Expected anonymous recognition without spending totals');
+      for (const row of world.contributors) {
+        const group=main.locator('[data-tier="'+row.tier+'"]');
+        const item=group.getByRole('listitem').filter({has:page.getByRole('heading',{name:row.profile.displayName,exact:true})});
+        if (await item.count()!==1 || await item.locator('a').getAttribute('href')!==row.profile.website ||
+            !await group.getByRole('heading',{name:'Tier '+row.tier,exact:true}).isVisible())
+          throw Error('Unexpected public recognition '+row.team);
+      }
+      if (await tiers.getByRole('listitem').count()!==world.contributors.length) throw Error('Extra contributor');
+      return {status:'ambiguous destination',path,requests:[200],methods:['GET'],notice:proposalNotice(kind)};
+    }
     if (publicNotice(kind)) {
       const title=guideNotice(kind)?'Guide custom domain setup':merger(kind)?'Keep DNS verification status':'Compare backups before restoring';
       if (!await page.getByRole('link',{name:'Sign in',exact:true}).isVisible() ||
