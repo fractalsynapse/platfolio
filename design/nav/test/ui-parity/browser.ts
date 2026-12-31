@@ -1,4 +1,4 @@
-import {registryMail,registryMessage} from '../../../fixtures/runtime/registry-mail.ts';
+import {studioMail,studioMessage} from '../../../fixtures/runtime/studio-mail.ts';
 import {loseGrant} from '../../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../../fixtures/operations/apps.ts';
 import {queueOrderEvent} from '../../../fixtures/operations/commerce.ts';
@@ -542,7 +542,7 @@ async function runCase(
     });
   const [live, preview] = await Promise.all([createContext(), createContext()]);
   const managedPin=action?.hubRelease && action.hubRelease!=='starter-web/0.1.0'?action.hubRelease:undefined;
-  const spokeLane=managedPin || action?.publisherMail || action?.registryMail || action?.backupMail || action?.privateInvitation?await lane():undefined;
+  const spokeLane=managedPin || action?.publisherMail || action?.studioMail || action?.backupMail || action?.privateInvitation?await lane():undefined;
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
@@ -564,8 +564,8 @@ async function runCase(
     if (spokeLane) {
       spoke=action?.publisherMail
         ? await spokeLane.prepare(action.destination,publisherMail[action.publisherMail].scenario,hubPath(action.publisherMail),'journey')
-        : action?.registryMail
-        ? await spokeLane.prepare(action.destination,registryMail[action.registryMail].scenario,registryMail[action.registryMail].path,'journey')
+        : action?.studioMail
+        ? await spokeLane.prepare(action.destination,studioMail[action.studioMail].scenario,studioMail[action.studioMail].path,'journey')
         : action?.backupMail
         ? await spokeLane.prepare(action.destination,backupMail[action.backupMail].scenario,'/dashboard/administration/recovery','journey')
         : action?.privateInvitation
@@ -688,9 +688,9 @@ async function runCase(
             const message=publisherMessage(run.state,spoke.run.state,action.publisherMail,spoke.origin);
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
-          if (action?.registryMail && spoke && ctx===live && url.href===origin+'/fixtures/registry-mail/'+action.registryMail &&
+          if (action?.studioMail && spoke && ctx===live && url.href===origin+'/fixtures/studio-mail/'+action.studioMail &&
               route.request().isNavigationRequest() && route.request().method()==='GET') {
-            const message=registryMessage(run.state,spoke.run.state,action.registryMail,spoke.origin);
+            const message=studioMessage(run.state,spoke.run.state,action.studioMail,spoke.origin);
             return route.fulfill({status:message.status,headers:Object.fromEntries(message.headers),body:await message.text()});
           }
           if (action?.backupMail && spoke && ctx===live && url.href===origin+'/fixtures/backup-mail/'+action.backupMail &&
@@ -1446,22 +1446,28 @@ async function runCase(
         web=await open(web,'','web');
         nav=await open(nav,prefix,'design');
       }
-      if (action.registryMail && spoke) {
-        const kind=action.registryMail;
-        if (!signedIn || !spoke.signedIn) throw Error('Expected two local registry sessions');
+      if (action.studioMail && spoke) {
+        const kind=action.studioMail;
+        const listing=studioMail[kind].scenario.startsWith('edition-');
+        if (!signedIn || !spoke.signedIn) throw Error('Expected two local Studio sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (page.url()!==base+registryMail.initial.path || await page.locator('.registry-key-row').count()!==1 ||
+          if (listing) {
+            if (page.url()!==base+studioMail.retired.path || !await page.getByText('Published',{exact:true}).first().isVisible() ||
+                !await page.getByRole('link',{name:'Listing visibility',exact:true}).isVisible() ||
+                await page.getByRole('link',{name:'View delivery record',exact:true}).count()!==3)
+              throw Error('Expected active Field Notes listing');
+          } else if (page.url()!==base+studioMail.initial.path || await page.locator('.registry-key-row').count()!==1 ||
               !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible() ||
               !(await page.locator('.registry-key-row').innerText()).includes('workbench/web'))
             throw Error('Expected included registry with active Workbench key');
-          const mail=await page.goto(base+'/fixtures/registry-mail/'+kind,{waitUntil:'load'});
-          const link=page.getByRole('link',{name:registryMail[kind].label,exact:true});
+          const mail=await page.goto(base+'/fixtures/studio-mail/'+kind,{waitUntil:'load'});
+          const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
-              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+registryMail[kind].path)
-            throw Error('Invalid registry notification on '+side);
-          anonymousChecks.push(side+':registry:'+kind);
+              !await page.getByRole('heading',{name:listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
+            throw Error('Invalid Studio notification on '+side);
+          anonymousChecks.push(side+':studio:'+kind);
         }
       }
       if (action.publisherMail && spoke) {

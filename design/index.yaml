@@ -15968,12 +15968,12 @@ screens:
       - label: Prepare another Workbench key without revoking the pull key
         destination: dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
         kind: open
-        registryMail: repository
+        studioMail: repository
         control: {role: link, name: Prepare another Workbench key without revoking the pull key}
       - label: Inspect initial registry provisioning before any keys were issued
         destination: dashboard-teams-product-engineering-connections-registry-e5f6779f
         kind: open
-        registryMail: initial
+        studioMail: initial
         control: {role: link, name: Inspect initial registry provisioning before any keys were issued}
       - label: Connect an existing registry
         destination: dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
@@ -26414,6 +26414,11 @@ screens:
     evidence:
       - "Edit public listing details. Confirm the team, release and applicable next action."
     actions:
+      - label: Save Field Notes details without changing release pins
+        destination: dashboard-teams-product-engineering-publishing-field-notes-listing-details-saved-5bf82b97
+        kind: submit
+        saveListing: true
+        control: {role: button, name: Save listing, region: content}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open
@@ -26516,6 +26521,21 @@ screens:
     evidence:
       - "Manage listing and published releases. Confirm the team, release and applicable next action."
     actions:
+      - label: Inspect the unlisted Field Notes record with existing pins
+        destination: dashboard-teams-product-engineering-publishing-field-notes-unlisted-a3e85a29
+        kind: open
+        studioMail: unlisted
+        control: {role: link, name: Inspect the unlisted Field Notes record with existing pins}
+      - label: Inspect the retired Field Notes record with existing pins
+        destination: dashboard-teams-product-engineering-publishing-field-notes-retired-135bfe9c
+        kind: open
+        studioMail: retired
+        control: {role: link, name: Inspect the retired Field Notes record with existing pins}
+      - label: Edit the original Field Notes draft before publication
+        destination: dashboard-teams-product-engineering-publishing-field-notes-edit-listing-d4ffe5ed
+        kind: open
+        studioMail: draft
+        control: {role: link, name: Edit the original Field Notes draft before publication}
       - label: Open Field Notes Buyer coverage
         destination: dashboard-teams-product-engineering-publishing-field-notes-buyer-coverage-ea2b6bd4
         kind: open

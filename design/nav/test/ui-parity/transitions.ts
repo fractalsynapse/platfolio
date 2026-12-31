@@ -1,4 +1,5 @@
-import {registryMail} from '../../../fixtures/runtime/registry-mail.ts';
+import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
+import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
@@ -1113,23 +1114,44 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
-  if (action.registryMail) {
+  if (action.saveListing) {
+    const draft=world && fieldHistory(world,'draft');
+    const summary='Collect research and decisions with your team.';
+    if (world?.scenario!=='edition-edit' || !draft || draft.listing.summary===summary || world.writes.size)
+      throw Error('Missing original Field Notes draft');
+    const before=structuredClone(draft);
+    const form=page.locator('form').filter({has:page.getByRole('button',{name:'Save listing',exact:true})});
+    if (await form.locator('input[name=revision]').inputValue()!=='"1"') throw Error('Wrong listing revision');
+    await form.locator('[name=summary]').fill(summary);
+    await paymentDocument(page,form.getByRole('button',{name:'Save listing',exact:true}));
+    if (webResult) await webResult;
+    const after=fieldHistory(world,'draft');
+    if (!after || !isDeepStrictEqual(before.releases,after.releases) || after.listing.summary!==summary ||
+        before.listing.title!==after.listing.title || before.listing.slug!==after.listing.slug ||
+        new URL(page.url()).pathname!==prefix+listingPath || new URL(page.url()).search ||
+        !await page.getByText(summary,{exact:true}).isVisible()) throw Error('Unexpected saved listing or release change');
+    return {status:'ambiguous destination',path:listingPath,methods:['POST','GET'],requests:[303,200]};
+  }
+  if (action.studioMail) {
     const before=new URL(page.url());
-    const kind=action.registryMail;
-    const {path,scenario,label}=registryMail[kind];
+    const kind=action.studioMail;
+    const {path,scenario,label}=studioMail[kind];
     const initial=kind==='initial';
-    if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/registry-mail/'+kind ||
-        !await page.getByText(initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+    const listing=scenario.startsWith('edition-');
+    if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
+        !await page.getByText(listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        await page.locator('.registry-key-row').count()!==(initial?0:1) || world.writes.size ||
+        world.writes.size || (listing ? !await page.getByText(kind[0]!.toUpperCase()+kind.slice(1),{exact:true}).first().isVisible() ||
+          (kind==='draft')!==await page.getByRole('button',{name:'Save listing',exact:true}).isVisible() :
+        await page.locator('.registry-key-row').count()!==(initial?0:1) ||
         (initial ? !await page.getByText('No workspace keys yet.',{exact:true}).isVisible() :
           await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
-          !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible()))
-      throw Error('Wrong registry key history '+page.url());
+          !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible())))
+      throw Error('Wrong Studio history '+page.url());
     return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
   }
   if (action.publisherMail) {
@@ -4079,7 +4101,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation && !observationDetails(action.ownerObservation).recovery) {
@@ -4232,7 +4254,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   const webResult=follow(web, '', action, receipt, reports, world);
   const [left, right] = await Promise.all([
     webResult,
-    follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.studioPull || action.integrationPlan ? webResult : undefined),
+    follow(nav, prefix, action, receipt, reports, world, action.observeThrough || action.saveListing || action.studioPull || action.integrationPlan ? webResult : undefined),
   ]);
   if (action.pairingApproval) {
     if (!priorPair || !world || priorPair.state!=='pending' || priorPair.hubTeamId!=='fractalsynapse' ||
@@ -4624,7 +4646,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

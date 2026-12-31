@@ -1,4 +1,4 @@
-import {registryMail} from '../../fixtures/runtime/registry-mail.ts';
+import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
 import {blockedBuild,editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
@@ -755,9 +755,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.accountEvent,event||undefined);
       assert.equal(action.kind,['reset','offline'].includes(action.accountStep)?'submit':'open');
     } else assert.ok(!action.accountEvent);
-    if (action.registryMail!==undefined) {
-      const {scenario,destination,label,path}=registryMail[action.registryMail];
-      assert.equal(id,'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
+    if (action.saveListing!==undefined) {
+      assert.equal(id,'dashboard-teams-product-engineering-publishing-field-notes-edit-listing-d4ffe5ed');
+      assert.equal(action.saveListing,true);
+      assert.equal(action.kind,'submit');
+      assert.equal(action.destination,'dashboard-teams-product-engineering-publishing-field-notes-listing-details-saved-5bf82b97');
+      assert.deepEqual(action.control,{role:'button',name:'Save listing',region:'content'});
+    }
+    if (action.studioMail!==undefined) {
+      const {scenario,destination,label,path}=studioMail[action.studioMail];
+      assert.equal(id,scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
       assert.equal(action.destination,destination);
       assert.equal(screens[destination]?.scenario,scenario);
       assert.equal(screens[destination]?.url,path);

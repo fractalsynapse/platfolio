@@ -1,4 +1,4 @@
-import {registryMail} from '../../../fixtures/runtime/registry-mail.ts';
+import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
@@ -1135,19 +1135,33 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace,[...reads,'POST reconcileOrder 200  ',...reads])) return false;
     }
   }
-  if (edge.action.registryMail) {
+  if (edge.action.saveListing) {
     const {result,contracts}=edge;
-    const kind=edge.action.registryMail;
-    const {destination,path}=registryMail[kind];
+    const proof=result?.destinationAudit;
+    if (!contracts || !result || !proof || proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] ||
+        proof.beforeHashes[0]!==proof.beforeHashes[1] || proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0] || !isDeepStrictEqual(proof.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('methods' in side) || !isDeepStrictEqual(side.methods,['POST','GET']) ||
+          side.path!==studioMail.retired.path || !isDeepStrictEqual(side.requests,[303,200]) ||
+          !isDeepStrictEqual(contracts[lane].filter(t=>!t.startsWith('GET ')),['PUT updateListing 200 kind,slug,summary,title '])) return false;
+    }
+  }
+  if (edge.action.studioMail) {
+    const {result,contracts}=edge;
+    const kind=edge.action.studioMail;
+    const {destination,path}=studioMail[kind];
     if (!contracts || !result?.destinationAudit || edge.action.destination!==destination ||
         !isDeepStrictEqual(result.destinationAudit.matches,[destination]) ||
-        !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':registry:'+kind))) return false;
+        !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
-      const reads=['GET getRegistry 200  ','GET listRegistryKeys 200  '];
+      const listing=studioMail[kind].scenario.startsWith('edition-');
+      const reads=listing?['GET getPublishingListing 200  ','GET listPublishingReleases 200  limit']:['GET getRegistry 200  ','GET listRegistryKeys 200  '];
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-          !isDeepStrictEqual(trace.filter(t=>/Registry/.test(t)),[...reads,...reads])) return false;
+          !isDeepStrictEqual(trace.filter(t=>listing?/Publishing/.test(t):/Registry/.test(t)),[...reads,...reads])) return false;
     }
   }
   if (edge.action.publisherMail) {
