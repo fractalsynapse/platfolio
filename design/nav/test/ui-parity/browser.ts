@@ -1476,7 +1476,11 @@ async function runCase(
         const admin=studioMail[kind].scenario.startsWith('admin-');
         if (!signedIn || !spoke.signedIn) throw Error('Expected two local Studio sessions');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (admin) {
+          if (kind==='preferences') {
+            if (page.url()!==base+studioMail.local.path ||
+                !await page.getByRole('link',{name:'Review disabling',exact:true}).isVisible())
+              throw Error('Missing Studio sign-in registration');
+          } else if (admin) {
             if (page.url()!==base+(kind==='verified'?studioMail.verified.path:studioMail.checked.path) ||
                 !await page.getByRole('link',{name:kind==='verified'?'Edit backup policy':'View recovery',exact:true}).isVisible() ||
                 await page.locator('[data-region=outcome]').count()) throw Error('Wrong operator source');
@@ -1493,7 +1497,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);
@@ -1530,6 +1534,11 @@ async function runCase(
             if (page.url()!==base+'/dashboard/teams/product-engineering/connections' ||
                 !await page.getByRole('link',{name:'Open marketplace connection',exact:true}).isVisible())
               throw Error('Missing private marketplace connection');
+          } else if (kind==='issuer' || kind==='personal') {
+            if (page.url()!==base+'/dashboard/administration?view=sign-in' ||
+                !await page.getByRole('link',{name:'Review disabling',exact:true}).isVisible() ||
+                !await page.getByRole('link',{name:'Open account sign-in methods',exact:true}).isVisible())
+              throw Error('Missing enabled Studio issuer');
           } else if (page.url()!==base+'/dashboard/teams/product-engineering/publishing' ||
               await page.getByRole('link',{name:'Manage listing',exact:true}).count()!==4)
             throw Error('Missing source publisher listings');

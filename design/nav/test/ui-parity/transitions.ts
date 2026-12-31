@@ -1181,13 +1181,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (admin ? kind==='local' ?
+        world.writes.size || (kind==='preferences' ?
+          !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
+          admin ? kind==='local' ?
           !await page.getByRole('link',{name:'Review enabling',exact:true}).isVisible() :
           (await page.locator('[data-region=outcome]').innerText({timeout:3000})).trim()!==adminCaption[kind] :
         listing ? !await page.getByText(kind[0]!.toUpperCase()+kind.slice(1),{exact:true}).first().isVisible() ||
@@ -1246,12 +1248,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const link=page.getByRole('link',{name:action.control!.name,exact:true});
     const kind=action.publisherMail;
     if (world?.installation.role!=='hub' || before.pathname!==prefix+'/fixtures/publisher-mail/'+kind ||
-        !await page.getByText(kind==='directory'?'Workbench staging · Northline Identity 1.0.0 stays restricted to allowed teams.':kind==='pricing'?'Field Notes 0.2.1 · PF-1042 · $1.00 less $0.10':kind==='connections'?'Studio Sandbox · Railway account':kind==='onboarding'?'Ready for the first integration':'Changes requested · @northline/zone-tools@1.0.1',{exact:true}).isVisible())
+        !await page.getByText(kind==='issuer' || kind==='personal'?'Fractal Studio · Verified issuer https://hub.example/realms/platfolio':kind==='directory'?'Workbench staging · Northline Identity 1.0.0 stays restricted to allowed teams.':kind==='pricing'?'Field Notes 0.2.1 · PF-1042 · $1.00 less $0.10':kind==='connections'?'Studio Sandbox · Railway account':kind==='onboarding'?'Ready for the first integration':'Changes requested · @northline/zone-tools@1.0.1',{exact:true}).isVisible())
       throw Error('Wrong publisher notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+hubPath(kind) ||
-        (kind==='directory' ?
+        (kind==='personal' ?
+          !!world.owner || !await page.getByRole('link',{name:'Reset password',exact:true}).isVisible() :
+          kind==='issuer' ?
+          !world.owner || !await page.getByRole('link',{name:'Integration reviews',exact:true}).isVisible() ||
+          !!await page.getByRole('link',{name:'Review disabling',exact:true}).count() :
+          kind==='directory' ?
           !await page.getByRole('link',{name:'Workbench',exact:true}).isVisible() ||
           !await page.getByRole('link',{name:'Field Notes',exact:true}).isVisible() ||
           (await page.locator('main').innerText()).includes('Northline Identity') :
@@ -4667,7 +4674,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     );
   const monitor=action.ownerObservation && observationDetails(action.ownerObservation);
   const checked=action.studioMail==='checked';
-  if (action.replaceRelay || checked || action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.protectedRelay) {
+  const issuer=action.publisherMail==='issuer';
+  if (action.replaceRelay || checked || issuer || action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.protectedRelay) {
     if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
         await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
       throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
@@ -4679,6 +4687,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           world.owner.relay.state!=='ready' || world.owner.relay.transport!=='tls' || world.owner.relay.port!==465 ||
           world.owner.jobs.size!==1 || world.owner.jobs.get('verify-mail-1')?.state!=='succeeded' ||
           ![left,right].every(r=>r.status==='relay replaced') :
+        issuer ? !hub || world.scenario!=='admin-hub' || target.scenario!==world.scenario ||
+          ![left,right].every(r=>r.status==='ambiguous destination' && r.path===target.url && r.requests?.join()==='200') :
         checked ? hub || world.scenario!=='admin-current' || target.scenario!==world.scenario ||
           ![left,right].every(r=>r.status==='ambiguous destination' && r.path===target.url && r.requests?.join()==='200') :
         monitor?.protectedRelay ? hub!==(monitor.source==='admin-hub') || target.scenario!==monitor.scenario || target.url!==monitor.path ||
@@ -4746,7 +4756,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const proven=uniqueState(id,siblings,returns,hash);
     if (proven && !isolated.length) left.status=right.status='reached';
     return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
-      ...(action.replaceRelay || checked || action.localJourney==='administration'?{visited}:{}),
+      ...(action.replaceRelay || checked || issuer || action.localJourney==='administration'?{visited}:{}),
       ...(monitor?.protectedRelay?{visited,beforeHashes}:{}),
       destinationAudit:undefined, examples:(!proven && adminEntry ? compare(adminEntry,protectedTree) : isolated).slice(0,6), relayEvidence:{raw,typed,hash,matches,isolated,delta}};
   }

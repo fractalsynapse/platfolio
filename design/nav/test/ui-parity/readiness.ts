@@ -1239,6 +1239,14 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
       const listing=studioMail[kind].scenario.startsWith('edition-');
+      if (kind==='preferences') {
+        if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            side.path!==path || trace.some(op=>!op.startsWith('GET ')) ||
+            trace.indexOf('GET getSetup 200  ')<0 || trace.indexOf('GET getFederation 200  ')<=trace.indexOf('GET getSetup 200  ') ||
+            trace.indexOf('GET getNotificationPreferences 200  ')<=trace.indexOf('GET getFederation 200  ') ||
+            trace.indexOf('GET listNotificationRules 200  limit')<=trace.indexOf('GET getNotificationPreferences 200  ')) return false;
+        continue;
+      }
       if (studioMail[kind].scenario.startsWith('admin-')) {
         const op=kind==='verified'?'GET getSpokeBackupStatus 200  ':kind==='checked'?'GET getWorkspaceUpdates 200  ':'GET getFederation 200  ';
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
@@ -1273,16 +1281,25 @@ export function accepted(edge: Edge) {
   if (edge.action.publisherMail) {
     const result=edge.result;
     const kind=edge.action.publisherMail;
-    if (!edge.contracts || !result?.destinationAudit || !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination]) ||
+    const proof=kind==='issuer'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
+    if (!edge.contracts || !result || !proof || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':publisher:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
       const connections=kind==='connections';
-      const start=trace.indexOf(kind==='directory'?'GET discoverServices 200  teamId':connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
+      const start=trace.indexOf(kind==='issuer' || kind==='personal'?'GET getFederation 200  ':kind==='directory'?'GET discoverServices 200  teamId':connections?'GET listConnections 200  limit':'GET listPublishingListings 200  limit');
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
           side.path!==hubPath(kind) || trace.some(op=>!op.startsWith('GET ')) || start<0 ||
-          (kind==='directory' ? !isDeepStrictEqual(trace.slice(start).filter(op=>!op.startsWith('GET get')),
+          (kind==='personal' ?
+            trace.indexOf('GET getSetup 200  ')<0 || trace.indexOf('GET getSetup 200  ')>=start ||
+            trace.lastIndexOf('GET getProfile 200  ')<=trace.lastIndexOf('GET getFederation 200  ') ||
+            trace.at(-1)!=='GET getMail 403  ' :
+          kind==='issuer' ?
+            trace.indexOf('GET getSetup 200  ')<0 || trace.indexOf('GET getSetup 200  ')>=start ||
+            trace.lastIndexOf('GET getFederation 200  ')>=trace.indexOf('GET listIntegrationReviews 200  limit') ||
+            trace.filter(op=>op==='GET listIntegrationReviews 200  limit').length!==1 :
+          kind==='directory' ? !isDeepStrictEqual(trace.slice(start).filter(op=>!op.startsWith('GET get')),
             ['GET discoverServices 200  teamId','GET listPlatforms 200  ']) ||
             trace.lastIndexOf('GET getSession 200  ')>start || trace.at(-1)!=='GET listPlatforms 200  ' :
           kind==='pricing' ? ['getSeller','listSellerSettlements','listSellerOffers'].some(op=>
@@ -2254,7 +2271,7 @@ export function accepted(edge: Edge) {
             ['PUT verifyMail 202 from,host,password,port,transport,username ','GET getOperation 202  '])) return false;
     }
   }
-  if (edge.action.replaceRelay || edge.action.studioMail==='checked' || edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).protectedRelay) {
+  if (edge.action.replaceRelay || edge.action.publisherMail==='issuer' || edge.action.studioMail==='checked' || edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).protectedRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (edge.action.localJourney==='administration') {
       const pin=mailReturns[edge.action.destination];

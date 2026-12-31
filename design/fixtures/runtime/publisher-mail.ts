@@ -1,6 +1,8 @@
 import type {World} from '../entities/world.ts';
 
 export const publisherMail={
+  personal:{scenario:'hub',label:'Check personal hub sign-in methods outside Administration'},
+  issuer:{scenario:'admin-hub',label:'Inspect the registered Studio issuer in hub administration'},
   directory:{scenario:'public',label:'Compare public platforms outside private service discovery'},
   pricing:{scenario:'commerce-seller-active-offer',label:'Inspect the Field Notes seller and first sale'},
   connections:{scenario:'access-hub',label:'Review connections in the linked Fractal Synapse hub'},
@@ -11,6 +13,8 @@ export type PublisherMail=keyof typeof publisherMail;
 export const publisherPath='/dashboard/teams/fractalsynapse/publishing?view=integrations';
 
 export function hubPath(kind:PublisherMail) {
+  if (kind==='personal') return '/dashboard/account/sign-in-methods';
+  if (kind==='issuer') return '/dashboard/administration';
   if (kind==='directory') return '/marketplace';
   if (kind==='pricing') return '/dashboard/teams/fractalsynapse/seller';
   return kind==='connections'?'/dashboard/teams/fractalsynapse/connections':publisherPath;
@@ -18,7 +22,7 @@ export function hubPath(kind:PublisherMail) {
 
 export function publisherMessage(studio:World,hub:World,kind:PublisherMail,base:string) {
   const reject=()=>new Response(null,{status:409});
-  if (!Object.hasOwn(publisherMail,kind) || studio.scenario!==(kind==='directory'?'service-discover':kind==='connections'?'access-spoke':'edition-list') ||
+  if (!Object.hasOwn(publisherMail,kind) || studio.scenario!==(kind==='issuer' || kind==='personal'?'admin-federation-ready':kind==='directory'?'service-discover':kind==='connections'?'access-spoke':'edition-list') ||
       studio.installation.role!=='spoke' || studio.installation.id!=='studio' ||
       hub.installation.role!=='hub' || hub.installation.id!=='hub' ||
       !studio.spokes.some(site=>site.id==='fractal-studio' && site.state==='succeeded') ||
@@ -28,6 +32,15 @@ export function publisherMessage(studio:World,hub:World,kind:PublisherMail,base:
     if (world.session.installationId!==world.installation.id || world.session.subjectId!=='adrian' ||
         world.session.verifiedPrimaryEmail!=='adrian@studio.example' || world.writes.size ||
         world.editions.teamId!==team || !world.teams.some(t=>t.id===team && t.role==='owner')) return reject();
+  }
+  if (kind==='issuer' || kind==='personal') {
+    const auth=studio.account.federation;
+    if (!studio.owner || !!hub.owner!==(kind==='issuer') || !auth.enabled || auth.status!=='ready' || auth.hubAccountLinked ||
+        auth.issuer!=='https://hub.example/realms/platfolio') return reject();
+    return new Response(`<!doctype html><html lang="en"><title>Issuer registration</title>
+      <main><p>To adrian@studio.example</p><h1>Fractal Synapse · Platfolio Hub</h1>
+      <p>Fractal Studio · Verified issuer https://hub.example/realms/platfolio</p><a href="${base+hubPath(kind)}">${publisherMail[kind].label}</a></main></html>`,
+      {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'"}});
   }
   if (kind==='connections') {
     const grant=studio.access.byTeam.get('product-engineering')?.find(c=>c.id==='marketplace');

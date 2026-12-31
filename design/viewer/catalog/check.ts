@@ -1682,7 +1682,7 @@ for (const [id,s] of Object.entries(screens)) {
     }
     if (action.publisherMail!==undefined) {
       const {scenario,label}=publisherMail[action.publisherMail];
-      assert.equal(s.scenario,action.publisherMail==='directory'?'service-discover':action.publisherMail==='connections'?'access-spoke':'edition-list');
+      assert.equal(s.scenario,action.publisherMail==='issuer' || action.publisherMail==='personal'?'admin-federation-ready':action.publisherMail==='directory'?'service-discover':action.publisherMail==='connections'?'access-spoke':'edition-list');
       assert.equal(screens[action.destination]?.scenario,scenario);
       assert.equal(screens[action.destination]?.url,hubPath(action.publisherMail));
       assert.deepEqual(action,{label,kind:'open',destination:action.destination,publisherMail:action.publisherMail,control:{role:'link',name:label}});
@@ -2008,7 +2008,7 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
+    assert.equal(id,action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
       scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
     assert.equal(action.destination,destination);
     assert.equal(screens[destination]?.scenario,scenario);

@@ -3020,6 +3020,7 @@ workflows:
       - verified_handoff
       - record_policy
     pages:
+      - account-notifications
       - installation-admin
       - account-sign-in
       - sign-in
@@ -3036,6 +3037,7 @@ workflows:
       - dashboard-administration-hub-mail-ec6aeac2
       - dashboard-administration-identity-failed-95bf7786
       - dashboard-administration-identity-ready-a078f5d3
+      - dashboard-account-notifications-a46cbb3f
       - dashboard-administration-identity-7e61abef
       - dashboard-administration-mail-edit-480634fd
       - dashboard-administration-mail-saved-15268d68
@@ -7381,6 +7383,11 @@ screens:
     evidence:
       - "The selected notification channels and scope persist when returning to preferences."
     actions:
+      - label: Check sign-in methods before linking the hub account
+        destination: dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+        kind: open
+        exactLink: true
+        control: {role: link, name: Sign-in methods, region: header, menu: Account menu}
       - label: Inspect sign-in methods after the administrator disables federation
         destination: dashboard-account-sign-in-methods-spoke-disabled-75d76daf
         kind: open
@@ -7913,6 +7920,21 @@ screens:
     evidence:
       - "Verified hub sign-in option. Check the installation and the permission required for the next step."
     actions:
+      - label: Inspect the registered Studio issuer in hub administration
+        kind: open
+        publisherMail: issuer
+        destination: dashboard-administration-hub-ed3ec7f5
+        control: {role: link, name: Inspect the registered Studio issuer in hub administration}
+      - label: Check personal hub sign-in methods outside Administration
+        kind: open
+        publisherMail: personal
+        destination: dashboard-account-sign-in-methods-74d24008
+        control: {role: link, name: Check personal hub sign-in methods outside Administration}
+      - label: Review private sign-in alerts in a personal session
+        kind: open
+        studioMail: preferences
+        destination: dashboard-account-notifications-a46cbb3f
+        control: {role: link, name: Review private sign-in alerts in a personal session}
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
