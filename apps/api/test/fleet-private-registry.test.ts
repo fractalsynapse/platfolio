@@ -18,6 +18,7 @@ import { createRegistryGateway } from '../../../packages/deployments/src/artifac
 import { runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, writeFleetRunnerProof,
   type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { deploymentExecution } from '../../../packages/deployments/src/deployment-execution.ts';
+import { appEnvironments } from '../../../packages/deployments/src/app-environments.ts';
 import { acquiredDeployment } from '../../../packages/deployments/src/acquired-release.ts';
 import { releasePublications } from '../../../packages/deployments/src/release-publications.ts';
 import { deploymentReviews, type DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
@@ -333,6 +334,10 @@ test('a Compose app with an existing private image updates the existing staging 
   assert.equal(removed?.id, removalId);
   assert.equal(removed?.state, 'succeeded');
   assert.equal(removalSubmissions, 1);
+  const retired = await appEnvironments(store, unavailable, async () => true).read(address);
+  assert.equal(retired?.evidence[0]?.source, 'provider');
+  assert.equal(retired?.evidence[0]?.reference, 'Server Fleet removal verified');
+  assert.equal(retired?.evidence[0]?.link?.rel, 'environment-removal');
 });
 
 test('the assigned runner receives only its verified image graph and registry authorization ends with the lease', async t => {

@@ -144,9 +144,11 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const current = await store.latestAppDeployment(address);
     if (current?.action === 'remove') {
       const saved = await store.readAppDeploymentEvidence({ ...address, id: current.id });
-      const href = (saved?.review as DeploymentReview | undefined)?.plan.review?.href;
-      return { ...result, state: 'unconfigured', evidence: [{ source: current.removal ? 'provider' : 'platfolio', freshness: 'current',
-        observedAt: current.updatedAt, result: 'verified', reference: 'Environment removal verified',
+      const plan = (saved?.review as DeploymentReview | undefined)?.plan;
+      const href = plan?.review?.href;
+      const fleet = Boolean(plan?.serverFabricPlacement);
+      return { ...result, state: 'unconfigured', evidence: [{ source: current.removal || fleet ? 'provider' : 'platfolio', freshness: 'current',
+        observedAt: current.updatedAt, result: 'verified', reference: fleet ? 'Server Fleet removal verified' : 'Environment removal verified',
         ...(href ? { link: { rel: 'environment-removal', href: new URL('/dashboard/operations/' + current.id, href).href } } : {}),
       }] };
     }
