@@ -1,4 +1,5 @@
 import {teamScopeMoves,uploadSettings} from '../../../viewer/catalog/team-scope-migrations.ts';
+import {componentCell,compareComponents} from './components.ts';
 import {withState} from './evidence.ts';
 import {assess} from './isolation.ts';
 import {reportMoves} from '../../../viewer/catalog/report-migrations.ts';
@@ -106,6 +107,7 @@ const mark = (key: string, id: string) => {
   (results[key] ??= []).push(id);
 };
 const approved = read('design/ui-approved.json').cells;
+const componentReference = read('design/ui-components.json');
 for (const id of ids) {
   if (kind === 'accessibility' || kind === 'matrix' || kind==='presentation') {
     if (kind==='presentation') {
@@ -138,6 +140,12 @@ for (const id of ids) {
         const audit = cells[0].audit;
         for (const side of ['design', 'web'])
           for (const problem of (audit[side] as Quality).problems) mark(problem, key + '/' + side);
+        const expected=componentReference.profiles[componentReference.cells[key]];
+        if (!expected) mark('missing component reference',key);
+        else {
+          const changes=compareComponents({[key]:expected},{[key]:componentCell(audit)})[key];
+          if (changes) mark('changed component state',key+' '+JSON.stringify(changes));
+        }
         if (!approved[key]) { mark('missing approval',key); continue; }
         for (const field of ['semantics', 'pixels'])
           if (audit[field] !== approved[key][field]) mark(field, key);
