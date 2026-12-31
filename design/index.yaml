@@ -1023,6 +1023,11 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - apps
+      - team
+      - app
+      - environment
+      - deployments
       - connections
       - connection
       - registry
@@ -1058,6 +1063,7 @@ workflows:
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+      - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
@@ -1082,6 +1088,7 @@ workflows:
       - dashboard-operations-disconnect-railway-studio-pending-5a881a9a
       - dashboard-operations-disconnect-railway-studio-verified-05fbf3ee
       - dashboard-operations-disconnect-studio-oci-studio-verified-3501ca3f
+      - dashboard-teams-product-engineering-apps-510aa6c7
       - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-apps-new-compose-bc64150e
       - dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
@@ -1098,6 +1105,10 @@ workflows:
       - dashboard-teams-product-engineering-apps-new-paid-release-a59e1791
       - dashboard-teams-product-engineering-apps-new-starter-e0391fbd
       - dashboard-teams-product-engineering-apps-new-unsupported-7c8b5058
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f
       - dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a
@@ -2228,6 +2239,7 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - registry
       - team
       - app
       - apps
@@ -2279,6 +2291,8 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-fractalsynapse-connections-cc0fb4c6
+      - dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+      - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-railway-1d4874de
       - dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
@@ -25647,6 +25661,38 @@ screens:
     evidence:
       - "Private connections include the local registry."
     actions:
+      - label: "Apps"
+        destination: dashboard-teams-product-engineering-apps-510aa6c7
+        kind: open
+        control: {role: link, name: "Apps"}
+      - label: "Marketplace"
+        destination: dashboard-teams-product-engineering-marketplace-b75ee433
+        kind: open
+        control: {role: link, name: "Marketplace"}
+      - label: "Product Engineering workspace home"
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+        control: {role: link, name: "Product Engineering workspace home"}
+      - label: "Inspect operation · Railway · Fractal Studio · succeeded"
+        destination: dashboard-operations-disconnect-railway-studio-verified-05fbf3ee
+        kind: open
+        decisionNotice: job-disconnect-railway-studio-verified
+        control: {role: link, name: "Inspect operation · Railway · Fractal Studio · succeeded"}
+      - label: "Inspect plan · Studio OCI · Upstream registry · review"
+        destination: dashboard-changes-disconnect-studio-oci-studio-cf2072fe
+        kind: open
+        decisionNotice: review-disconnect-studio-oci-studio
+        control: {role: link, name: "Inspect plan · Studio OCI · Upstream registry · review"}
+      - label: "Inspect plan · Fractal Studio · Marketplace · review"
+        destination: dashboard-changes-disconnect-marketplace-studio-b8194ccc
+        kind: open
+        decisionNotice: review-disconnect-marketplace-studio
+        control: {role: link, name: "Inspect plan · Fractal Studio · Marketplace · review"}
+      - label: "Inspect plan · GitHub · Studio · review"
+        destination: dashboard-changes-disconnect-github-studio-4c5588f4
+        kind: open
+        decisionNotice: review-disconnect-github-studio
+        control: {role: link, name: "Inspect plan · GitHub · Studio · review"}
       - label: "Inspect operation · Fractal Studio · Email · failed"
         destination: dashboard-operations-verify-installation-relay-failed-4bce6ea0
         kind: open
