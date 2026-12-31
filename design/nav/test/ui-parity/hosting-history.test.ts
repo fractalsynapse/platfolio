@@ -25,3 +25,20 @@ test('Studio Web history preserves the current pin and first readiness requires 
     assert.equal(settingReceipt(w,key),undefined);
   }
 });
+
+test('Studio Web draft evidence requires the matching starter pin and verified repository scope',async()=>{
+  const {startApps}=await import('../../../fixtures/operations/apps.ts');
+  const w=world('app-choose','http://127.0.0.1:4328');
+  startApps(w);
+  assert.ok(observeSetting(w,'hosting-staging'));
+  const receipt=()=>settingReceipt(w,'hosting-staging');
+  assert.match(receipt()!.reference,/^product-engineering-studio-web\/staging · sha256:[0-9a-f]{64}$/);
+  const pin=w.editions.receipts.find(r=>r.id==='starter-010')!.pin;
+  const commit=pin.sourceCommit!;
+  pin.sourceCommit='c'.repeat(40);
+  assert.equal(receipt(),undefined);
+  pin.sourceCommit=commit;
+  assert.ok(receipt());
+  w.access.byTeam.get('product-engineering')!.find(c=>c.id==='github')!.status='expired';
+  assert.equal(receipt(),undefined);
+});

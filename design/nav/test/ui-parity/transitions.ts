@@ -9,6 +9,7 @@ import {providerHistory,dnsStates,dnsMode,secondary} from './dns-choice.ts';
 import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
+import {studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
@@ -4577,6 +4578,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             row.name==='production' && row.state==='unconfigured' && !row.applied))
         throw Error('Missing starter environment creation or exact editor history');
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.settingNotice==='hosting-staging') {
+      if (catalog.screens[source!]?.scenario!=='app-choose' || id!==studioDraftViews[0] ||
+          !isDeepStrictEqual(visited,[source,'decision:hosting-staging']) ||
+          !isDeepStrictEqual(destinationAudit.matches,studioDraftViews) ||
+          !('decision' in left) || !('decision' in right) || !isDeepStrictEqual(left.decision,right.decision) ||
+          left.decision.scope!=='Product Engineering · staging' ||
+          !left.decision.reference.startsWith('product-engineering-studio-web/staging · sha256:'))
+        throw Error('Unproven Studio Web staging definition '+JSON.stringify([visited,destinationAudit.matches,left]));
       left.status=right.status='reached';
       reached=true;
     } else if (action.grantLoss==='github' || action.grantLoss==='build') {

@@ -5,7 +5,12 @@ import {appConfiguration,includeAppliedSecret} from './apps.ts';
 
 const team='product-engineering';
 const base='/dashboard/teams/'+team+'/apps/';
+export const studioDraftViews=[
+  'dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301',
+  'dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1',
+] as const;
 export const settingNotices={
+  'hosting-staging':['Inspect the Studio Web staging definition from Starter Web','studio-web','staging','','app-staging'],
   'hosting-built':['Inspect the retained 88db17a build for Studio Web','studio-web','staging','build-88db17a','source-built'],
   'hosting-running':['Inspect the first healthy Studio Web deployment','studio-web','staging','ee34d84a-5a6e-45aa-bf16-a14e5f587727','source-running'],
   'hosting-inspection':['Inspect the Workbench repository definition','workbench','production','','app-inspect'],
@@ -25,10 +30,10 @@ export type SettingNotice=keyof typeof settingNotices;
 export function settingDetails(key:SettingNotice) {
   const [label,slug,environment,query,scenario]=settingNotices[key];
   const appId=team+'-'+slug;
-  const inspection=key==='hosting-inspection' || key==='hosting-document';
+  const inspection=key==='hosting-staging' || key==='hosting-inspection' || key==='hosting-document';
   const history=key==='hosting-built' || key==='hosting-running';
   return {label,slug,environment,scenario,appId,inspection,history,source:key==='hosting-running'?'source-built':key.startsWith('hosting-')?'app-choose':'app-variables',record:appId+'/'+environment,
-    path:history?base+slug+'/environments/'+environment+'/deployments/'+query:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query};
+    path:history?base+slug+'/environments/'+environment+'/deployments/'+query:inspection?base+'new?draft='+appId:base+slug+'/environments/'+environment+'/configuration'+query} as const;
 }
 
 function observedApp(w:World,key:SettingNotice) {
@@ -48,6 +53,7 @@ export function observeSetting(w:World,key:SettingNotice) {
   if (!item || w.writes.size || w.appRecords.notice) return false;
   const {slug,record,environment}=settingDetails(key);
   const {settings}=w.appRecords;
+  if (settingDetails(key).history && settings.has(record)) return false;
   if (key==='hosting-running') {
     // Only the original pre-deployment timeline can receive the first readiness event.
     const pending=w.deployments.entries.find(d=>d.id==='build-88db17a');
@@ -73,7 +79,9 @@ export function observeSetting(w:World,key:SettingNotice) {
     const mode=key==='hosting-document'?'inspect-file':'inspect';
     const data=appConfiguration(mode,item.app,environment);
     if (data.reference.digest!==data.definition.definitionDigest || data.definition.issues.length) return false;
-    if (key==='hosting-document') {
+    if (key==='hosting-staging') {
+      if (data.definition.sourceKind!=='starter') return false;
+    } else if (key==='hosting-document') {
       w.appRecords.sources.set(item.app.id,{kind:'compose_document',filename:data.reference.filename,text:data.text});
     } else {
       if (!data.reference.repository || !data.reference.tag) return false;
@@ -136,9 +144,17 @@ export function settingReceipt(w:World,key:SettingNotice) {
       data.definition.definitionDigest!==data.hosting.mappings?.definitionDigest) return;
   const session=data.config.secrets.find(s=>s.name==='SESSION_KEY');
   const inspection=settingDetails(key).inspection;
-  if (inspection && (data.definition.sourceKind!==(key==='hosting-document'?'compose_document':'compose') ||
+  if (inspection && (data.definition.sourceKind!==(key==='hosting-staging'?'starter':key==='hosting-document'?'compose_document':'compose') ||
       data.definition.definitionDigest!==data.reference.digest || (key==='hosting-document'?
         !!data.reference.repository || !!data.reference.tag : !data.reference.repository || data.reference.tag!=='v0.1.0'))) return;
+  if (key==='hosting-staging') {
+    const pin=w.editions.receipts.find(r=>r.teamId===team && r.id==='starter-010' && r.platformTitle==='Starter Web')?.pin;
+    if (item.app.environments.length!==1 || environment!=='staging' || data.reference.filename!=='compose.yaml' ||
+        pin?.kind!=='source' || pin.sourceTag!=='v0.1.0' || pin.sourceCommit!==data.reference.commit ||
+        data.reference.repository!=='fractalsynapse/platfolio-starter-web' ||
+        !w.access.byTeam.get(team)?.some(c=>c.id==='github' && c.status==='verified' &&
+          c.allowedResources?.includes('fractalsynapse/platfolio-starter-web'))) return;
+  }
   if (!inspection && slug==='workbench' && session?.status!==(key==='vault-unreachable'?'unverifiable':'missing')) return;
   if (key==='field-applied' && !data.config.secrets.some(s=>s.name==='EXCHANGE_SECRET' && s.status==='missing')) return;
   if (key==='hosting-expired' && !w.access.byTeam.get(team)?.some(a=>a.id==='railway' && a.status==='expired')) return;

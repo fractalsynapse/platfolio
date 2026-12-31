@@ -22258,6 +22258,11 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Inspect the Studio Web staging definition from Starter Web
+        destination: dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301
+        kind: open
+        settingNotice: hosting-staging
+        control: {role: link, name: Inspect the Studio Web staging definition from Starter Web}
       - label: Inspect the retained 88db17a build for Studio Web
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89
         kind: open

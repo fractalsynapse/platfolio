@@ -48,7 +48,7 @@ test('worker diagnostics require the installation owner and retain the session a
     const installed=w.admin.updates.installed;
     assert.equal(observeOwner(other,key),false);
     assert.equal(ownerReceipt(w,key),undefined);
-    const owner=w.teams.find(t=>t.id===(source==='admin-private'?'product-engineering':'fractalsynapse'))!;
+    const owner=w.teams.find(t=>t.id===(source==='admin-hub'?'fractalsynapse':'product-engineering'))!;
     owner.role='member';
     assert.equal(observeOwner(w,key),false);
     owner.role='owner';
@@ -68,7 +68,8 @@ import {observeSetting,settingReceipt,settingNotices,settingDetails} from '../..
 
 test('configuration notifications preserve pins, enforce membership and never replace an existing editor',()=>{
   for (const key of Object.keys(settingNotices) as (keyof typeof settingNotices)[]) {
-    const w=world(key.startsWith('hosting-')?'app-choose':'app-variables',origin);
+    const w=world(settingDetails(key).source,origin);
+    startApps(w);
     const {record,slug,path}=settingDetails(key);
     const workbench=w.apps.find(a=>a.id==='product-engineering-workbench')!;
     const current=appConfiguration('variables',workbench,'staging');
@@ -86,6 +87,13 @@ test('configuration notifications preserve pins, enforce membership and never re
     assert.equal(observeSetting(w,key),true);
     assert.equal(settingReceipt(w,key)?.path,path);
     assert.equal(observeSetting(w,key),false);
+    if (key==='hosting-running') {
+      const id='product-engineering-studio-web';
+      assert.equal(pin.get(id)![0]!.applied,undefined);
+      const ready=world('source-running',origin).deployments.environments.get(id)!;
+      assert.equal(ready[0]!.applied?.sourceCommit,'88db17a');
+      pin.set(id,ready);
+    }
     assert.deepEqual(w.deployments.environments,pin);
     assert.equal(w.appRecords.settings.get(workbench.id+'/staging'),current);
     assert.equal(w.writes.size,0);

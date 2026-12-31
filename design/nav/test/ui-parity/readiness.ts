@@ -1,7 +1,7 @@
 import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
-import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
+import {settingDetails,studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource} from '../../../fixtures/operations/editions.ts';
@@ -916,10 +916,14 @@ export function accepted(edge: Edge) {
         catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
+    const studioDraft=event==='hosting-staging';
+    if (studioDraft && (edge.action.settingNotice!==event || id!==studioDraftViews[0] ||
+        result.web.decision.scope!=='Product Engineering · staging' ||
+        !/^product-engineering-studio-web\/staging · sha256:[a-f0-9]{64}$/.test(result.web.decision.reference))) return false;
     if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
-    } else if (!proof || !isDeepStrictEqual(proof.matches,[id]) ||
+    } else if (!proof || !isDeepStrictEqual(proof.matches,studioDraft?studioDraftViews:[id]) ||
         proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
         proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1]) return false;
     const checks=['images','data','identity','dependencies','health'];
