@@ -1,4 +1,4 @@
-import {expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
@@ -4576,9 +4576,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       visited.push('starter:'+world.scenario,'created:production','editor:staging');
       left.status=right.status='reached';
       reached=true;
-    } else if (action.grantLoss==='github') {
-      if (source!=='dashboard-teams-product-engineering-connections-bd106fe5' || id!==expiredGithubViews[0] ||
-          !isDeepStrictEqual(visited,[source,'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
+    } else if (action.grantLoss==='github' || action.grantLoss==='build') {
+      const build=action.grantLoss==='build';
+      if (source!==(build?blockedBuild:'dashboard-teams-product-engineering-connections-bd106fe5') ||
+          id!==expiredGithubViews[build?1:0] ||
+          !isDeepStrictEqual(visited,[source,build?'example-build:0.4.0:failed:0.3.9':'github:expired']) || !isDeepStrictEqual(destinationAudit.matches,expiredGithubViews))
         throw Error('Unverified GitHub expiry '+JSON.stringify(visited));
       left.status=right.status='reached';
       reached=true;

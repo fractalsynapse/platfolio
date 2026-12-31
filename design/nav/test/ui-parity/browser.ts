@@ -1266,7 +1266,7 @@ async function runCase(
       if (action.grantLoss) {
         const response=await fetch(design+prefix+'/events/grant-loss',{method:'POST',headers:{origin:design},body:action.grantLoss});
         if (response.status!==204 || !loseGrant(run.state,action.grantLoss)) throw Error('Missing provider grant '+response.status);
-        anonymousChecks.push(id,action.grantLoss==='github'?'github:expired':'marketplace:revoked');
+        anonymousChecks.push(id,action.grantLoss==='build'?'example-build:0.4.0:failed:0.3.9':action.grantLoss==='github'?'github:expired':'marketplace:revoked');
       }
       if (action.importExpired) {
         const response=await fetch(design+prefix+'/events/github-expired',{method:'POST',headers:{origin:design}});

@@ -19,3 +19,17 @@ test('a provider loss preserves the original Workbench scope and cannot replay o
     assert.ok(!loseGrant(other,event));
   }
 });
+
+test('the build blocker requires the failed 0.4.0 attempt and retained 0.3.9 deployment',()=>{
+  const origin='http://127.0.0.1:4328';
+  const w=world('spoke',origin);
+  const build=w.deployments.entries.find(d=>d.id==='example-build')!;
+  const deployment=structuredClone(build);
+  assert.ok(loseGrant(w,'build'));
+  assert.deepEqual(build,deployment);
+  for (const field of ['applied','desired'] as const) {
+    const other=world('spoke',origin);
+    other.deployments.entries.find(d=>d.id==='example-build')![field]!.releaseId='0.3.0';
+    assert.ok(!loseGrant(other,'build'));
+  }
+});

@@ -1,4 +1,4 @@
-import {expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
+import {blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {publisherPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
 import {settingDetails} from '../../../fixtures/operations/configuration-notice.ts';
@@ -525,14 +525,21 @@ export function accepted(edge: Edge) {
     if (!hashes || hashes.length!==2 || !hashes[0] || hashes[0]!==hashes[1]) return false;
     if (!result?.destinationAudit || !edge.contracts || result.destinationAudit.beforeHashes?.length!==2 ||
         result.destinationAudit.beforeHashes[0]!==result.destinationAudit.beforeHashes[1] ||
-        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='github'?expiredGithubViews:[edge.action.destination])) return false;
+        !isDeepStrictEqual(result.destinationAudit.matches,edge.action.grantLoss==='build' || edge.action.grantLoss==='github'?expiredGithubViews:[edge.action.destination])) return false;
     for(const lane of ['web','design'] as const) {
       const side=result[lane];
       if (edge.action.grantLoss) {
-        const github=edge.action.grantLoss==='github';
-        if (!('visited' in result) || catalog.screens[edge.action.destination]?.scenario!=='access-'+edge.action.grantLoss ||
-            !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-connections-bd106fe5',github?'github:expired':'marketplace:revoked']) ||
-            !edge.contracts[lane].includes('GET getConnection 200  ')) return false;
+        if (edge.action.grantLoss==='build') {
+          if (edge.action.destination!==expiredGithubViews[1] || !('visited' in result) ||
+              !isDeepStrictEqual(result.visited,[blockedBuild,'example-build:0.4.0:failed:0.3.9']) ||
+              !isDeepStrictEqual(edge.contracts[lane].filter(op=>/^GET (getConnection|getDeployment) /.test(op)),
+                ['GET getDeployment 200  ','GET getConnection 200  '])) return false;
+        } else {
+          const github=edge.action.grantLoss==='github';
+          if (!('visited' in result) || catalog.screens[edge.action.destination]?.scenario!=='access-'+edge.action.grantLoss ||
+              !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-connections-bd106fe5',github?'github:expired':'marketplace:revoked']) ||
+              !edge.contracts[lane].includes('GET getConnection 200  ')) return false;
+        }
       }
       if (edge.action.importExpired && (!('visited' in result) ||
           !isDeepStrictEqual(result.visited,['dashboard-teams-product-engineering-apps-new-d5ae839b','github:expired']) ||

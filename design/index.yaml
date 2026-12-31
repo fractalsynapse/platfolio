@@ -786,6 +786,11 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - team
+      - app
+      - environment
+      - deployments
+      - deployment
       - home
       - apps
       - integrations
@@ -816,6 +821,12 @@ workflows:
       - dashboard-teams-fractalsynapse-connections-railway-wrong-scope-c2656575
       - dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
+      - dashboard-teams-product-engineering-marketplace-b75ee433
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-workbench-9c521e1f
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-teams-product-engineering-connections-railway-038843e5
       - dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
@@ -1328,6 +1339,7 @@ workflows:
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-github-expired-ef34c392
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-changes-prepare-studio-web-3a7d9c2c
       - dashboard-changes-prepare-studio-web-review-ci-770631ea
@@ -1381,6 +1393,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - deployments
       - apps
       - app-new
       - connections
@@ -1416,6 +1429,8 @@ workflows:
       - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-fractalsynapse-connections-github-expired-ef34c392
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
       - config-identity
@@ -2073,6 +2088,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - connections
       - configuration
       - team-deployments
       - deployments
@@ -2109,6 +2125,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-from-team-deployments-46d9fb01
       - dashboard-teams-fractalsynapse-connections-github-expired-ef34c392
+      - dashboard-teams-product-engineering-connections-bd106fe5
       - dashboard-teams-product-engineering-connections-github-3cbcdd69
       - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
       - dashboard-changes-deploy-studio-web-retried-42bbecb7
@@ -24392,6 +24409,11 @@ screens:
     evidence:
       - "The first blocked step identifies expired access and the release still serving traffic."
     actions:
+      - label: Inspect the failed Workbench build grant
+        destination: dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
+        kind: open
+        grantLoss: build
+        control: {role: link, name: Review GitHub connection, region: content}
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
         kind: open

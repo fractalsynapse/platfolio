@@ -202,10 +202,22 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
 // Preserve resource scope and consumers. Only the observed grant changes.
 export function loseGrant(w:World,event:string) {
   const team='product-engineering';
-  const github=event==='github';
+  const build=event==='build';
+  const github=event==='github' || build;
+  if (build) {
+    const deployment=w.deployments.entries.find(d=>d.id==='example-build');
+    const env=w.deployments.environments.get(team+'-workbench')?.find(e=>e.name==='staging');
+    if (deployment?.scope.appId!==team+'-workbench' || deployment.scope.environment!=='staging' ||
+        deployment.scope.teamId!==team || deployment.scope.installationId!=='studio' ||
+        deployment.state!=='failed' || deployment.summary?.change!=='build_source' ||
+        deployment.summary.blocker!=='GitHub access expired. Applied 0.3.9 remains active.' ||
+        deployment.applied?.releaseId!=='0.3.9' || deployment.desired?.releaseId!=='0.4.0' ||
+        deployment.applied.digest!==env?.applied?.digest ||
+        !deployment.evidence.some(e=>e.source==='ci' && e.result==='failed')) return false;
+  }
   const provider=github?'github':'marketplace';
   const row=w.access.byTeam.get(team)?.find(c=>c.id===provider);
-  if ((!github && event!=='offline') || w.scenario!=='access-spoke' || w.writes.size ||
+  if ((!github && event!=='offline') || w.scenario!==(build?'spoke':'access-spoke') || w.writes.size ||
       w.installation.role!=='spoke' || w.installation.id!=='studio' || w.session.installationId!=='studio' ||
       w.session.subjectId!=='adrian' || !w.teams.some(t=>t.id===team && t.role==='owner') ||
       row?.teamId!==team || row.integrationId!==provider || row.status!=='verified' ||
