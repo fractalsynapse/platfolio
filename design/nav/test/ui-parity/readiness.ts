@@ -351,6 +351,33 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.settingReview) {
+    const label=edge.action.settingReview==='label';
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const config='GET getConfiguration 200  ';
+      const access='GET getAppAccess 200  ';
+      const plan='GET getPlan 200  ';
+      const trace=edge.contracts[lane].filter(x=>!x.startsWith('GET ') ||
+        /^GET (getPlan|getOperation|getAppAccess|getConfiguration) /.test(x));
+      const expected=label
+        ? [config,config,'PUT setConfiguration 200 nonsecretValues ',
+           'POST planEnvironmentChange 201 action,configurationName,expectedAppliedDigest,previousDeploymentId,service ',
+           plan,...(lane==='design'?[plan]:[]),config,config]
+        : [config,access,config,access,'POST planAppAccessChange 201 action,defaultRole,mode ',plan,'GET getOperation 404  ',plan,
+           'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ','GET getOperation 202  ',plan,config,access];
+      if (!('review' in side) || side.review!==(label?'app-2-apply_configuration':'app-1-change_enrollment') ||
+          !('methods' in side) || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.methods,label?['POST','GET','GET','GET']:['POST','GET','POST','GET','GET']) ||
+          !isDeepStrictEqual(side.requests,label?[303,200,200,200]:[303,200,303,200,200]) ||
+          !isDeepStrictEqual(trace,expected)) return false;
+    }
+  }
   if (edge.action.settingStep) {
     const step=edge.action.settingStep;
     const edit=step==='header'||step.endsWith('-editor');
@@ -1778,7 +1805,7 @@ export function diagnosis(e: Edge) {
           : web.status === 'missing control' && options.length
             ? 'missing name, matching address on both sides'
             : web.status === 'reached'
-              ? 'different rendered results'
+              ? e.result?.differences===0 ? 'invalid action evidence' : 'different rendered results'
               : web.status;
 }
 

@@ -248,6 +248,10 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
     (action==='recover_app_account' || action==='revoke_app_grant')
       ? action==='recover_app_account'?'managed-recover':'managed-remove' : maintenanceReview;
+  const enrollment=w.scenario==='app-access' && app.id===teamId+'-workbench' && name==='staging' &&
+    op==='planAppAccessChange' && action==='change_enrollment' && body.mode==='public';
+  if (enrollment && (access.mode!=='invite_only' || access.enrollment!=='verified' ||
+      !body.defaultRole || !access.roles.includes(body.defaultRole) || w.change)) return denied;
   const id=provider?treeDxDeployment.id:install ? researchDeployment.id : firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
     record:provider?{target:'TreeDX · Production',submit:treeDxDeployment.change,
@@ -271,6 +275,11 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
         if (action==='redeploy') for (const secret of config.secrets) secret.restartRequired=false;
       }
     }});
+  if (enrollment) {
+    const changes=[access.mode,'public',body.defaultRole!,'workbench-staging'];
+    change.plan.changes=changes;
+    change.plan.digest=digest(JSON.stringify([id,scope,action,changes]));
+  }
   if (environment) change.environment=environment;
   if (action==='redeploy' && body.service && body.memoryMiB) {
     const memoryMiB = Number(body.memoryMiB);

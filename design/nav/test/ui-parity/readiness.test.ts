@@ -554,3 +554,19 @@ test('exact links require a single read-only arrival at the indexed state on bot
   for (const change of [{matches:[action.destination,'other']},{beforeHashes:['a','c']},{hashes:['b','c']}])
     assert.ok(!accepted({...edge,result:{...result,destinationAudit:{...destinationAudit,...change}}}));
 });
+
+test('app-only registration requires a member role review, approval, application and final policy read in each lane',()=>{
+  const action=catalog.screens['dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-access-acd48ad1']!
+    .actions!.find(a=>a.settingReview==='registration')!;
+  const path=catalog.screens[action.destination]!.url!;
+  const side={status:'reached',path,review:'app-1-change_enrollment',requests:[303,200,303,200,200],methods:['POST','GET','POST','GET','GET']};
+  const destinationAudit={matches:[action.destination],beforeHashes:['a','a'],hashes:['b','b'],width:[1440,1440],theme:['light dark','light dark']};
+  const config='GET getConfiguration 200  ',access='GET getAppAccess 200  ',plan='GET getPlan 200  ';
+  const trace=[config,access,config,access,'POST planAppAccessChange 201 action,defaultRole,mode ',plan,'GET getOperation 404  ',plan,
+    'POST approvePlan 200 digest ','POST applyPlan 202 approvalId,digest ','GET getOperation 202  ',plan,config,access];
+  const result={web:side,design:side,destinationAudit,passed:true,differences:0};
+  const edge={action,result,contracts:{web:trace,design:trace},errors:[]};
+  assert.ok(accepted(edge));
+  for (const lane of ['web','design']) for (const index of trace.keys())
+    assert.ok(!accepted({...edge,contracts:{...edge.contracts,[lane]:trace.toSpliced(index,1)}}));
+});

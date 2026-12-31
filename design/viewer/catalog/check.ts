@@ -1600,6 +1600,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
     }
+    if (action.settingReview!==undefined) {
+      const label=action.settingReview==='label';
+      assert.ok(label || action.settingReview==='registration');
+      assert.equal(s.scenario,label?'app-edit-label':'app-access');
+      assert.equal(screens[action.destination]?.scenario,label?'app-changed':'app-public');
+      assert.equal(action.kind,'submit');
+      assert.deepEqual(action.control,{role:'button',name:label?'Review change':'Review public registration'});
+    }
     if (action.settingStep!==undefined) {
       const [query,target,name]={
         header:['?view=app-settings','?view=app-settings&edit=display','Edit header label'],

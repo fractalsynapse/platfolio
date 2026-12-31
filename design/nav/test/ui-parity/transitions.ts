@@ -1286,6 +1286,43 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.settingReview) {
+    const label=action.settingReview==='label';
+    const path=catalog.screens[action.destination]!.url!;
+    const base=before.origin+prefix;
+    const form=control.locator('xpath=ancestor::form');
+    if (label) {
+      const field=form.locator('input[name=variableValue]');
+      if (await field.inputValue()!=='Studio Field Log' || !await form.locator('[name=configurationRevision]').inputValue())
+        throw Error('Missing versioned Studio Web draft');
+    } else {
+      const role=form.locator('select[name=role][required]');
+      if (await role.count()!==1 || !await role.isVisible()) throw Error('Missing public role selector '+await form.innerText());
+      if (await role.inputValue()!=='' || await control.getAttribute('value')!=='public') throw Error('Wrong enrollment form');
+      await role.selectOption('member');
+    }
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
+    const review=page.url().slice((base+'/dashboard/changes/').length);
+    if (page.url()!==base+'/dashboard/changes/'+review || !new RegExp('^app-[0-9]+-'+(label?'apply_configuration':'change_enrollment')+'$').test(review) ||
+        methods.join()!=='POST,GET' || requests.join()!=='303,200') throw Error('Unexpected plan '+page.url()+' '+requests);
+    if (label) {
+      if (!(await page.locator('main').innerText()).includes('Studio Field Log')) throw Error('Incorrect label review');
+      await page.goBack({waitUntil:'load',timeout:5000});
+      if (page.url()!==before.href) throw Error('Wrong editor history');
+    } else {
+      if (!await page.getByRole('heading',{name:'Review public app registration',exact:true}).isVisible() ||
+          !await page.getByText('member',{exact:true}).isVisible()) throw Error('Incorrect role review '+JSON.stringify(await page.getByRole('heading').allTextContents()).slice(0,175));
+      await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+        page.getByRole('button',{name:'Enable public registration',exact:true}).click({timeout:3000})]);
+      if (page.url()!==base+'/dashboard/operations/'+review ||
+          !await page.getByRole('heading',{name:'Public registration verified',exact:true}).isVisible())
+        throw Error('Unverified registration '+page.url());
+    }
+    const link=page.getByRole('link',{name:label?'App settings':'Back to app access',exact:true}).filter({visible:true});
+    await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),link.click({timeout:3000})]);
+    if (page.url()!==base+path) throw Error('Wrong setting return '+page.url());
+    return {status:'ambiguous destination',methods,requests,path,review};
+  }
   if (action.settingStep) {
     const step=action.settingStep;
     if (step==='header') {
@@ -3682,7 +3719,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingStep || action.exactLink || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingReview || action.settingStep || action.exactLink || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation) {
@@ -4226,7 +4263,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,

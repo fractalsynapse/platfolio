@@ -22530,6 +22530,16 @@ screens:
     evidence:
       - "View the app’s public header label. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Inspect operation · Studio Web · Staging · succeeded"
+        destination: dashboard-operations-apply-studio-web-header-label-verified-0b657ce5
+        kind: open
+        decisionNotice: job-apply-studio-web-header-label-verified
+        control: {role: link, name: "Inspect operation · Studio Web · Staging · succeeded"}
+      - label: "Inspect operation · Studio Web · Staging · failed"
+        destination: dashboard-operations-apply-studio-web-header-label-label-not-observed-c3ad26ae
+        kind: open
+        decisionNotice: job-apply-studio-web-header-label-label-not-observed
+        control: {role: link, name: "Inspect operation · Studio Web · Staging · failed"}
       - label: Edit header label
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-edit-label-4645460e
         kind: open
@@ -22558,6 +22568,11 @@ screens:
     evidence:
       - "Edit the label and preview it in staging. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Save the label and leave deployment unapproved"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7
+        kind: submit
+        settingReview: label
+        control: {role: button, name: "Review change"}
       - label: "App settings"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
         kind: open
@@ -22578,6 +22593,11 @@ screens:
     evidence:
       - "App settings after verified change. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Staging"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86
+        kind: open
+        exactLink: true
+        control: {role: link, name: "Staging"}
       - label: "App settings"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-label-verified-34d286f7
         previousDestination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
@@ -23431,6 +23451,11 @@ screens:
     evidence:
       - "App access policy and verified identity binding. Confirm the application, deployment source and target environment."
     actions:
+      - label: "Approve member registration for Workbench staging"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-public-registration-30e0ad0b
+        kind: submit
+        settingReview: registration
+        control: {role: button, name: "Review public registration"}
       - label: "Invite a user"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-invite-app-user-dc775662
         kind: open
