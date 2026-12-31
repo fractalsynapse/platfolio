@@ -7492,6 +7492,26 @@ screens:
     evidence:
       - "Private workspace administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Inspect the failed hub registration
+        destination: dashboard-administration-identity-failed-95bf7786
+        kind: open
+        ownerObservation: federation-failed
+        control: {role: link, name: "Inspect the failed hub registration"}
+      - label: Inspect the failed Studio mail probe
+        destination: dashboard-administration-mail-unavailable-24f47b39
+        kind: open
+        ownerObservation: relay-down
+        control: {role: link, name: "Inspect the failed Studio mail probe"}
+      - label: Prepare a replacement relay host
+        destination: dashboard-administration-mail-edit-480634fd
+        kind: open
+        ownerObservation: relay
+        control: {role: link, name: "Prepare a replacement relay host"}
+      - label: Review the Studio mail health report
+        destination: dashboard-administration-mail-bd5eac5d
+        kind: open
+        ownerObservation: relay-status
+        control: {role: link, name: "Review the Studio mail health report"}
       - label: Investigate unverified deployment control
         destination: dashboard-administration-workspace-updates-unverified-2ba15c59
         kind: open
@@ -7592,6 +7612,11 @@ screens:
     evidence:
       - "Hub administration. Check the installation and the permission required for the next step."
     actions:
+      - label: Review the hub mail health report
+        destination: dashboard-administration-hub-mail-ec6aeac2
+        kind: open
+        ownerObservation: hub-mail
+        control: {role: link, name: "Review the hub mail health report"}
       - label: Inspect hub GitHub setup requirements
         destination: dashboard-administration-integrations-github-sign-in-setup-18c9a680
         kind: open

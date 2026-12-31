@@ -725,7 +725,7 @@ export function accepted(edge: Edge) {
         catalog.screens[id]?.scenario!==(observation?.scenario??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
-    if (observation?.update) {
+    if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
     } else if (!proof || !isDeepStrictEqual(proof.matches,[id]) ||
@@ -739,10 +739,10 @@ export function accepted(edge: Edge) {
     for (const lane of ['web','design'] as const) {
       const side=result[lane];
       const trace=edge.contracts[lane];
-      const operation=observation?(observation.update?'GET getWorkspaceUpdates 200  ':'GET getSetup 200  '):
+      const operation=observation?(observation.update?'GET getWorkspaceUpdates 200  ':observation.identity?'GET getFederation 200  ':observation.mail?'GET getMail 200  ':'GET getSetup 200  '):
         event.startsWith('job-')?'GET getOperation 202  ':'GET getPlan 200  ';
       if (observation) {
-        const expected=observation.source==='admin-hub'?1:observation.update?2:3;
+        const expected=observation.mail || observation.identity ? 4 : observation.source==='admin-hub'?1:observation.update?2:3;
         if (trace.filter(line=>line===operation).length!==expected) return false;
       }
       if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET','GET']) ||
@@ -1737,7 +1737,7 @@ export function accepted(edge: Edge) {
     if (!isDeepStrictEqual(edge.contracts.web,['GET getSession 200  ',...setupReads]) ||
         !isDeepStrictEqual(edge.contracts.design,setupReads)) return false;
   }
-  if (edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).update) {
+  if (edge.action.ownerEntry || edge.action.inspectRelay || edge.action.ownerObservation && observationDetails(edge.action.ownerObservation).protectedRelay) {
     const proof=edge.result && 'relayEvidence' in edge.result && edge.result.relayEvidence;
     if (edge.action.localJourney==='administration') {
       const pin=mailReturns[edge.action.destination];

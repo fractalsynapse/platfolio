@@ -6,6 +6,11 @@ import {administration} from './administration.ts';
 // Each observation comes from an independent monitoring interval. No
 // notification can approve an update, unlock a vault or change a credential.
 export const observations={
+  'hub-mail':'Review the hub mail health report',
+  'relay-status':'Review the Studio mail health report',
+  relay:'Prepare a replacement relay host',
+  'relay-down':'Inspect the failed Studio mail probe',
+  'federation-failed':'Inspect the failed hub registration',
   binding:'Inspect the required Workbench identity binding',
   remove:'Review independent services before removal',
   sealed:'Inspect the sealed worker vault',
@@ -31,13 +36,16 @@ const statuses={
 
 export function observationDetails(key:Observation) {
   const update=Object.hasOwn(statuses,key);
-  return {label:observations[key],source:key==='github-hub'?'admin-hub':'admin-private',
-    path:'/dashboard/administration'+(update?'':'?inspect='+key),
+  const mail=['hub-mail','relay-status','relay','relay-down'].includes(key);
+  const identity=key==='federation-failed';
+  return {label:observations[key],source:key==='github-hub'||key==='hub-mail'?'admin-hub':'admin-private',
+    path:'/dashboard/administration'+(update?'':mail?'?view=mail':identity?'?view=sign-in':'?inspect='+key),
+    mail,identity,protectedRelay:update||mail,
     scenario:'admin-'+key,update} as const;
 }
 
 function owner(w:World,key:Observation) {
-  const hub=key==='github-hub';
+  const hub=key==='github-hub'||key==='hub-mail';
   return Object.hasOwn(observations,key) && w.scenario===observationDetails(key).source &&
     w.session.installationId===w.installation.id && w.installation.id===(hub?'hub':'studio') &&
     w.installation.role===(hub?'hub':'spoke') && w.session.subjectId==='adrian' &&
@@ -46,8 +54,14 @@ function owner(w:World,key:Observation) {
 }
 export function observeOwner(w:World,key:Observation) {
   if (!owner(w,key) || w.admin.observation || w.writes.size || w.admin.updates.status!=='up_to_date') return false;
-  const {scenario,update}=observationDetails(key);
-  if (update) {
+  const {scenario,update,mail,identity}=observationDetails(key);
+  if (mail) {
+    if (w.owner!.relay.host!=='smtp.studio.example' || w.owner!.relay.state!=='ready') return false;
+    if (key==='relay-down') w.owner!.relay.state='failed';
+  } else if (identity) {
+    if (w.account.federation.status!=='ready' || !w.account.federation.enabled || w.account.federation.hubAccountLinked) return false;
+    w.account.federation={enabled:true,status:'failed'};
+  } else if (update) {
     const next=administration(scenario,w.installation.origin).updates;
     if (next.status!==statuses[key as keyof typeof statuses] ||
         next.installed && next.installed.packageDigest!==w.admin.updates.installed?.packageDigest) return false;
@@ -63,12 +77,23 @@ export function observeOwner(w:World,key:Observation) {
 
 export function ownerReceipt(w:World,key:Observation) {
   if (!owner(w,key) || w.admin.observation!==key) return;
-  const {path,label,update}=observationDetails(key);
+  const {path,label,update,mail,identity}=observationDetails(key);
+  const scope=w.installation.name;
+  if (mail || identity) {
+    const relay=w.owner!.relay;
+    const federation=w.account.federation;
+    if (mail ? relay.host!=='smtp.studio.example' || relay.state!==(key==='relay-down'?'failed':'ready')
+        : !federation.enabled || federation.status!=='failed') return;
+    const subject=mail?'Mail delivery':'Hub registration';
+    const reference=mail?relay.host+' · '+relay.state:'Registration failed';
+    const summary=mail?'SMTP · '+relay.transport+' · '+relay.port:'Local sign-in remains available.';
+    const digest=createHash('sha256').update(JSON.stringify([scope,key,reference,summary])).digest('hex');
+    return {path,label,subject,scope,reference,summary,digest};
+  }
   const check=installationCheck(w,key);
   const updates=w.admin.updates;
   if (update ? updates.status!==statuses[key as keyof typeof statuses] : !check) return;
   const subject=check?.title??'Workspace updates';
-  const scope=w.installation.name;
   const reference=key+' · '+(check?.status??updates.status);
   const summary=check?.detail??updates.releases?.[0]?.summary??updates.deploymentControl;
   const digest=createHash('sha256').update(JSON.stringify([scope,key,check,updates,w.owner!.setup])).digest('hex');

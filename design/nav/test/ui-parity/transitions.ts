@@ -4073,7 +4073,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       }),
     );
   const monitor=action.ownerObservation && observationDetails(action.ownerObservation);
-  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.update) {
+  if (action.ownerEntry || action.inspectRelay || action.adminMenu==='return' || monitor?.protectedRelay) {
     if (action.adminMenu && (![left,right].every(result=>'methods' in result && result.methods?.join()==='GET') ||
         await web.locator('details.account-menu[open]').count() || await nav.locator('details.account-menu[open]').count()))
       throw Error('Administration did not close menu '+JSON.stringify([left,right,await web.locator('details.account-menu[open]').count(),await nav.locator('details.account-menu[open]').count()]));
@@ -4081,7 +4081,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const target=catalog.screens[id]!;
     const hub=world?.installation.role==='hub';
     if (!world || target.parity?.exception!=='synthetic-password' || target.parity.journey!=='mail' ||
-        (monitor?.update ? hub || target.scenario!==monitor.scenario || target.url!==monitor.path ||
+        (monitor?.protectedRelay ? hub!==(monitor.source==='admin-hub') || target.scenario!==monitor.scenario || target.url!==monitor.path ||
           ![left,right].every(r=>r.status==='ambiguous destination' && r.path===monitor.path && r.requests?.join()==='200,200') :
         action.ownerEntry ? hub || world.owner?.setup.currentStep!=='verify_mail' ||
           target.scenario!=='setup-mail' || target.url!=='/dashboard/setup' ||
@@ -4095,6 +4095,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected Administration destination or installation');
     // Retain the untouched observation. Exercise the same protected-password
     // policy as the direct capture, with an exact approved destination tree.
+    const draft=action.ownerObservation==='relay';
+    const scrollMail=draft || action.ownerObservation==='hub-mail' || action.ownerObservation==='relay-status';
+    if (scrollMail) for (const page of [web,nav]) {
+      await page.locator('#mail').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+      const host=page.locator('#mail input[name=host]');
+      if (await host.inputValue()!=='smtp.studio.example') throw Error('Wrong saved relay');
+      if (draft) await host.fill('mail.studio.example');
+    }
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const raw=compare(...initial);
     const controlPath=action.ownerEntry?'@content/div:1/div:1/div:1/div:1/form:1/label:3/input:1':
@@ -4125,7 +4133,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const matches=siblings.filter(key=>returns[key+'/1440/light']?.semantics===hash);
     await field(web).fill('example-only');
     await field(web).blur();
-    await web.locator('main').evaluate(main=>{
+    if (draft) await web.locator('#mail input[name=host]').focus();
+    if (scrollMail) await web.locator('#mail').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+    else await web.locator('main').evaluate(main=>{
       for(let parent=main.parentElement;parent;parent=parent.parentElement) parent.scrollTo({top:0,behavior:'instant'});
     });
     const typed=compare(await inspect(web,''),protectedTree);
@@ -4137,7 +4147,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (proven && !isolated.length) left.status=right.status='reached';
     return {web:left,design:right,differences:isolated.length,passed:proven && !isolated.length,
       ...(action.localJourney==='administration'?{visited}:{}),
-      ...(monitor?.update?{visited,beforeHashes}:{}),
+      ...(monitor?.protectedRelay?{visited,beforeHashes}:{}),
       destinationAudit:undefined, examples:(!proven && adminEntry ? compare(adminEntry,protectedTree) : isolated).slice(0,6), relayEvidence:{raw,typed,hash,matches,isolated,delta}};
   }
   const trees = reached || ambiguous ? await Promise.all([inspect(web, ''), inspect(nav, prefix)]) : null;
