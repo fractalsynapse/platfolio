@@ -1,5 +1,6 @@
 import {packageNotice} from '../../fixtures/runtime/integration-mail.ts';
 import {ballotMail,ballotMessage} from '../../fixtures/runtime/ballot-mail.ts';
+import {startLaunch} from '../../fixtures/operations/launch.ts';
 import {studioMail,studioMessage} from '../../fixtures/runtime/studio-mail.ts';
 import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
 import {loseGrant} from '../../fixtures/operations/connections.ts';
@@ -267,6 +268,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const kind=screen.actions?.find(a=>a.studioMail && path==='/fixtures/studio-mail/'+a.studioMail)?.studioMail;
     if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
     const site=world(studioMail[kind].scenario,origin);
+    if (kind==='launch-connect') startLaunch(site);
     if (packageNotice(kind)) startStoreReview(site);
     const mail=studioMessage(run.state,site,kind,base);
     if (mail.ok) run.destination=site;

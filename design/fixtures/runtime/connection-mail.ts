@@ -1,8 +1,14 @@
+import {launchAuthorization} from '../operations/connections.ts';
 import type {World} from '../entities/world.ts';
 
 export const connectionSource='dashboard-teams-fractalsynapse-connections-cc0fb4c6';
 export const overviewViews=['dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef','dashboard-teams-product-engineering-connections-bd106fe5'];
+export const expiredLaunchViews=['dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959','dashboard-teams-fractalsynapse-spokes-new-integration-railway-needed-da080924'];
 export const connectionMail={
+  'launch-connect':{
+    scenario:'launch-connect',destination:expiredLaunchViews[0]!,
+    path:'/dashboard/teams/fractalsynapse/spokes/new',label:'Inspect the expired Railway authorization before launching Studio Sandbox',
+  },
   'access-token':{
     scenario:'access-token',destination:'dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74',
     path:'/dashboard/teams/product-engineering/connections/railway',label:'Prepare the first Studio Railway workspace token',
@@ -53,9 +59,9 @@ export function connectionNotice(kind:string):kind is Event {
   return Object.hasOwn(connectionMail,kind);
 }
 export function connectionScope(event:Event) {
-  const hub=['access-enable','access-new','access-wrong','access-consent'].includes(event);
+  const hub=['launch-connect','access-enable','access-new','access-wrong','access-consent'].includes(event);
   return {hub,heading:hub?'Fractal Synapse · Railway access':'Product Engineering · Studio connections',
-    status:event==='access-retire'?'Replacement verified':event==='access-import'?'Offline import':
+    status:event==='launch-connect'?'Authorization expired':event==='access-retire'?'Replacement verified':event==='access-import'?'Offline import':
       event==='access-placement'?'Credential required':event==='access-mismatch'?'Replacement pending':event==='access-overview'?'Verified':event==='access-wrong'?'Unavailable':'Pending',
     team:hub?'fractalsynapse':'product-engineering'};
 }
@@ -74,7 +80,12 @@ export function connectionMessage(source:World,target:World,event:Event,origin:s
         !w.teams.some(t=>t.id===id && t.role==='owner')) return reject();
     const railway=w.access.byTeam.get(id)?.find(c=>c.id==='railway');
     const grant=w.access.byTeam.get(id)?.find(c=>c.id==='marketplace');
-    if (w===source || hub) {
+    if (w===target && event==='launch-connect') {
+      const grant=launchAuthorization(w);
+      if (!grant || grant.pending() || w.change || railway?.railwayAccess?.method!=='oauth' ||
+          railway.evidence?.source!=='provider' || railway.evidence.result!=='verified' ||
+          railway.evidence.reference!=='Studio') return reject();
+    } else if (w===source || hub) {
       const expected=w===source?'verified':event==='access-wrong'?'failed':'pending';
       if (railway?.status!==expected || railway.teamId!==id || railway.railwayAccess?.method!=='oauth' ||
           railway.evidence?.result!==expected || !railway.usedBy?.some(r=>r.installationId==='hub' &&

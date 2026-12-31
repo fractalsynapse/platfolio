@@ -1,6 +1,6 @@
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice,reviewerMail} from '../../../fixtures/runtime/reviewer-mail.ts';
-import {connectionNotice,connectionScope,connectionSource,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
+import {connectionNotice,connectionScope,connectionSource,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
@@ -1279,7 +1279,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       }
     } else if (connectionNotice(kind)) {
       const {hub}=connectionScope(kind);
-      if (kind==='access-enable' || kind==='access-overview') {
+      if (kind==='launch-connect') {
+        const grant=(await import('../../../fixtures/operations/connections.ts')).launchAuthorization(world);
+        const connect=page.getByRole('button',{name:'Connect Railway',exact:true});
+        if (!grant || grant.pending() || !await connect.isVisible() || !await connect.isEnabled() ||
+            await page.locator('select[name=connection]').count() || world.change)
+          throw Error('Missing launch authorization boundary');
+      } else if (kind==='access-enable' || kind==='access-overview') {
         const issue=await connections(page,world,path,hub?'hub':'spoke');
         if (issue) throw Error('Wrong connection inventory '+issue);
       } else if (kind==='access-import' || kind==='access-retire' || kind==='access-placement') {
@@ -5274,6 +5280,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !isDeepStrictEqual(visited,['web:studio:'+event,'design:studio:'+event]) ||
           !isDeepStrictEqual(destinationAudit.matches,dnsStates(mode)) || !destinationAudit.matches.includes(id))
         throw Error('Unproven existing DNS provider history');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail==='launch-connect') {
+      if (source!==connectionSource || world?.scenario!=='launch-connect' || id!==expiredLaunchViews[0] ||
+          !isDeepStrictEqual(visited,['web:studio:launch-connect','design:studio:launch-connect']) ||
+          !isDeepStrictEqual(destinationAudit.matches,expiredLaunchViews))
+        throw Error('Unexpected pre-launch Railway history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='access-overview') {

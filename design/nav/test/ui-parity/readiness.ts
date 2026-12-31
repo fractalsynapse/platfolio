@@ -1,6 +1,6 @@
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
 import {reviewerNotice} from '../../../fixtures/runtime/reviewer-mail.ts';
-import {connectionNotice,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
+import {connectionNotice,expiredLaunchViews,overviewViews} from '../../../fixtures/runtime/connection-mail.ts';
 import {packageNotice,packageContext} from '../../../fixtures/runtime/integration-mail.ts';
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
@@ -1299,7 +1299,7 @@ export function accepted(edge: Edge) {
     const {destination,path}=studioMail[kind];
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
-        !isDeepStrictEqual(evidence.matches,kind==='access-overview'?overviewViews:
+        !isDeepStrictEqual(evidence.matches,kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1329,6 +1329,13 @@ export function accepted(edge: Edge) {
       }
       if (connectionNotice(kind)) {
         const overview=['GET listConnections 200  limit','GET listServerFabrics 200  limit'];
+        if (kind==='launch-connect') {
+          if (destination!==expiredLaunchViews[0] || !('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) ||
+              !isDeepStrictEqual(side.requests,[200]) || side.path!==path || trace.some(op=>!op.startsWith('GET ')) ||
+              !isDeepStrictEqual(trace.filter(op=>/^GET (listConnections|listServerFabrics|listSpokePackages) /.test(op)),
+                [...overview,'GET listSpokePackages 200  limit,teamId','GET listConnections 200  integrationId,limit'])) return false;
+          continue;
+        }
         const credential=kind==='access-mismatch' || kind==='access-token';
         const mismatch=kind==='access-mismatch';
         if (credential && (!('steps' in side) || !isDeepStrictEqual(side.steps,
