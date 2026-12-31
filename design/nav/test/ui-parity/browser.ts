@@ -354,8 +354,8 @@ async function runCase(
   [sourceID, sourceScreen]: (typeof screens)[number],
   action?: Action,
 ) {
-  const id=action?.creditReturn
-    ? action.creditReturn==='confirmed'?'embed-support-platfolio-feedback-pf-1047-4e13caa5':'embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a'
+  const id=action?.settlement || action?.creditReturn
+    ? action.settlement || action.creditReturn==='confirmed'?'embed-support-platfolio-feedback-pf-1047-4e13caa5':'embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a'
     : sourceID;
   const s=id===sourceID?sourceScreen:entries[id]!;
   const journey = options[0] === '--journeys' || ((!!action || discovering) && needsJourney(id));
@@ -546,7 +546,7 @@ async function runCase(
   const projectLane=action?.approvedOrigin?await lane():undefined;
   let approvedDesign:Awaited<ReturnType<typeof start>>|undefined;
   let approved:Awaited<ReturnType<typeof service.prepare>>|undefined;
-  const fundingLane=action?.creditRequest || action?.creditReturn?await lane():undefined;
+  const fundingLane=action?.creditRequest || action?.settlement || action?.creditReturn?await lane():undefined;
   let funding:Awaited<ReturnType<typeof service.prepare>>|undefined;
   let spoke:Awaited<ReturnType<typeof service.prepare>>|undefined;
   try {
@@ -838,7 +838,7 @@ async function runCase(
           if (approved && approvedDesign && url.origin===(ctx===live?approved.origin:approvedDesign.origin))
             return route.continue();
           if (ctx===live && funding && url.origin===funding.origin &&
-              (route.request().method()==='GET' || action?.creditReturn==='confirmed' && route.request().method()==='POST' &&
+              (route.request().method()==='GET' || (action?.settlement || action?.creditReturn==='confirmed') && route.request().method()==='POST' &&
                 url.pathname===creditPath && route.request().isNavigationRequest()) &&
               (!route.request().isNavigationRequest() || url.pathname===creditPath)) return route.continue();
           if (ctx===live && spoke && url.origin===spoke.origin) return route.continue();
@@ -903,7 +903,7 @@ async function runCase(
         'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
       );
     }
-    if (action?.creditReturn || action?.dockStep || action?.control?.frame === 'feedback') {
+    if (action?.settlement || action?.creditReturn || action?.dockStep || action?.control?.frame === 'feedback') {
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
@@ -1548,7 +1548,7 @@ async function runCase(
           ['rejected:403','product-engineering',projectEntry,'new-session:200']);
         return record;
       }
-      if (funding && action.creditReturn) {
+      if (funding && (action.settlement || action.creditReturn)) {
         const stale=action.creditReturn==='stale';
         if (!stale) for (const p of [web,nav])
           await p.frameLocator('[data-dock-app=feedback]').getByRole('spinbutton').fill('3');
@@ -1558,11 +1558,29 @@ async function runCase(
         const decision=entries[from]!.actions![0]!;
         funding.beginInteraction();
         const proof=await transition(a,b,prefix,decision,undefined,undefined,stale?run.state:funding.run.state,undefined,from);
-        if (!proof.passed || decision.destination!==sourceID || proof.destinationAudit?.matches.join()!==sourceID)
+        const receiptID=action.settlement?Object.keys(entries).find(k=>entries[k]?.scenario==='report-confirmed'):sourceID;
+        if (!proof.passed || !receiptID || decision.destination!==receiptID || proof.destinationAudit?.matches.join()!==receiptID)
           throw Error('Unproven credit receipt '+JSON.stringify(proof));
         if (stale) pendingFunding(funding.run.state,3,true);
         await Promise.all([a.close(),b.close()]);
-        anonymousChecks.push(id,from,sourceID,'pf-1047',stale?'unallocated':'reserved:3');
+        anonymousChecks.push(id,from,receiptID,'pf-1047',stale?'unallocated':'reserved:3');
+        if (action.settlement) {
+          const {reopenReport}=await import('./funding.ts');
+          const {settleReport,outcomes}=await import('../../../fixtures/operations/report-settlement.ts');
+          const event=action.settlement;
+          const refresh=async()=>Promise.all([reopenReport(web,'','confirmed'),reopenReport(nav,prefix,'confirmed')]);
+          await refresh();
+          if (outcomes[event][0]==='tracking') await refresh();
+          if (event==='dock' || event==='close') {
+            const {toggleReservation}=await import('./funding.ts');
+            await Promise.all([toggleReservation(web),toggleReservation(nav)]);
+            if (event==='close') await refresh();
+          }
+          const response=await fetch(design+prefix+'/events/report-settlement',{method:'POST',headers:{origin:design},body:event});
+          const balance=settleReport(run.state,funding.run.state,event);
+          if (!balance || response.status!==200 || await response.text()!==balance) throw Error('Wrong settlement '+event);
+          anonymousChecks.push(sourceID,event,balance);
+        }
       }
       if (funding && action.creditRequest) {
         if (s.scenario==='report-question' || s.scenario==='report-clarification') {

@@ -510,6 +510,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const path=new URL(page.url()).pathname.slice(prefix.length);
     return {status:'reached',path};
   }
+  if (action.settlement) {
+    const {reopenReport}=await import('./funding.ts');
+    return {status:'reached',path:await reopenReport(page,prefix,action.settlement)};
+  }
   if (action.creditReturn) {
     const {reopenReport}=await import('./funding.ts');
     return {status:'reached',path:await reopenReport(page,prefix,action.creditReturn)};
@@ -5074,7 +5078,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       reached = true;
     }
   }
-  if (reached && diffs && (action.approvedOrigin || action.creditReturn || action.dockStep || action.control?.frame === 'feedback')) {
+  if (reached && diffs && (action.approvedOrigin || action.settlement || action.creditReturn || action.dockStep || action.control?.frame === 'feedback')) {
     const frames = await Promise.all([web,nav].map(async (page,i) => {
       const frame = await (await widget(page).elementHandle())?.contentFrame();
       if (!frame) throw Error('Feedback document disappeared');

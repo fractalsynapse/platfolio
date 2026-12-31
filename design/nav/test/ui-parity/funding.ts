@@ -55,7 +55,7 @@ export function pendingFunding(hub:World,n:number,stale:boolean) {
   assert.deepEqual([budget.revision,budget.reserved,budget.usable],[1,0,150]);
 }
 
-export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale') {
+export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale'|import('../../../fixtures/operations/report-settlement.ts').Outcome) {
   const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
   const url=page.url();
   assert.equal(new URL(url).pathname,prefix+path);
@@ -76,13 +76,46 @@ export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'
   assert.equal(requested,expected,'Requested '+requested+' and received '+detail.id+' for '+receipt);
   assert.equal(detail.id,expected,'Returned report id '+detail.id+' keys '+Object.keys(detail));
   assert.equal(detail.message,name,'Returned report title '+detail.message);
+  if (receipt!=='confirmed' && receipt!=='stale' && receipt!=='track' && receipt!=='dock') {
+    const expired=receipt==='expire' || receipt==='end';
+    const state=expired?'expired':'released';
+    const status=expired?'clarification_needed':'closed';
+    const c=detail.priorityCredits;
+    assert.equal(detail.status,status);
+    assert.deepEqual([c.id,c.state,c.activeCredits,c.credits,c.periodId,c.revision,c.proposalId],
+      ['reservation-dns',state,0,3,'december-2026',expired?1:2,undefined]);
+    if (expired) assert.equal(c.observedAt,'2027-01-01T00:00:00Z');
+    await heading.waitFor();
+    assert.equal(detail.proposalId,undefined);
+    assert.equal(await report.locator('article > p a').count(),0);
+    assert.equal(await report.locator('article > p').first().innerText(),status.replaceAll('_',' ')+' · '+state);
+    assert.equal(page.url(),url);
+    return path;
+  }
   assert.equal(detail.status,'clarification_needed','Returned status '+detail.status);
-  if (receipt==='confirmed')
+  if (receipt!=='stale')
     assert.deepEqual([detail.priorityCredits.state,detail.priorityCredits.activeCredits,detail.priorityCredits.revision],['reserved',3,1]);
   else assert.equal(detail.priorityCredits,undefined);
   await heading.waitFor();
-  assert.equal(await report.locator('article > p').first().innerText(),receipt==='confirmed'
+  assert.equal(await report.locator('article > p').first().innerText(),receipt!=='stale'
     ? 'clarification needed · reserved · 3 priority credits':'clarification needed');
   assert.equal(page.url(),url);
   return path;
+}
+
+export async function toggleReservation(page:Page) {
+  const panel=page.locator('[data-dock-app=feedback]');
+  const frame=await (await panel.elementHandle())?.contentFrame();
+  assert.ok(frame);
+  const url=page.url();
+  await page.locator('[data-feedback-close]').click();
+  assert.ok(await panel.isHidden());
+  const toggle=page.locator('[data-feedback-toggle]');
+  assert.ok(await toggle.evaluate(el=>document.activeElement===el));
+  await toggle.click();
+  assert.ok(await panel.isVisible());
+  assert.equal(await (await panel.elementHandle())?.contentFrame(),frame);
+  assert.equal(page.url(),url);
+  assert.equal(await frame.locator('[data-feedback-list] article > p').first().innerText(),
+    'clarification needed · reserved · 3 priority credits');
 }

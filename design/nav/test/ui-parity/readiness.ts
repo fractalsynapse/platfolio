@@ -1,3 +1,4 @@
+import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
@@ -324,6 +325,22 @@ export function accepted(edge: Edge) {
         'rejected:403','product-engineering','dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72',
         'new-session:200']) || result.web.path!==catalog.screens[edge.action.destination]?.url ||
         result.design.path!==result.web.path || catalog.screens[edge.action.destination]?.scenario!=='report-dock') return false;
+  }
+  if (edge.action.settlement) {
+    const event=edge.action.settlement;
+    const [from,to,label]=outcomes[event];
+    const result=edge.result;
+    const balance=['release','returned','close'].includes(event)?'150/0/0/0/3':'147/3/0/0/2';
+    if (!edge.contracts || !result || !('visited' in result) || !result.visited ||
+        !isDeepStrictEqual(result.visited.slice(0,3).map(id=>catalog.screens[id]?.scenario),
+          ['report-clarification','report-review','report-confirmed']) ||
+        catalog.screens[result.visited[5]!]?.scenario!=='report-'+from || edge.action.label!==label ||
+        !isDeepStrictEqual(result.visited.slice(3),['pf-1047','reserved:3',result.visited[5],event,'fractalsynapse/december-2026/'+balance]) ||
+        catalog.screens[edge.action.destination]?.scenario!=='report-'+to) return false;
+    for (const side of ['web','design'] as const)
+      if (result[side].path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t.includes('FeedbackCredit')),
+            ['GET getFeedbackCreditReview 200  ','POST approveFeedbackCredit 200 reviewDigest,teamId '])) return false;
   }
   if (edge.action.creditReturn) {
     const result=edge.result;

@@ -1,4 +1,5 @@
 import {studioMail} from '../../fixtures/runtime/studio-mail.ts';
+import {outcomes} from '../../fixtures/operations/report-settlement.ts';
 import {blockedBuild,domainVisits,editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
@@ -499,6 +500,12 @@ for (const [id,s] of Object.entries(screens)) {
     if (action.approvedOrigin) {
       assert.equal(s.scenario,'report-rejected');
       assert.equal(screens[action.destination]?.scenario,'report-dock');
+    }
+    if (action.settlement!==undefined) {
+      assert.ok(Object.hasOwn(outcomes,action.settlement));
+      const [from,to,label]=outcomes[action.settlement];
+      assert.deepEqual([s.scenario,screens[action.destination]?.scenario,action.label,action.kind],
+        ['report-'+from,'report-'+to,label,'open']);
     }
     if (action.creditReturn) {
       assert.equal(action.label,'Reopen report');

@@ -130,6 +130,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
   }
+  if (path==='/events/report-settlement' && ctx.request.method==='POST' && !query) {
+    const {settleReport,outcomes}=await import('../../fixtures/operations/report-settlement.ts');
+    const event=await ctx.request.text() as keyof typeof outcomes;
+    if (ctx.request.headers.get('origin')!==origin || !run.funding || run.destination ||
+        !Object.hasOwn(outcomes,event) || run.state.scenario!=='report-clarification') return new Response(null,{status:403});
+    const proof=settleReport(run.state,run.funding,event);
+    return proof?new Response(proof):new Response(null,{status:409});
+  }
   if (path==='/events/studio-image-missing' && ctx.request.method==='POST' && !query) {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
         !screen.actions?.some(a=>a.studioPull==='missing')) return new Response(null,{status:403});

@@ -16830,6 +16830,10 @@ screens:
         kind: open
         expectedState: feedbackList
         control: {"role":"button","name":"My feedback","frame":"feedback"}
+      - label: Refresh the dock after the report closes
+        kind: open
+        settlement: close
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-credits-returned-b2ba93d5
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-light.webp
@@ -29446,6 +29450,14 @@ screens:
         kind: open
         expectedState: feedbackList
         control: {"role":"button","name":"My feedback","frame":"feedback"}
+      - label: Track the returned credits
+        kind: open
+        settlement: returned
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61
+      - label: Track the reservation across month end
+        kind: open
+        settlement: end
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263
     references:
       compact-dark: embed/support/platfolio/feedback/credit-status/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/credit-status/compact-light.webp
@@ -29672,6 +29684,22 @@ screens:
         kind: open
         expectedState: feedbackList
         control: {"role":"button","name":"My feedback","frame":"feedback"}
+      - label: Track the confirmed reservation
+        kind: open
+        settlement: track
+        destination: embed-support-platfolio-feedback-credit-status-62b8d160
+      - label: Verify closure releases the unused reservation
+        kind: open
+        settlement: release
+        destination: embed-support-platfolio-feedback-pf-1047-returned-d0949f80
+      - label: Reopen the dock without losing the reservation
+        kind: open
+        settlement: dock
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-credits-reserved-e1ffce18
+      - label: Verify the reservation expires at the January boundary
+        kind: open
+        settlement: expire
+        destination: embed-support-platfolio-feedback-pf-1047-expired-c1c1cc27
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserved/compact-light.webp
