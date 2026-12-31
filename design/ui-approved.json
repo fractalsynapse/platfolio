@@ -15026,28 +15026,28 @@
       "semantics": "294520bb40089b668fc7c55db358e58af3ef0ce60a9478a4dee3341defcf8093"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/1440/light": {
-      "pixels": "5244e00726160d15cdfbb4597c8844dd83885e06c59797448a0872cd8fb5b62f",
-      "semantics": "000b085ea288b9bf2b6dae077ec00ee65db608d65e2d6e4262078026b86c3e9d"
+      "pixels": "5ee014bfaf0eabb3cdcba869f00f556ea9d467e10d656becbba7dc830b6518f8",
+      "semantics": "e38e5eb3693a63a3d77e167d2deb76220d14396ed00c4719f7c2a13c9fd9acc9"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/1440/dark": {
-      "pixels": "97d6c418cde19ed45a1569cbeb80509009545e43210d151e9b631f191ae6a853",
-      "semantics": "28a6d9ecd36935e6ff395edbb26d64c0ae2d0b9d5ac44c5624ce2843d7dcec83"
+      "pixels": "80799211c7054cb868b5823ea159abba069c16c772330d38c76ec7f3ed93a180",
+      "semantics": "cfe7902cda71a0fa483248aed4ca363df19d523463b153c772194dc981108d4c"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/768/light": {
-      "pixels": "a878a9df0dc10955f1fb8e9e6b06bf6c096bfc61f9f50e434ee825eb357d477f",
-      "semantics": "4e8b794de2d19b8c134553cb1b86c01fe02a204e9f310464791cb2c2d08bcb38"
+      "pixels": "89b5be12b33bc60d3b8374f46993574585f7b030cdb43d75139aad0f63b0bea0",
+      "semantics": "16e9bcd965486cf010ae68968116d45eaad853b1d3a3235454a890e95201af99"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/768/dark": {
-      "pixels": "826edbcdaa1bbdc8d2481ba207e73d9b90592df1818cedf92198f01e9567502f",
-      "semantics": "923db5b336e92ea6c11e3977a77515d4a92c1f9116467387fda6c324378e49bd"
+      "pixels": "260c0941bffd92222cfd600d42ab7c4e11f8c27cd66bb7197b88a1a42db493f6",
+      "semantics": "b36e71d96d062219a83cc894be40c198fcebbb2239870059e2da61dcb8e28d03"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/360/light": {
       "pixels": "c51dd446eb68a994904ade501e5dfd3b8d473a2ebacea934a6d5667d4ed4de3b",
-      "semantics": "02b1c56dec5d04419946fb5f93abf0afa71989d6b6c1ce872116173e102c29ed"
+      "semantics": "9bfb0e23cd1a925a61fccecbcc5d8c67f66973d64951b98441ec3238aee326b8"
     },
     "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/360/dark": {
       "pixels": "89c2cd32f7d65367927c66c00f4e52abb86ec111ec59cadbd9ce6806a486d905",
-      "semantics": "3669ea3f5d475ce0b638ac8e292139537847d4ea9c7b4791924e1ff066aae678"
+      "semantics": "62669f4ff7bdd3504cf9cdb1adde831370bb1a47b1e06a4a1323fbd478b941dc"
     },
     "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/1440/light": {
       "pixels": "65f07a387d247dda101f677186948f8624f50a698b22ce1becc9cdef4ad65059",
@@ -28274,6 +28274,87 @@
             "pixels": "3bbd91edf9106bd5cc272d1b480b44603e19eb626da4a21a279c46cd7060fbaa",
             "semantics": "1b5431655472eed330cb6e3154a0114a386dc0dea400269388d8607610f810b9"
           }
+        }
+      }
+    },
+    {
+      "revision": "38e249e8d71258715c5ddfd9a2edf7b1397e1815",
+      "screens": [
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064"
+      ],
+      "reason": "Apply PF-1048 receipt field-021 and its 0.2.1 release and web image instead of the unrelated Compose commit 381f7ac.",
+      "audit": {
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/1440/light": {
+          "before": {
+            "pixels": "5244e00726160d15cdfbb4597c8844dd83885e06c59797448a0872cd8fb5b62f",
+            "semantics": "000b085ea288b9bf2b6dae077ec00ee65db608d65e2d6e4262078026b86c3e9d"
+          },
+          "priorProfile": 697,
+          "after": {
+            "pixels": "5ee014bfaf0eabb3cdcba869f00f556ea9d467e10d656becbba7dc830b6518f8",
+            "semantics": "e38e5eb3693a63a3d77e167d2deb76220d14396ed00c4719f7c2a13c9fd9acc9"
+          },
+          "profile": 1282
+        },
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/1440/dark": {
+          "before": {
+            "pixels": "97d6c418cde19ed45a1569cbeb80509009545e43210d151e9b631f191ae6a853",
+            "semantics": "28a6d9ecd36935e6ff395edbb26d64c0ae2d0b9d5ac44c5624ce2843d7dcec83"
+          },
+          "priorProfile": 697,
+          "after": {
+            "pixels": "80799211c7054cb868b5823ea159abba069c16c772330d38c76ec7f3ed93a180",
+            "semantics": "cfe7902cda71a0fa483248aed4ca363df19d523463b153c772194dc981108d4c"
+          },
+          "profile": 1282
+        },
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/768/light": {
+          "before": {
+            "pixels": "a878a9df0dc10955f1fb8e9e6b06bf6c096bfc61f9f50e434ee825eb357d477f",
+            "semantics": "4e8b794de2d19b8c134553cb1b86c01fe02a204e9f310464791cb2c2d08bcb38"
+          },
+          "priorProfile": 698,
+          "after": {
+            "pixels": "89b5be12b33bc60d3b8374f46993574585f7b030cdb43d75139aad0f63b0bea0",
+            "semantics": "16e9bcd965486cf010ae68968116d45eaad853b1d3a3235454a890e95201af99"
+          },
+          "profile": 1283
+        },
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/768/dark": {
+          "before": {
+            "pixels": "826edbcdaa1bbdc8d2481ba207e73d9b90592df1818cedf92198f01e9567502f",
+            "semantics": "923db5b336e92ea6c11e3977a77515d4a92c1f9116467387fda6c324378e49bd"
+          },
+          "priorProfile": 698,
+          "after": {
+            "pixels": "260c0941bffd92222cfd600d42ab7c4e11f8c27cd66bb7197b88a1a42db493f6",
+            "semantics": "b36e71d96d062219a83cc894be40c198fcebbb2239870059e2da61dcb8e28d03"
+          },
+          "profile": 1283
+        },
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/360/light": {
+          "before": {
+            "pixels": "c51dd446eb68a994904ade501e5dfd3b8d473a2ebacea934a6d5667d4ed4de3b",
+            "semantics": "02b1c56dec5d04419946fb5f93abf0afa71989d6b6c1ce872116173e102c29ed"
+          },
+          "priorProfile": 699,
+          "after": {
+            "pixels": "c51dd446eb68a994904ade501e5dfd3b8d473a2ebacea934a6d5667d4ed4de3b",
+            "semantics": "9bfb0e23cd1a925a61fccecbcc5d8c67f66973d64951b98441ec3238aee326b8"
+          },
+          "profile": 1284
+        },
+        "dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064/360/dark": {
+          "before": {
+            "pixels": "89c2cd32f7d65367927c66c00f4e52abb86ec111ec59cadbd9ce6806a486d905",
+            "semantics": "3669ea3f5d475ce0b638ac8e292139537847d4ea9c7b4791924e1ff066aae678"
+          },
+          "priorProfile": 699,
+          "after": {
+            "pixels": "89c2cd32f7d65367927c66c00f4e52abb86ec111ec59cadbd9ce6806a486d905",
+            "semantics": "62669f4ff7bdd3504cf9cdb1adde831370bb1a47b1e06a4a1323fbd478b941dc"
+          },
+          "profile": 1284
         }
       }
     }
