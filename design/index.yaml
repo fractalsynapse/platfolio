@@ -17592,6 +17592,41 @@ screens:
     evidence:
       - "Publisher dashboard · Decisions across releases. Confirm the team, release and applicable next action."
     actions:
+      - label: "Inspect @northline/zone-tools@1.0.0"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-published-207b5d08
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.0", region: content}
+      - label: "Inspect @northline/zone-tools@1.0.1"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-changes-requested-e5ae002b
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.1", region: content}
+      - label: "Inspect @northline/zone-tools@1.0.2"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-package-control-fac862aa
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.2", region: content}
+      - label: "Inspect @northline/zone-tools@1.0.3"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-published-community-8b4e6164
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.3", region: content}
+      - label: "Inspect @platfolio/github@1.0.4"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-published-official-8683c212
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@platfolio/github@1.0.4", region: content}
+      - label: "Inspect @northline/zone-tools@1.0.5"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-withdrawn-a9640c4b
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.5", region: content}
+      - label: "Inspect @northline/zone-tools@1.0.6"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-submitted-d366cc77
+        kind: open
+        exactLink: true
+        control: {role: link, name: "@northline/zone-tools@1.0.6", region: content}
       - label: "Submit integration"
         destination: dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4
         kind: open
@@ -17688,6 +17723,21 @@ screens:
     evidence:
       - "Exact release submission · Package and source. Confirm the team, release and applicable next action."
     actions:
+      - label: "Enter the community package and source"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-submit-a0b1b656
+        kind: open
+        packageDraft: verify
+        control: {role: button, name: "Submit for review", region: content}
+      - label: "Choose package control proof"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-validated-3ac13323
+        kind: open
+        packageDraft: validated
+        control: {role: button, name: "Submit for review", region: content}
+      - label: "Reject an official release without provenance"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-validation-blocked-dc656f8f
+        kind: submit
+        packageDraft: rejected
+        control: {role: button, name: "Submit for review", region: content}
       - label: "All submissions"
         destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
         kind: open

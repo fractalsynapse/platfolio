@@ -352,6 +352,26 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(side.requests,statuses) || !isDeepStrictEqual(side.methods,statuses.map(()=>'GET'))) return false;
     }
   }
+  if (edge.action.packageDraft) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    const rejected=edge.action.packageDraft==='rejected';
+    const steps=['edition @content','Edit package','Edit version','Edit notes','Edit source'];
+    if (edge.action.packageDraft!=='verify') steps.push('Edit proof');
+    if (rejected) steps.push('Submit package');
+    if (!result || !proof || !edge.contracts || !isDeepStrictEqual(proof.matches,[edge.action.destination]) ||
+        proof.beforeHashes?.length!==2 || !proof.beforeHashes[0] || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        proof.beforeHashes[0]===proof.hashes[0]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      if (!('steps' in side) || !('methods' in side) || side.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(side.steps,steps) ||
+          !isDeepStrictEqual(side.methods,rejected?['POST']:[]) ||
+          !isDeepStrictEqual(side.requests,rejected?[200]:[]) ||
+          !isDeepStrictEqual(edge.contracts[lane].filter(x=>!x.startsWith('GET ')),rejected?['POST submitIntegrationPackage 409 notes,package,proof,source,version ']:[])) return false;
+    }
+  }
   if (edge.action.composeDraft) {
     const result=edge.result;
     const proof=result?.destinationAudit;

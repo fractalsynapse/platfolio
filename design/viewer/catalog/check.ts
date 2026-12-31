@@ -1601,6 +1601,15 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.deepEqual(action.control,{role:'button',name:action.label});
     }
+    if (action.packageDraft!==undefined) {
+      assert.equal(s.scenario,'edition-package-submit');
+      assert.ok(['verify','validated','rejected'].includes(action.packageDraft));
+      const target=screens[action.destination]!;
+      assert.equal(target.scenario,'edition-package-'+action.packageDraft);
+      assert.equal(target.url,s.url);
+      assert.deepEqual(action.control,{role:'button',name:'Submit for review',region:'content'});
+      assert.equal(action.kind,action.packageDraft==='rejected'?'submit':'open');
+    }
     if (action.composeDraft!==undefined) {
       assert.equal(s.scenario,'app-github');
       assert.ok(['tag','detected','invalid'].includes(action.composeDraft));

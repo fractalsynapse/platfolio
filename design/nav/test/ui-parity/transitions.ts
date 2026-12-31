@@ -1293,6 +1293,22 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       methods.push(request.method());
     }
   });
+  if (action.packageDraft) {
+    const {follow:prepare}=await import('./reach.ts');
+    const target=catalog.screens[action.destination]!;
+    const steps:string[]=[];
+    const path=target.url!;
+    const rejected=action.packageDraft==='rejected';
+    const form=control.locator('xpath=ancestor::form');
+    if (page.url()!==before.origin+prefix+path || await form.locator('input[name=package]').inputValue()!=='')
+      throw Error('Expected an empty package submission');
+    await prepare(page,target,steps,async()=>{throw Error('Unexpected ballot')});
+    if (page.url()!==before.href || !steps.includes('Edit package') || steps.includes('Submit package')!==rejected ||
+        (!rejected && methods.length) || (rejected && (methods.join()!=='POST' ||
+          !await page.getByText('Official releases require a provenance attestation.',{exact:true}).isVisible())))
+      throw Error('Wrong integration draft '+JSON.stringify([steps,requests,methods,page.url()]));
+    return {status:'ambiguous destination',methods,requests,path,steps};
+  }
   if (action.composeDraft) {
     const {follow:prepare}=await import('./reach.ts');
     const target=catalog.screens[action.destination]!;
@@ -3742,7 +3758,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
+  if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...initial);
     if (action.ownerObservation) {
@@ -4286,7 +4302,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.sourceNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
