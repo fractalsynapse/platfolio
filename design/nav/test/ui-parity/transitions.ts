@@ -1,3 +1,4 @@
+import {registryMail} from '../../../fixtures/runtime/registry-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
@@ -1111,6 +1112,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         page.url()!==base+target) throw Error('Saved marketplace view lost team or query');
     return {status:'ambiguous destination',path:target,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
+  }
+  if (action.registryMail) {
+    const before=new URL(page.url());
+    const kind=action.registryMail;
+    const {path,scenario,label}=registryMail[kind];
+    const initial=kind==='initial';
+    if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/registry-mail/'+kind ||
+        !await page.getByText(initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+      throw Error('Wrong registry notification');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
+    if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
+        page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
+        await page.locator('.registry-key-row').count()!==(initial?0:1) || world.writes.size ||
+        (initial ? !await page.getByText('No workspace keys yet.',{exact:true}).isVisible() :
+          await page.getByRole('textbox',{name:'Image repository',exact:true}).inputValue({timeout:3000})!=='workbench/web' ||
+          !await page.getByRole('link',{name:'Review rotation',exact:true}).isVisible()))
+      throw Error('Wrong registry key history '+page.url());
+    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()]};
   }
   if (action.publisherMail) {
     const before=new URL(page.url());

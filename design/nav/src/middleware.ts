@@ -1,3 +1,4 @@
+import {registryMail,registryMessage} from '../../fixtures/runtime/registry-mail.ts';
 import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
 import {loseGrant} from '../../fixtures/operations/connections.ts';
 import {expireImportGrant} from '../../fixtures/operations/apps.ts';
@@ -236,6 +237,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (mail.ok) run.destination=hub;
     return mail;
   }
+  if (path.startsWith('/fixtures/registry-mail/') && ctx.request.method==='GET' && !query) {
+    const kind=screen.actions?.find(a=>a.registryMail && path==='/fixtures/registry-mail/'+a.registryMail)?.registryMail;
+    if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
+    const site=world(registryMail[kind].scenario,origin);
+    const mail=registryMessage(run.state,site,kind,base);
+    if (mail.ok) run.destination=site;
+    return mail;
+  }
   if (path.startsWith('/fixtures/backup-mail/') && ctx.request.method==='GET' && !query) {
     const kind=screen.actions?.find(a=>a.backupMail && path==='/fixtures/backup-mail/'+a.backupMail)?.backupMail;
     if (!kind || run.operator!==run.state || run.destination) return new Response(null,{status:409});
@@ -421,7 +430,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     return new Response(null, {status:204});
   }
   if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
-    http:run.funding ? [...run.state.traces,...run.funding.traces] : run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app' || screen.actions?.some(a=>a.publisherMail && publisherMail[a.publisherMail].scenario===w.scenario) || screen.actions?.some(a=>a.backupMail && backupMail[a.backupMail].scenario===w.scenario)) ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+    http:run.funding ? [...run.state.traces,...run.funding.traces] : run.destination && (run.state.scenario==='managed-public' || w.scenario==='continue-to-app' || screen.actions?.some(a=>a.publisherMail && publisherMail[a.publisherMail].scenario===w.scenario) || screen.actions?.some(a=>a.registryMail && registryMail[a.registryMail].scenario===w.scenario) || screen.actions?.some(a=>a.backupMail && backupMail[a.backupMail].scenario===w.scenario)) ? [...run.state.traces,...w.traces] : w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
   if (path==='/events/agent' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin || !screen.actions?.some(a=>a.agentApply || a.agentStep==='apply'))
       return new Response(null,{status:403});

@@ -15965,6 +15965,16 @@ screens:
     evidence:
       - "The included registry lists scoped keys."
     actions:
+      - label: Prepare another Workbench key without revoking the pull key
+        destination: dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
+        kind: open
+        registryMail: repository
+        control: {role: link, name: Prepare another Workbench key without revoking the pull key}
+      - label: Inspect initial registry provisioning before any keys were issued
+        destination: dashboard-teams-product-engineering-connections-registry-e5f6779f
+        kind: open
+        registryMail: initial
+        control: {role: link, name: Inspect initial registry provisioning before any keys were issued}
       - label: Connect an existing registry
         destination: dashboard-teams-fractalsynapse-connections-registry-connect-existing-608bbe45
         kind: open

@@ -1,3 +1,4 @@
+import {registryMail} from '../../fixtures/runtime/registry-mail.ts';
 import {blockedBuild,editionLinks,uploadTargets} from './index.ts';
 import {workbenchEntries} from '../../fixtures/operations/enrollment.ts';
 import {providerNotices,providerDetails} from '../../fixtures/operations/providers.ts';
@@ -754,6 +755,16 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.accountEvent,event||undefined);
       assert.equal(action.kind,['reset','offline'].includes(action.accountStep)?'submit':'open');
     } else assert.ok(!action.accountEvent);
+    if (action.registryMail!==undefined) {
+      const {scenario,destination,label,path}=registryMail[action.registryMail];
+      assert.equal(id,'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
+      assert.equal(action.destination,destination);
+      assert.equal(screens[destination]?.scenario,scenario);
+      assert.equal(screens[destination]?.url,path);
+      assert.equal(action.kind,'open');
+      assert.equal(action.label,label);
+      assert.deepEqual(action.control,{role:'link',name:label});
+    }
     if (action.backupMail!==undefined) {
       const {scenario,destination,label}=backupMail[action.backupMail];
       assert.equal(id,'dashboard-ee4d911e');
