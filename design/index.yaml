@@ -3512,6 +3512,9 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - workspace
+      - account-sign-in
+      - account
       - team-marketplace
       - receipts
       - receipt
@@ -3555,6 +3558,9 @@ workflows:
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
       - dashboard-changes-deploy-shared-identity-130-retained-b7f986e6
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
       - dashboard-operations-acquire-field-notes-023-upstream-61e8264b
       - dashboard-operations-retain-field-notes-021-9cb43d6b
       - dashboard-operations-retain-field-notes-023-private-upstream-20cfe142
@@ -3601,6 +3607,9 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - workspace
+      - account-sign-in
+      - account
       - team-marketplace
       - receipts
       - receipt
@@ -3642,6 +3651,9 @@ workflows:
       - dashboard-changes-stage-field-notes-022-ed442cfc
       - dashboard-changes-stage-field-notes-022-ready-to-apply-c05c973e
       - dashboard-changes-stage-field-notes-023-retained-db4a45f2
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
       - dashboard-operations-acquire-field-notes-022-52c500af
       - dashboard-operations-stage-field-notes-022-b4afaf2f
       - dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
@@ -3894,6 +3906,8 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - account-sign-in
+      - account
       - workspace
       - team
       - app
@@ -3920,6 +3934,9 @@ workflows:
       - dashboard-setup-recovery-file-c0de875b
       - dashboard-setup-secret-storage-ebe17d61
       - dashboard-setup-workspace-services-505b9c0a
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
       - dashboard-administration-recovery-backup-overdue-c9c60a4a
       - dashboard-administration-recovery-backup-saved-d40f6439
       - dashboard-administration-recovery-9fed4866
@@ -4358,6 +4375,7 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - connections
       - server-spoke-owner-setup
       - apps
       - app
@@ -4389,6 +4407,7 @@ workflows:
       - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+      - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
       - marketplace-starter-web-releases-c33766dc
@@ -5047,6 +5066,7 @@ workflows:
       - public
       - record_policy
     pages:
+      - team-marketplace
       - invitations
       - app
       - environment
@@ -5092,6 +5112,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+      - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
@@ -5135,6 +5156,7 @@ workflows:
       - dashboard-changes-stop-workbench-staging-e107c0e8
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
+      - dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
       - dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
@@ -5411,6 +5433,13 @@ workflows:
       - public
       - record_policy
     pages:
+      - team-proposal-priorities
+      - proposals
+      - new-team
+      - workspace
+      - account-sign-in
+      - account
+      - team
       - support
       - support-agent
       - support-report
@@ -5463,16 +5492,25 @@ workflows:
       - proposals-guided-custom-domains-reallocation-review-846ef0b5
       - proposals-guided-custom-domains-saved-7cffe476
       - proposals-guided-custom-domains-stale-24264035
+      - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
       - proposals-guided-custom-domains-vote-review-8bed9457
       - proposals-guided-custom-domains-vote-saved-3f846b1e
       - proposals-guided-custom-domains-vote-2994880d
       - proposals-keep-dns-verification-status-duplicate-vote-6e88b909
+      - proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+      - proposals-team-credits-draft-8eec0ae3
       - proposals-dns-alert-team-credits-draft-fb79d261
       - proposals-restore-diff-team-credits-draft-c5dbd1c3
       - proposals-guided-custom-domains-team-credits-draft-3cc8784e
       - proposals-guided-custom-domains-team-credits-draft-merged-4af67d64
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-changes-approve-environment-proposal-locally-9b73b234
       - dashboard-changes-link-dns-feedback-to-proposal-0be09984
+      - dashboard-create-team-74a6dac9
       - dashboard-changes-merge-dns-proposals-changed-8378fd69
       - dashboard-changes-merge-dns-proposals-7e9cb7a8
       - dashboard-changes-publish-environment-proposal-c8ce35e8
@@ -5894,6 +5932,13 @@ workflows:
       - signed_in
       - reporter
     pages:
+      - invitations
+      - app
+      - environment
+      - app-domains
+      - feedback-submit
+      - feedback-dock
+      - proposal-drafts
       - team-proposal-priorities
       - feedback-credit-review
       - proposals
@@ -6036,6 +6081,16 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-expired-c1c1cc27
       - embed-support-platfolio-feedback-pf-1047-merged-thread-2a5ba83f
       - embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
+      - dashboard-invitations-continue-to-app-55930638
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-teams-product-engineering-d91ac6c7
+      - dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
+      - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb
+      - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72
+      - embed-support-platfolio-submit-team-credits-draft-a9159a18
+      - dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+      - embed-support-platfolio-submit-e8edb3d0
+      - dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
       - embed-support-platfolio-feedback-pf-1047-received-e7d48f61
       - embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab
       - review-two-feedback-credits
@@ -6170,6 +6225,9 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - workspace
+      - account-sign-in
+      - account
       - agent-grants
       - team
       - app
@@ -6217,6 +6275,10 @@ workflows:
       - dashboard-operations-mcp-redeploy-studio-web-staging-retry-fcbd25d7
       - dashboard-operations-mcp-redeploy-studio-web-staging-verified-f9a480ad
       - dashboard-operations-mcp-redeploy-studio-web-staging-verifying-080974cf
+      - dashboard-private-workspace-d07e59d2
+      - dashboard-account-sign-in-methods-spoke-unlinked-228fb30d
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
       - dashboard-search-48042b69
       - dashboard-search-current-team-8662d5a1
       - dashboard-search-installation-0f7acce2
@@ -6274,6 +6336,13 @@ workflows:
       - local_owner
       - record_policy
     pages:
+      - connections
+      - server-spoke-owner-setup
+      - marketplace-listing
+      - marketplace-releases
+      - marketplace-release
+      - account
+      - workspace
       - home
       - marketplace
       - sign-in
@@ -6295,7 +6364,10 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
       - dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+      - dashboard-operations-acquire-field-notes-022-52c500af
+      - dashboard-teams-fractalsynapse-connections-cc0fb4c6
       - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
+      - server-spoke-owner-setup-preview
       - dashboard-setup-7a5facda
       - dashboard-setup-marketplace-blocked-55eaf581
       - dashboard-setup-marketplace-connected-779343f2
@@ -6329,6 +6401,11 @@ workflows:
       - dashboard-administration-workspace-updates-binding-required-0400f991
       - dashboard-administration-workspace-updates-unverified-2ba15c59
       - dashboard-administration-workspace-updates-repository-ci-67fb1514
+      - marketplace-starter-web-5d1fc054
+      - marketplace-starter-web-releases-c33766dc
+      - marketplace-starter-web-releases-0-1-0-deploy-f6c59171
+      - dashboard-account-4d4a04b5
+      - dashboard-ee4d911e
       - dashboard-administration-recovery-backup-overdue-c9c60a4a
       - dashboard-administration-recovery-backup-saved-d40f6439
       - dashboard-administration-recovery-9fed4866
@@ -20128,6 +20205,26 @@ screens:
     evidence:
       - "Owners can open an agent suggestion without publishing private feedback."
     actions:
+      - label: Return from the publisher drafts to Studio
+        destination: dashboard-private-workspace-d07e59d2
+        kind: open
+        exactLink: true
+        control: {role: link, name: Platfolio home, region: header}
+      - label: "Inspect operation · Compare environments · Proposal · uncertain"
+        destination: dashboard-operations-publish-environment-proposal-reconciling-3f7f5402
+        kind: open
+        decisionNotice: job-publish-environment-proposal-reconciling
+        control: {role: link, name: "Inspect operation · Compare environments · Proposal · uncertain"}
+      - label: "Inspect operation · DNS verification · Feedback · succeeded"
+        destination: dashboard-operations-link-dns-feedback-linked-a4736ef9
+        kind: open
+        decisionNotice: job-link-dns-feedback-linked
+        control: {role: link, name: "Inspect operation · DNS verification · Feedback · succeeded"}
+      - label: "Inspect plan · Team credits · Proposal · review"
+        destination: dashboard-changes-publish-environment-proposal-team-credits-draft-3a8fc281
+        kind: open
+        decisionNotice: review-publish-environment-proposal-credits
+        control: {role: link, name: "Inspect plan · Team credits · Proposal · review"}
       - label: "Review draft"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-d7a2f3da
         kind: open
