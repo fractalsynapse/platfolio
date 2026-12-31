@@ -9,6 +9,7 @@ import {subscriptionMoves} from './subscription-migrations.ts';
 import {packageHistory} from './npm.ts';
 import {enrollmentStep,operator as workbenchGateway} from './enrollment.ts';
 import {notices,noticePath} from '../../fixtures/runtime/issuer-notices.ts';
+import {dependencyVisits} from '../../fixtures/runtime/dependency-events.ts';
 import {transfers,receiptPath} from '../../fixtures/operations/registry-observation.ts';
 import {buyerSource,receiptEvents} from '../../fixtures/operations/editions.ts';
 import {notices as agentNotices} from '../../fixtures/operations/agent-notices.ts';
@@ -1630,6 +1631,14 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.scenario,'unread-marketplace');
       assert.equal(screens[action.destination]?.url,'/dashboard/notifications?view=unread&event=release_published');
       assert.deepEqual(action.control,{role:'link',name:'Unread',navigation:'Read status'});
+    }
+    if (action.dependencyVisit!==undefined) {
+      const {source,destination,label}=dependencyVisits[action.dependencyVisit];
+      assert.equal(id,source);
+      assert.equal(action.destination,destination);
+      assert.equal(action.label,label);
+      assert.equal(action.kind,'open');
+      assert.deepEqual(action.control,['verified','recheck'].includes(action.dependencyVisit)?undefined:{role:'link',name:label,region:'content'});
     }
     if (action.resumeObservation!==undefined) {
       const blocked=action.resumeObservation==='identity-down';

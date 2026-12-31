@@ -1,5 +1,6 @@
 import {receiveReceipt,receiptNotice} from '../../../fixtures/operations/editions.ts';
 import {observeAgent,agentMessage} from '../../../fixtures/operations/agent-notices.ts';
+import {observeDependency} from '../../../fixtures/runtime/dependency-events.ts';
 import {accessNotification,requestNotification} from '../../../fixtures/runtime/access-notification.ts';
 import {failNextEnrollment} from '../../../fixtures/operations/setup.ts';
 import {receiveRecoveryAlert,recoveryMessage} from '../../../fixtures/operations/rollback-alert.ts';
@@ -1105,6 +1106,12 @@ async function runCase(
       if (action.setupChoice==='outage') {
         const response=await fetch(design+prefix+'/events/enrollment-outage',{method:'POST',headers:{origin:design}});
         if (response.status!==204 || !failNextEnrollment(run.state)) throw Error('Invalid marketplace enrollment outage');
+      }
+      if (action.dependencyVisit && ['pending','verified','recheck','successor'].includes(action.dependencyVisit)) {
+        const event=action.dependencyVisit;
+        const response=await fetch(design+prefix+'/events/dependency',{method:'POST',headers:{origin:design},body:event});
+        if (response.status!==204 || !observeDependency(run.state,event)) throw Error('Unexpected dependency observation');
+        anonymousChecks.push('observation:'+event);
       }
       if (action.resumeObservation) {
         const event=action.resumeObservation;

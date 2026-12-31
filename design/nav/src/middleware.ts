@@ -1,4 +1,5 @@
 import {receiveReceipt,receiptNotice,buyerSource,receiptEvents,type ReceiptEvent} from '../../fixtures/operations/editions.ts';
+import {observeDependency,type Visit} from '../../fixtures/runtime/dependency-events.ts';
 import {registryObservation,type Transfer} from '../../fixtures/operations/registry-observation.ts';
 import {observeAgent,agentMessage,notices,type AgentNotice} from '../../fixtures/operations/agent-notices.ts';
 import {alertSource,receiveRecoveryAlert,recoveryMessage,recoveryAlerts,type RecoveryAlert} from '../../fixtures/operations/rollback-alert.ts';
@@ -196,6 +197,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     run.dock='feedback';
     return new Response(null,{status:204});
+  }
+  if (path==='/events/dependency' && ctx.request.method==='POST') {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==w || run.destination)
+      return new Response(null,{status:403});
+    const event=await ctx.request.text() as Visit;
+    if (!screen.actions?.some(a=>a.dependencyVisit===event)) return new Response(null,{status:400});
+    return new Response(null,{status:observeDependency(w,event)?204:409});
   }
   if (path==='/events/resume' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin || run.operator!==w || run.destination)

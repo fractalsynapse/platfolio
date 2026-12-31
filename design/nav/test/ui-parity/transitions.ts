@@ -1,3 +1,4 @@
+import {dependencyVisits,dependencyMatches,validVisit} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource,receiptEvents} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
 import {olderPinReview} from './workspace-plan.ts';
@@ -456,6 +457,52 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (await input.inputValue()!=='example-only-workspace' || world.access.reviews.size ||
         previous!==JSON.stringify(grant())) throw Error('Replacement modified the prior grant');
     return {status:'replacement reopened',path:path+'?replace=1',requests};
+  }
+  if (action.dependencyVisit) {
+    const event=action.dependencyVisit;
+    const {source,destination,label}=dependencyVisits[event];
+    const base=new URL(page.url()).origin+prefix;
+    const path=catalog.screens[destination]!.url!;
+    const live=page.getByRole('link',{name:label,exact:true});
+    if (!world || !validVisit(world,event) || page.url()!==base+catalog.screens[source]!.url)
+      throw Error('Wrong service source or binding');
+    if (event==='queue' && !await page.getByRole('link',{name:'Workbench · Staging',exact:true}).isVisible() ||
+        event==='cancel' && !await page.getByRole('button',{name:'Save draft',exact:true}).isVisible() ||
+        event==='verified' && !await page.getByText('Sign-in verified. The credential is available in Railway · web.',{exact:true}).isVisible() ||
+        event==='pending' && !await page.getByText('Access requested for Northline Identity. The provider must approve this environment.',{exact:true}).isVisible())
+      throw Error('Missing source evidence for '+event);
+    const reload=event==='verified'||event==='recheck';
+    if (!reload) {
+      const urls=await live.evaluateAll(els=>els.map(el=>(el as HTMLAnchorElement).href));
+      const expected=new URL(page.url()).origin+path;
+      if (urls.length!==1 || urls[0]!==expected) {
+        const start=urls[0]?[...expected].findIndex((v,i)=>v!==urls[0]![i]):-1;
+        throw Error('Wrong dependency link '+event+' at '+start+' count '+urls.length+' got '+urls[0]?.slice(start<0?expected.length:start)+' expected '+expected.slice(start));
+      }
+    }
+    const response=reload?await page.reload({waitUntil:'load',timeout:5000}):
+      (await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),live.click({timeout:3000})]))[0];
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        page.url()!==base+path || await page.locator('[data-preview-error]').count()) throw Error('Invalid service arrival');
+    if (event==='draft') {
+      const form=page.locator('.service-draft-form');
+      if (await form.locator('#service-name').inputValue()!=='Northline Identity' || await form.locator('#service-version').inputValue())
+        throw Error('Expected Northline defaults before draft entry');
+      await form.locator('#service-capability').fill('identity');
+      await form.locator('#service-version').fill('2.1.0');
+      await form.locator('#service-audience').selectOption('allowed_teams');
+      await form.locator('#service-team-ids').fill('product-engineering');
+      const description=form.locator('#service-description');
+      await description.fill('Share verified sign-in with approved applications.');
+      await description.blur();
+      if (page.url()!==base+path || world.writes.size || !authorizedBinding(world,'requested'))
+        throw Error('Draft entry changed the pending request');
+    }
+    if (reload && !await page.getByRole('link',{name:'Open app',exact:true}).isVisible() ||
+        event==='pending' && !await live.isVisible() ||
+        event==='successor' && await page.locator('select[name=replacementServiceId] option[value=successor]').count()!==1)
+      throw Error('Service state changed unexpectedly');
+    return {status:'ambiguous destination',path,requests:[response.status()],methods:[response.request().method()],dependency:event};
   }
   if (action.resumeObservation) {
     const blocked=action.resumeObservation==='identity-down';
@@ -3446,7 +3493,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!compare(...initial).length)
       beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
   }
-  if (action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
+  if (action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.exactLink || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!source || compare(...initial).length) throw Error('Unequal link source');
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
@@ -3931,7 +3978,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         el.blur();
       })));
     }
-    if (partial || action.retainRecord==='hostname') {
+    if (partial || action.dependencyVisit==='draft' || action.retainRecord==='hostname') {
       // Compare the actual scroll after editing first, then return to the
       // top of the document for the independently approved entry sample.
       await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
@@ -3957,7 +4004,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.receiptEvent || action.receiptCopy || action.agentNotice || action.exactLink || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -4196,6 +4243,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (!latestPoint(id,destinationAudit.matches) || !siblings.every(key=>reference[key+'/1440/light']?.semantics))
         throw Error('Incorrect latest point state');
       visited.push('studio:latest:'+action.control.capturedAt);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.dependencyVisit) {
+      const event=action.dependencyVisit;
+      const visit=dependencyVisits[event];
+      if (!source || source!==visit.source || id!==visit.destination || !world || !validVisit(world,event) ||
+          !isDeepStrictEqual(destinationAudit.matches,dependencyMatches(event)) ||
+          !siblings.every(k=>reference[k+'/1440/light']?.semantics) ||
+          (event==='recheck' && world.services.bindings[0]?.evidence?.[0]?.observedAt!=='2026-12-26T15:25:00Z'))
+        throw Error('Unexpected '+event+' '+JSON.stringify([destinationAudit.matches,destinationAudit.explanation?.[0]]));
+      visited.push(source,'service:'+event);
       left.status=right.status='reached';
       reached=true;
     } else if (action.receiptCopy==='original') {

@@ -20952,6 +20952,7 @@ screens:
         kind: open
         via: [{link: Cancel, region: content, screen: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-provided-bf7242d5}]
         control: {role: link, name: View access requests, region: content, record: provider}
+      - {"label": "Cancel", "dependencyVisit": "cancel", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-unpublished-6b374b79", "kind": "open", "control": {"role": "link", "name": "Cancel", "region": "content"}}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-light.webp
@@ -20972,6 +20973,7 @@ screens:
         destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
         kind: open
         control: {role: link, name: View access requests, region: content, record: provider}
+      - {"label": "Draft a service", "dependencyVisit": "draft", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-draft-contract-0767bab1", "kind": "open", "control": {"role": "link", "name": "Draft a service", "region": "content"}}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-light.webp
@@ -21057,6 +21059,7 @@ screens:
         destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-request-workbench-staging-4d868b15
         kind: open
         control: {"role":"link","name":"Workbench · Staging"}
+      - {"label": "Back to provided service", "dependencyVisit": "queue", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-provided-bf7242d5", "kind": "open", "control": {"role": "link", "name": "Back to provided service", "region": "content"}}
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/requests/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/requests/compact-light.webp
@@ -23312,6 +23315,7 @@ screens:
         kind: open
         via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
         control: {role: link, name: Find a shared service, region: content}
+      - {"label": "Inspect the saved connection after a fresh sign-in check", "dependencyVisit": "recheck", "destination": "dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83", "kind": "open"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-light.webp
@@ -23375,6 +23379,7 @@ screens:
         kind: open
         via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
         control: {role: link, name: Find a shared service, region: content}
+      - {"label": "Reopen the verified Workbench connection", "dependencyVisit": "verified", "destination": "dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-connected-41e1fd40", "kind": "open"}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-light.webp
@@ -23458,6 +23463,7 @@ screens:
         kind: open
         control: {"role":"link","name":"Find a service"}
       - {"label": "Review the Northline access queue", "accessStep": "queue", "destination": "dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38", "kind": "open", "control": {"role": "link", "name": "Review the Northline access queue"}}
+      - {"label": "Refresh status", "dependencyVisit": "pending", "destination": "dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-request-pending-c9719a52", "kind": "open", "control": {"role": "link", "name": "Refresh status", "region": "content"}}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-light.webp
@@ -23479,6 +23485,7 @@ screens:
         kind: open
         via: [{link: Back to Dependencies, region: content, screen: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1}]
         control: {role: link, name: Find a shared service, region: content}
+      - {"label": "Replace identity service", "dependencyVisit": "successor", "destination": "dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-successor-available-ec8fa834", "kind": "open", "control": {"role": "link", "name": "Replace identity service", "region": "content"}}
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-light.webp

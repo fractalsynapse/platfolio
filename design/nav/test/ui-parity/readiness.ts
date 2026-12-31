@@ -1,3 +1,4 @@
+import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource} from '../../../fixtures/operations/editions.ts';
 import {notices} from '../../../fixtures/operations/agent-notices.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
@@ -603,6 +604,26 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ')),submit?['POST decideBindingRequest 200 decision ']:[]) ||
           (!submit && !trace.includes('GET listBindings 200  limit')) ||
           (edge.action.accessStep==='queue' && !trace.includes('GET listServiceRequests 200  '))) return false;
+    }
+  }
+  if (edge.action.dependencyVisit) {
+    const event=edge.action.dependencyVisit;
+    const result=edge.result;
+    const audit=result?.destinationAudit;
+    const {source,destination}=dependencyVisits[event];
+    const observed=['pending','verified','recheck','successor'].includes(event);
+    if (!result || !audit || !edge.contracts || audit.beforeHashes?.length!==2 ||
+        audit.beforeHashes[0]!==audit.beforeHashes[1] || audit.hashes.length!==2 || audit.hashes[0]!==audit.hashes[1] ||
+        (audit.beforeHashes[0]===audit.hashes[0])!==(event==='recheck') ||
+        !('visited' in result) || !isDeepStrictEqual(result.visited,[...(observed?['observation:'+event]:[]),source,'service:'+event]) ||
+        edge.action.destination!==destination || !isDeepStrictEqual(audit.matches,dependencyMatches(event))) return false;
+    for(const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const trace=edge.contracts[lane];
+      if (!('dependency' in side) || side.dependency!==event ||
+          side.methods.join()!=='GET' || side.requests.join()!=='200' ||
+          side.path!==catalog.screens[destination]?.url || trace.some(op=>!op.startsWith('GET ')) ||
+          trace.filter(op=>op.startsWith(observed?'GET listBindings 200 ':'GET listProvidedServices 200 ')).length<2) return false;
     }
   }
   if (edge.action.resumeObservation) {

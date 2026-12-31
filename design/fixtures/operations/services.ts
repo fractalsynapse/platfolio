@@ -61,7 +61,7 @@ export function services(scenario:string) {
     requests[0]!.state=mode==='approve'?'approved':'denied';
     bindings[0]!.state=mode==='approve'?'approved':'revoked';
   }
-  return {mode,catalog,requests,bindings,request,unavailableIdentity:undefined as Model['ServiceContract']|undefined,realm:undefined as Model['IdentityProviderSetup']|undefined,requestResult:undefined as Model['Event']|undefined};
+  return {mode,catalog,requests,bindings,request,observation:undefined as import('../runtime/dependency-events.ts').Visit|undefined,unavailableIdentity:undefined as Model['ServiceContract']|undefined,realm:undefined as Model['IdentityProviderSetup']|undefined,requestResult:undefined as Model['Event']|undefined};
 }
 export function startMaintenance(w:World) {
   const mode=w.services.mode;
