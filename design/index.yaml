@@ -27664,9 +27664,11 @@ screens:
       - "Only this report can retrieve the submitted evidence."
     actions:
       - label: "Inspect screenshot"
-        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        previousDestination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
         kind: open
-        control: {"role":"link","name":"Domains"}
+        dockStep: report-attachments
+        control: {role: button, name: Download dns-check.png}
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-light.webp
@@ -28082,8 +28084,11 @@ screens:
       - "An interrupted upload retains its file and draft until retry."
     actions:
       - label: "Retry upload"
-        destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        previousDestination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
         kind: submit
+        dockStep: report-upload-retry
+        control: {role: button, name: Send feedback}
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-light.webp

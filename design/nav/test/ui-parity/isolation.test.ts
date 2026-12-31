@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Screen } from '../../../viewer/catalog/index.ts';
@@ -185,7 +186,7 @@ test('the feedback API fixture requires the isolated origin and a one-use frame 
   const respond = reporterApi(state);
   const server = createServer(async (req, res) => {
     const result = await respond(req);
-    res.writeHead(result.status).end(await result.text());
+    res.writeHead(result.status).end(Buffer.from(await result.arrayBuffer()));
   });
   t.after(() => {
     reset(id);
@@ -228,6 +229,16 @@ test('the feedback API fixture requires the isolated origin and a one-use frame 
   assert.equal(await evidence.text(),'Expected CNAME for preview.studio.example');
   assert.equal((await download(items[1].id)).status,404);
   assert.equal((await download(items[2].id)).status,404);
+  const image=items[0].attachments[1];
+  assert.equal(image.name,'dns-check.png');
+  assert.equal(image.mediaType,'image/png');
+  assert.equal(image.screenshotRedacted,true);
+  const screenshot=(id:string)=>request('/reports/'+id+'/attachments/'+image.id,sessionCredential);
+  const screenshotResponse=await screenshot(items[0].id);
+  assert.equal(screenshotResponse.status,200);
+  assert.equal(createHash('sha256').update(new Uint8Array(await screenshotResponse.arrayBuffer())).digest('hex'),
+    '60196295b74f8b0288bd296810d7126c4f1ceb00be7355c868aefd7f3738f37a');
+  for(const other of items.slice(1)) assert.equal((await screenshot(other.id)).status,404);
 });
 
 test('repeat captures flag instability and never turn a failed first observation into fixture approval', () => {

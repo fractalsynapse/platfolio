@@ -1,5 +1,7 @@
 // Source scenario, indexed intent, kind, outcome and accessible control name.
 export const dockSteps = {
+  'report-attachments':['Inspect screenshot','open','report-attachments','Download dns-check.png'],
+  'report-upload-retry':['Retry upload','submit','report-sent','Send feedback'],
   'domains-before':['Open Feedback','open','report-dock','Feedback'],
   'domains-details':['Open Feedback','open','report-dock','Feedback'],
   'report-metadata':['Review screenshot','open','report-preview','Capture page'],

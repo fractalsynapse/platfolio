@@ -1,3 +1,6 @@
+import {withState} from './evidence.ts';
+import {assess} from './isolation.ts';
+import {reportMoves} from '../../../viewer/catalog/report-migrations.ts';
 import {accessMoves} from '../../../viewer/catalog/access-migrations.ts';
 import {scopeMoves} from '../../../viewer/catalog/scope-migrations.ts';
 import {launchMoves} from '../../../viewer/catalog/launch-migrations.ts';
@@ -40,8 +43,8 @@ const { positionals, values } = parseArgs({
   },
 });
 const [kind] = positionals;
-if (!kind || !['accessibility', 'matrix', 'actions', 'inventory'].includes(kind))
-  throw Error('Specify accessibility, matrix, actions or inventory');
+if (!kind || !['accessibility', 'matrix', 'presentation', 'actions', 'inventory'].includes(kind))
+  throw Error('Specify accessibility, matrix, presentation, actions or inventory');
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 const before: ReturnType<typeof readiness> = read(join(values.from, 'report.json')).viewer;
 const priorConfirmed=kind==='actions'?recordedConfirmations(before,table(values.from,'actions.csv')):new Set<object>();
@@ -85,9 +88,11 @@ if (values.full) {
     capture(['--explain'],[...targets]);
   }
   capture([
-    ...(kind === 'accessibility' || kind === 'matrix' ? [] : ['--'+kind]),
+    ...(kind === 'accessibility' || kind === 'matrix' || kind==='presentation' ? [] : ['--'+kind]),
     ...(values.explain ? ['--explain'] : []),
   ],ids);
+  if (kind==='presentation')
+    for(const phase of ['--controls','--journeys','--states']) capture([phase],ids);
   if (signature !== inputs()) throw Error('Inputs changed during measurement');
   writeFileSync(join(out, 'selection.json'), JSON.stringify({ ids, kind, signature }));
 } else if (JSON.stringify({ ids, kind, signature }) !== JSON.stringify(read(join(out, 'selection.json'))))
@@ -101,7 +106,13 @@ const mark = (key: string, id: string) => {
 };
 const approved = read('design/ui-approved.json').cells;
 for (const id of ids) {
-  if (kind === 'accessibility' || kind === 'matrix') {
+  if (kind === 'accessibility' || kind === 'matrix' || kind==='presentation') {
+    if (kind==='presentation') {
+      const screen=catalog.screens[id]!;
+      const evaluation=assess(screen,withState(out,id,screen.parity?.journey));
+      if (!['entry','fixture'].includes(evaluation.disposition))
+        mark(evaluation.verdict+' '+evaluation.explanation,id);
+    }
     const row = read(join(out, 'screens', id + '.json'));
     for (const error of row.errors) mark(error, id);
     for (const width of [1440, 768, 360])
@@ -175,7 +186,7 @@ for (const id of ids) {
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);
-      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? launchMoves.get(id+'/'+edge.action.label) ?? accessMoves.get(id+'/'+edge.action.label) ?? scopeMoves.get(id+'/'+edge.action.label) ?? dnsMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
+      const move=localMoves.get(id+'/'+edge.action.label) ?? marketMoves.get(id+'/'+edge.action.label) ?? workspaceMoves.get(id+'/'+edge.action.label) ?? launchMoves.get(id+'/'+edge.action.label) ?? accessMoves.get(id+'/'+edge.action.label) ?? reportMoves.get(id+'/'+edge.action.label) ?? scopeMoves.get(id+'/'+edge.action.label) ?? dnsMoves.get(id+'/'+edge.action.label) ?? historyMoves.get(id+'/'+edge.action.label) ?? subscriptionMoves.get(id+'/'+edge.action.label) ?? identityMoves.get(id+'/'+edge.action.label);
       if(edge.action.previousDestination && !previous.has(priorKey)){
         if(!move || move.destination!==edge.action.destination || move.previous.destination!==edge.action.previousDestination)
           throw Error('Unexpected migrated destination '+id);
@@ -248,5 +259,5 @@ writeFileSync(join(out, 'diagnosis.json'), JSON.stringify(results, null, 2));
 console.log(kind, ids.length, 'screens');
 for (const [key, rows] of Object.entries(results)) {
   console.log(key, rows.length, rows[0]);
-  if (kind === 'matrix' || (kind === 'accessibility' && key !== 'semantics')) process.exitCode = 1;
+  if (kind === 'matrix' || kind==='presentation' || (kind === 'accessibility' && key !== 'semantics')) process.exitCode = 1;
 }

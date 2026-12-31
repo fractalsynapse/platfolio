@@ -409,7 +409,9 @@ export function accepted(edge: Edge) {
     const [label,kind,target,name]=dockSteps[source];
     const expected={
       source,target,name,
-      requests:source==='report-files'?[200,200]:target==='report-sent'?[200]:[],
+      requests:source==='report-files'||source==='report-upload-retry'?[200,200]:
+        target==='report-sent'||source==='report-attachments'?[200]:[],
+      ...(source==='report-attachments' && {digest:'60196295b74f8b0288bd296810d7126c4f1ceb00be7355c868aefd7f3738f37a'}),
       screenshot:['report-dock-attachment','report-redacted','report-preview'].includes(source),
       files:target==='report-files'||source==='report-dock-attachment'?
         [['domain-details.txt','text/plain','CNAME preview.studio.example']]:[],

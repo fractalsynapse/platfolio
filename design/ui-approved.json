@@ -21962,27 +21962,27 @@
       "semantics": "b8e048df8583ee68401aa7c1f1fd403b2171b580b027792fe4ea328901b56e8e"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/1440/light": {
-      "pixels": "b0422958807f7149711b6ac3f54cbcb46cb264c4b471d36dc6bd6e485a40a29c",
+      "pixels": "724a5fb427e9cba5badb851517641fc6929cb9859cea656c0b2751d4e425f528",
       "semantics": "5cc18754a67ee7031e08b2121396b446b39ede7d9362e5ed1082d2e0c9e3bce4"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/1440/dark": {
-      "pixels": "57a6ef606623e07913611be2b03974605fee1024c8ff5ccde7727767f2f5ac2f",
+      "pixels": "5f337bd5571e798cbdfa3c8a8f807a4b3a77a881dd451de56ae2a39fd16337c8",
       "semantics": "e634afc5d7fab98c8abe5a13b737740090e4d3e04e382f10e2e997128c5e0303"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/768/light": {
-      "pixels": "52b2a37d4b03e3b13e2ed6b6548875cd6a18d41f3c15916ab21f36a784907995",
+      "pixels": "432508fdb13f70383f7be93e3eb23369689927d5a1fd6b7646d83975edf474c1",
       "semantics": "2ca341980f1ba1f781179bf61800240d555f157d221a8cf8940f5d7bd27fa46e"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/768/dark": {
-      "pixels": "9f9173b9cb1ed0e3669ad8312b8ef242d3aa6d8c81858f81a5e71e62148b8b90",
+      "pixels": "3d7f6a73195e8947d8db84113f4a09710fd7e1840eccc9d6e1acf44af1e2da35",
       "semantics": "32f822d6754f15cce535697f33b3cdd9d6646b91022986046ca80b6a3c9c916d"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/360/light": {
-      "pixels": "279d97fae489100b69059a5c4899bc6a467d0cc7f02a1d27ba19078e4cedab7b",
+      "pixels": "bf23ada2e3a7e1173069219ed7158954562222f2194efafb2ba4240d5a577ed8",
       "semantics": "7497d3a35b53a655fd7c2f89afca0ede21aa71508f4b37f2d149475e62ace8f0"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8/360/dark": {
-      "pixels": "4df871e61e3cd1fac2d0c57a07bc3dcf129960e0595cb853248d3fe42ee30441",
+      "pixels": "9a3d0d9b47f2ac44c41afc29fd7d74003568c55dc3e237f5162f0df96836a19a",
       "semantics": "b8e048df8583ee68401aa7c1f1fd403b2171b580b027792fe4ea328901b56e8e"
     },
     "embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb/1440/light": {
@@ -27428,6 +27428,13 @@
       "screens": [
         "studio-sandbox-previous-review"
       ]
+    },
+    {
+      "revision": "c6002d6335641b208df934cfb9324b7704cfc58e",
+      "screens": [
+        "embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8"
+      ],
+      "reason": "Expose the scoped read-only synthetic screenshot alongside the original text evidence on PF-1047."
     }
   ]
 }

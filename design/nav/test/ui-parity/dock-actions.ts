@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import type { Page, Response } from '@playwright/test';
 import { dockSteps, type DockStep } from '../../../viewer/catalog/dock.ts';
@@ -20,7 +22,7 @@ export async function exerciseDock(page:Page,source:DockStep) {
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   const fileData=()=>files.evaluate(async el=>Promise.all(Array.from((el as HTMLInputElement).files!,async f=>[f.name,f.type,await f.text()])));
   const attached=[[filename,'text/plain',contents]];
-  const existing=source==='report-files'||source==='report-dock-attachment';
+  const existing=source==='report-files'||source==='report-upload-retry'||source==='report-dock-attachment';
   const masked=source==='report-redacted'||source==='report-dock-attachment';
   if(name==='Feedback'){
     const toggle=button(name);
@@ -36,6 +38,33 @@ export async function exerciseDock(page:Page,source:DockStep) {
     return {source,target,name,requests:[],screenshot:false,files:[]};
   }
   await feedbackReady(page,source);
+  if (source==='report-attachments') {
+    const report=widget.locator('[data-feedback-list]');
+    const open=report.getByRole('button',{name,exact:true});
+    await open.waitFor({state:'visible'});
+    const before=await report.innerText();
+    assert.ok(before.includes(message) && before.includes('Download dns-check.txt'));
+    const [download,response]=await Promise.all([
+      page.waitForEvent('download',{timeout:5000}),
+      page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/embed/support/platfolio/transport'),{timeout:5000}),
+      open.click(),
+    ]);
+    const data=response.request().postDataJSON();
+    assert.equal(data.action,'attachment');
+    assert.equal(data.payload,'00000000-0000-4000-8000-000000000048');
+    assert.equal(data.id,url.includes('/preview/')?'pf-1047':'00000000-0000-4000-8000-000000001047');
+    assert.equal(response.status(),200);
+    assert.equal(download.suggestedFilename(),'dns-check.png');
+    const digest=createHash('sha256').update(await readFile(await download.path())).digest('hex');
+    assert.equal(digest,'60196295b74f8b0288bd296810d7126c4f1ceb00be7355c868aefd7f3738f37a');
+    await download.delete();
+    assert.equal(await report.innerText(),before);
+    assert.equal(await canvas.isVisible(),false);
+    assert.equal(await shot.isVisible(),false);
+    assert.equal(page.url(),url);
+    assert.equal(await page.locator('main h1').innerText(),heading);
+    return {source,target,name,requests:[response.status()],screenshot:false,files:[],digest};
+  }
   assert.deepEqual(await fileData(),existing?attached:[]);
   assert.equal(await shot.isVisible(),masked);
   if(source==='report-form'||source==='feedback-submit') {

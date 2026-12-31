@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {designRoot} from '../../viewer/catalog/index.ts';
 import { createHash } from 'node:crypto';
 import type { World } from '../entities/world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -48,7 +50,13 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
       const file=new File(['Expected CNAME for preview.studio.example'],'dns-check.txt',{type:'text/plain'});
       const metadata={id:'00000000-0000-4000-8000-000000000047',name:file.name,mediaType:file.type,sizeBytes:file.size};
       attachments.set(metadata.id,{metadata,file});
-      report.attachments=[metadata];
+      // Frozen output of the local synthetic display at 900 x 480. No host capture.
+      const bytes=readFileSync(new URL('fixtures/entities/dns-check.png',designRoot));
+      const screenshot=new File([new Uint8Array(bytes)],'dns-check.png',{type:'image/png'});
+      const image={id:'00000000-0000-4000-8000-000000000048',name:screenshot.name,mediaType:screenshot.type,
+        sizeBytes:screenshot.size,screenshotRedacted:true};
+      attachments.set(image.id,{metadata:image,file:screenshot});
+      report.attachments=[metadata,image];
     }
     messages.set(report.id,thread);
     reports.set(report.id,report);
