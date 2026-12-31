@@ -1,3 +1,4 @@
+import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
@@ -1618,6 +1619,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
         page.url()!==before.origin+prefix+path || await page.locator('[data-preview-error]').count())
       throw Error('Wrong destination for '+name);
+    const integration=catalog.screens[action.destination]?.scenario;
+    if (action.exactLink && (integration==='store-spoke-github-enable' || integration==='store-spoke-railway-enable')) {
+      const form=page.locator('main form[method=post]').first();
+      const field=form.locator('select[name=platformId]');
+      const release=integration.split('-')[2]+'-1.4.0';
+      if (world?.scenario!=='store-spoke-all-marketplace' || world.store.teamId!=='product-engineering' ||
+          world.installation.role!=='spoke' || world.writes.size || await field.inputValue()!=='' ||
+          await form.locator('input[name=releaseId]').inputValue()!==release ||
+          !await form.getByRole('button',{name:'Review activation',exact:true}).isVisible())
+        throw Error('Unexpected hosted platform or release');
+      await field.selectOption('product-engineering-workbench',{timeout:3000});
+      if (await field.inputValue()!=='product-engineering-workbench' || page.url()!==before.origin+prefix+path ||
+          world.writes.size || world.change) throw Error('Platform selection must not approve a change');
+    }
     if (action.supportVisit) {
       const event=action.supportVisit;
       if (!world || world.triage.queueVisit!==event || world.writes.size) throw Error('Wrong queue event');
@@ -2759,12 +2774,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Invitation draft missing');
     return {status:'ambiguous destination',path,requests,methods};
   }
-  if (action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941') {
+  if (blockedPlacement(action.destination)) {
     if (world?.installation.role!=='hub' || path!==catalog.screens[action.destination]?.url ||
         requests.join()!=='200' || methods.join()!=='GET' ||
-        !await page.getByText('@northline/dns@0.9.2',{exact:true}).isVisible() ||
-        !await page.getByText('Unavailable on the hub',{exact:true}).isVisible() ||
-        await page.locator('main form[method=post]').count()) throw Error('Incorrect Northline restriction');
+        await page.locator('main form[method=post]').count()) throw Error('Incorrect hub placement');
+    const name=blockedPlacement(action.destination)!;
+    const packages=name==='Northline DNS'?['@northline/dns@0.9.2']:
+      ['1.4.0','1.3.0','1.2.0'].map(v=>'@platfolio/'+name.toLowerCase()+'@'+v);
+    const rows=page.locator('main section').filter({has:page.getByRole('heading',{name,exact:true})}).locator('ul.workspace-list > li');
+    if (await rows.count()!==packages.length) throw Error('Unexpected release count on '+name);
+    for (const [i,pkg] of packages.entries()) {
+      for (const text of [pkg,'Spokes only','Unavailable on the hub']) {
+        if (!await rows.nth(i).getByText(text,{exact:true}).isVisible()) throw Error('Missing placement evidence '+pkg);
+      }
+    }
     return {status:'ambiguous destination',path,methods,requests};
   }
   if (action.integrationBrowse) {

@@ -905,6 +905,9 @@ workflows:
       - dashboard-teams-fractalsynapse-marketplace-integrations-cloudflare-open-workspace-0b4f0b95
       - dashboard-teams-fractalsynapse-marketplace-integrations-codex-spoke-handoff-5aee6f4c
       - dashboard-teams-fractalsynapse-marketplace-integrations-community-store-spoke-only-78159d99
+      - marketplace-integrations-github-official-ba831c7a
+      - marketplace-integrations-github-choose-scope-651c10a2
+      - marketplace-integrations-github-enable-d698d859
       - dashboard-teams-fractalsynapse-marketplace-integrations-github-team-activation-9a561a9a
       - dashboard-teams-fractalsynapse-marketplace-integrations-github-team-manage-0d27f44b
       - home-c14cecec
@@ -29313,6 +29316,8 @@ screens:
     evidence:
       - "Spoke Marketplace · Browse reviewed releases or add from npm · Check the release and its available actions in this context."
     actions:
+      - {"label": "Review platform versions of Railway", "destination": "dashboard-teams-workspace-marketplace-integrations-railway-spoke-activation-990a8231", "kind": "open", "control": {"role": "link", "name": "Railway", "region": "content"}, "exactLink": true}
+      - {"label": "Review platform versions of GitHub", "destination": "dashboard-teams-workspace-marketplace-integrations-github-activation-review-368ac453", "kind": "open", "control": {"role": "link", "name": "GitHub", "region": "content"}, "exactLink": true}
       - label: "Add from npm"
         destination: dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5
         kind: open
@@ -30772,6 +30777,9 @@ screens:
     evidence:
       - "Confirm an exact package and scope before activation."
     actions:
+      - {"label": "Check private-only placement for Server", "destination": "dashboard-teams-fractalsynapse-marketplace-integrations-server-spoke-handoff-3da004ec", "kind": "open", "control": {"role": "link", "name": "Server", "region": "content"}, "via": [{"link": "All integrations", "region": "content", "route": "team-marketplace", "path": "/dashboard/teams/fractalsynapse/marketplace?view=integrations"}]}
+      - {"label": "Check private-only placement for Codex", "destination": "dashboard-teams-fractalsynapse-marketplace-integrations-codex-spoke-handoff-5aee6f4c", "kind": "open", "control": {"role": "link", "name": "Codex", "region": "content"}, "via": [{"link": "All integrations", "region": "content", "route": "team-marketplace", "path": "/dashboard/teams/fractalsynapse/marketplace?view=integrations"}]}
+      - {"label": "Check private-only placement for Cloudflare", "destination": "dashboard-teams-fractalsynapse-marketplace-integrations-cloudflare-open-workspace-0b4f0b95", "kind": "open", "control": {"role": "link", "name": "Cloudflare", "region": "content"}, "via": [{"link": "All integrations", "region": "content", "route": "team-marketplace", "path": "/dashboard/teams/fractalsynapse/marketplace?view=integrations"}]}
       - label: Review activation · github-1.4.0
         destination: dashboard-teams-fractalsynapse-marketplace-integrations-github-team-activation-9a561a9a
         kind: submit

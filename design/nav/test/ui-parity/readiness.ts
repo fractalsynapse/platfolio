@@ -1,3 +1,4 @@
+import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
 import {ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
@@ -808,7 +809,7 @@ export function accepted(edge: Edge) {
             ['GET listOffers 200  ','GET getPlatformRelease 200  ','GET listOffers 200  '])) return false;
     }
   }
-  if (edge.action.destination==='marketplace-integrations-northline-dns-hub-blocked-d5402941') {
+  if (blockedPlacement(edge.action.destination)) {
     if (!edge.result?.destinationAudit || !edge.contracts ||
         !isDeepStrictEqual(edge.result.destinationAudit.matches,[edge.action.destination]) ||
         !('visited' in edge.result) || !isDeepStrictEqual(edge.result.visited,[

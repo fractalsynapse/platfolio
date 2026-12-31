@@ -124,6 +124,15 @@ export const uploadTargets={
   empty:'dashboard-teams-product-engineering-apps-new-file-0d3f079e',
 } as const;
 
+const placements:Readonly<Record<string,string>>={
+  'dashboard-teams-fractalsynapse-marketplace-integrations-server-spoke-handoff-3da004ec':'Server',
+  'dashboard-teams-fractalsynapse-marketplace-integrations-codex-spoke-handoff-5aee6f4c':'Codex',
+  'dashboard-teams-fractalsynapse-marketplace-integrations-cloudflare-open-workspace-0b4f0b95':'Cloudflare',
+  'marketplace-integrations-northline-dns-hub-blocked-d5402941':'Northline DNS',
+};
+export function blockedPlacement(id:string) {
+  return Object.hasOwn(placements,id)?placements[id]:undefined;
+}
 export const integrationPlans={
   'github-enable':['hub-github-enable','hub-github-review','enable','1.4.0'],
   'cloudflare-enable':['spoke-cloudflare-enable','spoke-cloudflare-enable-app','enable','1.4.0'],
