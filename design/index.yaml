@@ -5792,6 +5792,7 @@ workflows:
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263
       - embed-support-platfolio-feedback-pf-1047-team-credits-draft-funding-reversed-ac80ba59
+      - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-teams-fractalsynapse-feedback-hub-9045b96c
       - dashboard-ee4d911e
       - dashboard-invitations-continue-to-app-55930638
@@ -21871,6 +21872,21 @@ screens:
     evidence:
       - "The selected team’s budget and shortlist reconcile."
     actions:
+      - label: Filter priorities by delivered
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-archive-20f0e598
+        kind: open
+        shortlistFilter: delivered
+        control: {role: button, name: Filter}
+      - label: Filter priorities by zebra
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-no-results-41ae102f
+        kind: open
+        shortlistFilter: zebra
+        control: {role: button, name: Filter}
+      - label: Filter priorities by DNS
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-find-caf1c232
+        kind: open
+        shortlistFilter: DNS
+        control: {role: button, name: Filter}
       - label: Compare the public credit tiers for four participating teams
         kind: open
         ballotMail: recognition
@@ -22159,6 +22175,10 @@ screens:
     evidence:
       - "The new allocations preserve the original total of nine credits."
     actions:
+      - label: Reconfirm existing allocations in a second tab
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-stale-ece064ca
+        kind: open
+        ballotStep: conflict
       - label: "Save team ballot"
         destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
         kind: submit

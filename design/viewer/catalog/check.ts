@@ -693,39 +693,6 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]!.url,target);
       assert.deepEqual(action.control,{role:'button',name:button});
     }
-    if (action.ownerReport!==undefined) {
-      const pending=action.ownerReport==='pending';
-      assert.ok(['pending','railway','runner'].includes(action.ownerReport));
-      assert.equal(id,teamEvents[action.ownerReport==='runner'?'sandbox-runner':'sandbox-railway'][0]);
-      assert.equal(s.scenario,'launch-ready');
-      assert.equal(screens[action.destination]?.scenario,pending?'launch-waiting':action.ownerReport==='runner'?'launch-access':'launch-signed-in');
-      assert.equal(screens[action.destination]?.url,s.url+(pending?'?credential=owner':''));
-      assert.equal(action.kind,pending?'submit':'open');
-      assert.deepEqual(action.control,pending?{role:'button',name:'Show temporary password'}:undefined);
-    }
-    if (action.discloseOwner) {
-      const railway=action.discloseOwner==='sandbox-railway';
-      assert.equal(id,teamEvents[action.discloseOwner][0]);
-      assert.equal(s.scenario,'launch-ready');
-      assert.equal(screens[action.destination]?.scenario,railway?'launch-reveal':'launch-credential');
-      assert.equal(screens[action.destination]?.url,s.url+'?credential=owner');
-      assert.equal(action.kind,'submit');
-      assert.equal(action.label,'Show temporary password');
-      assert.deepEqual(action.control,{role:'button',name:action.label});
-    }
-    if (action.teamEvent) {
-      const [target,scenario]=teamEvents[action.teamEvent];
-      assert.equal(action.destination,target);
-      assert.equal(screens[target]!.scenario,scenario);
-      const event=action.teamEvent;
-      assert.equal(s.scenario,event==='sandbox-owner'?'launch-updated':event==='invited-again'?'member':event==='first-session'?'empty':
-        event==='invite-expired'||event==='invite-recalled'?'invited':'hub');
-      assert.equal(action.kind,'open');
-      assert.equal(id,event==='sandbox-owner'?'dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59':event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
-        event==='invited-again'?'dashboard-teams-fractalsynapse-members-member-1be8e999':
-        event==='first-session'?'dashboard-invitations-empty-7b89d768':
-        event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
-    }
     if (action.backupReturn) {
       assert.equal(action.destination,id);
       assert.equal(s.url,'/dashboard/administration/recovery');
@@ -1247,6 +1214,7 @@ for (const [id,s] of Object.entries(screens)) {
       const [from,to,label]={
         collapse:['compare','collapsed','Collapse shortlist'], expand:['collapsed','compare','Expand shortlist'],
         discard:['changed','compare','Discard draft'],remove:['compare','remove','Remove funded proposal'],
+        conflict:['redistribute','changed','Reconfirm existing allocations in a second tab'],
         redistribute:['compare','redistribute','Redistribute credits'],
       }[action.ballotStep];
       assert.equal(s.scenario,'priorities-'+from,id);
@@ -2078,6 +2046,46 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
 }
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.shortlistFilter!==undefined) {
+    const term=action.shortlistFilter;
+    assert.ok(['DNS','zebra','delivered'].includes(term));
+    assert.equal(s.scenario,'priorities-compare');
+    assert.equal(screens[action.destination]?.url,s.url+(term==='delivered'?'?state=delivered':'?q='+term));
+    assert.deepEqual(action.control,{role:'button',name:'Filter'});
+  }
+  if (action.ownerReport!==undefined) {
+    const pending=action.ownerReport==='pending';
+    assert.ok(['pending','railway','runner'].includes(action.ownerReport));
+    assert.equal(id,teamEvents[action.ownerReport==='runner'?'sandbox-runner':'sandbox-railway'][0]);
+    assert.equal(s.scenario,'launch-ready');
+    assert.equal(screens[action.destination]?.scenario,pending?'launch-waiting':action.ownerReport==='runner'?'launch-access':'launch-signed-in');
+    assert.equal(screens[action.destination]?.url,s.url+(pending?'?credential=owner':''));
+    assert.equal(action.kind,pending?'submit':'open');
+    assert.deepEqual(action.control,pending?{role:'button',name:'Show temporary password'}:undefined);
+  }
+  if (action.discloseOwner) {
+    const railway=action.discloseOwner==='sandbox-railway';
+    assert.equal(id,teamEvents[action.discloseOwner][0]);
+    assert.equal(s.scenario,'launch-ready');
+    assert.equal(screens[action.destination]?.scenario,railway?'launch-reveal':'launch-credential');
+    assert.equal(screens[action.destination]?.url,s.url+'?credential=owner');
+    assert.equal(action.kind,'submit');
+    assert.equal(action.label,'Show temporary password');
+    assert.deepEqual(action.control,{role:'button',name:action.label});
+  }
+  if (action.teamEvent) {
+    const [target,scenario]=teamEvents[action.teamEvent];
+    assert.equal(action.destination,target);
+    assert.equal(screens[target]!.scenario,scenario);
+    const event=action.teamEvent;
+    assert.equal(s.scenario,event==='sandbox-owner'?'launch-updated':event==='invited-again'?'member':event==='first-session'?'empty':
+      event==='invite-expired'||event==='invite-recalled'?'invited':'hub');
+    assert.equal(action.kind,'open');
+    assert.equal(id,event==='sandbox-owner'?'dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59':event==='ownership-transferred'?'dashboard-teams-fractalsynapse-c58a1a61':
+      event==='invited-again'?'dashboard-teams-fractalsynapse-members-member-1be8e999':
+      event==='first-session'?'dashboard-invitations-empty-7b89d768':
+      event==='invite-expired'||event==='invite-recalled'?'dashboard-invited-cc4c4a25':'dashboard-ee4d911e');
+  }
   if (action.resumeHub!==undefined) {
     assert.equal(id,'run-private-9f23d5d1');
     assert.deepEqual(action,{label:'Resume deployment with an existing hub session',kind:'open',

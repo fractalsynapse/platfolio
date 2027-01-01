@@ -87,6 +87,33 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.ballotStep==='conflict') {
+    const result=edge.result;
+    if (!result?.passed || !edge.contracts || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const read='GET getTeamBallot 200  ';
+      const history=edge.contracts[lane].filter(line=>!line.startsWith('GET ') || line.startsWith('GET getTeamBallot '));
+      if (!isDeepStrictEqual(history,[read,read,read,'PUT setTeamBallot 200 allocations,periodId,shortlistChanges ',read,read])) return false;
+    }
+  }
+  if (edge.action.shortlistFilter) {
+    const term=edge.action.shortlistFilter;
+    const result=edge.result;
+    const delivered=term==='delivered';
+    const path='/dashboard/teams/harbor-studio/projects/platfolio/priorities?'+(delivered?'state=delivered':'q='+term);
+    if (!result?.passed || !edge.contracts || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const proof=result[lane];
+      const reads=edge.contracts[lane].filter(line=>!line.startsWith('GET ') || line.startsWith('GET listTeamPriorityProposals '));
+      const shortlist='GET listTeamPriorityProposals 200  limit,view';
+      if (!('shortlistFilter' in proof) || proof.shortlistFilter!==term || proof.path!==path ||
+          !isDeepStrictEqual(proof.methods,['GET']) || !isDeepStrictEqual(proof.requests,[200]) ||
+          !isDeepStrictEqual(reads,['GET listTeamPriorityProposals 200  ',shortlist,
+            'GET listTeamPriorityProposals 200  '+(delivered?'state':'q'),shortlist])) return false;
+    }
+  }
   if (edge.action.ownerReport) {
     const mode=edge.action.ownerReport;
     const pending=mode==='pending';

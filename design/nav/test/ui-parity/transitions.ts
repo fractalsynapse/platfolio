@@ -161,6 +161,24 @@ export async function paymentDocument(page:Page,control:import('@playwright/test
     throw Error('Expected one checkout POST, 303 and successful GET');
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>, opened?:(document:Page)=>void) {
+  if (action.shortlistFilter) {
+    const term=action.shortlistFilter;
+    const form=page.locator('form.priority-filters');
+    const start=page.url();
+    const query=term==='delivered'?'state=delivered':'q='+term;
+    const fields=()=>form.evaluate(node=>new URLSearchParams(
+      Array.from(new FormData(node as HTMLFormElement),([key,value])=>[key,String(value)] as [string,string])).toString());
+    if (await fields()!=='') throw Error('Expected unfiltered priorities');
+    if (term==='delivered') await form.locator('select[name="state"]').selectOption(term);
+    else await form.getByRole('searchbox').fill(term);
+    if (await fields()!==query) throw Error('Unexpected shortlist parameters');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      form.getByRole('button',{name:'Filter',exact:true}).click()]);
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        page.url()!==start+'?'+query || await fields()!==query) throw Error('Lost shortlist filter '+page.url());
+    return {status:'ambiguous destination',path:new URL(start).pathname.slice(prefix.length)+'?'+query,
+      methods:['GET'],requests:[200],shortlistFilter:term};
+  }
   if (action.ownerReport) {
     if (action.ownerReport==='pending') {
       const disclosed=await revealOwner(page,prefix,opened,true);
