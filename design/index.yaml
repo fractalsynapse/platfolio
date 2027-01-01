@@ -6105,6 +6105,7 @@ pages:
     route: subscriptions
   seller:
     layout: workspace
+    acceptance: "The publisher sees the offer types allowed by its Hub policy. A live first-party catalog owner can draft monthly maintenance beside an existing one-time offer while checkout stays paused. A scoped release pilot shows only exact-release terms."
     views:
       - dashboard/teams/[teamSlug]/seller.astro
     route: seller

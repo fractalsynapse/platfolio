@@ -653,6 +653,8 @@ existing acquisitions remain available according to their own terms. [Proposed h
 
 ### Buy a paid release or eligible service offer
 
+The first-party publisher prepares offers in **Seller and offers**. The Hub's catalog policy lets the publisher draft monthly maintenance alongside an existing one-time release offer. The publisher reviews the exact terms before activating an offer. Activation synchronizes its Stripe price while checkout remains paused if the pause is set.
+
 This flow runs only where commerce is enabled for the approved scope. Start in the catalog or from an eligible spoke listing. The hub confirms the purchasing team, legal seller, price, purpose, and exact terms before checkout. If the team already has access, resume from the saved receipt or coverage. For platform update coverage, review the current initial release and choose a one-time window or monthly renewal. Confirmed payment makes the exact initial release available and starts the agreed coverage. A later paid invoice extends monthly coverage. After checkout, the hub verifies payment and shows whether the order is still processing or fulfilled. A delayed, closed, or lost Checkout return leads to the same order status and reconciliation. Link a fulfilled release to the authorized spoke so the buyer can acquire and install the exact version. A fulfilled service offer follows its declared benefit and scope. **Done when** payment and fulfillment match one order and the buyer has a clear next action. [Checkout and fulfillment](reference/23-checkout-and-seller-settlement-phase-four.md)
 
 ### Renew coverage or resolve a payment problem
