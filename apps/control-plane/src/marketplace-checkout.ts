@@ -69,7 +69,8 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   }
 
   function catalogAllowed(quote: MarketplaceOfferRevision) {
-    return policy.catalog?.sellerTeamId === quote.sellerTeamId && quote.offer.kind === 'release' &&
+    return !policy.catalog?.priorityCredits?.checkoutPilot && policy.catalog?.sellerTeamId === quote.sellerTeamId &&
+      quote.offer.kind === 'release' &&
       !quote.offer.connectedSeller && quote.offer.price.currency === 'USD';
   }
 

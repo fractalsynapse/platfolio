@@ -115,6 +115,26 @@ Use Stripe's staging sandbox, including for every purchase before the separately
 
 Live checkout defaults to paused. An open pilot requires a restricted live key and `PLATFOLIO_STRIPE_RELEASE_PILOT` with `buyerTeamId`, `sellerTeamId`, `offerId`, `revision` and `amountMinor`. Approve separate buyer and seller teams, one first-party release offer and revision, and a price between $0.50 and $1.00 USD. A database reservation binds the Stripe account and mode to its first eligible order. Retries can recover that same order. Expiry, refunds, changing the approved offer, restarting, or toggling the flag cannot grant another order. The pilot has no runtime reset. The staging sandbox can use the same restriction for rehearsal.
 
+### One-team priority-credit pilot
+
+Configure a marketplace policy with `priorityCredits.checkoutPilot` to restrict new payments to
+one distinct buyer team and one exact credit quantity. Keep the existing project and program
+cutover. Set `buyerTeamId`, `paidCreditQuantity`, and an attended window with `startsAt` and
+`endsAt` in UTC within one credit month. The opening instant is inclusive and the closing instant
+is exclusive. The protected checkout pause still takes precedence. Other teams and quantities
+cannot open an invoice, and release, coverage, and connected-seller purchases stay blocked while
+this policy is configured.
+
+Rehearse the exact approved quantity and the rejection cases in sandbox. Before an attended live
+window, approve the stable buyer team ID and owner, the configured live Stripe account and legal
+seller, the first invoice amount and funding month, the next renewal amount and UTC date, and
+who will attend and close checkout. The buyer reviews and pays the hosted invoice themselves.
+Close checkout after the first invoice is issued or the window expires. Check any issued but
+unpaid invoice in Stripe before leaving it outstanding. A signed payment may still settle after
+checkout closes. Confirm one paid invoice and one credit grant, and explicitly agree whether to
+keep the subscription renewing or stop renewal. Closing checkout leaves existing Stripe renewals
+and signed event processing active.
+
 ### First-party release checkout after the attended pilot
 
 Review one additional named buyer and the exact first-party release-access offer for the next attended sale. Set `kind: first_party_release` in the protected `PLATFOLIO_STRIPE_RELEASE_PILOT` object along with the existing buyer, seller, offer, revision, and amount fields. The seller must be the configured Hub publisher and the price remains $0.50–$1.00 USD for this rollout. Install the reviewed release with checkout paused. Open an attended window only after checking the merchant and operational controls in [section 4](#4-one-attended-live-purchase).

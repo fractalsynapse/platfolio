@@ -248,6 +248,20 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
   const firstPartyQuote = { id: firstPartyRelease.offerId, sellerTeamId: firstPartyRelease.sellerTeamId,
     revision: 1, offer: { ...terms, releaseAccessOnly: true as const } };
   assert.ok((await hub.store.saveMarketplaceOfferRevision(firstPartyQuote, 'seller')).ok);
+  const catalog = { kind: 'marketplace' as const, sellerTeamId: approval.sellerTeamId, priorityCredits: {
+    projectId: 'platfolio', cutoverMonth: '2026-09', checkoutPilot: {
+      buyerTeamId: monthlyBuyerTeamId, paidCreditQuantity: 2, startsAt: '2026-09-02T18:00:00Z', endsAt: '2026-09-02T18:30:00Z',
+    },
+  } };
+  const guardedCatalog = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, { paused: false, catalog });
+  for (const [offerId, purpose] of [[firstPartyQuote.id, 'purchase'], [monthly.offerId, 'purchase'], [oneTime.offerId, 'renew-maintenance']] as const) {
+    assert.equal((await guardedCatalog.begin(hub.store, monthlyBuyerTeamId, 'buyer', {
+      requestId: randomUUID(), offerId, revision: 1, purpose,
+    })).status, 503);
+  }
+  assert.equal(guardedCatalog.canStartQuote(monthlyBuyerTeamId, firstPartyQuote), false);
+  assert.equal(started.size, 3, 'the subscription pilot blocks unrelated purchases before Stripe is called');
+
   const firstPartyPolicy = { paused: true, firstPartyRelease };
   const checkoutRelease = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, firstPartyPolicy);
   const buyRelease = (teamId = monthlyBuyerTeamId, revision = 1, offerId = firstPartyRelease.offerId) =>
