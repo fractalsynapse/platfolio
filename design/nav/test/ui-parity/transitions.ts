@@ -1,3 +1,4 @@
+import {fleetNotice,fleetMail,fleetRecord} from '../../../fixtures/runtime/fleet-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
@@ -1301,13 +1302,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1403,6 +1404,25 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           'Draft saved. Review Field Notes 0.2.1 · One-time purchase before activation.' : await receipt.isVisible())
         throw Error('Unexpected draft receipt '+kind);
       return {status:'ambiguous destination',path,methods:['GET'],requests:[200],ledger,statement:kind};
+    } else if (fleetNotice(kind)) {
+      const main=page.locator('main');
+      const {detail}=fleetMail[kind];
+      if (!await main.getByText(detail,{exact:true}).first().isVisible()) throw Error('Missing server evidence '+detail);
+      if (kind==='fleet-registration') {
+        const field=main.getByRole('textbox',{name:'Reason for rejection',exact:true});
+        await field.click({timeout:2000});
+        if (!await field.evaluate(e=>document.activeElement===e) || await field.inputValue() ||
+            !await main.getByRole('button',{name:'Reject runner',exact:true}).isVisible() ||
+            await main.locator('[name=fingerprint]').inputValue()!==world.fleet.registration.keyFingerprint)
+          throw Error('Expected pending registration with reason focused');
+      }
+      if (kind==='fleet-delegation' && !await main.getByRole('button',{name:'Approve and apply',exact:true}).isVisible())
+        throw Error('Expected unapproved delegation');
+      if (kind==='fleet-rollout' && !await main.getByRole('link',{name:'View studio-node-01',exact:true}).isVisible())
+        throw Error('Missing completed target');
+      if (kind==='fleet-expiry' && !await main.getByRole('link',{name:'Open runner',exact:true}).isVisible())
+        throw Error('Missing certificate owner');
+      return {status:'ambiguous destination',path,methods:['GET'],requests:[200],fleetDetail:detail};
     } else if (billingNotice(kind)) {
       const {status,team,paid,next,record}=statement(kind);
       const main=page.locator('main');

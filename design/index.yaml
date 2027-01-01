@@ -11881,6 +11881,13 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label": "Check the first heartbeat from studio-node-01", "destination": "dashboard-teams-fractalsynapse-connections-server-runners-checking-d968d6fc", "kind": "open", "studioMail": "fleet-checking", "control": {"role": "link", "name": "Check the first heartbeat from studio-node-01"}}
+      - {"label": "Inspect lost contact with studio-node-01", "destination": "dashboard-teams-fractalsynapse-connections-server-runners-offline-ebbc9432", "kind": "open", "studioMail": "fleet-offline", "control": {"role": "link", "name": "Inspect lost contact with studio-node-01"}}
+      - {"label": "Review the pending rejection of studio-node-02", "destination": "dashboard-teams-fractalsynapse-connections-server-runners-reject-ae9787c0", "kind": "open", "studioMail": "fleet-registration", "control": {"role": "link", "name": "Review the pending rejection of studio-node-02"}}
+      - {"label": "Review the expiring Studio certificate", "destination": "server-fleet-certificates-preview", "kind": "open", "studioMail": "fleet-expiry", "control": {"role": "link", "name": "Review the expiring Studio certificate"}}
+      - {"label": "Review Studio access for Product Engineering", "destination": "server-fleet-review-preview", "kind": "open", "studioMail": "fleet-delegation", "control": {"role": "link", "name": "Review Studio access for Product Engineering"}}
+      - {"label": "Inspect the requested Studio fleet version", "destination": "server-fleet-update-preview", "kind": "open", "studioMail": "fleet-update", "control": {"role": "link", "name": "Inspect the requested Studio fleet version"}}
+      - {"label": "Review the completed Studio rollout", "destination": "server-runner-rollout-preview", "kind": "open", "studioMail": "fleet-rollout", "control": {"role": "link", "name": "Review the completed Studio rollout"}}
       - label: Fractal Synapse · First Stripe account invitation
         destination: dashboard-teams-fractalsynapse-seller-not-connected-f722934f
         kind: open
@@ -16569,6 +16576,11 @@ screens:
     evidence:
       - "Pending registrations remain separate from registered machines in the team inventory."
     actions:
+      - label: Inspect the ready Studio runner
+        destination: dashboard-teams-fractalsynapse-connections-server-runners-ready-b14f0749
+        kind: open
+        exactLink: true
+        control: {role: link, name: View studio-node-01}
       - label: "Review registration"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805
         kind: open

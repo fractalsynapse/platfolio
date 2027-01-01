@@ -1,3 +1,4 @@
+import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
@@ -1433,6 +1434,14 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(trace.filter(t=>/ (getSeller|listSellerSettlements|listSellerOffers) /.test(t)),
               ['GET getSeller 200  ','GET listSellerSettlements 200  ','GET listSellerOffers 200  ']) ||
             (kind==='seller-draft-saved' && !trace.includes('GET listActivity 200  limit'))) return false;
+        continue;
+      }
+      if (fleetNotice(kind)) {
+        const {detail,operation}=fleetMail[kind];
+        if (!('fleetDetail' in side) || side.fleetDetail!==detail || side.path!==path ||
+            !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) || trace.filter(t=>t===operation).length!==1 ||
+            (kind==='fleet-delegation' && !trace.includes('GET getPlan 200  '))) return false;
         continue;
       }
       if (billingNotice(kind)) {
