@@ -24919,6 +24919,11 @@ screens:
     evidence:
       - "A blocked newer build does not replace the healthy release serving staging."
     actions:
+      - label: Inspect Workbench backup coverage in Studio
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
+        studioMail: team-backups
+        control: {role: link, name: Inspect Workbench backup coverage in Studio}
       - label: "Inspect operation · Workbench · Staging · waiting"
         destination: dashboard-operations-export-workbench-staging-package-ready-dc93080d
         kind: open

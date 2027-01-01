@@ -17,6 +17,11 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  'team-backups':{
+    scenario:'admin-backups',path:'/dashboard/teams/product-engineering/backups',
+    destination:'dashboard-teams-product-engineering-backups-26e659aa',
+    label:'Inspect Workbench backup coverage in Studio',
+    record:'Workbench · Staging · 0.3.9'} as const,
   publication:{
     scenario:'app-publication',
     path:'/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging',
@@ -75,6 +80,29 @@ export function studioMessage(source:World,target:World,event:StudioMail,origin:
       <h1>Product Engineering · Publishing candidate</h1><p>To adrian@studio.example</p>
       <p>${record}</p><p>${deployment.applied.images[0].digest}</p><a href="${origin+path}">${label}</a></main></html>`,
       {headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+  }
+  if (event==='team-backups') {
+    const {label,path,scenario,record}=studioMail[event];
+    const app='product-engineering-workbench';
+    if (source.scenario!=='spoke' || target.scenario!==scenario || !target.owner ||
+        [source,target].some(w=>{
+          const env=w.deployments.environments.get(app)?.find(e=>e.name==='staging');
+          return w.installation.id!=='studio' || w.installation.role!=='spoke' ||
+            w.session.installationId!=='studio' || w.session.subjectId!=='adrian' ||
+            w.session.verifiedPrimaryEmail!=='adrian@studio.example' || w.writes.size ||
+            !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner') ||
+            env?.state!=='healthy' || env.applied?.releaseId!=='0.3.9' ||
+            env.applied.digest!=='sha256:'+'9'.repeat(64) ||
+            !['latest','previous'].every((id,i)=>w.backups.points.some(p=>
+              p.id===id && p.scope.installationId==='studio' && p.scope.teamId==='product-engineering' &&
+              p.scope.appId===app && p.scope.environment==='staging' && p.status==='verified' &&
+              p.capturedAt===['2026-12-25T14:41:00Z','2026-12-23T14:41:00Z'][i] &&
+              p.pin?.releaseId===(i?'0.3.8':'0.3.9') && p.pin.digest==='sha256:'+(i?'8':'9').repeat(64)));
+        })) return new Response(null,{status:409});
+    return new Response(`<!doctype html><html lang="en"><title>Workbench</title><main>
+      <h1>Product Engineering · Backups</h1><p>To adrian@studio.example</p>
+      <p>${record}</p><a href="${origin+path}">${label}</a></main></html>`,{headers:{
+      'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
   }
   if (event==='removed-directory' || event==='publisher-directory') {
     const {label,path,scenario,record}=studioMail[event];

@@ -1562,6 +1562,14 @@ export function accepted(edge: Edge) {
             ['GET listPublishingListings 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
         continue;
       }
+      if (kind==='team-backups') {
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/ (getEnvironment|getDeployment|getMail|getBackupStatus|listRestorePoints) /.test(t)),
+              ['GET getEnvironment 200  ','GET getDeployment 200  ','GET getMail 403  ','GET getBackupStatus 200  ',
+                ...Array(5).fill('GET listRestorePoints 200  limit'),'GET getMail 200  '])) return false;
+        continue;
+      }
       if (kind==='removed-directory' || kind==='publisher-directory') {
         const read=kind==='removed-directory'?'GET listSpokes 200  ':'GET listPublishingListings 200  limit';
         if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||

@@ -39,3 +39,16 @@ for (const event of ['removed-directory','publisher-directory','publication'] as
     assert.equal(source.writes.size+target.writes.size,0);
   });
 }
+
+test('Workbench backup notice requires both verified pins and the team owner',()=>{
+  const source=world('spoke',origin);
+  const target=world('admin-backups',origin);
+  const open=()=>studioMessage(source,target,'team-backups','/preview').status;
+  assert.equal(open(),200);
+  const team=source.teams.find(t=>t.id==='product-engineering')!;
+  team.role='member';
+  assert.equal(open(),409);
+  team.role='owner';
+  target.backups.points.pop();
+  assert.equal(open(),409);
+});
