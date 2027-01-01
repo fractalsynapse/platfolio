@@ -75,7 +75,7 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
   const enrollment=new Map<string,string>();
   if (scenario.startsWith('access-') && Object.hasOwn(stages,mode))
     enrollment.set(privateSite?'product-engineering':'fractalsynapse',mode);
-  return {launchConsent:undefined as undefined|string,byTeam,registries,keys,mode,enrollment,replacementDraft:'initial' as 'initial'|'rejected'|'cancelled',reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
+  return {ownerReport:undefined as 'pending'|'railway'|'runner'|undefined,launchConsent:undefined as undefined|string,byTeam,registries,keys,mode,enrollment,replacementDraft:'initial' as 'initial'|'rejected'|'cancelled',reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
     pending:undefined as undefined|{digest:string;connection:Model['Connection']}};
 }
 export function settleConnection(w:World) {

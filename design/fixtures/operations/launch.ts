@@ -17,6 +17,23 @@ function evidence(origin:string,rel:string,result:NonNullable<Model['Observation
     link:{rel,href:origin+base+'studio-sandbox'}};
 }
 // The local issuer reports credential retirement independently of the hub update.
+export function recordOwnerReport(w:World,mode:'pending'|'railway'|'runner') {
+  const site=w.spokes.find(s=>s.id==='studio-sandbox');
+  const runner=w.fleet.runners.find(r=>r.id==='studio-node-01');
+  const grant=w.access.byTeam.get(teamId)?.find(c=>c.id==='railway');
+  if (w.scenario!=='launch-ready' || w.session.subjectId!=='adrian' || w.installation.role!=='hub' ||
+      w.installation.id!=='hub' || w.session.installationId!==w.installation.id || w.access.ownerReport || w.writes.size ||
+      !w.teams.some(t=>t.id===teamId && t.role==='owner') || site?.state!=='succeeded' ||
+      site.site!=='https://sandbox.studio.example' || site.evidence?.length || site.packageReleaseId!=='studio-release' ||
+      (mode==='runner' ? runner?.scope.hubId!=='hub' || runner.scope.teamId!==teamId || !runner.canLaunch ||
+          runner.state!=='ready' || !runner.lastHeartbeatAt :
+        grant?.teamId!==teamId || grant.allowedResources?.join()!==originalWorkspace || grant.status!=='verified' ||
+        grant.evidence?.result!=='verified' || !grant.usedBy?.some(r=>r.spokeId===site.id && r.teamId===teamId))) return false;
+  w.access.ownerReport=mode;
+  if (mode!=='pending') site.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
+  return true;
+}
+
 export function observeUpdatedOwner(w:World) {
   const {plan,operation}=w.change??{};
   const site=w.spokes.find(s=>s.id==='studio-sandbox');
@@ -83,7 +100,7 @@ export function launchOperation(w:World,op:string,path:Record<string,string>,bod
   const current=w.spokes.find(item=>item.id===id);
   if (op!=='planSpokeChange') {
     if (!current?.site || current.state!=='succeeded') return missing;
-    if (w.scenario==='launch-waiting' || current.evidence?.some(e=>e.reference==='first-sign-in-password-retired') && op==='revealSpokeBootstrap') return expired;
+    if (w.scenario==='launch-waiting' || (w.access.ownerReport==='pending' && id==='studio-sandbox' && op==='revealSpokeBootstrap') || current.evidence?.some(e=>e.reference==='first-sign-in-password-retired') && op==='revealSpokeBootstrap') return expired;
     const data={temporaryPassword:'example-only-owner',expiresAt:'2026-12-26T15:39:00Z'};
     return ok(op==='revealSpokeBootstrap'?{...data,username:'owner@studio.example'}:{...data,username:'admin',consoleUrl:current.site+'/admin/master/console/'});
   }

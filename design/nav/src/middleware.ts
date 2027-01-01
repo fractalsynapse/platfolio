@@ -437,6 +437,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return new Response(null,{status:400});
     return new Response(null,{status:notifyRelease(w)?204:409});
   }
+  if (path==='/events/owner-report' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.destination || w!==run.state) return new Response(null,{status:403});
+    const value=await ctx.request.text();
+    const mode=screen.actions?.find(a=>a.ownerReport===value)?.ownerReport;
+    if (!mode) return new Response(null,{status:400});
+    const {recordOwnerReport}=await import('../../fixtures/operations/launch.ts');
+    return new Response(null,{status:recordOwnerReport(w,mode)?204:409});
+  }
   if (path==='/events/credential-check' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     if (key!=='managed-app-rotation-review' || !screen.actions?.some(a=>a.observeThrough==='failed'))

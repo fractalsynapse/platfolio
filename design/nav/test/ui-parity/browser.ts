@@ -1458,19 +1458,25 @@ async function runCase(
         if (response.status !== 204 || !publicationEvent(run.state, event))
           throw Error('Publisher event failed');
       }
-      if (action.credentialReturn || action.discloseOwner || action.workspacePlan==='railway') {
+      if (action.credentialReturn || action.discloseOwner || action.ownerReport || action.workspacePlan==='railway') {
         const {inspectProvider}=await import('./sandbox.ts');
         for (const [page,site,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
           if (page.url()!==site+s.url || (action.credentialReturn ? !s.url!.endsWith('?credential=owner') :
-              action.discloseOwner ? s.scenario!=='launch-ready' : sourceID!=='dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6'))
+              action.discloseOwner || action.ownerReport ? s.scenario!=='launch-ready' : sourceID!=='dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6'))
             throw Error('Unexpected starting workspace for provider inspection');
           const auditPage=await page.context().newPage();
           try {
             const response=await auditPage.goto(site+'/dashboard',{waitUntil:'load'});
             if (response?.status()!==200 || auditPage.url()!==site+'/dashboard') throw Error('Missing team dashboard');
-            anonymousChecks.push(await inspectProvider(auditPage,side,action.discloseOwner??'sandbox-railway','internal-platfolio'));
+            anonymousChecks.push(await inspectProvider(auditPage,side,action.discloseOwner??(action.ownerReport==='runner'?'sandbox-runner':'sandbox-railway'),'internal-platfolio'));
           } finally { await auditPage.close(); }
         }
+      }
+      if (action.ownerReport) {
+        const {recordOwnerReport}=await import('../../../fixtures/operations/launch.ts');
+        const response=await fetch(design+prefix+'/events/owner-report',{method:'POST',headers:{origin:design},body:action.ownerReport});
+        if (response.status!==204 || !recordOwnerReport(run.state,action.ownerReport))
+          throw Error('Expected the authorized owner observation');
       }
       if (action.dnsChoice) {
         const event=choices[action.dnsChoice][2];

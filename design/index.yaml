@@ -19507,6 +19507,7 @@ screens:
     evidence:
       - "Private workspace ready for local first sign-in. Inspect the installer pin, team and destination."
     actions:
+      - {"label": "Refresh after server owner sign-in", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6", "kind": "open", "ownerReport": "runner"}
       - label: Show temporary password
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-disclosure-3f92f6eb
         kind: submit
@@ -19724,6 +19725,8 @@ screens:
     scenario: launch-ready
     url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
     actions:
+      - {"label": "Refresh after Railway owner sign-in", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-complete-6209095f", "kind": "open", "ownerReport": "railway"}
+      - {"label": "Check an unverified owner credential", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47", "kind": "submit", "ownerReport": "pending", "control": {"role": "button", "name": "Show temporary password"}}
       - label: Show temporary password
         destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256
         kind: submit

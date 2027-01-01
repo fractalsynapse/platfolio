@@ -161,6 +161,21 @@ export async function paymentDocument(page:Page,control:import('@playwright/test
     throw Error('Expected one checkout POST, 303 and successful GET');
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>, opened?:(document:Page)=>void) {
+  if (action.ownerReport) {
+    if (action.ownerReport==='pending') {
+      const disclosed=await revealOwner(page,prefix,opened,true);
+      return {status:'ambiguous destination',...disclosed,ownerState:'withheld'};
+    }
+    const start=page.url();
+    if (!await page.getByRole('button',{name:'Show temporary password',exact:true}).isVisible())
+      throw Error('Expected first sign-in to be available before retirement');
+    const response=await page.reload({waitUntil:'load',timeout:5000});
+    if (response?.status()!==200 || response.request().method()!=='GET' || response.request().redirectedFrom() ||
+        page.url()!==start || !await page.getByRole('heading',{name:'First sign-in complete',exact:true}).isVisible() ||
+        await page.getByRole('button',{name:'Show temporary password',exact:true}).count() ||
+        await page.locator('#workspace-temporary-password').count()) throw Error('Expected retired owner credential');
+    return {status:'ambiguous destination',path:new URL(start).pathname.slice(prefix.length),methods:['GET'],requests:[200],ownerState:'retired'};
+  }
   if (action.discloseOwner) {
     const {path,methods,requests}=await revealOwner(page,prefix,opened);
     return {status:'ambiguous destination',path,methods,requests};
@@ -4972,16 +4987,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       !authorizedBinding(world,'requested'))) throw Error('Expected a single pending Workbench binding');
   const priorPair=action.pairingApproval && world?structuredClone(world.admin.pairing):undefined;
   const priorBudget=action.shortlistLink && world?structuredClone(world.commerce.budget):undefined;
-  if (action.discloseOwner) {
+  if (action.discloseOwner || action.ownerReport) {
+    const provider=action.discloseOwner??(action.ownerReport==='runner'?'sandbox-runner':'sandbox-railway');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
     const pins=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]?.url===catalog.screens[source!]?.url);
     if (!source || world?.scenario!=='launch-ready' || compare(...initial).length ||
-        !isDeepStrictEqual(visited,sandboxVisits(action.discloseOwner).slice(0,2))) throw Error('Missing first sign-in history');
+        !isDeepStrictEqual(visited,sandboxVisits(provider).slice(0,2))) throw Error('Missing first sign-in history');
     for (const sample of await lightSamples(web,nav,prefix,initial)) {
       const hash=semanticHash(sample);
       if (!siblings.every(k=>pins[k+'/1440/light']?.semantics) ||
-          !sandboxMatches(action.discloseOwner,source,siblings.filter(k=>pins[k+'/1440/light']?.semantics===hash)))
+          !sandboxMatches(provider,source,siblings.filter(k=>pins[k+'/1440/light']?.semantics===hash)))
         throw Error('Wrong initial provider record');
     }
     visited.push(source);
@@ -5500,6 +5516,21 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           ![left,right].every(r=>r.requests?.join()==='200,200' && 'methods' in r && r.methods?.join()==='GET,GET'))
         throw Error('Unexpected saved marketplace arrival '+JSON.stringify(destinationAudit));
       visited.push(source,'notification:saved-platforms');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.ownerReport) {
+      const pending=action.ownerReport==='pending';
+      const site=world?.spokes.find(s=>s.id==='studio-sandbox');
+      const pair=['dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-complete-6209095f',
+        'dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6'];
+      if (world?.access.ownerReport!==action.ownerReport || site?.state!=='succeeded' ||
+          site.site!=='https://sandbox.studio.example' || site.packageReleaseId!=='studio-release' ||
+          !siblings.every(k=>reference[k+'/1440/light']?.semantics) ||
+          (pending ? site.evidence?.length || catalog.screens[id]!.scenario!=='launch-waiting' ||
+            !isDeepStrictEqual(destinationAudit.matches,[id]) : site.evidence?.[0]?.reference!=='first-sign-in-password-retired' ||
+            site.evidence[0].result!=='verified' || id!==pair[action.ownerReport==='runner'?1:0] ||
+            !isDeepStrictEqual(destinationAudit.matches,pair))) throw Error('Unexpected credential history '+JSON.stringify(destinationAudit.matches));
+      visited.push('owner:'+action.ownerReport);
       left.status=right.status='reached';
       reached=true;
     } else if (action.discloseOwner) {

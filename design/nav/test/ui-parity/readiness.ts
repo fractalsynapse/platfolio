@@ -87,6 +87,30 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.ownerReport) {
+    const mode=edge.action.ownerReport;
+    const pending=mode==='pending';
+    const event=mode==='runner'?'sandbox-runner':'sandbox-railway';
+    const source=teamEvents[event][0];
+    const pair=['dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-complete-6209095f',
+      'dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6'];
+    const target=pending?'dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47':pair[mode==='runner'?1:0];
+    const result=edge.result;
+    if (!result?.passed || !edge.contracts || !result.destinationAudit || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[...sandboxVisits(event).slice(0,2),source,'owner:'+mode]) ||
+        edge.action.destination!==target || !isDeepStrictEqual(result.destinationAudit.matches,pending?[target]:pair)) return false;
+    const reads=['GET getSpoke 200  ','GET getSpokePackage 200  teamId'];
+    for (const lane of ['web','design'] as const) {
+      const proof=result[lane];
+      const history=edge.contracts[lane].filter(line=>!line.startsWith('GET ') ||
+        /^GET (getConnection|getSpoke|getSpokePackage|getSharedServerFleet|getServerRunner) /.test(line));
+      if (!('ownerState' in proof) || proof.ownerState!==(pending?'withheld':'retired') ||
+          proof.path!==catalog.screens[source]!.url || !isDeepStrictEqual(proof.methods,[pending?'POST':'GET']) ||
+          !isDeepStrictEqual(proof.requests,[200]) ||
+          !isDeepStrictEqual(history,[...reads,event==='sandbox-railway'?'GET getConnection 200  ':'GET getSharedServerFleet 200  ',
+            ...reads,...(pending?['POST revealSpokeBootstrap 409  ']:[])])) return false;
+    }
+  }
   if (edge.action.discloseOwner) {
     const event=edge.action.discloseOwner;
     const result=edge.result;

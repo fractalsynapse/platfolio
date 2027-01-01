@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {world} from '../../../fixtures/entities/world.ts';
-import {startLaunch} from '../../../fixtures/operations/launch.ts';
+import {startLaunch,recordOwnerReport} from '../../../fixtures/operations/launch.ts';
 import {launchMail,launchMessage} from '../../../fixtures/runtime/launch-mail.ts';
 import {launchHistoryPair,workspaceProof} from './workspace-plan.ts';
 
@@ -30,5 +30,24 @@ test('launch history preserves the active dashboard and rejects missing grant sc
     if (w.change) w.change.plan.proposed!.digest='sha256:'+'1'.repeat(64);
     else w.spokes.find(s=>s.id==='studio-sandbox')!.packageReleaseId='studio-next';
     assert.equal(open(),409,key);
+  }
+});
+
+test('credential retirement requires a current provider and is scoped to one ready workspace',()=>{
+  for(const mode of ['pending','runner','railway'] as const) {
+    const w=world('launch-ready','http://127.0.0.1:4328');
+    startLaunch(w);
+    const site=w.spokes.find(s=>s.id==='studio-sandbox')!;
+    const rail=w.access.byTeam.get('fractalsynapse')!.find(c=>c.id==='railway')!;
+    const node=w.fleet.runners[0]!;
+    node.state='offline';
+    rail.status='expired';
+    assert.equal(recordOwnerReport(w,mode),false);
+    node.state='ready';
+    rail.status='verified';
+    assert.ok(recordOwnerReport(w,mode));
+    assert.equal(recordOwnerReport(w,mode),false);
+    assert.equal(site.evidence?.[0]?.reference,mode==='pending'?undefined:'first-sign-in-password-retired');
+    assert.equal(site.packageReleaseId,'studio-release');
   }
 });

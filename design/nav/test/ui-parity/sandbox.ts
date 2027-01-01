@@ -62,7 +62,7 @@ export function disclosureMatches(event:ProviderEvent,target:string,matches:stri
 
 // The web gateway deliberately opens an isolated tab. The preview bridge
 // keeps the POST in the iframe. Neither path adds the viewer entry query.
-export async function revealOwner(page:Page,prefix:string,opened?:(document:Page)=>void) {
+export async function revealOwner(page:Page,prefix:string,opened?:(document:Page)=>void,pending=false) {
   const path=base+'/spokes/studio-sandbox';
   const url=page.url();
   const button=page.getByRole('button',{name:'Show temporary password',exact:true});
@@ -81,9 +81,12 @@ export async function revealOwner(page:Page,prefix:string,opened?:(document:Page
       request.postData()!=='action=first-sign-in' || request.frame()!==document.mainFrame() ||
       document.url()!==url || (!prefix && (page.url()!==url || !await button.isVisible() || !opened)) ||
       !await document.getByRole('heading',{name:'Private workspace first sign-in',exact:true}).isVisible() ||
+      (pending ? !await document.getByText('Open a new handoff from the workspace record.',{exact:true}).isVisible() ||
+        await document.locator('#workspace-temporary-password').count()!==0 ||
+        await document.getByText('owner@studio.example',{exact:true}).count()!==0 :
       !await document.locator('input#workspace-temporary-password[type=password][readonly][autocomplete=off]').isVisible() ||
       !await document.getByText('owner@studio.example',{exact:true}).isVisible() ||
-      await document.getByRole('link',{name:'Sign in to private Platfolio',exact:true}).getAttribute('href')!=='https://sandbox.studio.example/sign-in')
+      await document.getByRole('link',{name:'Sign in to private Platfolio',exact:true}).getAttribute('href')!=='https://sandbox.studio.example/sign-in'))
     throw Error('Invalid first sign-in disclosure');
   opened?.(document);
   return {path,methods:[request.method()],requests:[response.status()]};
