@@ -1699,6 +1699,15 @@ and the action run. A candidate from discovery still needs a paired replay.
 Use `--full test-results/ui-parity` on the actions command to compare the
 fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
 groups unresolved tasks with controls and outcomes from the two applications.
+For a reference change, run
+`pnpm run ui:repair matrix --explain --from <original-run> --out <new-directory> --screen <id>`.
+Include each screen consuming the changed fixture, including subsequent
+operations and their return links. The command writes a separate inspected
+tree per theme and width under `details/`. Verify the current tree against
+its capture hash and attribute the entire difference to the intended change.
+An example is the [Starter Worker return link audit](../design/nav/test/server-return-study.ts).
+Keep the original hashes and confirm every affected transition separately.
+
 Use `--explain` with a focused actions run to capture destination screens
 separately. For ambiguous arrivals, `ui:diagnose` shows the first difference
 between the approved entry and the clicked page. The full examples are in

@@ -84,8 +84,8 @@ if (values.full) {
     }));
     isolatedCapture(args,selection,issuer);
   }
-  if (values.explain) {
-    if (kind !== 'actions') throw Error('Explain applies only to actions');
+  if (values.explain && kind !== 'matrix') {
+    if (kind !== 'actions') throw Error('Explain applies only to actions and matrix');
     const targets = new Set(ids.flatMap(id=>catalog.screens[id]!.actions!.map(a=>a.destination)));
     capture(['--explain'],[...targets]);
   }

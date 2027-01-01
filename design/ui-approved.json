@@ -20187,75 +20187,75 @@
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/1440/light": {
       "pixels": "30cd6db2ef48d368013ada2588f0a27e6568f4a0603a67a075005c21d855b1a0",
-      "semantics": "640e5aaddc2214dad44d08362a65e5b19c391864c60a3a442b35bd57d625cf39"
+      "semantics": "8c5fc1ae56c7441b96e3996b6a44200ea152c331c061c05387f8f49a277f0dcf"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/1440/dark": {
       "pixels": "647b55ac7f40f62dcdf6d60c4a5ae5fb8617150fd31af5c86bd851edd9557cc6",
-      "semantics": "a9db3b640fc8ce07a6ba364efc6793606d3a14ebef80d47418067e7debec9323"
+      "semantics": "ca99082a63566b7258c3472f7a5642cbd0c2dd4ef9eb6f38621aac50ca0e6f5f"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/768/light": {
       "pixels": "27ba971ffc211fef6e25b5afde0897c7c62fd72294ef9c3e42c5f58812110c6a",
-      "semantics": "93e1b6f439cf2fccba81615c3986fbc96f98e5ac9855f9ef3aab402fac69a002"
+      "semantics": "e1895c372272ee06811b0766c56e14548e293d73cfebff643970d1a414aa2f91"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/768/dark": {
       "pixels": "43055b7d48d544d3e60082d4deab227196fe764d80edbc862d673244e2b5d09c",
-      "semantics": "1eef8c3f61f620d74e0b00b5986d47f2cc06fa1d66dcac1881e909271724e3a2"
+      "semantics": "819f1040ad4e984159e3cb8b861e333a42838bc8767a356e7c059517b9a27aa3"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/360/light": {
       "pixels": "cb483beeb575e5a2b13d061c27ed833f7a2efc014777775f5ab2c686c771574b",
-      "semantics": "005b4e5a12af438c6802e13d2844cee3ffa9d8bdf7ce9a22b1949b93b688d419"
+      "semantics": "154d4e8d0fce5676d68d35a0868dc23095b88d1ca4591faa06748c5db3d8c0dd"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/360/dark": {
       "pixels": "aeb7051b7a0019d8315533e72b1d19dfb0d0694346fb0b63c95318ced79865fb",
-      "semantics": "a204cdd0d96fa340ea622ae47ef1ac28fade5dc25f92ffa68a4d5de96d3449c4"
+      "semantics": "68989fabe79ddbe34230bf42721887aadca191b9b290a6847a0a65bd923047d2"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/1440/light": {
       "pixels": "32e3794b61a95052adb80a25efb497b8826d2d2031c1c3819f6db402db5ad57a",
-      "semantics": "01adb3b77b26d24cad28ec4d48883ba88f4da3a96287fbcd83db14fe46cef852"
+      "semantics": "8cdc29f1201a9fce3757401af748c41926514da5b86729cb218177ff1dae6c94"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/1440/dark": {
       "pixels": "493a9a49cac8aa1204a8db78df20a765dc79a33e8a20f36083b43cf65ca4c945",
-      "semantics": "bee7e965a4a9ebbd00fe216a260aec34e34c1c1b2daecb4f01897fe53dbbb199"
+      "semantics": "a8227fbfc21d7276cff4ffaa9936c42ff75e3f24453bb8e45191a366bde152ce"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/768/light": {
       "pixels": "a3a84d16293f8de8a956bade19ba01ee1b9ca190942585649923461b17716458",
-      "semantics": "fb15ca22a62555c48a8fb84a5424a3f5e75c1f2b025b8d675dbd817ed0478852"
+      "semantics": "312be1080c9bb775e91598faf767165b47c01c5b6731f3c2a401c6b03bf422d7"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/768/dark": {
       "pixels": "7468d677addea0f8be0cf2a72003a5dfe2f8f2cce88d7e62f77769bb676411b6",
-      "semantics": "58447a73bf0fd6f03ec23df9243ccef1798040d490de57e278fd5d1767c2b1bf"
+      "semantics": "b7feb0fcd975290c04e2d2c5ccd37cbea50b44c8f065fbe284df0b06c68450d9"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/360/light": {
       "pixels": "902548dc34a3e2a31d01ca84775db558dc8e969040090681f011130be34797ff",
-      "semantics": "bc31908a2bea3b8ac49422bf32c9031ebd8a65a8d825eb7875514b554ec852e0"
+      "semantics": "9a84a2c958bdeff0bce1d669c344b11a0192db1bde1c995b4de6755261054883"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/360/dark": {
       "pixels": "98b97e8bb70fa97a921fe05a3faab6ce0d0ca4f406512f4ecae17f8cd5b3beff",
-      "semantics": "78724951115d0365302419d3aa9f8f96c082ae1e44729c9530452ea52f690fc5"
+      "semantics": "958db28c9ba84b0444c4232bb5022416b8db925d017b318bfda40a77132f47cc"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/1440/light": {
       "pixels": "a20970e00f96417310f712d7d6e9f647e2593c3f8538b711307e3df288df5ab2",
-      "semantics": "4fa94a66a1858405c4ba22374495725a330a38a91b831879ea550708be6c5334"
+      "semantics": "95fdbf8060381cf9ef5f94a48338ee8ac8fac2984e675ce9cab33e4b6c78015a"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/1440/dark": {
       "pixels": "bf826f8f52df8c9d3e499f3bb0a01049fd55cf2f5b7701fc6cbbe6a081a42d55",
-      "semantics": "7a46b133d94457dfbc943a6dada8078fe5cd65255354655ba21bc48bf035a691"
+      "semantics": "5bf7c49c9401c480a30ce37825291f1ca22e5401891cc96d507d804d8248d860"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/768/light": {
       "pixels": "bd751fa2aa59479f214eb2077f57f4221c046509e427e485f3ee2fcf7ab7124c",
-      "semantics": "dbe5afb29ba9716a36a9c30983bca4310f43de3dceb0272cac2dfaae44d31aca"
+      "semantics": "c9ebaf1dbd65370f06fb12a99861f0335e006a3903ba4f8d9e1e7efb4600ea99"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/768/dark": {
       "pixels": "73fc9cb5e5bdcb726f903bb5bb2cec728da4e906bb0c3181507b264fdb6b6c48",
-      "semantics": "1685832485bd9d08c673cd751c3888c3189dc117c90496d1b526b3f2b257ce28"
+      "semantics": "b636ab9bc79e69714ade6b46f86d1566caa4297d3950fd7b2d33693967934246"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/360/light": {
       "pixels": "2e2a5d6b4bc700c89ede455fe1670e085a9a83dcf7749dca5e021708abae1ba5",
-      "semantics": "fdd79725589cf2e7d89fd7519a59f35b7fa5295ddb0403b74440b892e9a3062d"
+      "semantics": "1825fab7045b8df92008f13301ec5f00a90ba359fc8c241250c5d690fa58a9b4"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/360/dark": {
       "pixels": "abd0d038e2a588efaf02f4fb4e115b4fe67cd0ffe53a6e8ce74b8a266c4252b9",
-      "semantics": "7d726d7013158743ed5417548a4d33f267071c3616e757d0218fe57f1eb3b58e"
+      "semantics": "7ddcf0e73cbe4d724116e3b62d97a4e85c1cea5b03b233f03b07cc25872daec3"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-review-9afb2d48/1440/light": {
       "pixels": "bb629ed17fe538e2d9913f44749efd299d6d105aa9e6428eb5fc29038b98f32e",
@@ -29599,6 +29599,233 @@
           "profile": 414
         }
       }
+    },
+    {
+      "revision": "d80978281eb4875f9bde9e8dfa26b3d0f28f2a51",
+      "screens": [
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a",
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6",
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478"
+      ],
+      "audit": {
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/1440/light": {
+          "before": {
+            "pixels": "30cd6db2ef48d368013ada2588f0a27e6568f4a0603a67a075005c21d855b1a0",
+            "semantics": "640e5aaddc2214dad44d08362a65e5b19c391864c60a3a442b35bd57d625cf39"
+          },
+          "after": {
+            "pixels": "30cd6db2ef48d368013ada2588f0a27e6568f4a0603a67a075005c21d855b1a0",
+            "semantics": "8c5fc1ae56c7441b96e3996b6a44200ea152c331c061c05387f8f49a277f0dcf"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/1440/dark": {
+          "before": {
+            "pixels": "647b55ac7f40f62dcdf6d60c4a5ae5fb8617150fd31af5c86bd851edd9557cc6",
+            "semantics": "a9db3b640fc8ce07a6ba364efc6793606d3a14ebef80d47418067e7debec9323"
+          },
+          "after": {
+            "pixels": "647b55ac7f40f62dcdf6d60c4a5ae5fb8617150fd31af5c86bd851edd9557cc6",
+            "semantics": "ca99082a63566b7258c3472f7a5642cbd0c2dd4ef9eb6f38621aac50ca0e6f5f"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/768/light": {
+          "before": {
+            "pixels": "27ba971ffc211fef6e25b5afde0897c7c62fd72294ef9c3e42c5f58812110c6a",
+            "semantics": "93e1b6f439cf2fccba81615c3986fbc96f98e5ac9855f9ef3aab402fac69a002"
+          },
+          "after": {
+            "pixels": "27ba971ffc211fef6e25b5afde0897c7c62fd72294ef9c3e42c5f58812110c6a",
+            "semantics": "e1895c372272ee06811b0766c56e14548e293d73cfebff643970d1a414aa2f91"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/768/dark": {
+          "before": {
+            "pixels": "43055b7d48d544d3e60082d4deab227196fe764d80edbc862d673244e2b5d09c",
+            "semantics": "1eef8c3f61f620d74e0b00b5986d47f2cc06fa1d66dcac1881e909271724e3a2"
+          },
+          "after": {
+            "pixels": "43055b7d48d544d3e60082d4deab227196fe764d80edbc862d673244e2b5d09c",
+            "semantics": "819f1040ad4e984159e3cb8b861e333a42838bc8767a356e7c059517b9a27aa3"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/360/light": {
+          "before": {
+            "pixels": "cb483beeb575e5a2b13d061c27ed833f7a2efc014777775f5ab2c686c771574b",
+            "semantics": "005b4e5a12af438c6802e13d2844cee3ffa9d8bdf7ce9a22b1949b93b688d419"
+          },
+          "after": {
+            "pixels": "cb483beeb575e5a2b13d061c27ed833f7a2efc014777775f5ab2c686c771574b",
+            "semantics": "154d4e8d0fce5676d68d35a0868dc23095b88d1ca4591faa06748c5db3d8c0dd"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/360/dark": {
+          "before": {
+            "pixels": "aeb7051b7a0019d8315533e72b1d19dfb0d0694346fb0b63c95318ced79865fb",
+            "semantics": "a204cdd0d96fa340ea622ae47ef1ac28fade5dc25f92ffa68a4d5de96d3449c4"
+          },
+          "after": {
+            "pixels": "aeb7051b7a0019d8315533e72b1d19dfb0d0694346fb0b63c95318ced79865fb",
+            "semantics": "68989fabe79ddbe34230bf42721887aadca191b9b290a6847a0a65bd923047d2"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/1440/light": {
+          "before": {
+            "pixels": "32e3794b61a95052adb80a25efb497b8826d2d2031c1c3819f6db402db5ad57a",
+            "semantics": "01adb3b77b26d24cad28ec4d48883ba88f4da3a96287fbcd83db14fe46cef852"
+          },
+          "after": {
+            "pixels": "32e3794b61a95052adb80a25efb497b8826d2d2031c1c3819f6db402db5ad57a",
+            "semantics": "8cdc29f1201a9fce3757401af748c41926514da5b86729cb218177ff1dae6c94"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/1440/dark": {
+          "before": {
+            "pixels": "493a9a49cac8aa1204a8db78df20a765dc79a33e8a20f36083b43cf65ca4c945",
+            "semantics": "bee7e965a4a9ebbd00fe216a260aec34e34c1c1b2daecb4f01897fe53dbbb199"
+          },
+          "after": {
+            "pixels": "493a9a49cac8aa1204a8db78df20a765dc79a33e8a20f36083b43cf65ca4c945",
+            "semantics": "a8227fbfc21d7276cff4ffaa9936c42ff75e3f24453bb8e45191a366bde152ce"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/768/light": {
+          "before": {
+            "pixels": "a3a84d16293f8de8a956bade19ba01ee1b9ca190942585649923461b17716458",
+            "semantics": "fb15ca22a62555c48a8fb84a5424a3f5e75c1f2b025b8d675dbd817ed0478852"
+          },
+          "after": {
+            "pixels": "a3a84d16293f8de8a956bade19ba01ee1b9ca190942585649923461b17716458",
+            "semantics": "312be1080c9bb775e91598faf767165b47c01c5b6731f3c2a401c6b03bf422d7"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/768/dark": {
+          "before": {
+            "pixels": "7468d677addea0f8be0cf2a72003a5dfe2f8f2cce88d7e62f77769bb676411b6",
+            "semantics": "58447a73bf0fd6f03ec23df9243ccef1798040d490de57e278fd5d1767c2b1bf"
+          },
+          "after": {
+            "pixels": "7468d677addea0f8be0cf2a72003a5dfe2f8f2cce88d7e62f77769bb676411b6",
+            "semantics": "b7feb0fcd975290c04e2d2c5ccd37cbea50b44c8f065fbe284df0b06c68450d9"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/360/light": {
+          "before": {
+            "pixels": "902548dc34a3e2a31d01ca84775db558dc8e969040090681f011130be34797ff",
+            "semantics": "bc31908a2bea3b8ac49422bf32c9031ebd8a65a8d825eb7875514b554ec852e0"
+          },
+          "after": {
+            "pixels": "902548dc34a3e2a31d01ca84775db558dc8e969040090681f011130be34797ff",
+            "semantics": "9a84a2c958bdeff0bce1d669c344b11a0192db1bde1c995b4de6755261054883"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6/360/dark": {
+          "before": {
+            "pixels": "98b97e8bb70fa97a921fe05a3faab6ce0d0ca4f406512f4ecae17f8cd5b3beff",
+            "semantics": "78724951115d0365302419d3aa9f8f96c082ae1e44729c9530452ea52f690fc5"
+          },
+          "after": {
+            "pixels": "98b97e8bb70fa97a921fe05a3faab6ce0d0ca4f406512f4ecae17f8cd5b3beff",
+            "semantics": "958db28c9ba84b0444c4232bb5022416b8db925d017b318bfda40a77132f47cc"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/1440/light": {
+          "before": {
+            "pixels": "a20970e00f96417310f712d7d6e9f647e2593c3f8538b711307e3df288df5ab2",
+            "semantics": "4fa94a66a1858405c4ba22374495725a330a38a91b831879ea550708be6c5334"
+          },
+          "after": {
+            "pixels": "a20970e00f96417310f712d7d6e9f647e2593c3f8538b711307e3df288df5ab2",
+            "semantics": "95fdbf8060381cf9ef5f94a48338ee8ac8fac2984e675ce9cab33e4b6c78015a"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/1440/dark": {
+          "before": {
+            "pixels": "bf826f8f52df8c9d3e499f3bb0a01049fd55cf2f5b7701fc6cbbe6a081a42d55",
+            "semantics": "7a46b133d94457dfbc943a6dada8078fe5cd65255354655ba21bc48bf035a691"
+          },
+          "after": {
+            "pixels": "bf826f8f52df8c9d3e499f3bb0a01049fd55cf2f5b7701fc6cbbe6a081a42d55",
+            "semantics": "5bf7c49c9401c480a30ce37825291f1ca22e5401891cc96d507d804d8248d860"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/768/light": {
+          "before": {
+            "pixels": "bd751fa2aa59479f214eb2077f57f4221c046509e427e485f3ee2fcf7ab7124c",
+            "semantics": "dbe5afb29ba9716a36a9c30983bca4310f43de3dceb0272cac2dfaae44d31aca"
+          },
+          "after": {
+            "pixels": "bd751fa2aa59479f214eb2077f57f4221c046509e427e485f3ee2fcf7ab7124c",
+            "semantics": "c9ebaf1dbd65370f06fb12a99861f0335e006a3903ba4f8d9e1e7efb4600ea99"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/768/dark": {
+          "before": {
+            "pixels": "73fc9cb5e5bdcb726f903bb5bb2cec728da4e906bb0c3181507b264fdb6b6c48",
+            "semantics": "1685832485bd9d08c673cd751c3888c3189dc117c90496d1b526b3f2b257ce28"
+          },
+          "after": {
+            "pixels": "73fc9cb5e5bdcb726f903bb5bb2cec728da4e906bb0c3181507b264fdb6b6c48",
+            "semantics": "b636ab9bc79e69714ade6b46f86d1566caa4297d3950fd7b2d33693967934246"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/360/light": {
+          "before": {
+            "pixels": "2e2a5d6b4bc700c89ede455fe1670e085a9a83dcf7749dca5e021708abae1ba5",
+            "semantics": "fdd79725589cf2e7d89fd7519a59f35b7fa5295ddb0403b74440b892e9a3062d"
+          },
+          "after": {
+            "pixels": "2e2a5d6b4bc700c89ede455fe1670e085a9a83dcf7749dca5e021708abae1ba5",
+            "semantics": "1825fab7045b8df92008f13301ec5f00a90ba359fc8c241250c5d690fa58a9b4"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-deployments-integration-server-verified-e3e1d478/360/dark": {
+          "before": {
+            "pixels": "abd0d038e2a588efaf02f4fb4e115b4fe67cd0ffe53a6e8ce74b8a266c4252b9",
+            "semantics": "7d726d7013158743ed5417548a4d33f267071c3616e757d0218fe57f1eb3b58e"
+          },
+          "after": {
+            "pixels": "abd0d038e2a588efaf02f4fb4e115b4fe67cd0ffe53a6e8ce74b8a266c4252b9",
+            "semantics": "7ddcf0e73cbe4d724116e3b62d97a4e85c1cea5b03b233f03b07cc25872daec3"
+          },
+          "old": "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server",
+          "back": "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
+        }
+      },
+      "reason": "Return from Starter Worker server review, deployment and health observation to the same staging configuration."
     }
   ]
 }

@@ -216,6 +216,10 @@ async function sample(
           semantics: createHash('sha256').update(JSON.stringify(b)).digest('hex'),
         }
       : undefined;
+  // Keep each explicit diagnostic capture independently attributable to
+  // its reference cell, including tablet, compact and dark presentations.
+  if (explain && audit)
+    writeFileSync(join(output,'details',label+'.entry.json'),JSON.stringify(b));
   if (explain && audit && width === 1440 && theme === 'light')
     writeFileSync(join(output, 'details', id + '.entry.json'), JSON.stringify(b));
   // Separate migration evidence. Ordinary parity runs never edit the DOM.
