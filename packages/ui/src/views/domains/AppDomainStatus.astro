@@ -5,7 +5,8 @@ import DomainChecks from './DomainChecks.astro';
 import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import { recordPurpose } from './domain-records.ts';
 
-interface Props { domain: components['schemas']['Domain']; owner: boolean }
+interface Props { standalone?: boolean; domain: components['schemas']['Domain']; owner: boolean }
+const Heading = Astro.props.standalone ? 'h2' : 'h3';
 const { domain, owner } = Astro.props;
 const dnsIssue = domain.records.some(({ status }) => status === 'action_needed');
 const remainingRecords = domain.records.filter(({ status }) => status !== 'verified');
@@ -36,7 +37,7 @@ const checks = [
   data-domain-pending={!ready && !failed ? 'true' : undefined}>
   <div class:list={['domain-status-banner', { ready, failed }]}>
     <div>
-      <h3>{ready ? <a href={'https://' + domain.hostname} target="_blank" rel="noopener noreferrer">{domain.hostname}</a> : domain.hostname}</h3>
+      <Heading class="domain-host">{ready ? <a href={'https://' + domain.hostname} target="_blank" rel="noopener noreferrer">{domain.hostname}</a> : domain.hostname}</Heading>
       <p>{message}</p>
       {at && <small>Railway checked <ObservationTime value={at} /></small>}
     </div>
@@ -56,7 +57,7 @@ const checks = [
     padding: .7rem .8rem; background: var(--attention-bg); color: var(--attention); border-radius: var(--radius); }
   .domain-status-banner.ready { background: var(--success-bg); color: var(--success); }
   .domain-status-banner.failed { background: var(--danger-bg); color: var(--danger); }
-  .domain-status-banner h3, .domain-status-banner p { margin: 0; }
-  .domain-status-banner h3 { font-size: 1rem; overflow-wrap: anywhere; }
+  .domain-status-banner .domain-host, .domain-status-banner p { margin: 0; }
+  .domain-status-banner .domain-host { font-size: 1rem; overflow-wrap: anywhere; }
   .domain-status-banner small { display: inline-block; margin-top: .2rem; }
 </style>

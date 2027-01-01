@@ -13,6 +13,7 @@ interface Props {
   description: string;
   plan: Schemas['Plan'];
   operation?: Schemas['Operation'] | undefined;
+  revision?: string | undefined;
   requestKey: string;
   submit: string;
   cancel: string;
@@ -29,7 +30,8 @@ const { title, description, plan, operation, requestKey, submit, cancel, error, 
   confirmation, retry, agent, approved, progress } = Astro.props;
 const labels = {waiting:'Waiting for action', queued:'Queued', applying:'Applying', verifying:'Verifying',
   succeeded:'Verified', failed:'Blocked', uncertain:'Confirmation needed', cancelled:'Cancelled'};
-const returnLabel = cancel.includes('/acquisitions/') ? 'Acquisition receipt' : cancel.includes('/publishing/') ? 'Listing' :
+const returnLabel = plan.action === 'bind' && cancel.includes('/dependencies?binding=') ? 'Back to Dependencies' :
+  cancel.includes('/acquisitions/') ? 'Acquisition receipt' : cancel.includes('/publishing/') ? 'Listing' :
   cancel.includes('/marketplace?') ? 'Installed integrations' : cancel.includes('/drafts/') ? 'Private draft' : undefined;
 const review = '/dashboard/changes/'+encodeURIComponent(plan.id);
 const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
@@ -45,7 +47,7 @@ const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
     </StatusChip>
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <OperationProgress working={['queued','applying','verifying'].includes(operation.state)} revision={operation.state} />
+  <OperationProgress working={['queued','applying','verifying'].includes(operation.state)} revision={Astro.props.revision ?? operation.state} />
   {operation.blockers.map(issue=><p role="status" class="workspace-error">{issue.message}</p>)}
   <div class="workspace-launch-layout workspace-full">
     <section>

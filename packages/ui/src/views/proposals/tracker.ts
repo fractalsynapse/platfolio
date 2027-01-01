@@ -36,6 +36,9 @@ export function trackerQuery(params: URLSearchParams, project?: string): Query {
 export function trackerHref(base: string, query: { [Key in keyof Query]: Query[Key] | undefined }, proposalId?: string, revisionId?: string) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
+    // Active is the default on both trackers. Keep every non-default
+    // filter, including the cursor used to return from a detail page.
+    if (key === 'delivery' && value === 'active') continue;
     if (value !== undefined && (key !== 'projectId' || base === '/proposals')) params.set(key, String(value));
   }
   if (proposalId && base !== '/proposals') params.set('proposalId', proposalId);

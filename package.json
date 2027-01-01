@@ -34,7 +34,7 @@
     "runner:rehearse:three": "tsx scripts/runner-rehearsal/three-runners.ts",
     "contracts:check": "tsx scripts/check-contracts.ts",
     "mockups:verify": "tsx design/viewer/catalog/archive.ts",
-    "verify": "pnpm run ui:verify && pnpm run mockups:verify && pnpm run design:verify && pnpm --silent run platfolio -- plugin check --digest && pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run product:check && pnpm run product:types:check && pnpm run action:check && pnpm run typecheck && pnpm --filter @platfolio/web exec astro check && pnpm run test && pnpm run contracts:check",
+    "verify": "pnpm run ui:verify && pnpm run mockups:verify && pnpm --silent run platfolio -- plugin check --digest && pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run product:check && pnpm run product:types:check && pnpm run action:check && pnpm run typecheck && pnpm --filter @platfolio/web exec astro check && pnpm run test && pnpm run contracts:check",
     "graphql:snapshot": "tsx scripts/refresh-railway-schema.ts",
     "app:local": "tsx scripts/github-app-local.ts",
     "app:local:check": "tsx scripts/github-app-local.ts --check",
@@ -54,6 +54,11 @@
     "test:browser": "playwright test --config apps/web/test/playwright.config.ts",
     "design": "pnpm --filter @platfolio/design dev",
     "design:sync": "node design/nav/pages.mjs",
+    "design:review": "tsx design/viewer/server/cli.ts progress",
+    "design:feedback": "tsx design/viewer/server/cli.ts feedback",
+    "design:reviews:check": "tsx design/viewer/server/cli.ts check",
+    "design:reviews:impact": "tsx design/viewer/server/cli.ts impact",
+    "design:acceptance": "tsx design/viewer/server/cli.ts acceptance",
     "design:check": "tsx design/viewer/catalog/check.ts && tsc -p design/nav/tsconfig.test.json",
     "design:test": "tsx --test design/nav/test/*.test.ts",
     "design:replay": "tsx design/nav/test/replay.ts",
@@ -63,8 +68,22 @@
     "ui:test": "tsx --test design/nav/test/ui-parity/*.test.ts",
     "ui:parity": "tsx design/nav/test/ui-parity/cli.ts parity",
     "ui:report": "tsx design/nav/test/ui-parity/cli.ts report",
-    "ui:verify": "pnpm run design:check && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
-    "design:verify": "pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay"
+    "ui:interactions": "tsx design/nav/test/ui-parity/checks.ts interactions",
+    "ui:responsive": "tsx design/nav/test/ui-parity/checks.ts responsive",
+    "ui:accessibility": "tsx design/nav/test/ui-parity/checks.ts accessibility",
+    "ui:components": "tsx design/nav/test/ui-parity/checks.ts components",
+    "ui:regression": "tsx design/nav/test/ui-parity/checks.ts regression",
+    "ui:clock": "tsx design/nav/test/ui-parity/clock.ts",
+    "ui:reference": "tsx design/nav/test/ui-parity/reference.ts",
+    "ui:repair": "tsx design/nav/test/ui-parity/repair.ts",
+    "ui:plan": "tsx design/nav/test/ui-parity/plan.ts",
+    "ui:diagnose": "tsx design/nav/test/ui-parity/diagnose.ts",
+    "ui:addresses": "tsx design/nav/test/ui-parity/addresses.ts",
+    "ui:impact": "tsx design/nav/test/ui-parity/cli.ts check --changed",
+    "ui:verify": "pnpm run design:verify && pnpm run ui:clock && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
+    "design:reviews:dev": "pnpm --filter @platfolio/design exec tsx test/review-browser.ts --dev",
+    "design:reviews:test": "tsx --test design/nav/test/reviews.test.ts && pnpm --filter @platfolio/design build && tsx design/nav/test/review-browser.ts && pnpm run design:reviews:dev",
+    "design:verify": "pnpm run design:reviews:check && pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay && tsx design/nav/test/review-browser.ts && pnpm run design:reviews:dev"
   },
   "devDependencies": {
     "@astrojs/compiler": "4.0.0",
@@ -76,7 +95,8 @@
     "sharp": "0.35.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "yaml": "^2.7.0"
+    "yaml": "^2.7.0",
+    "zod": "^4.6.7"
   },
   "license": "Apache-2.0"
 }

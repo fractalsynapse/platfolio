@@ -62,3 +62,26 @@ export async function invokeTool(world:World, name:string, input:Record<string,u
     : await client.POST('/operations/{operationId}/cancellation',{params:{path:{operationId},header}});
   return envelope(result.response.status,result.data ?? result.error);
 }
+
+// The human form leaves an approval, never an application. The simulated
+// GR-061 client consumes that receipt through the ordinary MCP transport.
+export async function applyStagingRedeploy(world:World) {
+  const change=world.change;
+  const plan=change?.plan;
+  const approval=change?.approval;
+  if (!plan || !approval || change.operation || world.installation.role!=='spoke' ||
+      world.session.installationId!==world.installation.id ||
+      plan.scope.installationId!==world.installation.id ||
+      plan.scope.teamId!=='product-engineering' || plan.scope.appId!=='product-engineering-studio-web' ||
+      plan.scope.environment!=='staging' || plan.scope.spokeId || plan.approval!=='human' ||
+      plan.id!=='mcp-redeploy-studio-web-staging' || plan.action!=='redeploy' || plan.blockers.length ||
+      change.decision?.id!==plan.id || !['review','approved'].includes(change.decision.phase) ||
+      approval.planId!==plan.id || approval.digest!==plan.digest ||
+      !plan.changes[0]?.includes('9c1f4c2') || !plan.changes[1]?.includes('GR-061') ||
+      world.toolTraces.some(row=>row.tool==='platfolio_apply_approved_change' && row.status===202))
+    return new Response(null,{status:409});
+  return invokeTool(world,'platfolio_apply_approved_change',{
+    planId:plan.id,requestKey:'staging-grant-GR-061-'+approval.id,
+    input:{approvalId:approval.id,digest:approval.digest},
+  });
+}

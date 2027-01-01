@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { audit } from './audit.ts';
 import { report, requireInventory } from './report.ts';
-import { table, verifyArtifacts, verifyDashboard } from './verify-report.ts';
+import { recordedConfirmations, table, verifyArtifacts, verifyDashboard } from './verify-report.ts';
 
 test('inventory errors identify every missing, unexpected and duplicate screen', () => {
   assert.throws(
@@ -23,6 +23,22 @@ test('CSV verification handles multiline quoted samples and rejects truncated ro
   assert.deepEqual(table(dir, 'sample.csv'), [{ Screen: 'a', Sample: 'first, "a"\r\nsecond' }]);
   writeFileSync(file, header + '"a","truncated');
   assert.throws(() => table(dir, 'sample.csv'), /invalid quoted field/);
+});
+
+test('historical comparisons preserve recorded outcomes across evidence schema changes',()=>{
+  const edge={action:{kind:'submit',label:'Save secret',destination:'saved'},errors:[],
+    result:{passed:true,web:{status:'reached'},design:{status:'reached'}}};
+  const review={screens:{editor:{actions:[edge],passed:1}},summary:{actions:1,passed:1}} as unknown as
+    Parameters<typeof recordedConfirmations>[0];
+  const row={Screen:'editor',Kind:'submit',Label:'Save secret','Expected screen':'saved',Web:'reached',
+    Design:'reached',Errors:'',Diagnosis:'confirmed'};
+  assert.ok(recordedConfirmations(review,[row]).has(edge));
+  for(const change of [{Screen:'other'},{'Expected screen':'other'},{Diagnosis:'unconfirmed'},{Design:'missing control'}])
+    assert.throws(()=>recordedConfirmations(review,[{...row,...change}]));
+  assert.throws(()=>recordedConfirmations(review,[]));
+  assert.throws(()=>recordedConfirmations(review,[row,row]));
+  edge.result.passed=false;
+  assert.throws(()=>recordedConfirmations(review,[row]));
 });
 
 test('a failed supplemental route is actionable even when no catalog screen was selected', async (t) => {

@@ -2,11 +2,15 @@ import { initialControls } from '../../../fixtures/runtime/controls.ts';
 import type { Scenario } from '../../../fixtures/scenarios/index.ts';
 
 // Adapt destinations in the design document only. The real gateway always owns its own origin.
-export function bridge(prefix: string, scenario: Scenario, start: string) {
+export function bridge(prefix: string, scenario: Scenario, start: string, replacementCancelled=false, initialize=true) {
   function install(base: string, state: string) {
     // The HTML can become visible before deferred modules finish loading.
     // Notify the viewer as soon as the new document takes over the frame.
-    if (window.parent !== window) window.parent.postMessage('preview-location', location.origin);
+    if (window.parent !== window && window.frameElement?.id==='product') {
+      // Commit the current history entry synchronously, before the body is
+      // parsed. A reviewer can reload before DOMContentLoaded or postMessage.
+      window.parent.dispatchEvent(new CustomEvent('preview-location',{detail:document}));
+    }
     const local = (value: string) => {
       const url = new URL(value, location.href);
       if (url.origin !== location.origin) return base + '/handoff';
@@ -47,20 +51,23 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
           !link.getAttribute('href')!.startsWith('#')
         ) {
           link.href = local(link.href);
-          link.target = '_self';
+          // Keep the account window mounted while the local provider asks for consent.
+          const separate=link.pathname===base+'/support-authorization' ||
+            link.pathname.startsWith(base+'/priority-credits/feedback/');
+          if (!separate || link.target!=='_blank') link.target = '_self';
         }
       },
       true,
     );
-    document.addEventListener(
-      'submit',
-      (e) => {
-        if (e.target instanceof HTMLFormElement) e.target.target = '_self';
-        if (e.target instanceof HTMLFormElement)
-          e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
-      },
-      true,
-    );
+    // Some islands cancel the first submit and later call native submit()
+    // without dispatching another event. Route explicit destinations early.
+    // Forms without an action already default to the current preview URL.
+    document.addEventListener('submit', (e) => {
+      if (!(e.target instanceof HTMLFormElement)) return;
+      const action = e.target.getAttribute('action');
+      if (action) e.target.setAttribute('action', local(action));
+      if (e.target.hasAttribute('target')) e.target.target = '_self';
+    }, true);
     document.addEventListener('DOMContentLoaded', () => {
       if (window.parent !== window) window.parent.postMessage('preview-ready', location.origin);
     });
@@ -74,7 +81,9 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     JSON.stringify(scenario) +
     ')</script>' +
     '<script>' +
-    initialControls(prefix, scenario, start) +
+    // Reproduce the rejection on reload. Cancel and reopen must leave a
+    // fresh replacement draft without submitting the rejected token again.
+    (initialize ? initialControls(prefix, scenario==='access-mismatch' && replacementCancelled?'access-replace':scenario, start) : "") +
     '</script>'
   );
 }

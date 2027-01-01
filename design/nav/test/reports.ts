@@ -13,9 +13,28 @@ export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   await expect(widget.locator('[data-feedback-list]')).toContainText('Support:');
   await expect(widget.locator('[data-feedback-submit]')).toBeHidden();
   await widget.getByRole('button',{name:'Review priority credits'}).click();
-  await widget.getByRole('link',{name:'Open credit review'}).click();
-  await widget.getByRole('button',{name:'Reserve from Fractal Synapse'}).click();
-  await expect(widget.locator('main')).toContainText('Credit review complete');
+  const report=widget.locator('[data-feedback-list]');
+  const original=await report.locator('h2').innerText();
+  const preview=await page.locator('#product').getAttribute('src');
+  const [review]=await Promise.all([
+    page.context().waitForEvent('page',{timeout:7500}),
+    widget.getByRole('link',{name:'Open credit review'}).click(),
+  ]);
+  try {
+    await expect(review).toHaveURL(/\/preview\/[0-9a-f-]+\/dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042\/priority-credits\/feedback\/review-dns$/);
+    await expect(review.locator('main')).toContainText('Reserve 1 credits for this feedback.');
+    await expect(review.locator('main')).toContainText('150 credits available');
+    await expect(report).not.toContainText('reserved');
+    await review.getByRole('button',{name:'Reserve from Fractal Synapse',exact:true}).click();
+    await expect(review.locator('main')).toContainText('Credit review complete');
+    await expect(page.locator('#product')).toHaveAttribute('src',preview!);
+    await expect(report.locator('h2')).toHaveText(original);
+  } finally {
+    await review.close();
+  }
+  await report.getByRole('button',{name:'Back to my feedback'}).click();
+  await report.getByRole('button',{name:original,exact:true}).click();
+  await expect(report).toContainText('reserved · 1 priority credits');
   await page.reload();
   await expect(widget.locator('[data-feedback-list]')).toContainText('1 priority credits');
   await go('embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907');

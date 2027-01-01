@@ -165,3 +165,35 @@ test('each indexed proposal detail has the correct initial visitor or team conte
     assert.equal(needsOperator(pathname, s.url), searchParams.has('ballot'), s.url);
   }
 });
+
+test('decision polling uses the rendered evidence revision and notices changes within one phase', async () => {
+  const { operationRevision, decisionRecord } = await import('../../../../apps/web/src/server/decision.ts');
+  const { recordedDecision } = await import('../../../fixtures/operations/decision-context.ts');
+  const [id, screen] = Object.entries(entries).find(([, s]) => s.scenario === 'job-link-dns-feedback')!;
+  const run = session(crypto.randomUUID(), id, screen.scenario as Scenario, 'http://127.0.0.1:4328');
+  try {
+    context.run(run, () => {
+      const {change, teams} = run.state;
+      const record = recordedDecision(run.state)!;
+      const plan = {...change!.plan,decision:record.decision};
+      const job = {...change!.operation!,decisionSubject:record.decisionSubject};
+      const view = decisionRecord(plan,job,teams.find(t=>t.id===plan.scope.teamId)!,teams,true);
+      assert.ok(view);
+      assert.equal(view.record.revision,operationRevision(job));
+      job.evidence[0]!.reference = 'New issuer observation';
+      assert.notEqual(view.record.revision,operationRevision(job));
+    });
+  } finally {
+    reset(run.id);
+  }
+});
+
+test('tracker links retain selection, cursor and filters without duplicating the default Active address',async()=>{
+  const {trackerHref,trackerQuery}=await import('../../../../packages/ui/src/views/proposals/tracker.ts');
+  const team='/dashboard/teams/harbor-studio/projects/platfolio/proposals';
+  assert.equal(trackerHref('/proposals',trackerQuery(new URLSearchParams())), '/proposals');
+  const active=trackerQuery(new URLSearchParams('delivery=active&state=accepted&q=DNS&cursor=next'));
+  assert.equal(trackerHref(team,active,'dns-alert'),team+'?q=DNS&state=accepted&cursor=next&proposalId=dns-alert');
+  assert.equal(trackerHref('/proposals',{delivery:'delivered'},'restore-diff'),'/proposals/restore-diff?delivery=delivered');
+  assert.equal(trackerHref(team,{delivery:'active',projectId:'platfolio'}),team);
+});

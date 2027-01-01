@@ -52,7 +52,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
   <body class:list={[workspace && 'site-workspace', dockSource && 'has-feedback-dock']}>
     <div class="site-region" data-feedback-host><div class="site-frame">
     <a class="skip-link" href="#main">Skip to content</a>
-    {Astro.slots.has('host') ? <slot name="host" /> : <header class="site-header" data-region="header">
+    {Astro.slots.has('host') ? <slot name="host" /> : <header class="site-header" data-region="header" data-review-id="public.header" data-review-component="Public.header">
       <div class="wrap site-header-inner">
         {!setup && <details class="site-menu" data-dismiss-menu>
           <summary aria-label="Menu" title="Menu"><span class="platfolio-ring" aria-hidden="true"></span><span class="hamburger-bars" aria-hidden="true"></span></summary>
@@ -79,8 +79,8 @@ const active = (href: string) => current === href || (href === '/integrations' |
         </div>
       </div>
     </header>}
-    <main data-region="page" id="main" class="public-content" tabindex="-1"><slot /></main>
-    {!Astro.slots.has('host') && <footer class="site-footer"  data-region="footer">
+    <main data-region="page" data-review-id="public.page" data-review-component="Public.page" id="main" class="public-content" tabindex="-1"><slot /></main>
+    {!Astro.slots.has('host') && <footer class="site-footer"  data-region="footer" data-review-id="public.footer" data-review-component="Public.footer">
       <div class="wrap">
         <span>{workspace ? 'Platfolio' : 'Platfolio · Open source'}</span>
         <nav aria-label="Footer">
@@ -91,7 +91,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
       </div>
     </footer>}
     </div></div>
-    {dockSource && <aside id="feedback-dock" data-feedback-dock data-capture-issue={Astro.locals.pageInputs?.captureIssue} data-region="dock" hidden aria-label="Feedback panel">
+    {dockSource && <aside id="feedback-dock" data-feedback-dock data-capture-issue={Astro.locals.pageInputs?.captureIssue} data-region="dock" data-review-id="public.dock" data-review-component="Public.dock" hidden aria-label="Feedback panel">
       {applications.length > 0 && <nav aria-label="Dock applications" class="feedback-dock-controls">
         <button class="button secondary compact" type="button" data-dock-tab="feedback" aria-pressed="true">Feedback</button>
         {applications.map(app => <button class="button secondary compact" type="button" data-dock-tab={app.id} aria-pressed="false">{app.label}</button>)}

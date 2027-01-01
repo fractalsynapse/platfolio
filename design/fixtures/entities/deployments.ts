@@ -7,12 +7,35 @@ type Deployment = Model['Deployment'];
 const digest = (digit:string) => 'sha256:' + digit.repeat(64);
 const release = (releaseId:string,digit:string):Model['Pin'] =>
   ({kind:'release',releaseId,digest:digest(digit),recipeDigest:digest('f')});
+export const workbenchPin = () => release('0.3.9','9');
 const source = (sourceCommit:string,digit:string):Model['Pin'] =>
   ({kind:'source',sourceCommit,sourceTag:sourceCommit,digest:digest(digit),composeDigest:digest('f'),
     images:[{service:'web',repository:'studio.example/web',digest:digest(digit)}]});
 
+function observeHealth(environment:Model['Environment'],event:'health-overdue'|'endpoint-down') {
+  const probe=environment.evidence.find(item=>item.source==='application');
+  if (!probe || !environment.applied || environment.state!=='healthy') return false;
+  if (event==='health-overdue') {
+    environment.state='unknown';
+    environment.evidence=environment.evidence.map(item=>item.reference?item:
+      {...item,freshness:'stale',observedAt:'2026-12-26T14:24:00Z'});
+  } else {
+    environment.state='degraded';
+    probe.result='failed';
+  }
+  return true;
+}
+
+// A check arrives after the operator loaded the overview. Only the
+// production observation changes, never the applied pin or deployment log.
+export function workbenchHealth(world:import('./world.ts').World,event:'health-overdue'|'endpoint-down') {
+  if (world.scenario!=='spoke' || world.installation.role!=='spoke') return false;
+  const production=world.deployments.environments.get('product-engineering-workbench')?.find(e=>e.name==='production');
+  return !!production && observeHealth(production,event);
+}
+
 // Source builds stop at the step selected for review. A failed or retried build never replaces the running image.
-export function journal(installation:Model['Installation'],apps:Model['App'][],time:string,scenario:Scenario) {
+export function journal(installation:Model['Installation'],apps:Model['App'][],time:string,scenario:Scenario,purchase?:Model['Receipt']) {
   const entries:Deployment[] = [];
   const environments = new Map<string,Model['Environment'][]>();
   const operations = new Map<string,Model['Operation']>();
@@ -62,23 +85,24 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
         const staging = name==='staging';
         if (app.slug==='workbench') {
           if (staging) add('3cf7bfe5-30ad-465e-9425-012b8046cb54',release('0.3.8','8'),5200);
-          add(staging?'87f6a3fc-e332-4dd4-a094-128482dcf067':'b1426c03-8a01-4fda-8341-42c6e80a3427',release('0.3.9','9'),staging?2400:3100);
+          add(staging?'87f6a3fc-e332-4dd4-a094-128482dcf067':'b1426c03-8a01-4fda-8341-42c6e80a3427',workbenchPin(),staging?2400:3100);
           if (staging) add('example-build',release('0.4.0','4'),56,'build_source','GitHub access expired. Applied 0.3.9 remains active.');
           else {
             add('88e2cb2b-39ba-49bc-8ea1-91b7f11e3fef',release('0.4.0','4'),117,'promote_release');
-            if (scenario==='health-overdue') {
-              environment.state = 'unknown';
-              environment.evidence = environment.evidence.map(item=>item.reference?item:{...item,freshness:'stale',observedAt:'2026-12-26T14:24:00Z'});
-            } else if (scenario==='endpoint-down') {
-              environment.state = 'degraded';
-              environment.evidence.find(item=>item.source==='application')!.result = 'failed';
-            }
+            if (scenario==='health-overdue' || scenario==='endpoint-down') observeHealth(environment,scenario);
           }
         } else if (app.slug==='field-notes') {
           if (!staging && (scenario==='outage' || scenario.startsWith('rollback'))) {
             add('field-notes-021-production',release('0.2.1','b'),180);
           }
-          if (scenario==='field-source' || ['app-purchase','app-deployed','app-publication'].includes(scenario)) {
+          if (scenario==='app-purchase') {
+            if (purchase?.teamId!==app.teamId || purchase.id!=='field-021' || purchase.orderId!=='PF-1048' ||
+                purchase.platformTitle!=='Field Notes' || purchase.releaseId!=='0.2.1' || purchase.version!==purchase.releaseId ||
+                purchase.pin.kind!=='release' || purchase.pin.releaseId!==purchase.releaseId || !purchase.pin.recipeDigest ||
+                !purchase.pin.images?.some(image=>image.service==='web' && image.digest && image.repository==='registry.example/field-021'))
+              throw Error('Missing PF-1048 Field Notes release pin');
+            if (staging) add('field-notes-staging',structuredClone(purchase.pin),56);
+          } else if (scenario==='field-source' || ['app-deployed','app-publication'].includes(scenario)) {
             if (staging) add('field-notes-staging',source('381f7ac','d'),56);
           } else {
             add('field-notes-022-'+name,{...release('0.2.2','c'),recipeDigest:digest('e')},staging?120:37,
@@ -96,7 +120,11 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
           if (step===-1 || step>=4) add('786bb67b-d5fd-4cce-ab06-129924ff26dd',source('9c1f4c2','a'),39);
         } else if (app.slug==='api-gateway') add('79e8baf9-894c-407f-afd5-b78389b470d3',release('1.4.2','1'),69);
         else if (app.slug==='starter-web' && scenario==='domains-starter') add('starter-web-production',source('381f7ac','d'),180);
-        else if (app.slug==='studio-workbench') add('bf778a64-e230-4b3e-bca7-38f56d145642',release('0.4.0','4'),1440);
+        else if (app.slug==='studio-workbench') {
+          add('bf778a64-e230-4b3e-bca7-38f56d145642',release('0.4.0','4'),1440);
+          if (scenario==='triage-returned' || scenario==='triage-revised')
+            add('20863216-fd17-4b1d-86a9-7d27a9d0621e',release('0.4.1','5'),15);
+        }
       }
       return environment;
     });

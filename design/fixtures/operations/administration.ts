@@ -18,7 +18,7 @@ export function administration(scenario:string,origin:string) {
       status:mode==='upgrade'?'update_available':mode==='binding-required'?'binding_required':mode==='unreachable'?'hub_unavailable':'up_to_date',
       installed,lastCheckedAt:time,...(mode==='upgrade'?{releases:[release]}:{})};
   const pairing:Model['MarketplacePairingReview']={id:'a'.repeat(43),spokeId:'studio-sandbox',hubTeamId:'fractalsynapse',
-    workspaceName:'Studio Sandbox',keyFingerprint:digest,reviewDigest:digest,expiresAt,state:'pending'};
+    workspaceName:'Studio Sandbox',keyFingerprint:digest,reviewDigest:digest,expiresAt,state:mode==='paired'?'approved':'pending'};
   const backup:Model['BackupStatus']={policy:{enabled:mode!=='empty',cadenceMinutes:1440,retentionDays:14,coverage:[],storageConnectionId:'studio-recovery'},
     coverage:mode==='empty'?[]:['Workspace configuration','Local identities','Vault data','Managed app volumes'],
     gaps:mode==='overdue'?[{code:'precondition_failed',message:'Storage unreachable. The last verified point is retained.'}]:[],
@@ -28,10 +28,11 @@ export function administration(scenario:string,origin:string) {
     retainedUntil:expiresAt,schemaVersion:'4',dataScopes:backup.coverage,
     evidence:[{source:'platfolio',observedAt:time,result:index&&mode==='invalid'?'failed':'verified',reference:'studio-recovery',freshness:'current',
       link:{rel:'owner-recovery-runner',href:origin+'/dashboard/administration/recovery?inspect=owner'}}]}));
-  const grants:Model['AgentGrant'][]=mode==='agents'?[]:[{id:'gr-061',scope:agentScope,state:'active',authentication:'api_key',name:'Deployment assistant',
+  const grants:Model['AgentGrant'][]=mode==='agents'?[]:[{id:'gr-061',scope:{...agentScope},state:'active',authentication:'api_key',name:'Deployment assistant',
     clientId:'assistant',capabilities:['listDeployments','getOperation'],expiresAt}];
   const keys:Model['AgentApiKey'][]=[];
-  return {mode,updates,pairing,backup,points,grants,keys,visited:new Set<string>(),step:mode};
+  return {runner:undefined as undefined | {owner:string;point:string;verifiedAt:string;serving:string;recovered?:string;identity?:boolean;worker?:boolean},
+    observation:undefined as import("./owner-observation.ts").Observation|undefined,mode,updates,pairing,backup,points,grants,keys,visited:new Set<string>(),step:mode};
 }
 
 export function administrationOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {
@@ -59,12 +60,12 @@ export function administrationOperation(w:World,op:string,path:Record<string,str
       const name=grant?.name??body.clientName!;
       const action=revoke?'Revoke grant':'Authorize agent';
       const id=grant?.id??'grant-'+w.revision;
-      w.change=submittedDecision(w.installation,time,{id:'review-'+id,scope:agentScope,action:'grant_agent',
+      w.change=submittedDecision(w.installation,time,{id:'review-'+id,scope:{...agentScope},action:'grant_agent',
         back:'/dashboard/teams/product-engineering/settings?agent=access',record:{target:name,submit:action,proof:action+' verified.',
           changes:[action+' for Studio Web staging.',revoke?'Invalidate all keys for this grant.':'Read deployment status. Applying changes requires human approval.']},
         complete:()=>{
           if (revoke && grant) {grant.state='revoked';a.keys.filter(k=>k.grantId===id).forEach(k=>k.state='revoked');}
-          else a.grants.push({id,name,clientId:'assistant',authentication:'api_key',scope:agentScope,
+          else a.grants.push({id,name,clientId:'assistant',authentication:'api_key',scope:{...agentScope},
             state:'active',capabilities:['listDeployments','getOperation'],expiresAt});
         }});
       return ok(w.change.plan,201);
@@ -84,6 +85,8 @@ export function administrationOperation(w:World,op:string,path:Record<string,str
     key.state='revoked';
     return empty;
   }
+  if (op==='getSpokeBackupStatus' && w.scenario.startsWith('setup-'))
+    return w.owner && w.installation.role==='spoke' && w.owner.setup.currentStep==='ready' ? ok(a.backup) : denied;
   if (!w.owner || !w.scenario.startsWith('admin-')) return;
   if (op==='getWorkspaceUpdates') return ok(a.updates);
   if (op==='planWorkspaceUpdate') {

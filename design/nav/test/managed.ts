@@ -92,6 +92,12 @@ export async function deployment(page: Page, go: Select) {
   await admin.fill('reviewer@example.test');
   await submit('Review deployment');
   await expect(main).toContainText('reviewer@example.test');
+  const committed=await page.evaluate(()=>({
+    saved:history.state?.url,
+    visible:(document.querySelector('#product') as HTMLIFrameElement).contentWindow!.location.href.slice(location.origin.length),
+  }));
+  expect(committed.visible).toContain('/dashboard/changes/');
+  expect(committed.saved).toBe(committed.visible);
   await page.reload();
   await expect(main).toContainText('reviewer@example.test');
   await submit('Approve and deploy');

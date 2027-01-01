@@ -35,7 +35,7 @@ const alertTypes = {
       [teams.find(({ id: team }) => team === teamId)?.displayName, environment ? environmentName(environment) : undefined].filter(Boolean).join(' · ');
     const description = workspace?.description ?? descriptions[event.type];
     const kind = alertState === 'open' ? 'critical' : event.type === 'deployment_failed' ? 'problem' : event.type === 'incident_resolved' ? 'recovery' : 'update';
-    return <li class="notification-item">
+    return <li class="notification-item" data-review-component="NotificationRows" data-review-record={id}>
       <span class:list={['notification-icon', kind]} aria-hidden="true">{kind === 'recovery' ? '✓' : kind === 'update' ? '↓' : '!'}</span>
       <form class="notification-item-body" method="post" action={dashboard ? inboxHref : undefined}>
         <input type="hidden" name="id" value={id} /><input type="hidden" name="request" value={randomUUID()} />

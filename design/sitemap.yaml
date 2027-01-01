@@ -136,6 +136,8 @@ routes:
     role: hub
     access: public
     operations: [ getPlatformRelease ]
+    query: [ verification ]
+    description: Open release verification details with verification=1 and preserve the selected release when toggling evidence.
     continuation: Preserves the exact chosen release when opening a spoke, connecting the marketplace or signing in.
   run-spoke:
     label: Run private Platfolio
@@ -1058,6 +1060,8 @@ routes:
         listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
         listIntegrationActivations, listStagingIntegrationCandidates, validateIntegrationPackage, planIntegrationActivation ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
+      In the Installed view, manage identifies the activation whose controls an owner has opened.
+      Returning to Installed clears this selection. Only an activation returned for the current team can be expanded.
       From Workspace services on a spoke, show the shared-service filter in Platforms and keep a return link
       to the saved app setup during provider acquisition and setup within the same team.
       Distinguish public browsing from connected team access. On the eligible staging hub team, Installed

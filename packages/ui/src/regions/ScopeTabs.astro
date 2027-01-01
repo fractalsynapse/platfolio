@@ -6,7 +6,7 @@ interface Props { label: string; sections: Section[]; secondary?: Section[]; mor
 const { label, sections, secondary = [], moreLabel, active = Astro.url.pathname } = Astro.props;
 const overflow = secondary.filter(({ href }) => href !== active);
 ---
-<nav class="scope-tabs" aria-label={label}>
+<nav data-review-component="ScopeTabs" class="scope-tabs" aria-label={label}>
   {sections.map(({ name, href }) => <a {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
   {secondary.map(({ name, href }) => <a class="secondary-section" {href} aria-current={href === active ? 'page' : undefined}>{name}</a>)}
   {overflow.length > 0 && moreLabel && <div class="compact-sections">

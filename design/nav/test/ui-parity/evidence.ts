@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import type { Audit } from './audit.ts';
-import { digest } from './source.ts';
+
 import type { Difference } from './inspect.ts';
 
 export interface Variant {
@@ -198,45 +198,7 @@ export function compareBaseline(findings: Finding[], accepted: ReturnType<typeof
   for (const f of findings) if (f.severity === 'error' && !previous.delete(f.id)) added.push(f.id);
   return { added, stale: [...previous].sort() };
 }
-export function inputs() {
-  const dirs = [
-    'apps/web/src',
-    'packages/ui/src',
-    'apps/identity/themes',
-    'design/nav/test/issuer',
-    'design/fixtures',
-    'design/nav/src',
-    'design/viewer',
-    'integrations',
-  ];
-  const files = [
-    'pnpm-lock.yaml',
-    'apps/identity/Dockerfile',
-    'design/nav/pages.mjs',
-    'design/nav/test/server.ts',
-    'design/nav/test/ui-parity/state.config.mjs',
-    ...['host', 'ready', 'inputs', 'state-middleware', 'browser', 'handoffs', 'probes', 'inspect'].map(
-      (name) => 'design/nav/test/ui-parity/' + name + '.ts',
-    ),
-    'design/nav/routes.mjs',
-    'design/nav/astro.config.mjs',
-    'apps/web/astro.config.mjs',
-    'apps/web/docs.mjs',
-    ...['index', 'openapi', 'sitemap', 'mcp'].map((s) => 'design/' + s + '.yaml'),
-  ];
-  for (const dir of dirs) {
-    for (const name of readdirSync(dir, { encoding: 'utf8', recursive: true })) {
-      if (dir === 'integrations' && !name.includes('/web/')) continue;
-      if (
-        /\.(?:[cm]?[jt]sx?|astro|mdx?|json|css|html|svg|png|ico|webp|ftl|properties|sh|java|woff2?)$/.test(
-          name,
-        )
-      )
-        files.push(join(dir, name));
-    }
-  }
-  return digest(JSON.stringify(files.sort().map((file) => [file, digest(readFileSync(file))])));
-}
+export {inputs} from '../../../viewer/server/signature.ts';
 export interface Filters {
   workflow?: string;
   component?: string;

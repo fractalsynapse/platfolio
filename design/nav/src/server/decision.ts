@@ -1,3 +1,5 @@
+import { operationRevision } from '../../../../apps/web/src/server/decision.ts';
+import { planSubject, reviewSubject } from '../../../fixtures/operations/decision-context.ts';
 import {orderedTeams} from '../../../../apps/web/src/server/team.ts';
 import type { AstroGlobal } from 'astro';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +27,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
       : plan.action === 'remove'
         ? 'workbench/staging'
         : undefined;
-  const opPath = { operationId: id };
+  const opPath = { operationId: change.operation?.id ?? id };
   const resultPath = '/dashboard/operations/' + id;
   let error: string | undefined;
   if (Astro.request.method === 'POST') {
@@ -51,7 +53,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
           params,
           body: { digest, approvalId: approval.data.id },
         });
-        if (applied.data) return Astro.redirect(resultPath, 303);
+        if (applied.data) return Astro.redirect('/dashboard/operations/'+encodeURIComponent(applied.data.id), 303);
         error = applied.error?.title;
       } else error = approval.error?.title;
     }
@@ -63,7 +65,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
     return Response.json({
       working: ['queued', 'applying', 'verifying'].includes(operation.state),
       ready: operation.state === 'succeeded',
-      revision: operation.state,
+      revision: operationRevision(operation),
       checks: operation.evidence.length,
       verified: operation.evidence.filter((e) => e.result === 'verified').length,
     });
@@ -72,14 +74,12 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
   const title = change.summary
     ? progress
       ? change.summary
-      : record.submit
+      : plan.decision?.subject ?? record.submit
     : progress
-      ? entry.page === 'operation' && operation?.state === phase
-        ? entry.title
-        : record.target
+      ? operation?.decisionSubject ?? record.target
       : entry.page === 'review-plan' && !change.approval
-        ? entry.title
-        : 'Review change';
+        ? reviewSubject(screen,change.decision)
+        : entry.page === 'operation' ? planSubject(change.decision.id) : 'Review change';
   const retry = agent
     ? 'Retry readiness check'
     : plan.action === 'retain_release'
@@ -97,6 +97,7 @@ export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirec
       description: change.summary ?? record.target,
       plan,
       operation,
+      revision: operation && operationRevision(operation),
       progress,
       error,
       approved: Boolean(change.approval),

@@ -38,6 +38,35 @@ export function table(dir: string, name: string): Row[] {
   return rows;
 }
 
+// Compare historical outcomes as recorded, without applying today's evidence
+// schema to yesterday's captures. This never authorizes a current action.
+export function recordedConfirmations(viewer: NonNullable<Report['viewer']>, rows: Row[]) {
+  const flags=new Set<object>();
+  const csv=(value:string)=>value.replace(/^[=+@-]/,"'$&");
+  let n=0;
+  for (const [id,screen] of Object.entries(viewer.screens)) {
+    let passed=0;
+    for (const edge of screen.actions) {
+      const row=rows[n++];
+      assert.ok(row,'Missing historical action for '+id);
+      assert.deepEqual([row.Screen,row.Kind,row.Label,row['Expected screen'],row.Web,row.Design,row.Errors],
+        [id,edge.action.kind,edge.action.label,edge.action.destination,edge.result?.web.status??'',
+          edge.result?.design.status??'',edge.errors.join(' | ')].map(csv),'Mismatched historical action for '+id);
+      assert.ok(row.Diagnosis);
+      if (row.Diagnosis==='confirmed') {
+        assert.ok(edge.result?.passed && !edge.errors.length,'Missing successful result for '+id);
+        passed++;
+        flags.add(edge);
+      }
+    }
+    assert.equal(passed,screen.passed,'Mismatched historical confirmations for '+id);
+  }
+  assert.equal(n,rows.length);
+  assert.equal(n,viewer.summary.actions);
+  assert.equal(flags.size,viewer.summary.passed);
+  return flags;
+}
+
 function equal(label: string, actual: unknown, expected: unknown) {
   if (actual !== expected) throw Error(label + ' · expected ' + expected + ', found ' + actual);
 }
@@ -209,7 +238,7 @@ export function verifyArtifacts(dir: string, review: Report, results: Result[]) 
 
 // Exercise the actual generated, standalone report in an offline browser.
 // This also checks the zero-results case and probe-only runs.
-export async function verifyDashboard(dir: string, { screens, summary }: Report) {
+export async function verifyDashboard(dir: string, { screens, summary, viewer }: Report) {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ offline: true });
@@ -253,6 +282,31 @@ export async function verifyDashboard(dir: string, { screens, summary }: Report)
       equal('report.html · ' + filter + ' visible rows', visible.length, Math.min(40, rows.length));
       for (const [i, text] of visible.entries())
         assert.ok(text.includes(' · ' + rows[i]!.id + ' · '), 'report.html · wrong row for ' + rows[i]!.id);
+    }
+    if (viewer) {
+      const details = JSON.parse(readFileSync(join(dir, 'readiness.json'), 'utf8'));
+      assert.deepEqual(details.summary, viewer.summary);
+      const actions=table(dir,'actions.csv');
+      recordedConfirmations(viewer,actions);
+      equal('Action CSV size',actions.length,viewer.summary.actions);
+      equal('Action CSV confirmations',actions.filter(row=>row.Diagnosis==='confirmed').length, viewer.summary.passed);
+      assert.deepEqual(details.screens, viewer.screens);
+      assert.deepEqual(details.workflows, viewer.workflows);
+      requireInventory(
+        'Readiness screens',
+        catalog.map((s) => s.id),
+        Object.keys(viewer.screens),
+      );
+      const rows = Object.values(viewer.screens);
+      for (const [filter, total] of [
+        ['Disconnected in index',new Set(Object.values(viewer.workflows).flatMap(w=>w.disconnected)).size],
+        ['No confirmed path',new Set(Object.values(viewer.workflows).flatMap(w=>w.unreachable)).size],
+        ['Unconfirmed actions', rows.filter((s) => s.actions.length !== s.passed).length],
+        ['Layout or accessibility', rows.filter((s) => s.issues > 0).length],
+      ] as const) {
+        await page.locator('#rule').selectOption({ label: filter });
+        await count(filter, total);
+      }
     }
     assert.deepEqual(errors, [], 'report.html · runtime errors: ' + errors.join(', '));
   } finally {

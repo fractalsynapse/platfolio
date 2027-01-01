@@ -490,3 +490,25 @@ test('the repository gate requires one fresh full-catalog UI verification', () =
     'tsx design/nav/test/ui-parity/cli.ts verify',
   ]);
 });
+
+test('observing a resolved review never substitutes another plan or authorizes it',async()=>{
+  const {world}=await import('../../../fixtures/entities/world.ts');
+  const {observeReview,reviewObservations}=await import('../../../fixtures/operations/decisions.ts');
+  for (const scenario of Object.keys(reviewObservations) as (keyof typeof reviewObservations)[]) {
+    const w=world(scenario,'http://127.0.0.1:4328');
+    const event=reviewObservations[scenario];
+    const {plan}=w.change!;
+    const before=structuredClone(plan);
+    assert.equal(observeReview(w,'unrelated'),false,scenario);
+    assert.deepEqual(plan,before);
+    assert.equal(observeReview(w,event),true,scenario);
+    assert.equal(observeReview(w,event),false,scenario);
+    assert.deepEqual(plan.blockers,[]);
+    assert.equal(plan.id,before.id);
+    assert.equal(plan.digest,before.digest);
+    assert.deepEqual(plan.scope,before.scope);
+    assert.deepEqual(plan.changes,before.changes);
+    assert.equal(w.change?.approval,undefined);
+    assert.equal(w.change?.operation,undefined);
+  }
+});

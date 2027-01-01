@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Screen } from '../../../viewer/catalog/index.ts';
@@ -173,18 +174,19 @@ test('catalog policies are constrained, including on proposed screens and synthe
   }
 });
 
-test('the feedback API fixture requires the isolated origin and a one-use frame handoff', async (t) => {
+for(const scenario of ['report-list','report-attachments'] as const)
+test('the feedback API fixture requires the isolated origin and a one-use frame handoff '+scenario, async (t) => {
   const { createServer } = await import('node:http');
   const { listen } = await import('../server.ts');
   const { session, reset } = await import('../../../fixtures/runtime/session.ts');
   const { reporterApi } = await import('./reach-feedback.ts');
   const origin = 'http://127.0.0.1:4328';
   const id = crypto.randomUUID();
-  const state = session(id, 'local-review', 'report-list', origin).state;
+  const state = session(id, 'local-review', scenario, origin).state;
   const respond = reporterApi(state);
   const server = createServer(async (req, res) => {
     const result = await respond(req);
-    res.writeHead(result.status).end(await result.text());
+    res.writeHead(result.status).end(Buffer.from(await result.arrayBuffer()));
   });
   t.after(() => {
     reset(id);
@@ -217,6 +219,26 @@ test('the feedback API fixture requires the isolated origin and a one-use frame 
     items[0].message,
   );
   assert.ok(state.reports.has('pf-1047'));
+  if(scenario==='report-list') return;
+  const file=items[0].attachments[0];
+  assert.equal(file.name,'dns-check.txt');
+  assert.equal(items[1].attachments,undefined);
+  const download=(id:string)=>request('/reports/'+id+'/attachments/'+file.id,sessionCredential);
+  const evidence=await download(items[0].id);
+  assert.equal(evidence.status,200);
+  assert.equal(await evidence.text(),'Expected CNAME for preview.studio.example');
+  assert.equal((await download(items[1].id)).status,404);
+  assert.equal((await download(items[2].id)).status,404);
+  const image=items[0].attachments[1];
+  assert.equal(image.name,'dns-check.png');
+  assert.equal(image.mediaType,'image/png');
+  assert.equal(image.screenshotRedacted,true);
+  const screenshot=(id:string)=>request('/reports/'+id+'/attachments/'+image.id,sessionCredential);
+  const screenshotResponse=await screenshot(items[0].id);
+  assert.equal(screenshotResponse.status,200);
+  assert.equal(createHash('sha256').update(new Uint8Array(await screenshotResponse.arrayBuffer())).digest('hex'),
+    '60196295b74f8b0288bd296810d7126c4f1ceb00be7355c868aefd7f3738f37a');
+  for(const other of items.slice(1)) assert.equal((await screenshot(other.id)).status,404);
 });
 
 test('repeat captures flag instability and never turn a failed first observation into fixture approval', () => {
@@ -334,4 +356,22 @@ test('the managed Railway repair needs the real confirmation and save after ente
   assert.equal(assess(target, row).verdict, 'verified-fixture');
   journey.results[6]!.counts.controls = 1;
   assert.equal(assess(target, row).verdict, 'journey-drift');
+});
+
+test('external reporter grants require the exact approved origin, nonce, issuer and bearer once',async()=>{
+  const {ReporterGrant,reporterOrigin}=await import('../../../fixtures/operations/external-feedback.ts');
+  const grant=new ReporterGrant();
+  const frameNonce=crypto.randomUUID();
+  const origin=reporterOrigin;
+  assert.equal(grant.issue({origin:'https://unknown.example',frameNonce}),undefined);
+  const result=grant.issue({origin,frameNonce});
+  assert.ok(result);
+  assert.equal(grant.issue({origin,frameNonce}),undefined);
+  const request={origin,frameNonce,issuer:'hub',handoff:result.code};
+  const auth='Bearer '+result.code;
+  for (const invalid of [{origin:'https://unknown.example'},{issuer:'private'},{handoff:'invalid'},{frameNonce:crypto.randomUUID()}])
+    assert.equal(grant.redeem({...request,...invalid},auth),undefined);
+  assert.equal(grant.redeem(request,null),undefined);
+  assert.equal(grant.redeem(request,auth)?.sessionCredential.length,43);
+  assert.equal(grant.redeem(request,auth),undefined);
 });

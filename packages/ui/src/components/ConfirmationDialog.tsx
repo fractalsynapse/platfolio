@@ -42,7 +42,7 @@ export default function ConfirmationDialog({ title, description, triggerLabel, t
       showSiteDialog(dialog.current);
       cancel.current?.focus();
     }}>{triggerLabel}</a>
-    <dialog ref={dialog} className="confirmation-dialog panel" aria-labelledby={id} aria-describedby={id + '-description'}
+    <dialog data-review-component="ConfirmationDialog" ref={dialog} className="confirmation-dialog panel" aria-labelledby={id} aria-describedby={id + '-description'}
       open={initiallyOpen} onClose={() => {
         if (initiallyOpen) window.history.replaceState(window.history.state, '', cancelHref);
         trigger.current?.focus();

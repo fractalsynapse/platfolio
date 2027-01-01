@@ -1,3 +1,4 @@
+import {dnsPath} from '../../../fixtures/operations/dns-choice.ts';
 import type { MiddlewareHandler } from 'astro';
 
 // This integration runs after the real gateway. No request parameter or cookie
@@ -6,6 +7,14 @@ export const onRequest: MiddlewareHandler = async ({ locals, url, request }, nex
   const api = new URL(process.env.PLATFOLIO_INTERNAL_API_ORIGIN!);
   if (api.protocol !== 'http:' || api.hostname !== '127.0.0.1')
     throw Error('Expected loopback fixture store');
+  if (request.method==='POST' && url.pathname===dnsPath && !url.search) {
+    const body=await request.clone().text();
+    if (new URLSearchParams(body).has('dns')) {
+      if (request.headers.get('origin')!==url.origin) return new Response(null,{status:403});
+      const result=await fetch(new URL('/dns-choice',api),{method:'POST',body,redirect:'error'});
+      return new Response(null,result.ok?{status:303,headers:{location:dnsPath}}:{status:result.status});
+    }
+  }
   if (request.method === 'POST' && url.pathname.endsWith('/agent'))
     locals.pageInputs = { supportAuthorization: '/support-authorization' };
   if (request.method === 'GET' && request.headers.get('sec-fetch-dest') === 'document') {

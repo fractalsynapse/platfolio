@@ -1,11 +1,12 @@
+import {acceptInvitation} from './accept-invitation.ts';
 import { receipt } from '../entities/receipt.ts';
 import { recordedDecision } from './decision-context.ts';
 import { appOperation } from './apps.ts';
 import { serviceOperation } from './services.ts';
-import { launchOperation } from './launch.ts';
+import { launchOperation, removalStatus } from './launch.ts';
 import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
-import { storeOperation } from './store.ts';
+import { storeOperation, visibleIntegration } from './store.ts';
 import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
@@ -22,7 +23,7 @@ import { accountOperation } from './account.ts';
 import { ok, problem, missing, denied, empty } from './response.ts';
 import { activity } from '../entities/activity.ts';
 import { history } from '../entities/deployments.ts';
-import { approve, transition } from './lifecycle.ts';
+import { approve, transition, approvedRemoval } from './lifecycle.ts';
 import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
 import { contract } from '../../viewer/catalog/index.ts';
 import { team, timestamp, type World } from '../entities/world.ts';
@@ -56,7 +57,11 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (inbox) return inbox;
   const support = supportOperation(w,operation,path,body,request);
   if (support) return support;
-  const change = w.change;
+  const prior=w.pastPromotions.get(path.planId ?? path.operationId ?? '');
+  if (prior && operation!=='getPlan' && operation!=='getOperation')
+    return problem(409,'This review was superseded.');
+  const incident=w.incidentPlans.get(path.planId ?? path.operationId ?? path.handoverId ?? '');
+  const change = prior ?? incident ?? w.change;
   const plan = change?.plan;
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
   const job = change?.operation;
@@ -70,10 +75,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   }
   if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
-    if (operation==='getPlan') return ok({...plan,decision:recordedDecision(w)?.decision});
+    if (operation==='getPlan') return ok({...plan,decision:recordedDecision(incident?{...w,change:incident}:w)?.decision});
     if (operation==='getAppReviewRecipient' && w.scenario==='managed')
       return owner.role!=='owner' ? denied : ok(w.appRecords.reviewRecipient ? { address:w.appRecords.reviewRecipient } : {});
-    if (operation==='getOperation') return ok(job && {...job,decisionSubject:recordedDecision(w)?.decisionSubject},202);
+    if (operation==='getOperation') return ok(job && {...job,decisionSubject:w.scenario==='service-backup' && job?.action==='create_checkpoint' ? undefined : recordedDecision(incident?{...w,change:incident}:w)?.decisionSubject},202);
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
     if (operation==='approvePlan' || operation==='applyPlan') {
@@ -82,8 +87,13 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       if (operation==='approvePlan') return ok(approve(change));
       if (!change.approval || change.approval.id!==body.approvalId) return denied;
       // App access actions finish in the apply request. Their receipt does not poll.
-      const immediate = w.scenario==='managed' && ['recover_app_account','revoke_app_grant','change_enrollment'].includes(plan.action);
-      return ok(job ?? transition(change, immediate ? 'succeeded' : 'queued'),202);
+      const immediate = w.scenario==='app-access' && plan.action==='change_enrollment' &&
+        plan.scope.appId==='product-engineering-workbench' && plan.scope.environment==='staging' &&
+        plan.changes[1]==='public' && ['member','admin'].includes(plan.changes[2]!) || w.scenario==='managed' && ['recover_app_account','revoke_app_grant','change_enrollment'].includes(plan.action);
+      // A checkpoint restore cannot swap Railway volumes before authorization.
+      const swap=plan.action==='restore' && plan.id==='restore-previous-workbench-staging' &&
+        plan.evidence?.some(e=>e.link?.rel==='restore-point' && e.link?.href.endsWith('?point=previous'));
+      return ok(job ?? transition(change, immediate ? 'succeeded' : swap ? 'waiting' : 'queued'),202);
     }
     if (operation === 'confirmRailwayAppProjectRemoval') {
       const project = job?.railwayAppRemoval?.project;
@@ -166,18 +176,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return ok(created, 201);
     }
     case 'listInvitations': return page(w.invitations.filter(v => v.address === w.session.verifiedPrimaryEmail));
-    case 'acceptInvitation': {
-      if (!invite || invite.address !== w.session.verifiedPrimaryEmail) return missing;
-      if (invite.status !== 'pending') return problem(409, 'A new invitation is required.');
-      const entry = w.directory.find(v => v.id === invite.teamId);
-      if (!entry) return missing;
-      invite.status = 'accepted';
-      const joined = { ...entry, role: invite.role };
-      w.teams.push(joined);
-      w.members.set(joined.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: invite.role },
-        { id: 'sam', displayName: 'Sam Rivera', role: 'owner' }]);
-      return ok(joined);
-    }
+    case 'acceptInvitation': return acceptInvitation(w,invite);
     case 'listTeamInvitations': return page(w.invitations.filter(v => v.teamId === t!.id));
     case 'replaceInvitation':
     case 'inviteMember': {
@@ -220,9 +219,25 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listDomains': case 'listSpokeDomains': case 'getHostingMappings':
     case 'planDomain': case 'planSpokeDomain': case 'probeDomain': case 'probeSpokeDomain':
       return domainOperation(w,operation,path,body);
-    case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
-    case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
-    case 'listOffers': return page(w.scenario==='checkout-paused' ? w.commerce.offers.filter(offer=>offer.listingId===path.listingId) : [], w.scenario==='checkout-paused'?{checkoutPaused:true}:{});
+    case 'listSpokes': {
+      if (t?.id!=='fractalsynapse') return page([]);
+      // As in readTeamSpokeJournals, a verified removal leaves a direct
+      // record but no longer appears in the active workspace directory.
+      const op=w.change?.operation;
+      const retired=op?.action==='remove_private_workspace' && op.state==='succeeded' &&
+        op.scope.teamId===t.id && op.planId===w.change?.plan.id ? op.scope.spokeId : undefined;
+      return page(w.spokes.filter(item=>item.id!==retired));
+    }
+    case 'getSpoke': {
+      const site=t?.id==='fractalsynapse'?w.spokes.find(v=>v.id===path.spokeId):undefined;
+      if (site?.id==='studio-sandbox' && w.change && approvedRemoval(w.change) && w.change.plan.scope.installationId===w.installation.id)
+        return ok(removalStatus(site,w.installation.origin,w.change.operation?.state==='succeeded'));
+      return ok(site);
+    }
+    case 'listOffers': {
+      const paused=w.commerce.checkoutPaused && path.listingId==='field-notes';
+      return page(paused?w.commerce.offers.filter(offer=>offer.listingId===path.listingId):[],paused?{checkoutPaused:true}:{});
+    }
     case 'listDeployments':
     case 'listEnvironmentDeployments': {
       const appId = path.appId ?? query.get('appId');
@@ -233,7 +248,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
         && (!state || (state==='needs_attention' ? ['waiting','failed','uncertain'].includes(row.state) : row.state===state))));
     }
     case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id),
-      w.scenario==='deployment-work' && t?.id==='product-engineering' ? {deploymentActivity:true} : {});
+      (w.scenario==='deployment-work' || w.scenario==='endpoint-down') && t?.id==='product-engineering' &&
+        w.deployments.entries.some(row=>row.scope.teamId===t.id) ? {deploymentActivity:true} : {});
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
     case 'listEnvironments': return page(app!.environments.map(environment));
@@ -280,7 +296,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     }
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
-    case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
+    case 'listIntegrations': return page(w.integrations.filter(v=>visibleIntegration(w,v.id) && matches(v.name+' '+v.capabilities.join(' '))
       && (!query.has('category') || query.get('category')===v.category)));
     case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
     case 'getFeedbackCreditReview': case 'approveFeedbackCredit': return creditOperation(w,operation,path,body);
@@ -291,7 +307,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
     case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));
     case 'search': {
-      if (w.scenario==='search-unavailable') return problem(503,'Search is temporarily unavailable.');
+      if (w.searchUnavailable) return problem(503,'Search is temporarily unavailable.');
       const scope = query.get('scope');
       const visible = w.teams.filter(v => scope !== 'team' || v.id === query.get('teamId'));
       const hits = scope === 'marketplace' ? w.listings.filter(v => v.status === 'published').map(v =>
@@ -327,6 +343,22 @@ export async function dispatch(w: World, request: Request) {
   }
   const acceptsBody = contract.api.paths[route.path][method.toLowerCase()].requestBody;
   const valid = acceptsBody ? validateRequestBody(contract.api,operation,body).ok : body===undefined;
+  if (operation==='getTriageAttachment' && valid && method==='GET') {
+    const params=route.pattern.exec(path)?.groups;
+    const report=w.triage.queue.find(row=>row.report.id===params?.reportId);
+    const attachment=report?.report.attachments?.find(file=>file.id===params?.attachmentId);
+    const file=w.triage.file;
+    const allowed=w.installation.role==='spoke' && w.session.installationId===w.installation.id &&
+      w.teams.some(t=>t.id===params?.teamId && t.id==='fractalsynapse' && t.role==='owner') &&
+      params?.projectId==='platfolio' && !url.search && attachment?.id==='note' &&
+      file.name===attachment.name && file.size===attachment.sizeBytes && file.type===attachment.mediaType &&
+      ['redacted-dns-report.txt','dns-check.txt'].includes(file.name);
+    const schema=contract.api.paths[route.path].get.responses['200'].content['application/octet-stream'].schema;
+    if (schema.type!=='string' || schema.format!=='binary') return fail('Unsupported report attachment contract');
+    w.traces.push({operation,method,path,status:allowed?200:404,fields:[],query:[]});
+    return allowed?new Response(file,{headers:{'Cache-Control':'no-store','Content-Type':'application/octet-stream',
+      'Content-Disposition':'attachment; filename="'+file.name+'"'}}):new Response(null,{status:404});
+  }
   const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
     : problem(400, 'Check the submitted values.');
   if (!result) return fail('Missing fixture for ' + operation);
@@ -346,15 +378,23 @@ export function productClient() {
   return createProductClient({ baseUrl: 'https://design.invalid/api/v2', fetch: request => dispatch(state, request) });
 }
 export function productApiOrigin(): never { throw new Error('Network access is unavailable in the design site'); }
-export async function feedbackProject() {
+import {ReporterGrant,reporterOrigin} from './external-feedback.ts';
+export async function feedbackProject(request?:Request) {
   const { installation,scenario } = current().state;
-  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:['https://studio.example'],
+  const address=current().reporterGrant?.origin??reporterOrigin;
+  if (scenario==='connect-feedback' && request && new URL(request.url).pathname.includes('/embed/support/platfolio/'))
+    return {id:'platfolio',title:'Platfolio',role:'private',allowedOrigins:[address],
+      hubOrigin:installation.origin,intakeOrigin:installation.origin};
+  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:[address],
     hubOrigin:installation.origin,intakeOrigin:installation.origin};
   return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
-    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: [{id:'chat',label:'Chat',src:'/chat'}] };
+    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: current().dock==='feedback' ? [] : [{id:'chat',label:'Chat',src:'/chat'}] };
 }
 
-export async function retainedFeedback(_request:Request, path:string) {
+export async function retainedFeedback(_request:Request, path:string,init?:RequestInit) {
   if (current().state.scenario!=='connect-feedback' || path!=='handoffs') return new Response(null,{status:404});
-  return Response.json({code:'example'.padEnd(43,'_')});
+  if (init?.method!=='POST' || typeof init.body!=='string') return new Response(null,{status:400});
+  const grant=current().reporterGrant??=new ReporterGrant();
+  const result=grant.issue(JSON.parse(init.body));
+  return result?Response.json(result):new Response(null,{status:403});
 }

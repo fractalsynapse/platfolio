@@ -42,6 +42,7 @@ export const administration={
   'admin-policy':{world:'spoke'},
   'admin-storage':{world:'spoke'},
   'admin-removed':{world:'hub'},
+  'admin-paired':{world:'hub'},
   'admin-pairing':{world:'hub'},
   'admin-backups':{world:'spoke'},
   'admin-agents':{world:'spoke'},

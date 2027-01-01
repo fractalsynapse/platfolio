@@ -1418,7 +1418,7 @@ Use these checks from the repository root with the repository's Chromium install
 | `pnpm run ui:test` | Test source rules, route priority, comparison logic, baseline and evidence handling. |
 | `pnpm run ui:parity` | Build the design site, ordinary web gateway and isolated web gateway with simulated inputs. Compare indexed screens and supplemental routes in Chromium and write a report. Use `--no-build` only with current outputs. |
 | `pnpm run ui:report` | Regrade the last matching browser evidence and verify the generated report. |
-| `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate, a fresh full browser comparison and report verification. Use `--recorded` to regrade existing full captures when the measured inputs and actions are unchanged. |
+| `pnpm run ui:verify` | Run design verification, validator tests, source checks, a fresh full browser comparison, indexed actions and viewer readiness. Use `--recorded` to regrade existing paired captures when the measured inputs and actions are unchanged. Design replay still runs. |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
 | `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
@@ -1625,6 +1625,213 @@ to check the whole source inventory, including any recorded errors. The full
 browser comparison exits nonzero for remaining differences, missing evidence,
 unverified screens and routing discrepancies. `ui:report` checks the recorded results and returns the same failure status.
 
+### Viewer readiness
+
+Run `pnpm run ui:verify` locally from the repository root. This includes
+`design:verify` once. It does not run the repository backend suite or use deployed
+services. The existing local Keycloak theme renderer still requires Docker.
+A full run starts isolated fixture sessions for indexed actions separately
+from the screenshot comparisons. No action is retried to clear a failure.
+
+Use `pnpm run ui:components` to review the component differences from a full run.
+The paired region inventories and control counts in `design/ui-components.json`
+come from the original approved staging captures. Each screen has six cells.
+A missing cell, missing region, changed role, state flag or count fails verification.
+This covers observed entry states. It cannot prove an unexercised interaction.
+To reproduce the initial import in an empty output location, the create-only
+`design/nav/test/ui-parity/component-reference.ts` script takes the preserved
+capture directory and the Git commit containing its approved fingerprints.
+It verifies every cell before writing the matrix.
+
+For the #288 staging reconciliation, keep the original full reports from
+`70301bcb5` and `b09a8c42d`. After building both applications, run
+`pnpm exec tsx design/nav/test/ui-parity/staging-study.ts <prior> <merged> <empty-output>`
+with those directories. The study checks the two input signatures, measures
+the changed entries again and reconstructs the former presentation in disposable
+browser documents. Every previous fingerprint must match exactly before the
+study writes proposed references and `credit-audit.json` under the output
+directory. Each audit entry identifies the cause, both fingerprints and the
+old and new control profiles. The [staging change audit](../design/reference/ui-parity/priority-credits-b09a8c42d.json)
+records the 1,500 attributed cells. Keep the originals in Git. Applying a reviewed
+candidate requires a fresh full verification and action comparison. This
+procedure grants no human design acceptance.
+
+An action in `design/index.yaml` requires a label, destination screen and kind
+(`open`, `submit` or `recovery`). By default the label is the exact accessible name.
+Use `control: { role: link, name: "Your workspaces" }` when the displayed name
+differs from the action description. Supported roles are link, button, menuitem
+and tab. Add `region` for repeated controls or `menu` for the accessible label
+of the enclosing disclosure. Replay opens the named disclosure with a trusted
+click before resolving the control. Submissions default to button. An ambiguous address needs a distinguishing
+`expectedHeading` or an exact match in both browsers to a unique approved semantic tree. Missing, disabled and ambiguous controls remain unresolved.
+An alternate link is a diagnostic hint only. The validator never follows the
+expected address to manufacture an arrival.
+
+For bulk repairs, preserve the first full run outside its output directory.
+Build the local web and design applications from current sources. Run
+`pnpm run ui:repair inventory --from <original-run> --out <inventory>`, then
+`pnpm run ui:plan --inventory <inventory>`. Review the suggested names,
+disclosures and additional graph edges in `plan.json`. Use the same command
+with `--write` to apply the suggestions to the unchanged catalog. The planner
+cannot certify a transition. Run `pnpm run ui:repair actions --from <original-run> --out <actions>`
+for paired clicks and `progress.json`. Historical outcomes come from the original
+`actions.csv` checked against that run’s JSON identities, outcomes and totals.
+The comparison rejects missing original actions. Current captures must satisfy
+the current validator even when their earlier evidence used another format. Run the complete gate for acceptance.
+
+Use `pnpm run ui:diagnose --graphs --actions <original-run> --focused <actions>`
+to preview workflow reachability after editing memberships. The diagnostic takes
+fresh action rows from the focused directory and uses the original run elsewhere.
+It reports regained and lost screen IDs and groups of screens needing entry
+paths. A new unreachable screen is reported as lost. Only the full gate establishes
+current coverage.
+
+On Linux, the repair command uses the same network split as the full gate
+when user namespaces are available. Run it from the host so the issuer can
+publish its temporary Keycloak port on host loopback. The validator runs
+the remaining browsers and gateways together on isolated loopback.
+
+Use `ui:diagnose --page <page-id>` to see shared buttons and matching links
+by page, or `--label <action-label>` to see the source, destination and
+regions containing potential navigation steps. Supply both the inventory
+and the action run. A candidate from discovery still needs a paired replay.
+
+Use `--full test-results/ui-parity` on the actions command to compare the
+fresh full run without clicking twice. `pnpm run ui:diagnose --inventory <inventory> --actions <actions>`
+groups unresolved tasks with controls and outcomes from the two applications.
+For a reference change, run
+`pnpm run ui:repair matrix --explain --from <original-run> --out <new-directory> --screen <id>`.
+Include each screen consuming the changed fixture, including subsequent
+operations and their return links. The command writes a separate inspected
+tree per theme and width under `details/`. Verify the current tree against
+its capture hash and attribute the entire difference to the intended change.
+An example is the [Starter Worker return link audit](../design/nav/test/server-return-study.ts).
+Keep the original hashes and confirm every affected transition separately.
+
+Use `--explain` with a focused actions run to capture destination screens
+separately. For ambiguous arrivals, `ui:diagnose` shows the first difference
+between the approved entry and the clicked page. The full examples are in
+`groups.json`. A direct capture must match the approved semantic hash to
+serve as a reference. It cannot pass a click. The `arrivals.json` report
+distinguishes identical sibling states, other indexed states and arrivals
+without an exact match. For a filtered run, add `--partial` to `ui:diagnose`.
+Use `pnpm run ui:diagnose --actions <complete-action-report> --bridges` to
+find potential missing intermediate screens. Suggestions use captured actions
+that still match the index. Review the task and scope before adding a screen.
+Only a fresh in-workflow check establishes reachability.
+Add `--siblings <new-file.json>` to the graph diagnostic to list every
+required entry's address, candidates, exact approved desktop light semantic
+matches and missing references. Identical presentations require independent
+journey evidence. The inventory does not accept a transition.
+
+Use `pnpm run ui:diagnose --branches --inventory <paired-inventory> --actions <complete-action-report> --probe <new-directory>`
+to click paired local links from reachable screens. The diagnostic groups unique
+arrivals by workflow and separates sibling states sharing an address. Its
+`probes/` and `suggestions.json` never count as verification. Check scope and
+intent before authoring an exactLink action, then capture the indexed journey
+with `ui:repair actions` and recompute the workflow graph.
+
+Use `pnpm run ui:diagnose --paths --workflow <id> --inventory <paired-inventory> --actions <complete-action-report>`
+to look beyond existing actions for shared controls on intermediate screens.
+Optionally supply `--focused <action-directory>` to use a newer diagnostic slice.
+The report prefers fewer untested links and then fewer steps. Each candidate
+shows how many states share the target address. A null suggestion means the
+paired links and recorded actions did not yield a path. These suggestions
+never contribute to readiness or change the catalog.
+Use `--destination <screen-id>` on the actions command to check every source
+that leads to the same screen, including its other outgoing controls.
+Use `--workflow <id>` to measure the gaps in the index and in the graph of
+verified clicks separately in `workflow.json`. Both graphs start at the indexed
+entry and stay inside the workflow. An unreachable screen fails this check.
+If a clean, isolated local run is interrupted, preserve its output before
+using `pnpm run ui:parity --diagnose-interruption` on the same revision.
+This command keeps completed records, including failures, and captures
+only missing records. It requires the original builds and an unchanged
+selection and input signature. Its exit status is always nonzero. Its
+report is diagnostic only and cannot be used for recorded verification.
+Run a fresh `pnpm run ui:verify` for acceptance.
+
+For each fully measured workflow, `graphs.json` groups screens needing an
+incoming link under `requiredEntries`. Each group needs at least one new
+entry even if every existing action starts working. The `blocked` list shows
+existing actions from reachable sources to currently unreachable targets.
+`unverifiedEntries` uses only proven clicks. These groups can overlap across
+workflows, so their counts should not be summed as unique missing links.
+
+When multiple states share an address, use `pnpm run ui:addresses --inventory <inventory> --run <full-run>`
+on matching captures to identify what distinguishes the states. Bind an
+explicit `expectedState` in the index when the result depends on the actor or
+the records carried through the click. Check visible content, valid action
+targets and unavailable controls in both browsers. For instance, returning
+from a member list must preserve membership and a finished launch must stay
+ready. Never load the destination fixture in place of following the link.
+
+Open `test-results/ui-parity/report.html` and filter by **Unconfirmed actions**
+or **Layout or accessibility**. The visual verdict alone cannot establish
+workflow completion. Filter by **Disconnected in index** to see missing paths
+before execution, or **No confirmed path** for the recorded outcomes. The sibling
+`readiness.md` lists every unresolved edge. The `actions.csv` inventory includes
+both outcomes and candidate link names.
+`readiness.json` separates graph gaps present in the index itself (`disconnected`)
+from missing paths through successful interactions (`unreachable`). Both graphs
+start at the workflow entry and stay within its membership. Independent action
+tests do not prove a continuous journey. Retain the multi-step design replays.
+
+Run `pnpm run ui:impact` for a changed-file inventory in
+`test-results/design/changes.json`. Use `--base <ref>` to change the Git base.
+Use `pnpm run ui:parity --component <name>` for focused fresh paired captures.
+After a complete run the following commands filter the current measurements
+without starting servers. Each accepts `--workflow <id>` or `--screen <id>`.
+
+- `pnpm run ui:interactions` lists failed actions and unreachable members.
+- `pnpm run ui:responsive` lists measured layout defects.
+- `pnpm run ui:accessibility` lists automated accessibility findings. Text contrast
+  checks apply to sampled text on known opaque solid backgrounds.
+- `pnpm run ui:regression` compares the candidate with the approved reference.
+
+The control state inventory records visible roles, regions and observed states.
+It cannot infer which unobserved product states should exist. Declare new scenarios,
+distinguishing comparisons and workflows in the index. Keep action-specific
+setup, recovery and focus checks in the browser journeys.
+
+The parity servers pin the JavaScript date to the approved staging capture
+instant, independently of the fixture event timestamps. Real network timers are unaffected. `pnpm run ui:clock` requires the
+built design site. It compares key creation and rotation in two isolated
+sessions and verifies that a one-minute offset changes the accessible expiry.
+
+The source error baseline remains empty. The separate `design/ui-approved.json`
+holds design pixel and semantic fingerprints for each screen, theme and width.
+`pnpm run ui:reference <approved-commit> --check-source` checks product files
+against Git. The initial import allows only explicit default action kinds, type-only
+catalog edits and verification changes. Without the flag, the command requires
+a complete capture and creates the reference exclusively. It cannot overwrite it.
+Use `--candidate` for a verified candidate under `test-results/ui-parity/` instead.
+For later approvals review the affected entries of `candidate.json` against the
+previous reference. Do not promote captures from a failing workflow to silence
+a discrepancy. The regression comparison is sensitive to rendering environment,
+including fonts and browser version. On Ubuntu install `fonts-noto-core`,
+`fonts-dejavu-core` and `language-selector-common`
+alongside the Playwright Chromium dependencies. The hosted verification
+action checks the approved font hashes and the actual Chromium fallbacks
+for ↗ and ⌘ before capture. Run `pnpm exec tsx design/nav/test/reference-fonts.ts`
+to diagnose the same settings locally.
+A fallback change can affect the layout and the action destination hashes
+even when the primary web fonts load successfully.
+
+Astro generates scoped CSS attributes from absolute shared template paths.
+The island input validator compiles each registered template in the current
+checkout and maps its exact attribute back to its original reference key.
+Register new scoped island owners in `design/nav/test/ui-parity/island-scope.ts`.
+Unknown or ambiguous attributes fail inspection. Template changes and product
+input changes remain subject to the existing reference comparison.
+
+To measure repeatability, keep the entire first results directory and use
+`pnpm run ui:verify --compare-run path/to/first/report.json`. With matching
+input and journey signatures the validator also writes `stability.json`.
+Changed outcomes, fingerprints, visual verdicts, observed states or layout
+and accessibility findings fail the comparison. Preserve both runs. A second
+measurement cannot clear a failed first observation.
+
 ## Demogen acceptance
 
 [Issue 752](https://github.com/fractalsynapse/platfolio/issues/752) adds repeatable local captures of workflows 1.1, 1.2 and 9.1. The development harness prepares isolated hub and private spoke stacks. Only synthetic local account data and a harmless text attachment belong in demos. No paid operation, publication, provisioning or deployment belongs in the scenes. Retain generated media in private storage outside Git.
@@ -1676,3 +1883,11 @@ images, source or workflow must go through a new review.
 The authorized job needs no marketplace credential or hosting access.
 The [GitHub OIDC reference](https://docs.github.com/en/actions/reference/security/oidc)
 describes the GitHub workflow permissions and token request.
+
+## Maintain human design reviews
+
+Run `pnpm run design:reviews:check` to validate the YAML schemas and catalog references, then `pnpm run design:reviews:test` for isolated storage and assembled viewer checks. Both feed design verification. Run `pnpm run ui:verify` for fresh product comparisons, action evidence and graph coverage. A failed graph remains a failure even when all compared presentations match.
+
+Use `pnpm run design:reviews:impact --json` to inspect changed, unverifiable or ambiguous targets. Counts represent observations across display combinations. A repeated fallback label is a possible ambiguity. Locate checks the element's context before resolving it. Use `pnpm run design:acceptance --strict` separately when every human decision is required.
+
+The local service uses the Git display name for attribution, without cryptographic authentication. Inspect review-file changes in Git. A stale save requires refreshing the dock and reconciling the draft. If the writer crashes, confirm no writer is active before removing an abandoned empty `design/reviews/.writing` lock. Stage only relevant records. Never publish raw personal data or secrets in feedback. Keep archived records and preserve history when changing catalog identifiers.

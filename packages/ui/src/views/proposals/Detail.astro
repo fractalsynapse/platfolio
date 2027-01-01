@@ -3,7 +3,7 @@ import Markdown from '@platfolio/ui/components/Markdown.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 import { states } from './tracker.ts';
 
-interface Props { proposal: components['schemas']['Proposal'] }
+interface Props { nested?: boolean; proposal: components['schemas']['Proposal'] }
 const { proposal } = Astro.props;
 ---
 <div class="proposal-details">
@@ -11,7 +11,7 @@ const { proposal } = Astro.props;
   <p>{states[proposal.state]}</p>
   <p>{proposal.summary}</p>
   {proposal.canonicalProposalId && <a href={'/proposals/'+encodeURIComponent(proposal.canonicalProposalId)}>Open merged proposal</a>}
-  {proposal.document && <Markdown document={proposal.document} />}
+  {proposal.document && <Markdown firstLevel={Astro.props.nested ? 3 : 2} document={proposal.document} />}
   {proposal.releaseLink && <a href={proposal.releaseLink.href}>Release {proposal.releasedVersion}</a>}
 </div>
 {proposal.totalCredits !== undefined && <section class="panel panel-body" aria-label="Priority credits">

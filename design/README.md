@@ -350,3 +350,13 @@ The [page mockup index](mockups/README.md) records the approved baselines and gr
 3. **Local Docker Compose first.** Bring up fresh hub and spoke roles with isolated identity, storage, and test SMTP. Exercise registration or managed owner setup, team invitation, free installation, app deployment, provider or local readiness, configuration, domains where applicable, MCP equivalents, retry, and restore. Verify the commands and UI against the real local stack using test credentials.
 4. **Staging on the same contract.** Rehearse first sign-in, password recovery, provider consent, pinned app deployment, a spoke dependency, and a pinned release restore. Verify authorized deep links and provider returns using the new routes. Check 360 px, wide, 200 percent zoom, screen reader navigation, keyboard focus, reduced motion, and both themes. Staging continues as the sandbox for payments.
 5. **Production promotion.** Promote the tested revision with a verified rollback path. Recheck registration, private launch, and free marketplace installation on the public release. Use the [production commerce rollout](reference/24-production-commerce-rollout.md) for any later move from disabled commerce to live transactions.
+
+## Reviewing the interactive design
+
+Open **Review** in the viewer. The right panel becomes a bottom drawer on smaller screens. Adjust its size without changing the chosen product width. Use **Workflow** or **All** to jump to a queue or filter by status. Each workflow gets its own decision, even when several workflows use the same screen.
+
+Hold **Ctrl** and click an element to comment without activating it. Use **Select element** for touch or keyboard selection, then focus a control and press Enter. Choose an enclosing element when the pointer lands on an icon. Escape cancels selection. **Ctrl+Enter** submits. Use **Add feedback** for a whole-screen comment. **More options** controls priority, scope and whether a comment blocks acceptance. Review the affected count before applying feedback beyond one workflow.
+
+**Locate** and **Edit** return to the saved display. Restore a missing menu or intermediate state before reassociating. The original target stays in history. Use **Permalink** to share a saved item with someone on the same revision. Save and commit review files before changing machines.
+
+Only confirm **Accepted** after checking the intended scenario. Choosing a shared address after navigation may require reopening the exact indexed scenario. The default decision covers both themes at desktop, tablet and mobile sizes. The confirmation shows which you opened in this session. Narrow the scope when needed. Automated parity does not grant acceptance. See the [review queue](reviews/README.md) for agent commands.

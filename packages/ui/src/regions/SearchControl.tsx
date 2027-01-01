@@ -170,7 +170,7 @@ export default function SearchControl({ team, teams, installation }: { team?: Te
     ? { href: '/dashboard/teams/' + encodeURIComponent(team.slug), title: team.displayName, context: 'Team · ' + installation }
     : { href: '/dashboard', title: 'Your workspaces', context: installation };
   return <>
-    <button type="button" ref={trigger} className="search-trigger" aria-label="Search or go to" aria-haspopup="dialog" onClick={show}>
+    <button type="button" ref={trigger} data-review-id="search.open" data-review-component="SearchControl" className="search-trigger" aria-label="Search or go to" aria-haspopup="dialog" onClick={show}>
       <span className="search-icon" aria-hidden="true" /><span className="search-trigger-label">Search or go to</span><kbd aria-hidden="true">/</kbd>
     </button>
     <dialog ref={dialog} className="workspace-search" aria-labelledby={id} onClose={close} onKeyDown={shortcuts}>
@@ -178,7 +178,7 @@ export default function SearchControl({ team, teams, installation }: { team?: Te
         <div className="search-title"><h2 id={id}>Search or go to</h2>
           <button type="button" className="search-icon-button" aria-label="Close search" onClick={() => dialog.current?.close()}>×</button></div>
         <div className="search-input"><span className="search-icon" aria-hidden="true" />
-          <input ref={input} type="text" inputMode="search" maxLength={200} autoComplete="off" aria-label="Search apps, deployments, and more"
+          <input ref={input} data-review-id="search.query" data-review-component="SearchControl" type="text" inputMode="search" maxLength={200} autoComplete="off" aria-label="Search apps, deployments, and more"
             placeholder="Search apps, deployments, and more" value={query} onChange={(event) => change({ scope, query: event.target.value })} />
           {query && <button type="button" className="search-icon-button" aria-label="Clear search"
             onClick={() => { change({ scope, query: '' }); input.current?.focus(); }}>×</button>}

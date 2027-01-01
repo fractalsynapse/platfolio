@@ -26,7 +26,10 @@ if (Astro.request.method==='POST') {
       delete subscription.outstandingInvoice.paymentRecovery;
       delete subscription.outstandingInvoice;
     }
-    if (order?.state==='checkout_open') order.state='processing';
+    if (order?.state==='checkout_open') {
+      order.state='processing';
+      delete order.checkout;
+    }
     if (order?.renewal && invoice?.state==='open') {
       invoice.state='paid';
       delete invoice.paymentRecovery;

@@ -21,7 +21,6 @@ export async function integrationSelection(
   page: Page,
   integration: NonNullable<PageInputs['integration']>['selection']['integration'],
 ): Promise<PageInputs['integration']> {
-  if (page.url.searchParams.get('choose') !== '1') return;
   const owner = await activeOwner(page);
   if (!owner) return;
   const { client, team, installationId } = owner;

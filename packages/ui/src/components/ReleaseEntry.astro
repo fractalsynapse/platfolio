@@ -22,7 +22,7 @@ const url = releaseHref(listing.id, release.id);
         <h3>Before you deploy</h3>
         <ul>{listing.requirements.map((requirement) => <li>{requirement}</li>)}</ul>
       </section>}
-      <details class="release-verification">
+      <details class="release-verification" open={releaseHeading && Astro.url.searchParams.get('verification') === '1'}>
         <summary>Release verification details</summary>
         <dl class="release-pin">
           <dt>Release pin</dt><dd><code>{release.pin.digest}</code></dd>

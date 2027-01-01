@@ -1,0 +1,28 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '../../layouts/WorkspacePage.astro';
+import WorkspaceHeading from '../../regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../regions/WorkspaceFacts.astro';
+
+interface Props {
+  plan: Model['Plan'];
+  team: Model['Team'];
+  teams: Model['Team'][];
+  operationId: string;
+}
+const { plan, team, teams, operationId } = Astro.props;
+const title = 'Recorded plan';
+---
+<Workspace {title} {team} {teams}>
+  <WorkspaceHeading {title} description="This plan has already been submitted. Follow the operation to check its progress.">
+    <a class="button secondary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>
+  </WorkspaceHeading>
+  <section class="workspace-block panel">
+    <h2>Changes</h2>
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    <WorkspaceFacts stacked>
+      <div><dt>Plan</dt><dd><code class="workspace-wrap-code">{plan.id}</code></dd></div>
+      <div><dt>Digest</dt><dd><code class="workspace-wrap-code">{plan.digest}</code></dd></div>
+    </WorkspaceFacts>
+  </section>
+</Workspace>

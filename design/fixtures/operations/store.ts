@@ -16,6 +16,7 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
   const spoke=installation.role==='spoke';
   const teamId=spoke?'product-engineering':'fractalsynapse';
   const platformId=teamId+'-workbench';
+  const publicCatalog=scenario.startsWith('store-public-all-');
   const pins:Pin[]=[];
   const releases=new Map<string,Release[]>();
   const candidates:Model['StagingIntegrationCandidateRelease'][]=[];
@@ -25,8 +26,8 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
       {id:'codex',name:'Codex',readiness:'pilot',category:'support_ai',capabilities:['Prepare support drafts','Review requested actions']},
       {id:'server',name:'Server',readiness:'available',category:'hosting',capabilities:['Register a Linux host','Verify deployment runners']},
       {id:'northline',name:'Northline DNS',readiness:'pilot',category:'dns_domains',capabilities:['Manage DNS records for selected zones']});
-    if (mode==='hub'||mode==='browse' && place==='hub') integrations.splice(0,integrations.length,...integrations.filter(item=>hub.has(item.id)));
-    if (mode==='private') integrations.splice(0,integrations.length,...integrations.filter(item=>!hub.has(item.id)));
+    if ((!publicCatalog && mode==='hub')||mode==='browse' && place==='hub') integrations.splice(0,integrations.length,...integrations.filter(item=>hub.has(item.id)));
+    if (!publicCatalog && mode==='private') integrations.splice(0,integrations.length,...integrations.filter(item=>!hub.has(item.id)));
     for (const item of integrations) {
       const name=item.id==='northline'?'@northline/dns':'@platfolio/'+item.id;
       const publisher=item.id==='northline'?'Northline Labs':'Fractal Synapse';
@@ -34,8 +35,8 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
       // A missing catalog release and a visible release restricted to spokes
       // have different recovery paths. Reuse the reviewed Northline version.
       const versions=item.id==='northline' && scenario==='store-hub-northline-unavailable' ? []
-        : item.id==='northline' && scenario==='store-hub-northline-blocked' ? ['0.9.2']
-        : (mode==='official'||mode==='public') ? ['1.3.0'] : ['1.4.0','1.3.0','1.2.0'];
+        : item.id==='northline' && ['store-hub-northline-blocked','store-hub-github-enable'].includes(scenario) ? ['0.9.2']
+        : (publicCatalog||mode==='official'||mode==='public') ? ['1.3.0'] : ['1.4.0','1.3.0','1.2.0'];
       const available=versions.map((version):Release=>({id:item.id+'-'+version,version,package:name,
         publisher,sdk,publishedAt:time,placement:hub.has(item.id)?'hub_and_spokes':'spokes_only',
         capabilities:item.capabilities,bundleDigest:digest(name+version)}));
@@ -61,7 +62,26 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
           ...(mode==='paused'?{firstBlocker:{code:'precondition_failed',message:'Runner offline. Reconnect the host before continuing.'}}:{})}});
     }
   }
-  return {mode,teamId,pins,releases,validations,candidates,platformId};
+  const visibility=publicCatalog?mode:'catalog';
+  return {visibility,mode,teamId,pins,releases,validations,candidates,platformId};
+}
+
+export type Browse='catalog'|'hub'|'private'|'official'|'hub-selection'|'private-selection';
+
+export function visibleIntegration(w:World,id:string) {
+  const filter=w.store.visibility;
+  return filter==='catalog' || (filter==='hub' && hub.has(id)) || (filter==='private' && !hub.has(id));
+}
+
+// Simulate a change in the available public catalog while the visitor
+// still has its previous results mounted. A new list read is required.
+export function catalogEvent(w:World,event:string) {
+  const before=event==='private'?'private':'catalog';
+  if (w.installation.role!=='hub' || w.scenario!=='store-public-all-'+before ||
+      w.store.visibility!==before || !['private','hub-selection','private-selection'].includes(event) ||
+      w.integrations.length!==6 || w.store.releases.get('github')?.[0]?.version!=='1.3.0') return false;
+  w.store.visibility=event==='private'?'catalog':event.split('-')[0]!;
+  return true;
 }
 
 export function storeOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>) {

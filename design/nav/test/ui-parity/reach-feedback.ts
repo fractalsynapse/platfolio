@@ -55,6 +55,15 @@ export function reporterApi(state: World) {
         }),
         state,
       );
+    const reportKeys = new Map(['1047','1040','1024'].map(key=>['00000000-0000-4000-8000-00000000'+key,'pf-'+key]));
+    const file = /^\/reports\/([^/]+)\/attachments\/([^/]+)$/.exec(path);
+    if (request.method==='GET' && file) {
+      const [,record,attachment]=file;
+      return feedback(new Request(origin,{
+        method:'POST',
+        body:JSON.stringify({action:'attachment',id:reportKeys.get(record!)??record,payload:attachment}),
+      }),state);
+    }
     const report = /^\/reports(?:\/([^/]+)(?:\/(messages|credit-reviews))?)?$/.exec(path);
     if (!report) return new Response(null, { status: 404 });
     const [, id, resource] = report;
@@ -71,8 +80,7 @@ export function reporterApi(state: World) {
           : 'list';
     // The public transport requires a UUID. Keep the human-readable fixture
     // key in the record store and translate only at the API boundary.
-    const example = '00000000-0000-4000-8000-000000001047';
-    const key = id === example ? 'pf-1047' : (id ?? request.headers['idempotency-key']);
+    const key = id ? reportKeys.get(id)??id : request.headers['idempotency-key'];
     const result = await feedback(
       new Request(origin, {
         method: 'POST',
@@ -82,7 +90,8 @@ export function reporterApi(state: World) {
     );
     if (!result.ok || !['list', 'detail'].includes(action)) return result;
     const value = await result.json();
-    for (const row of action === 'list' ? value.items : [value]) if (row.id === 'pf-1047') row.id = example;
+    for (const row of action === 'list' ? value.items : [value])
+      for (const [external,internal] of reportKeys) if (row.id===internal) row.id=external;
     return Response.json(value);
   };
 }

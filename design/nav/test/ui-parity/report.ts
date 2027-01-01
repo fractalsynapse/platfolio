@@ -110,6 +110,7 @@ export function report(
   debt: ReturnType<typeof compareBaseline>,
   revision: string,
   compareRun?: string,
+  viewer?: ReturnType<typeof import('./readiness.ts').readiness>,
 ) {
   const records = new Map(results.map((r) => [r.id, r]));
   const screens = a.screens.map((s) => {
@@ -252,7 +253,7 @@ export function report(
     fields: counts(total.flatMap((s) => s.fields)),
     changedPixels: entries.filter((v) => v.changed).length,
   };
-  const report = { ...a, screens, summary, debt, changes };
+  const report = { ...a, screens, summary, debt, changes, viewer };
   const save = (name: string, text: string) => writeFileSync(join(output, name), text);
   const data = JSON.stringify(report);
   save('report.json', data);
@@ -587,6 +588,17 @@ export function report(
     'summary.md',
     [
       '# UI parity review',
+      ...(viewer
+        ? [
+            '',
+            '[Viewer readiness](readiness.md) · ' +
+              viewer.summary.passed +
+              '/' +
+              viewer.summary.actions +
+              ' transitions confirmed · ' +
+              (viewer.ok ? 'passed' : 'unresolved'),
+          ]
+        : []),
       '',
       revision,
       '',

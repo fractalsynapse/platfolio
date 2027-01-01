@@ -2,7 +2,7 @@
 interface Props { label: string }
 const { label } = Astro.props;
 ---
-<div class="panel collection-records"><table aria-label={label}><slot /></table></div>
+<div class="panel collection-records"><table data-review-component="WorkspaceCollectionTable" aria-label={label}><slot /></table></div>
 
 <style>
   .collection-records { overflow: hidden; }

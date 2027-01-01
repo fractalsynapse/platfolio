@@ -28,5 +28,7 @@ export const domainScenarios={
   'domains-choose':app,
   'domains-changed':app,
   'domains-switch':app,
+  'domains-secondary-review':app,
+  'domains-secondary-delegation':app,
   'domains-authorize':app,
 } as const;

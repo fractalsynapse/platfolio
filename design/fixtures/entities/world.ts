@@ -15,7 +15,7 @@ import { fleet } from '../operations/fleet.ts';
 import { support } from '../operations/support.ts';
 import { ownerSetup } from '../operations/setup.ts';
 import { account } from './account.ts';
-import { journal } from './deployments.ts';
+import { journal,history } from './deployments.ts';
 import { contributors } from './contributors.ts';
 import { changeFor } from '../operations/lifecycle.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -26,7 +26,9 @@ export function team(slug: string, displayName: string, role: 'owner' | 'member'
   return { id: slug, slug, displayName, role, profile: { handle: slug, displayName, public: true } };
 }
 
-export function world(scenario: Scenario, origin: string) {
+export type InitialInbox='empty'|'failed-build';
+export function world(scenario: Scenario, origin: string, initialInbox?: InitialInbox) {
+  if (initialInbox && scenario!==(initialInbox==='empty'?'hub':'spoke')) throw Error('Wrong installation for initial inbox');
   const base = scenarios[scenario].world;
   const spoke = base.startsWith('spoke');
   const installation: Model['Installation'] = {
@@ -58,7 +60,8 @@ export function world(scenario: Scenario, origin: string) {
     const other=directory.find(row=>row.id==='open-tools')!;
     invitations.push({...invitations[0]!,id:'open-tools-invitation',teamId:other.id,teamDisplayName:other.displayName});
   }
-  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
+  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' :
+    scenario==='team-after-removal' ? 'job-remove-studio-sandbox-verified' : scenario, installation, timestamp);
   if (change?.decision?.phase==='member') {
     const member = teams.find(t=>t.id===change.plan.scope.teamId);
     if (member) member.role = 'member';
@@ -69,7 +72,7 @@ export function world(scenario: Scenario, origin: string) {
     { id: 'sam', displayName: 'Sam Rivera', role: t.role === 'owner' ? 'member' : 'owner' },
   ]);
   const notifications: Model['Notification'][] = [];
-  if (teams.length && scenario !== 'caught-up') {
+  if (teams.length && !initialInbox && scenario !== 'caught-up' && scenario!=='spoke-inbox') {
     for (const [id, summary] of [['update','Fractal Studio update needs recovery'],['launch','Studio Sandbox launch stopped partway']] as const) {
       const t = teams[0]!;
       notifications.push({ id, read: false, severity: 'critical', alertState: 'open', event: {
@@ -78,19 +81,15 @@ export function world(scenario: Scenario, origin: string) {
       } });
     }
   }
-  if (scenario==='spoke-inbox') {
+  if (scenario==='spoke-inbox' || initialInbox==='failed-build') {
     const team=teams.find(item=>item.id==='product-engineering')!;
-    notifications.splice(0,notifications.length,{id:'build',read:false,severity:'critical',alertState:'open',event:{
+    notifications.push({id:'build',read:false,severity:'critical',alertState:'open',event:{
       id:'build',type:'deployment_failed',target:{installationId:installation.id,teamId:team.id,appId:team.id+'-workbench',environment:'staging'},
       recordedAt:timestamp,summary:'Workbench staging deployment needs attention',
       link:{rel:'deployment',href:origin+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build'},
     }});
   }
-  if (scenario==='unread-marketplace') {
-    notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
-      target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
-      link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
-  }
+  if (scenario==='unread-marketplace') deliverRelease(notifications,installation);
   const spokes: Model['Spoke'][] = [
     { id: 'fractal-studio', site:'https://studio.example', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
     { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
@@ -143,22 +142,114 @@ export function world(scenario: Scenario, origin: string) {
     if (scenario.startsWith('app-') || scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
-  if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
-    const slug = change.plan.scope.appId.slice('product-engineering-'.length);
-    apps.push({id:change.plan.scope.appId,teamId:'product-engineering',slug,
-      displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
-      kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
-  }
+  includeDecisionApp(apps,change);
   const dns=domains(scenario);
   if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
-  if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
-  const deployments = journal(installation,apps,timestamp,scenario);
+  if (dns.workspace) Object.assign(spokes[1]!,{
+    site:dns.items.some(d=>d.endpoint==='verified')?'https://studio.example.test':'https://sandbox.studio.example',
+    state:'succeeded'});
+  const purchase=scenario==='app-purchase'?editionsFor(scenario,spoke,listings,releases,apps):undefined;
+  const deployments = journal(installation,apps,timestamp,scenario,purchase?.receipts.find(r=>r.id==='field-021'));
+  if (scenario==='promotion-stale' && change) change.environment.applied=changedProductionPin();
+  const pastPromotions=new Map<string,NonNullable<typeof change>>();
+  if (scenario==='repeat-pull') {
+    const previous=changeFor('redeploy-verified',installation,timestamp)!;
+    pastPromotions.set(previous.plan.id,previous);
+    deployments.entries.unshift(history([],previous,'product-engineering')[0]!);
+    change!.environment=structuredClone(previous.environment);
+  }
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
-  return { enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { providerRequest:undefined as import('../operations/providers.ts').ProviderNotice|undefined,
+    taskConnections:undefined as Model['Connection'][]|undefined, providerPhase:undefined as 'authorize'|'review'|undefined, studioImageMissing:false, promotionRace:false, incidentPlans:new Map<string,NonNullable<typeof change>>(), pastPromotions, searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:purchase??editionsFor(scenario,spoke,listings,releases,apps), store:store(
+        // The Platforms and Integrations tabs belong to one team catalog.
+        scenario==='private-marketplace'?'store-spoke-all-browse':scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(['admin-federation-disabled','review-enable-studio-hub-sign-in','job-reconcile-studio-hub-sign-in-disabled'].includes(scenario)?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
     writes: new Map<string, {signature:string | undefined; response:Response}>(), revision: 1 };
 }
 export type World = ReturnType<typeof world>;
+
+export function changedProductionPin():Model['Pin'] {
+  return {kind:'release',releaseId:'field-notes-0.2.3',digest:'sha256:'+'3'.repeat(64),recipeDigest:'sha256:'+'e'.repeat(64)};
+}
+
+export type FieldObservation = 'app-available' | 'candidate-verified' | 'concurrent-promotion';
+
+// Another owner can finish provisioning Field Notes while the reviewer
+// inspects Workbench. Retain existing team records and the source build.
+export function observeFieldNotes(w: World, event: FieldObservation) {
+  const teamId='product-engineering';
+  if (w.installation.role!=='spoke' || !w.teams.some(t=>t.id===teamId && t.role==='owner')) return false;
+  const id=teamId+'-field-notes';
+  const app=w.apps.find(a=>a.id===id);
+  if (event==='app-available') {
+    if (w.scenario!=='spoke' || app || w.deployments.environments.has(id)) return false;
+    const added:Model['App']={id,teamId,slug:'field-notes',displayName:'Field Notes',
+      kind:'hosted_application',state:'running',environments:['production','staging']};
+    const source=journal(w.installation,[added],timestamp,'field-source');
+    w.apps.push(added);
+    w.deployments.environments.set(id,source.environments.get(id)!);
+    w.deployments.entries.push(...source.entries);
+  } else {
+    const staging=w.deployments.environments.get(id)?.find(e=>e.name==='staging');
+    if ((event!=='candidate-verified' && event!=='concurrent-promotion') || !app || app.teamId!==teamId ||
+        staging?.applied?.sourceCommit!=='381f7ac' ||
+        w.deployments.entries.some(row=>row.id==='field-notes-022-staging')) return false;
+    const release=journal(w.installation,[app],timestamp,'field-release');
+    const verified=release.entries.find(row=>row.id==='field-notes-022-staging')!;
+    // This observation arrives after the Git deployment. The release-only
+    // entry scenario, in contrast, has been running for two hours.
+    verified.summary!.updatedAt=timestamp;
+    for (const item of verified.evidence) item.observedAt=timestamp;
+    const current=release.environments.get(id)!.find(e=>e.name==='staging')!;
+    for (const item of current.evidence) item.observedAt=timestamp;
+    const production=w.deployments.environments.get(id)?.find(e=>e.name==='production');
+    const pin=changeFor('promotion',w.installation,timestamp)!.plan.expected!;
+    if (!production || production.applied) return false;
+    production.applied=production.desired=pin;
+    production.evidence=[{source:'provider',result:'verified',freshness:'current',observedAt:timestamp,reference:pin.digest}];
+    w.promotionRace=event==='concurrent-promotion';
+    Object.assign(staging,current);
+    w.deployments.entries.push(verified);
+  }
+  w.deployments.entries.sort((a,b)=>b.summary!.updatedAt.localeCompare(a.summary!.updatedAt));
+  return true;
+}
+
+// Simulate another owner removing the signed-in member while the
+// dashboard is open. Keep the team and its other members in the directory.
+export function revokeMembership(w: World, slug: string) {
+  const team=w.teams.find(t=>t.slug===slug);
+  if (w.scenario!=='hub' || !team || team.role!=='member') return false;
+  const members=w.members.get(team.id);
+  const member=members?.find(m=>m.id===w.session.subjectId);
+  if (!members || member?.role!=='member') return false;
+  members.splice(members.indexOf(member),1);
+  w.teams.splice(w.teams.indexOf(team),1);
+  return true;
+}
+
+function deliverRelease(notifications:Model['Notification'][],installation:Model['Installation']) {
+  const {origin}=installation;
+  notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
+    target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
+    link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
+}
+
+export function notifyRelease(w:World) {
+  if (w.installation.role!=='hub' || w.notifications.some(n=>n.id==='marketplace-release') ||
+      !w.releases.some(r=>r.listingId==='field-notes' && r.version==='0.2.3' && r.status==='published')) return false;
+  deliverRelease(w.notifications,w.installation);
+  return true;
+}
+
+export function includeDecisionApp(apps:World["apps"],change:World["change"]) {
+  if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
+    const slug = change.plan.scope.appId.slice('product-engineering-'.length);
+    apps.push({id:change.plan.scope.appId,teamId:'product-engineering',slug,
+      displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
+      kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
+  }
+}

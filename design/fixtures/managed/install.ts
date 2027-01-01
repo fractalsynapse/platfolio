@@ -1,12 +1,12 @@
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
-import { appConfiguration } from '../operations/apps.ts';
+import { appConfiguration, appOperation } from '../operations/apps.ts';
 import { recordDecision, submittedDecision } from '../operations/decisions.ts';
 import { date, platformDetails, publisher, releaseRecord } from './platform-data.ts';
-import { platforms, teamSlug as teamId } from './states.ts';
+import { platforms, researchDeployment, treeDxDeployment, teamSlug as teamId } from './states.ts';
 
 const target = 'production';
-const deployment = '10000000-0000-4000-a000-000000000001';
+const deployment = researchDeployment.id;
 const digest = 'sha256:' + 'c'.repeat(64);
 
 // One graph per review session. Direct entry seeds the same SDK records that
@@ -64,7 +64,6 @@ export function startManaged(w: World, screen: string) {
     connections.find((c) => c.id === 'railway')!.status = 'expired';
   const provider = state.startsWith('provider-');
   const memory = state.startsWith('resize-');
-  const starter = state.startsWith('starter-');
   const renewal = state.startsWith('rotation-');
   const recovering = state.startsWith('reset-');
   const removal = state === 'remove-review' || state === 'removed';
@@ -161,8 +160,7 @@ export function startManaged(w: World, screen: string) {
       availability: 'connect_running',
       publicationState: 'published',
     });
-  if (state !== 'identity-blocked')
-    w.services.catalog.push({
+  const identityOffer: Model['ServiceContract'] = {
       id: 'team-keycloak',
       name: 'Team Keycloak',
       capability: 'identity',
@@ -170,7 +168,10 @@ export function startManaged(w: World, screen: string) {
       audience: 'workspace',
       availability: 'connect_running',
       publicationState: 'published',
-    });
+  };
+  if (state === 'identity-blocked' || state === 'identity-setup')
+    w.services.unavailableIdentity = identityOffer;
+  else w.services.catalog.push(identityOffer);
   if (!['storage-choice', 'storage-missing'].includes(state))
     w.services.bindings.push({
       id: serviceId,
@@ -183,7 +184,12 @@ export function startManaged(w: World, screen: string) {
     [
       'install',
       'configure-services',
+      'review',
       'hosting-blocked',
+      'hosting-repair',
+      'hosting-restored',
+      'identity-setup',
+      'provider-ready',
       'storage-missing',
       'storage-choice',
       'storage-wait',
@@ -195,8 +201,15 @@ export function startManaged(w: World, screen: string) {
     env.state = 'unconfigured';
     data.grants.length = 0;
   }
+  if (state === 'starter-review') {
+    const result = appOperation(w, 'prepareApp', {teamId}, {
+      slug: 'starter-web', displayName: 'Starter Web',
+      source: {kind:'starter',connectionId:'github',repository:'platfolio-fixtures/research-web',releaseId:'0.1.0'},
+    } as unknown as Record<string,string>, new URLSearchParams(), new Request(w.installation.origin,{method:'POST'}));
+    if (result?.status !== 202) throw Error('Missing prepared Starter Web import');
+    return;
+  }
   const steps: Record<string, string[]> = {
-    starter: ['starter-review'],
     provide: ['provider-review', 'provider-ready'],
     install: ['review', 'progress', 'ready'],
     recover: ['reset-review', 'reset-sent'],
@@ -206,15 +219,9 @@ export function startManaged(w: World, screen: string) {
   };
   const key = Object.keys(steps).find((k) => steps[k]!.includes(state));
   if (!key) return;
-  const selected = starter
-    ? application('starter-web', 'Starter Web', 'starter_template', 'starter-web')
-    : provider
-      ? storage
-      : memory
-        ? identity
-        : library;
+  const selected = provider ? storage : memory ? identity : library;
   if (recovering) w.appRecords.reviewRecipient = 'alex@example.test';
-  if (key === 'install') w.appRecords.reviewRecipient = 'jordan@example.test';
+  if (key === 'install') w.appRecords.reviewRecipient = researchDeployment.administrator;
   const scope = selected.data.scope;
   const action = recovering
     ? 'recover_app_account'
@@ -231,11 +238,9 @@ export function startManaged(w: World, screen: string) {
         ? 'Request sign-in recovery for alex@example.test'
         : removal
           ? 'Remove app access for alex@example.test'
-          : starter
-            ? 'Starter Web 0.1.0 · platfolio-fixtures/research-web · Staging and Production'
-            : provider
-              ? 'TreeDX 0.3.0 · Offer the workspace service'
-              : 'TreeSeed 0.1.0 · Research Library · TreeDX and Team Keycloak';
+          : provider
+            ? treeDxDeployment.change
+            : researchDeployment.change;
   const subject = selected.app.displayName + ' · Production';
   const proof = renewal
     ? 'TreeDX credential verified by Research Library'
@@ -247,7 +252,7 @@ export function startManaged(w: World, screen: string) {
           ? 'App grant revoked'
           : subject + ' verified';
   const change = submittedDecision(w.installation, date, {
-    id: key === 'install' ? deployment : 'managed-' + key,
+    id: key === 'install' ? deployment : provider ? treeDxDeployment.id : 'managed-' + key,
     scope,
     action,
     back:
@@ -277,6 +282,11 @@ export function startManaged(w: World, screen: string) {
   if (action === 'redeploy') change.plan.expected = selected.env.applied!;
   w.change = change;
   if (state === 'review' || state.endsWith('-review')) return;
+  // Observe only deployments that already have a matching approval.
+  if (state==='rotation-retry' || state==='progress' || state==='resize-verified') {
+    const {id,digest,expiresAt}=change.plan;
+    change.approval={id:'approval-'+id,digest,planId:id,expiresAt};
+  }
   recordDecision(
     change,
     change.decision!,

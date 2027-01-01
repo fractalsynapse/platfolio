@@ -8,6 +8,8 @@ export async function identity(page: Page, go: (id: string) => Promise<void>) {
   await product.getByRole('link', { name: 'Forgot password?' }).click();
   await expect(product.locator('#kc-reset-password-form')).toBeVisible();
   await product.locator('#kc-reset-password-form button[type=submit]').click();
+  await expect(product.locator('#kc-page-title')).toContainText(/email/i);
+  await product.getByRole('link', { name: 'Continue to Platfolio' }).click();
   await expect(product.locator('#kc-passwd-update-form')).toBeVisible();
   await product.locator('#kc-passwd-update-form button[type=submit]').click();
   await expect(product.locator('#kc-page-title')).toContainText('password has been updated');

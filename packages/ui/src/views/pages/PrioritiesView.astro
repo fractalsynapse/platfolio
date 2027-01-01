@@ -3,6 +3,7 @@ import type { Model, ReadResult } from './model.ts';
 import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import { randomUUID } from 'node:crypto';
+import Editions from '@platfolio/ui/views/proposals/Editions.astro';
 import Detail from '@platfolio/ui/views/proposals/Detail.astro';
 import { sorts, states } from '@platfolio/ui/views/proposals/tracker.ts';
 
@@ -17,6 +18,7 @@ interface Props {
   failure: undefined | string;
   shortlist: null | ReadResult<Model['TeamPriorityProposalPage']>;
   link: (changes: { [key: string]: undefined | string }) => string;
+  editions: null | ReadResult<Model['PublicProposalEditionPage']>;
   detail: null | ReadResult<Model['Proposal']>;
   base: string;
   q: undefined | string;
@@ -49,6 +51,7 @@ const {
   shortlist,
   link,
   detail,
+  editions,
   base,
   q,
   directory,
@@ -76,7 +79,7 @@ const {
       <summary>Shortlisted proposals <span>({ballot.shortlistedCount})</span></summary>
       {shortlist?.data?.items.length ? <ul class="priority-list">
         {shortlist.data.items.map(({ proposal, directCredits }) => <li>
-          <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
+          <div><a href={link({ proposalId: proposal.id, revisionId: undefined, editionCursor: undefined })}>{proposal.title}</a>
             <p>{proposal.summary}</p><p>{proposal.rank ? 'Rank ' + proposal.rank + ' · ' : ''}{proposal.totalCredits ?? 0} total credits</p></div>
           <label><input type="checkbox" checked data-interest={proposal.id} data-original="true" /> Shortlisted</label>
           <label>Credits <input type="number" min="0" max={budget.freeCredits + budget.paidCredits} step="1" value={directCredits} data-credits={proposal.id}
@@ -94,8 +97,11 @@ const {
     </details>
     <section class="panel panel-body" aria-label={detail?.data?.title ?? 'Find proposals'}>
       {detail?.data ? <>
-        <a href={link({ proposalId: undefined, revisionId: undefined })}>Back to proposal search</a>
-        <h2>{detail.data.title}</h2><Detail proposal={detail.data} />
+        <a href={link({ proposalId: undefined, revisionId: undefined, editionCursor: undefined })}>Back to proposal search</a>
+        <h2>{detail.data.title}</h2><Detail nested proposal={detail.data} />
+        {editions?.data && <Editions page={editions.data} active={detail.data.edition?.id}
+          editionHref={(revisionId) => link({ revisionId })}
+          nextHref={(editionCursor) => link({ editionCursor })} />}
       </> : <>
         <h2>Find proposals</h2>
         <form method="get" class="priority-filters" action={base}>
@@ -117,7 +123,7 @@ const {
           <p>{directory.data.matchingCount} of {directory.data.projectCount} proposals</p>
           <ul class="priority-list">
             {directory.data.items.map(({ proposal, shortlisted, directCredits }) => <li>
-              <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
+              <div><a href={link({ proposalId: proposal.id, revisionId: undefined, editionCursor: undefined })}>{proposal.title}</a>
                 <p>{proposal.summary}</p><p>{states[proposal.state]}{proposal.rank ? ' · Rank ' + proposal.rank : ''} · {proposal.totalCredits ?? 0} total credits</p></div>
               <label><input type="checkbox" checked={shortlisted} data-interest={proposal.id} data-original={String(shortlisted)} /> Shortlisted</label>
               <label>Credits <input type="number" min="0" max={budget.freeCredits + budget.paidCredits} step="1" value={directCredits} data-credits={proposal.id}

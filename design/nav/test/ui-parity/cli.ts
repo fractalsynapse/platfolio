@@ -1,5 +1,8 @@
+import { execute, isolatedCapture, supportsIsolation } from './network.ts';
+import { stability } from './stability.ts';
+import { readiness } from './readiness.ts';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { audit, roots } from './audit.ts';
@@ -24,6 +27,7 @@ const { values, positionals } = parseArgs({
     'compare-run': { type: 'string' },
     'isolate-network': { type: 'boolean' },
     recorded: { type: 'boolean' },
+    'diagnose-interruption': { type: 'boolean' },
     'no-build': { type: 'boolean' },
     'recheck-journeys': { type: 'boolean' },
     'repeat-entry': { type: 'boolean' },
@@ -53,27 +57,10 @@ function changed() {
     ),
   ];
 }
-const namespace = ['--user', '--map-root-user', '--net', '--', 'sh', '-ec'];
-function execute(args: string[], loopback = false) {
-  const [cmd, ...argv] = loopback
-    ? [
-        'unshare',
-        ...namespace,
-        'ip link set lo up; exec "$@"',
-        'ui-loopback',
-        'pnpm',
-        ...args,
-      ]
-    : ['pnpm', ...args];
-  const status = spawnSync(cmd!, argv, { stdio: 'inherit' });
-  if (status.error) throw status.error;
-  if (status.status !== 0)
-    throw Error('Failed · ' + (loopback ? 'isolated ' : '') + 'pnpm ' + args.slice(0, 4).join(' '));
-}
 async function main() {
   if (values.help) {
     console.log(
-      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build] [--isolate-network] [--recheck-journeys | --repeat-entry]\npnpm run ui:report [--compare-run path/to/report.json]\npnpm run ui:verify [--recorded | --isolate-network] [--compare-run path/to/report.json]\nFilters · --workflow ID --screen ID --page ID --component filename',
+      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build] [--isolate-network] [--recheck-journeys | --repeat-entry]\npnpm run ui:parity --diagnose-interruption (diagnostic only)\npnpm run ui:report [--compare-run path/to/report.json]\npnpm run ui:verify [--recorded | --isolate-network] [--compare-run path/to/report.json]\nFilters · --workflow ID --screen ID --page ID --component filename',
     );
     return;
   }
@@ -144,6 +131,26 @@ async function main() {
       console.log(issue.file + ' · ' + issue.rule + ' · ' + issue.detail);
   }
   const scope = select(a, filters);
+  if (values.changed) {
+    const affected = a.screens.filter((s) => scope.ids.has(s.id));
+    const controls = a.screens.filter((s) => !s.probe && !scope.ids.has(s.id)).slice(0, 2);
+    const impact = {
+      changed: filters.changed,
+      affected: affected.map((s) => s.id),
+      controls: controls.map((s) => s.id),
+      workflows: [...new Set(affected.flatMap((s) => s.workflows))],
+      pages: [...new Set(affected.map((s) => s.page))],
+    };
+    mkdirSync('test-results/design', { recursive: true });
+    writeFileSync('test-results/design/changes.json', JSON.stringify(impact, null, 2));
+    console.log(
+      'UI impact',
+      affected.length,
+      'screens',
+      impact.workflows.length,
+      'workflows · test-results/design/changes.json',
+    );
+  }
   if (values['record-baseline'] && a.tree.issues.length)
     throw Error('Page tree differences must be fixed before recording a baseline.');
   const file = 'design/ui-baseline.json';
@@ -178,6 +185,10 @@ async function main() {
     throw Error(
       'The comparison report would be overwritten. Use a previous report outside the output directory.',
     );
+  const interrupted=values['diagnose-interruption'];
+  if (interrupted && (command!=='parity' || filtered || Object.keys(values).some(k=>k!=='diagnose-interruption')))
+    throw Error('Only ui:parity --diagnose-interruption supports partial entry evidence');
+  let fullViewer = command === 'verify' || !!interrupted;
   const results: Result[] = [];
   const revision = git('rev-parse', '--short', 'HEAD') + (git('status', '--short') ? ' + local changes' : '');
   if (!check) {
@@ -185,29 +196,14 @@ async function main() {
     const ids = focused.screens.map((s) => s.id);
     // Select the transport before capturing. Explicit isolation remains mandatory.
     // Many hosted Linux runners disallow user namespaces.
-    const isolate = values['isolate-network'] || (
-      command === 'verify' && mode === 'parity' && process.platform === 'linux' &&
-      spawnSync('unshare', [...namespace, 'ip link set lo up'], { stdio: 'ignore' }).status === 0
-    );
+    const isolate = interrupted || values['isolate-network'] ||
+      (command === 'verify' && mode === 'parity' && supportsIsolation());
     const issuer = new Set(focused.screens.filter((s) => s.owner === 'keycloak').map((s) => s.id));
     function capture(dir: string, phase: string[], selection = ids) {
       const args = ['exec', 'tsx', 'design/nav/test/ui-parity/browser.ts', dir, ...phase];
       if (!isolate)
         return execute([...args, ...(filtered || selection !== ids ? selection : [])]);
-      // Keycloak is published on Docker's host loopback. Run those cases
-      // separately. All other lanes, both sites and Chromium share only lo.
-      const local = selection.filter((id) => !issuer.has(id));
-      const identity = selection.filter((id) => issuer.has(id));
-      requireInventory('Browser network groups', selection, [...local, ...identity]);
-      console.log(
-        'Network isolation · ' +
-          local.length +
-          ' loopback targets · ' +
-          identity.length +
-          ' Keycloak targets before phase selection',
-      );
-      if (identity.length) execute([...args, ...identity]);
-      if (local.length) execute([...args, ...local], true);
+      isolatedCapture(args,selection,issuer);
     }
     if (!filtered && !ids.length) throw Error('Empty UI parity catalog');
     if (a.tree.issues.length && mode === 'parity') {
@@ -225,6 +221,7 @@ async function main() {
       return;
     }
     console.log(
+      interrupted ? 'Diagnostic continuation only. This cannot certify ui:verify.' :
       mode === 'report'
         ? 'Regrading recorded browser evidence'
         : values['recheck-journeys'] || values['repeat-entry']
@@ -232,7 +229,24 @@ async function main() {
           : 'Capturing fresh browser evidence',
     );
     const signature = inputs();
-    if (mode === 'parity' && !values['recheck-journeys'] && !values['repeat-entry']) {
+    function missingEvidence(directory: string, phase: string[]) {
+      const remaining = ids.filter(id => !existsSync(join(output, directory, id + '.json')));
+      console.log(directory, 'keeping', ids.length - remaining.length, 'records including all failures.');
+      // Never call browser.ts with an empty selection: that means all screens.
+      if (remaining.length) capture(output, phase, remaining);
+    }
+    if (interrupted) {
+      const pending = JSON.parse(readFileSync(join(output, 'report.json'), 'utf8'));
+      const manifestData = JSON.parse(readFileSync(manifest, 'utf8'));
+      if (pending.status !== 'incomplete' || pending.revision !== git('rev-parse', '--short', 'HEAD') ||
+          JSON.stringify(pending.ids) !== JSON.stringify(ids) || manifestData.signature !== signature ||
+          JSON.stringify(manifestData.ids) !== JSON.stringify(ids) || manifestData.journeys ||
+          !ids.some(id => existsSync(join(output, 'screens', id + '.json'))))
+        throw Error('Expected an interrupted capture at the same revision, inputs and selection');
+      missingEvidence('screens', []);
+      missingEvidence('controls', ['--controls']);
+      missingEvidence('states', ['--states']);
+    } else if (mode === 'parity' && !values['recheck-journeys'] && !values['repeat-entry']) {
       if (!values['no-build']) {
         execute([
           '--filter',
@@ -245,6 +259,16 @@ async function main() {
         ]);
         for (const site of ['web', 'design']) execute(['--filter', '@platfolio/' + site, 'run', 'build']);
       }
+      // Shared metadata is allowed. The editor, writable routes and review records are design-only.
+      const production='apps/web/dist';
+      const bundles=readdirSync(production,{recursive:true,encoding:'utf8'}).filter(file=>/\.(?:m?js|html|css)$/.test(file));
+      if (!bundles.length) throw Error('Missing production bundles for review isolation');
+      for(const file of bundles){
+        if(/viewer-reviews|platfolio\.design\.(feedback|review)|design-outline|x-review-token|design-dock/.test(readFileSync(join(production,file),'utf8')))
+          throw Error('Review runtime in production bundle '+file);
+      }
+      console.log('Review isolation · '+bundles.length+' production bundle files checked');
+      if (command === 'verify') execute(['exec', 'tsx', 'design/nav/test/ui-parity/action-session.ts']);
       // The previous report links into the directories being replaced. Never
       // present a stale pass or dangling evidence links during an interrupted run.
       const pending =
@@ -259,6 +283,12 @@ async function main() {
       writeFileSync(join(output, 'report.json'), JSON.stringify({ revision, status: 'incomplete', ids }));
       for (const dir of [
         'screens',
+        'actions',
+        'candidate.json',
+        'actions.csv',
+        'readiness.md',
+        'readiness.json',
+        'stability.json',
         'details',
         'images',
         'controls',
@@ -275,6 +305,8 @@ async function main() {
     requireInventory('Recorded browser selection', ids, prior.ids);
     if (prior.signature !== inputs() || JSON.stringify(prior.ids) !== JSON.stringify(ids))
       throw Error('Comparison inputs or selection changed. Run ui:parity with this selection.');
+    if (prior.interrupted) throw Error('Diagnostic evidence cannot be reused. Run fresh comparisons.');
+    if (mode === 'report' && prior.viewer && !filtered) fullViewer = true;
     // Refresh independent journeys without repeating identical entry captures.
     // Never accept saved results after changing the browser actions.
     const journeySource = () =>
@@ -283,11 +315,20 @@ async function main() {
       );
     const journeys = journeySource();
     if (mode === 'parity' && !values['repeat-entry']) {
-      rmSync(join(output, 'journeys'), { recursive: true, force: true });
-      capture(output, ['--journeys']);
+      if (interrupted) {
+        missingEvidence('journeys', ['--journeys']);
+        missingEvidence('actions', ['--actions']);
+      } else {
+        rmSync(join(output, 'journeys'), { recursive: true, force: true });
+        capture(output, ['--journeys']);
+        if (command === 'verify') capture(output, ['--actions']);
+      }
       if (signature !== inputs() || journeys !== journeySource())
         throw Error('Journey inputs changed during comparison');
-      writeFileSync(manifest, JSON.stringify({ ids, signature, journeys: digest(journeys) }));
+      writeFileSync(
+        manifest,
+        JSON.stringify({ ids, signature, journeys: digest(journeys), viewer: fullViewer, interrupted }),
+      );
     } else if (prior.journeys !== digest(journeys))
       throw Error('Journey actions changed. Run ui:parity --recheck-journeys.');
     if (values['repeat-entry']) {
@@ -309,7 +350,12 @@ async function main() {
     }
     for (const id of ids) results.push(withState(output, id, entries[id]?.parity?.journey));
   }
-  const review = report(output, focused, results, debt, revision, values['compare-run']);
+  if (interrupted) {
+    console.log('Diagnostic evidence only. Run ui:verify for acceptance.');
+    process.exitCode=1;
+  }
+  const viewer = fullViewer ? readiness(output, a) : undefined;
+  const review = report(output, focused, results, debt, revision, values['compare-run'], viewer);
   const { summary } = review;
   if (summary.changes) {
     console.log('Previous run comparison', summary.changes);
@@ -386,6 +432,13 @@ async function main() {
   if (results.length) {
     verifyArtifacts(output, review, results);
     await verifyDashboard(output, review);
+    if (!interrupted && !values['recorded'] && !values['repeat-entry'] && !values['no-build'] &&
+        !values['recheck-journeys'] && command!=='report') {
+      const {recordEvidence}=await import('../../../viewer/server/evidence.ts')
+      recordEvidence(output,review.screens.filter(s=>!s.probe && s.assessment.disposition!=='resolve' && !s.errors.length).map(s=>s.id))
+    }
+    if (viewer && !viewer.ok) process.exitCode = 1;
+    if (viewer && values['compare-run'] && stability(output, values['compare-run'])===false) process.exitCode=1;
     console.log('Verified report · JSON, CSV inventories, summary links and offline browser filters');
     console.log(
       summary.screens +
@@ -395,8 +448,11 @@ async function main() {
         summary.changedScreens +
         ' initial differences · ' +
         summary.unresolved +
-        ' unresolved cases',
+        ' unresolved visual comparisons',
     );
+    if(viewer) console.log('Viewer readiness ·',viewer.ok?'passed':'failed','·',viewer.summary.unresolved,
+      'unconfirmed actions ·',viewer.summary.disconnectedWorkflows,'workflows with index gaps ·',
+      viewer.summary.screensWithLayoutOrAccessIssues,'screens with layout or accessibility findings ·',join(output,'readiness.md'));
   }
   if (
     a.tree.issues.length ||
