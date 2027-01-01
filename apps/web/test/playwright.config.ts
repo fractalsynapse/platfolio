@@ -1,10 +1,7 @@
 import { defineConfig } from '@playwright/test';
+import { browserViews } from './browser-views.ts';
 
-const appearances = ['light', 'dark'] as const;
-const layouts = [
-  ['wide', { width: 1440, height: 1050 }],
-  ['compact', { width: 360, height: 800 }],
-] as const;
+const pairingSpec = '**/marketplace-pairing.spec.ts';
 
 export default defineConfig({
   testDir: './browser',
@@ -12,7 +9,8 @@ export default defineConfig({
   use: { baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173', trace: 'retain-on-failure',
     ...(process.env.PLAYWRIGHT_HUB_BROWSER_ARGS ? { launchOptions: { args: JSON.parse(process.env.PLAYWRIGHT_HUB_BROWSER_ARGS) as string[] } } : {}),
   },
-  projects: layouts.flatMap(([layout, viewport]) => appearances.map((colorScheme) => ({
-    name: `${layout}-${colorScheme}`, use: { viewport, colorScheme },
-  }))),
+  projects: [
+    ...browserViews.map(view => ({ ...view, testIgnore: pairingSpec })),
+    { name: 'marketplace-pairing', testMatch: pairingSpec, workers: 1 },
+  ],
 });
