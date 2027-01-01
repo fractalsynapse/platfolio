@@ -1560,6 +1560,8 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - app-dependencies
+      - dependencies
       - invitations
       - app
       - registry
@@ -1658,6 +1660,8 @@ workflows:
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-verifying-c18fa795
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-verified-a36d05a3
       - dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-railway-connect-abcf78bc
+      - dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a
@@ -8151,6 +8155,7 @@ screens:
     evidence:
       - "Verified hub sign-in option. Check the installation and the permission required for the next step."
     actions:
+      - {"label":"Inspect plan · Fractal Studio · Sign-in · review","destination":"dashboard-changes-disable-studio-hub-sign-in-17367e22","kind":"open","decisionNotice":"review-disable-studio-hub-sign-in","control":{"role":"link","name":"Inspect plan · Fractal Studio · Sign-in · review"}}
       - label: Inspect the registered Studio issuer in hub administration
         kind: open
         publisherMail: issuer
@@ -8187,6 +8192,7 @@ screens:
     evidence:
       - "Local sign-in and opt-in hub sign-in. Check the installation and the permission required for the next step."
     actions:
+      - {"label":"Inspect plan · Fractal Studio · Sign-in · review","destination":"dashboard-changes-enable-studio-hub-sign-in-35bfe053","kind":"open","decisionNotice":"review-enable-studio-hub-sign-in","control":{"role":"link","name":"Inspect plan · Fractal Studio · Sign-in · review"}}
       - label: "Administration"
         destination: dashboard-administration-9a0e9874
         kind: open
@@ -11921,6 +11927,9 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label":"Copy the manual Studio Sandbox DNS values","destination":"dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5","kind":"open","studioMail":"sandbox-manual","control":{"role":"link","name":"Copy the manual Studio Sandbox DNS values"}}
+      - {"label":"Inspect issued Studio Sandbox records","destination":"dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-d3b10720","kind":"open","studioMail":"sandbox-records","control":{"role":"link","name":"Inspect issued Studio Sandbox records"}}
+      - {"label":"Prepare the Studio Sandbox hostname","destination":"dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4","kind":"open","studioMail":"sandbox-host","control":{"role":"link","name":"Prepare the Studio Sandbox hostname"}}
       - label: Open the Harbor Studio owner statement for four fulfilled orders
         destination: dashboard-teams-harbor-studio-orders-d523ff11
         kind: open
@@ -14177,6 +14186,11 @@ screens:
       - "Studio Sandbox · Production · remove private workspace"
       - "Provider accepted removal, inventory check pending"
     actions:
+      - label: Studio Sandbox
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95
+        kind: open
+        exactLink: true
+        control: {role: link, name: Studio Sandbox, region: content}
       - label: "View plan"
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
@@ -14229,6 +14243,11 @@ screens:
       - "Studio Sandbox · Production · remove private workspace"
       - "The provider no longer lists the original Railway project."
     actions:
+      - label: View retired workspace
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df
+        kind: open
+        exactLink: true
+        control: {role: link, name: View retired workspace, region: content}
       - label: "View plan"
         destination: dashboard-changes-remove-studio-sandbox-3e07d9b6
         kind: open
@@ -25396,6 +25415,11 @@ screens:
     evidence:
       - "Dependencies overview. Verify the selected application and environment."
     actions:
+      - label: Inspect access · Deploy to a server over SSH
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8
+        kind: open
+        providerNotice: provider-server-needed
+        control: {role: link, name: Inspect access · Deploy to a server over SSH}
       - label: Inspect the verified Railway worker recovery
         kind: open
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-restored-24399e81
@@ -29119,7 +29143,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: provider-server-needed
-    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server"
+    url: "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
     state: needed
     evidence:
       - "Access to studio-node-01 is required."
@@ -29139,7 +29163,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: provider-server-authorize
-    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server"
+    url: "/dashboard/teams/product-engineering/apps/starter-worker/environments/staging/configuration?grant=server"
     state: authorize
     evidence:
       - "Confirm access only to studio-node-01"

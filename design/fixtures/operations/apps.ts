@@ -184,7 +184,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     }
     case 'getConfiguration': {
       const grant=providerTask(w);
-      if (!grant || !w.change || team.role!=='owner' || app.slug!=='studio-web' || name!=='staging') return ok(config);
+      if (!grant || !w.change || team.role!=='owner' || app.slug!==(grant.task==='server'?'starter-worker':'studio-web') || name!=='staging') return ok(config);
       const [reason,requirement]=grant.changes;
       const status=grant.phase==='needed'?'needed':grant.phase==='blocked'&&!w.change.approval?'blocked':
         grant.phase==='authorize'?'pending':'verified';

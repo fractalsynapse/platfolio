@@ -12,6 +12,13 @@ const installers:Model['SpokePackage'][]=['0.1.3','0.1.2'].map((version,index)=>
   id:index?'studio-release':'studio-next',version,summary:'Site, identity, secret storage and registry.',
   pin:{kind:'source',digest:'sha256:'+(index?'2':'3').repeat(64),sourceCommit:(index?'a':'b').repeat(40),composeDigest:'sha256:'+'f'.repeat(64),sourceTag:version}}));
 const expired=problem(409,'Open a new handoff from the workspace record.');
+export function removalStatus(site:Model['Spoke'],origin:string,retired:boolean) {
+  const row={...site,state:'succeeded' as const,marketplaceState:'connected' as const,
+    site:'https://sandbox.studio.example',evidence:[{
+      ...evidence(origin,'workspace-removal',retired?'verified':'pending',retired?'Workspace removal verified':'Workspace removal in progress'),
+      link:{rel:'workspace-removal',label:'Removal progress',href:origin+'/dashboard/operations/remove-studio-sandbox'}}]};
+  return retired?{...row,site:undefined}:row;
+}
 function evidence(origin:string,rel:string,result:NonNullable<Model['Observation']['result']>,reference:string):Model['Observation'] {
   return {observedAt:time,source:'platfolio',reference,result,freshness:'current',
     link:{rel,href:origin+base+'studio-sandbox'}};
@@ -68,7 +75,7 @@ export function startLaunch(w:World) {
   if (previous || step==='current') workspace.packageReleaseId='studio-next';
   if (previous || ['signed-in','current','access'].includes(step)) workspace.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
   if (step==='removing'||step==='retired') {
-    workspace.evidence=[evidence(w.installation.origin,'workspace-removal',step==='retired'?'verified':'pending','Remove workspace')];
+    Object.assign(workspace,removalStatus(workspace,w.installation.origin,step==='retired'));
     if (step==='retired') delete workspace.site;
   }
   const update=previous || ['update','update-review','updated'].includes(step);

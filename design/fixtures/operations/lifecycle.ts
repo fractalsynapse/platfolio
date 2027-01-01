@@ -170,7 +170,7 @@ export function expectCredentialFailure(change:Change|undefined) {
   change.failCredentialCheck=true;
   return true;
 }
-function approvedRemoval(change:Change) {
+export function approvedRemoval(change:Change) {
   const {plan,approval,operation}=change;
   return plan.id==='remove-studio-sandbox' && plan.action==='remove_private_workspace' &&
     plan.targetConnection==='railway' && plan.scope.spokeId==='studio-sandbox' &&

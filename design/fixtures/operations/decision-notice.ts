@@ -28,6 +28,12 @@ function eligible(w:World,key:DecisionNotice) {
   if (['review-agent-grant','review-revoke-agent-grant','review-activate-workbench-service'].includes(key) &&
       (w.scenario!=='hub' || w.writes.size || event.phase!=='review' || job)) return;
   if (key==='review-stage-field-notes-022-ready-to-apply' && !stagingPins(w)) return;
+  if (key==='review-enable-studio-hub-sign-in' || key==='review-disable-studio-hub-sign-in') {
+    const active=key==='review-disable-studio-hub-sign-in';
+    const {enabled,status}=w.account.federation;
+    if (w.scenario!==(active?'admin-federation-ready':'admin-federation-disabled') ||
+        enabled!==active || status!==(active?'ready':'disabled') || !w.owner) return;
+  }
   const hub=spec.place==='hub';
   if (w.installation.role!==(hub?'hub':'spoke') || w.installation.id!==(hub?'hub':'studio')) return;
   const change=decisionFor(key,w.installation,timestamp);

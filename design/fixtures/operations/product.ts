@@ -3,7 +3,7 @@ import { receipt } from '../entities/receipt.ts';
 import { recordedDecision } from './decision-context.ts';
 import { appOperation } from './apps.ts';
 import { serviceOperation } from './services.ts';
-import { launchOperation } from './launch.ts';
+import { launchOperation, removalStatus } from './launch.ts';
 import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
 import { storeOperation, visibleIntegration } from './store.ts';
@@ -23,7 +23,7 @@ import { accountOperation } from './account.ts';
 import { ok, problem, missing, denied, empty } from './response.ts';
 import { activity } from '../entities/activity.ts';
 import { history } from '../entities/deployments.ts';
-import { approve, transition } from './lifecycle.ts';
+import { approve, transition, approvedRemoval } from './lifecycle.ts';
 import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
 import { contract } from '../../viewer/catalog/index.ts';
 import { team, timestamp, type World } from '../entities/world.ts';
@@ -228,7 +228,12 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
         op.scope.teamId===t.id && op.planId===w.change?.plan.id ? op.scope.spokeId : undefined;
       return page(w.spokes.filter(item=>item.id!==retired));
     }
-    case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
+    case 'getSpoke': {
+      const site=t?.id==='fractalsynapse'?w.spokes.find(v=>v.id===path.spokeId):undefined;
+      if (site?.id==='studio-sandbox' && w.change && approvedRemoval(w.change) && w.change.plan.scope.installationId===w.installation.id)
+        return ok(removalStatus(site,w.installation.origin,w.change.operation?.state==='succeeded'));
+      return ok(site);
+    }
     case 'listOffers': {
       const paused=w.commerce.checkoutPaused && path.listingId==='field-notes';
       return page(paused?w.commerce.offers.filter(offer=>offer.listingId===path.listingId):[],paused?{checkoutPaused:true}:{});

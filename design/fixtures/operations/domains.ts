@@ -89,6 +89,8 @@ export function domainOperation(w:World,operation:string,path:Record<string,stri
     const row=items.find(r=>r.id===body.domainId);
     if (!row) return missing;
     advance(row);
+    if (workspace && row.endpoint==='verified' && row.identityVerified && row.https==='ready')
+      w.spokes.find(s=>s.id===spokeId)!.site='https://'+row.hostname;
     const id='verify-dns-'+w.revision;
     const job:Model['Operation']={id,scope,action:workspace?'probe_workspace_domain':'probe_app_domain',createdAt:time,
       state:'succeeded',cancellable:false,retryable:false,evidence:row.evidence!,blockers:[],

@@ -1,3 +1,4 @@
+import {sandboxMail,sandboxNotice} from '../../fixtures/runtime/sandbox-mail.ts';
 import {harborMail,harborNotice} from '../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice} from '../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice} from '../../fixtures/runtime/acquisition-mail.ts';
@@ -852,7 +853,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.kind,'submit');
       assert.equal(s.scenario,'provider-'+task+'-'+s.state);
       assert.ok(task==='import'?s.state==='blocked':s.state==='needed'||staged&&s.state==='authorize');
-      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant='+task);
+      assert.equal(s.url,'/dashboard/teams/product-engineering/apps/'+(task==='server'?'starter-worker':'studio-web')+'/environments/staging/configuration?grant='+task);
       const pending=staged && s.state==='needed';
       assert.equal(screens[action.destination]?.scenario,'provider-'+task+(pending?'-authorize':'-review'));
       assert.equal(screens[action.destination]?.url,pending?s.url:'/dashboard/changes/provider-'+task);
@@ -2169,7 +2170,8 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,harborNotice(action.studioMail)?harborMail[action.studioMail].source:
+    assert.equal(id,sandboxNotice(action.studioMail)?sandboxMail[action.studioMail].source:
+      harborNotice(action.studioMail)?harborMail[action.studioMail].source:
       releaseNotice(action.studioMail)?releaseMail[action.studioMail].source:
       acquisitionNotice(action.studioMail)?acquisitionMail[action.studioMail].source:
       action.studioMail==='team-backups'?'dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5':

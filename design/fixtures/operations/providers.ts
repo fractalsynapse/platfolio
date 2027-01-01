@@ -5,6 +5,7 @@ import { submittedDecision, recordDecision } from './decisions.ts';
 const teamId='product-engineering';
 const time='2026-12-26T15:24:00Z';
 export const providerPath='/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration';
+export const grantPath=(task:string|null)=>task==='server'?providerPath.replace('/studio-web/','/starter-worker/'):providerPath;
 export function providerTask(w:World) {
   const scenario=w.providerRequest??w.scenario;
   if (!Object.hasOwn(providerScenarios,scenario)) return;
@@ -30,7 +31,7 @@ export function startProvider(w:World,authorized=false) {
   const change=submittedDecision(w.installation,time,{id,scope,action:'verify_'+task,
     record:{target:subject+' · '+resource,submit,proof,changes:[...changes]},
     ...(task==='bucket' && phase==='progress' ? {applicationReceipt:proof+' '+resource} : {}),
-    back:providerPath+'?grant='+task,
+    back:grantPath(task)+'?grant='+task,
     ...(blocked?{blocker:'Authorize the selected resource before continuing.'}:{}),
     current:()=>connection.status==='verified'&&Boolean(connection.allowedResources?.includes(resource)),
     complete:()=>{
@@ -99,6 +100,7 @@ export const providerNotices={
   'provider-signin-needed':'app-variables',
   'provider-bucket-needed':'access-spoke',
   'provider-railway-needed':'access-spoke',
+  'provider-server-needed':'service-overview',
   'provider-oidc-review':'app-choose',
   'provider-registry-review':'access-spoke',
 } as const;
@@ -106,8 +108,8 @@ export type ProviderNotice=keyof typeof providerNotices;
 export function providerDetails(key:ProviderNotice) {
   const {task,phase}=providerScenarios[key];
   const {subject,resource,provider}=providerTasks[task];
-  const appId=teamId+(task==='signin'?'-workbench':'-studio-web');
-  const path=phase==='review'?'/dashboard/changes/provider-'+task:providerPath+'?grant='+task;
+  const appId=teamId+(task==='server'?'-starter-worker':task==='signin'?'-workbench':'-studio-web');
+  const path=phase==='review'?'/dashboard/changes/provider-'+task:grantPath(task)+'?grant='+task;
   return {task,phase,subject,resource,provider,appId,path,label:'Inspect access · '+subject};
 }
 function eligible(w:World,key:ProviderNotice) {

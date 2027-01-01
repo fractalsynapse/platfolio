@@ -1,3 +1,4 @@
+import {sandboxMail,sandboxNotice,sandboxViews} from '../../../fixtures/runtime/sandbox-mail.ts';
 import {harborMail,harborNotice} from '../../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseViews} from '../../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice,acquisitionViews} from '../../../fixtures/runtime/acquisition-mail.ts';
@@ -39,7 +40,7 @@ import {packageHistory} from '../../../viewer/catalog/npm.ts';
 import {exerciseEnrollment,receiveWorkbench} from './workbench.ts';
 import {requestReview,exerciseCondition,editCreditDraft,enterDock,exerciseDock} from './dock-actions.ts';
 import { activeAdministration, mailReturns, latestPoint } from './administration.ts';
-import { observeGrant, providerPath } from '../../../fixtures/operations/providers.ts';
+import { observeGrant, grantPath } from '../../../fixtures/operations/providers.ts';
 import { providerTasks } from '../../../fixtures/scenarios/providers.ts';
 import { checkPending, domainResult, domainMatches } from './domain.ts';
 import {publication,publicationMatches} from './listing.ts';
@@ -1404,13 +1405,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(harborNotice(kind)?harborMail[kind].record:releaseNotice(kind)?releaseMail[kind].record:acquisitionNotice(kind)?acquisitionMail[kind].record:kind==='workbench'?'Running application · product-engineering-workbench':(kind==='team-backups'||kind==='publication'||kind==='removed-directory'||kind==='publisher-directory'||kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(sandboxNotice(kind)?sandboxMail[kind].record:harborNotice(kind)?harborMail[kind].record:releaseNotice(kind)?releaseMail[kind].record:acquisitionNotice(kind)?acquisitionMail[kind].record:kind==='workbench'?'Running application · product-engineering-workbench':(kind==='team-backups'||kind==='publication'||kind==='removed-directory'||kind==='publisher-directory'||kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (harborNotice(kind)?world.scenario!==harborMail[kind].scenario:releaseNotice(kind)?world.scenario!==releaseMail[kind].scenario:acquisitionNotice(kind)?world.editions.teamId!=='product-engineering':kind==='publication'?world.installation.id!=='studio':
+        world.writes.size || (sandboxNotice(kind)?world.scenario!==sandboxMail[kind].scenario:harborNotice(kind)?world.scenario!==harborMail[kind].scenario:releaseNotice(kind)?world.scenario!==releaseMail[kind].scenario:acquisitionNotice(kind)?world.editions.teamId!=='product-engineering':kind==='publication'?world.installation.id!=='studio':
           kind==='team-backups'?world.installation.id!=='studio'||!world.owner:
           kind==='removed-directory'?world.installation.id!=='hub'||!world.owner:
           kind==='publisher-directory'?world.installation.id!=='studio'||world.editions.teamId!=='fractalsynapse':kind==='workbench'?world.installation.id!=='studio':kind==='active-grant'?world.installation.id!=='studio'||world.admin.keys.length!==0:kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
@@ -1479,6 +1480,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         throw Error('Missing verified staging build for publication');
       return {status:'ambiguous destination',path,methods:[response.request().method()],requests:[response.status()],
         publicationCommit:deployment.applied.sourceCommit};
+    } else if (sandboxNotice(kind)) {
+      const host=page.locator('main input[name=hostname]');
+      if (kind==='sandbox-host') {
+        if (await host.inputValue()!=='' || await page.getByRole('button',{name:'Check DNS now'}).count()) throw Error('Unexpected attached hostname');
+        await host.fill('studio.example.test');
+        if (await host.inputValue()!=='studio.example.test') throw Error('Missing requested hostname');
+      } else {
+        if (!await page.getByRole('button',{name:'Check DNS now',exact:true}).isVisible()) throw Error('Missing DNS verification');
+        for (const name of ['Copy CNAME value for studio','Copy TXT value for _verify']) {
+          const button=page.getByRole('button',{name,exact:true});
+          if (!await button.isVisible()) throw Error('Missing provider record '+name);
+          const value=await button.evaluate(b=>{
+            const el=document.getElementById(b.getAttribute('data-copy-text')!);
+            return el instanceof HTMLInputElement?el.value:el?.textContent;
+          });
+          if (value!==(name.includes('CNAME')?'studio.host.example':'platfolio-verification-example'))
+            throw Error('Incorrect DNS value '+value);
+        }
+      }
+      return {status:'ambiguous destination',path,methods:[response.request().method()],requests:[response.status()],dnsEvent:sandboxMail[kind].record};
     } else if (harborNotice(kind)) {
       if (kind==='harbor-quote') {
         const form=page.locator('main form[method=post]');
@@ -2483,7 +2504,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const task=action.providerGrant;
     const {resource,subject}=providerTasks[task];
     const field=control.locator('xpath=ancestor::form').getByLabel('Authorized resource');
-    if (!world || before.pathname!==prefix+providerPath || before.search!=='?grant='+task ||
+    if (!world || before.pathname!==prefix+grantPath(task) || before.search!=='?grant='+task ||
         !await page.getByRole('heading',{name:subject,exact:true}).isVisible() ||
         await field.inputValue({timeout:3000})!==(task==='import'?'other':'') ||
         (task==='import' && !await page.getByRole('alert').filter({hasText:'does not match'}).isVisible()))
@@ -5632,15 +5653,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
     let entryTrees=trees;
-    if (action.retainRecord==='hostname') {
+    if (action.retainRecord==='hostname' || action.studioMail==='sandbox-host') {
       // The live focused trees were compared above. Clear only focus and
       // scroll for the separate comparison to the unfocused entry capture.
       await Promise.all([web,nav].map(page=>page.getByRole('textbox',{name:'Hostname',exact:true}).evaluate(el=>{
         if (document.activeElement!==el) throw Error('Hostname lost focus');
-        el.blur();
+        (el as HTMLInputElement).blur();
       })));
     }
-    if (partial || action.dependencyVisit==='draft' || action.retainRecord==='hostname') {
+    if (action.studioMail==='sandbox-host' || partial || action.dependencyVisit==='draft' || action.retainRecord==='hostname') {
       // Compare the actual scroll after editing first, then return to the
       // top of the document for the independently approved entry sample.
       await Promise.all([web,nav].map(page=>page.locator('main').evaluate(main=>{
@@ -6002,6 +6023,38 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !('publicationHistory' in left) || !('publicationHistory' in right) ||
           !isDeepStrictEqual(left.steps,right.steps) || left.publicationHistory!==notice.record || right.publicationHistory!==notice.record)
         throw Error('Missing paired release history '+JSON.stringify(destinationAudit.matches));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail && sandboxNotice(action.studioMail)) {
+      const event=action.studioMail;
+      const notice=sandboxMail[event];
+      if (source!==notice.source || id!==notice.destination || world?.scenario!==notice.scenario ||
+          !isDeepStrictEqual(destinationAudit.matches,sandboxViews(event)) ||
+          !isDeepStrictEqual(visited,['web:studio:'+event,'design:studio:'+event]) ||
+          !('dnsEvent' in left) || !('dnsEvent' in right) ||
+          left.dnsEvent!==notice.record || right.dnsEvent!==notice.record)
+        throw Error('Missing paired Sandbox DNS history '+JSON.stringify(destinationAudit));
+      if (event==='sandbox-manual') {
+        for (const page of [web,nav]) {
+          // Keep the host clipboard isolated. Observe the exact writes from CopyText.
+          const clipboard=await page.evaluateHandle(()=>{
+            const values:string[]=[];
+            Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+              writeText:async (value:string)=>{values.push(value);}
+            }});
+            return values;
+          });
+          for (const name of ['Copy CNAME value for studio','Copy TXT value for _verify']) {
+            const button=page.getByRole('button',{name,exact:true});
+            await button.click({timeout:2500});
+            await button.filter({hasText:/^Copied$/}).waitFor({timeout:2500});
+          }
+          if (!isDeepStrictEqual(await clipboard.jsonValue(),['studio.host.example','platfolio-verification-example']))
+            throw Error('Incorrect manual DNS clipboard contents');
+          await clipboard.dispose();
+        }
+        diffs.push(...compare(await inspect(web,''),await inspect(nav,prefix)));
+      }
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail && acquisitionNotice(action.studioMail)) {

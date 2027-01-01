@@ -119,7 +119,7 @@ const operations=new Set(['listProvidedServices','discoverServices','getService'
   'decideBindingRequest','planBindingChange','planServicePublication','getIdentityProviderSetup','configureIdentityProvider']);
 export function serviceOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query:URLSearchParams) {
   const {catalog,requests,bindings,request,mode}=w.services;
-  if (op==='getConfiguration' && w.scenario.startsWith('service-')) return ok({nonsecretValues:[],secrets:[{name:'OIDC_CLIENT_SECRET',status:'missing'}]});
+  if (!w.providerRequest && op==='getConfiguration' && w.scenario.startsWith('service-')) return ok({nonsecretValues:[],secrets:[{name:'OIDC_CLIENT_SECRET',status:'missing'}]});
   if (!operations.has(op)) return;
   const item=catalog.find(s=>s.id===(path.serviceId??body.serviceId));
   const provided=path.teamId===provider.teamId && path.appId===provider.appId;

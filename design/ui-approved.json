@@ -2475,27 +2475,27 @@
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/1440/light": {
       "pixels": "89060e09f676eedef98647e00619e4e3d064927fa7bd4fc9c39a8cdb1a7e013f",
-      "semantics": "1506c775c075759f4c11810e37151f80eaa0ff4a01e191e013ce8dc8fc276c72"
+      "semantics": "c122f83c7efe53e1e3cd84bf2d0e0d0051c490d8c38859e0581f6f56d2131d58"
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/1440/dark": {
       "pixels": "127560f44d40f83b56d642f6f2872e5ec8dffcc4d7a97a42bad0a80d499c5795",
-      "semantics": "1c9fa25694049f67d2c77499360b16d9cd44d265e9191f2b6f6171324b485e42"
+      "semantics": "672d0c8c91e80246216b71980db04d3eb6ceb61c7e7fc78c438a6d83a25c02c4"
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/768/light": {
       "pixels": "1d78e4abaa3d90696ab46b4ffd5fbe050888e84ab06cc4fa9ad49843d9c88c0f",
-      "semantics": "da97177a9c1b2025752cc3451eac7230de9f919527b21f9360eb804f28ffbb73"
+      "semantics": "3cdf7988f94332f8321d8b6d70e262cdb2c23b027f2cce71d8d51998d1a9a9e0"
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/768/dark": {
       "pixels": "3423b23bf77434daa9bc2cafdcc0468f16651c6a765ae4e3b50a47377cc8e8b9",
-      "semantics": "70d5dc04681e530b12c4781150b7a0122f0e00ca524876dd8c6580f08e443668"
+      "semantics": "504aa60082803f3be77b3c419d26c4a34908764f9a017beb1cd0ba9527c81791"
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/360/light": {
       "pixels": "2e9e46ffb8cc981093ed1cb64a1a3c57ee9f2f91e48cdd18d9d22f030fd91b1c",
-      "semantics": "503689fb97e6758135514a0f046b4b6a450937133f2bc3548170adff95c25f44"
+      "semantics": "b19176697f67049310b109fc75d19e93d93ebea24951dfb614acd71c7ff30e64"
     },
     "dashboard-changes-disable-studio-hub-sign-in-17367e22/360/dark": {
       "pixels": "c554c8e161097a47e0672201434a0ad0d451c9f089882d78c866d352ad2d9da2",
-      "semantics": "3da4bd8df362def4f712cf217e86a16c1eb8b2a25c795418ab802d44097053e6"
+      "semantics": "49fe0c58c4b62c5469678e08eee6e92389d392fcedc039d3a5662969ee25ab8d"
     },
     "dashboard-changes-disconnect-github-studio-4c5588f4/1440/light": {
       "pixels": "bf5760f7c5958b116360a105e3d4a9eaefb613a4f54441ee3b517a0d386ab9cd",
@@ -2691,27 +2691,27 @@
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/1440/light": {
       "pixels": "8a722bc41a8470bb1802c594c9ebb83a1cf8618d25fb1d83b8b97a123deac845",
-      "semantics": "680575176687ee491cf280fae13044cebd4a5193eabecbfabdc703586845aecb"
+      "semantics": "f0862d548df13cdfa4b4f86334e2278f7d9dadc85f10ee98803751b444633411"
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/1440/dark": {
       "pixels": "89f6d7cb3659d6dd3179811ae1ebc840a45413e8ff7d691425a7a0c1f35d9b83",
-      "semantics": "030775fbb87936074cff5b558749b4a19ac12a7273cacadc28ef4f09c234096a"
+      "semantics": "506b7ed5e524b9c79735d1095b5501554124c4fdf3c386521394ba84a6380205"
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/768/light": {
       "pixels": "f441e449b18b3d410fbd9c1031cc2cdfc081f3358cc1e727b0aeadba599ed74f",
-      "semantics": "d9409ed879c014eaf261f1a74517a57763b45448b651849fe51b3af7e99ac4d0"
+      "semantics": "0b7dee9e92f4ac97f429c833ab3f2cbb12539630e8cf6caf562d902dec846006"
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/768/dark": {
       "pixels": "5722b6d387d13e3a334d8dd3d43dab532b47139b2240c63a33e6bce6a41527d3",
-      "semantics": "69ec15a6b1984dde53ee590e2e19bf7f285f3dcb5309407567e4d8697dbbc718"
+      "semantics": "681caf4981b7a3122b13609142dd81b34dfabf6749bc48893bcc8a94c912107a"
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/360/light": {
       "pixels": "bf17d1b8e31560e81161a61034e024431641b020abf8eb23b4c464596e82f795",
-      "semantics": "7a891d5876fb6fbe262a19996a385195b9288198859dc6c5de2a990d3aa44c19"
+      "semantics": "63897f14f082527d21a6a14be292a450e8842abc47f2defb0e809481632d7e73"
     },
     "dashboard-changes-enable-studio-hub-sign-in-35bfe053/360/dark": {
       "pixels": "74781cc91587b2f80bef34a66940aa2c33eedc56b9a27553ad0ea46c1c52dd2a",
-      "semantics": "79a0082aa0e2fef1794791411ea909fcdc79934819c6ab5bcecff7d8aa4bbb2d"
+      "semantics": "f45a3580962850c4fe382db1bc065611b280a6a532493d33a4b06c612f50cbf9"
     },
     "dashboard-changes-enable-workbench-app-registration-be8707a3/1440/light": {
       "pixels": "415a740da1f723f5c2a6398f2821191a6fe3308fd42b2c7cd0d77c47c67fae09",
@@ -6555,51 +6555,51 @@
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/1440/light": {
       "pixels": "753c2469165face8fe225abad4dfd39e16cd3499d285aba0b457636b94fb4ad8",
-      "semantics": "557d85ec6fc3bb71125142af3c9201a94ee4fe60a3edae3b1e54477bc74de363"
+      "semantics": "4ed4b5b528cdef4352c8d99975f2d31cf2448d83451f7f925c22934cc242df89"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/1440/dark": {
       "pixels": "d2378ee7277caf8783367ff6297c44cda865121db51346579f1eaf0f3897ba53",
-      "semantics": "4c323af203ec7831a9639ddc28c7de58df5da941361cd0385f1f732d054c2a9e"
+      "semantics": "b685d71a9cc9f3587a4d7204c29242b999423ba77e5fb16840766b84b21954ea"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/768/light": {
       "pixels": "4124521ffe7e3e1d9993019c9e9f3aac7d33790db23d1597b8d950cfcbd3c77b",
-      "semantics": "21c83cdcc24f7fb7d6e491708b4d2dd8cbf143cea3176884f77ed609dfa7efc2"
+      "semantics": "66e2e0171e2b74c27a407ddb2da1c5964931117d91a86f39aa136649c3cdc1f6"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/768/dark": {
       "pixels": "c7d15abdfa09b6aa48b849e4cd907db5a119f2316fd9bb9c422d724af129a5df",
-      "semantics": "5eaf715a3914cfbbed6df2b946de14c395831b9011f505f99b9bc2f665d73890"
+      "semantics": "49c71cf4a701f3611992b352831998999278d98195388a864c94d2046f4f6b99"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/360/light": {
       "pixels": "27f1501ee78191aa905c437f1bc4ad3d865b5b9105e2238ab2a25ea934abdbff",
-      "semantics": "3e1bee136bd59b33bd7f992d15539a03af7151f68e995366a44470a4602b45a1"
+      "semantics": "e0cda7df799c47fd58d66855c4b4816e7e8e6365e233b7c091184874db8293ae"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/360/dark": {
       "pixels": "b8da8dd2ea24c8e9c824942c89395a2b103cd1c738a6260be88f85835f5727a1",
-      "semantics": "ac3758f3bf60b26350e09c4214b5463df7ddedd86cb7f77a1ad8d132a0ca20be"
+      "semantics": "8cecf321a92590e18fba6c2176bdb697a1c0e5437655a2360d009887768a4154"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/1440/light": {
       "pixels": "ccd79ad13bf87765106c6f13a916b410b35256a1ed025c310f47af55634f78b5",
-      "semantics": "b3dfd19badb9ce50e7365692bbf5e645d9edc168556d964182d1f37e5947d49d"
+      "semantics": "f7e62d98213741f958e2f7a71e8b4b897dfab5fe60ab82383c094c32fca1d155"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/1440/dark": {
       "pixels": "dd19f5831c0b49a1ba72d89f1fd62557841513c3294977d43da69ebce6b69570",
-      "semantics": "0240e6bb50829571169adf4055145ce3e4e0e218c675084b6d22d3f10a111859"
+      "semantics": "76cf8c240bc02285dfa321c38b29557c8b6d3d50a00c7eed55e6b7b6cde806b0"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/768/light": {
       "pixels": "6aacb0775f283b4576760cb07bb3fff27298aed5dbc758bbd6a289568d11f5d8",
-      "semantics": "2ba801ea5bb927a734c594a727b419e6b7aa5f91fa030ad6475f671fbf377818"
+      "semantics": "ec8a1bd70ea2d85008f00583d91f20a95ca6b9f41b661df048f73dd7fb534544"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/768/dark": {
       "pixels": "d4e70ff8fbcda2964fbfc4090acce8864aa137ecb0ca1d230242dbc74f1d6c79",
-      "semantics": "59da363df7ef0ea4db0d7e7378bf16dd36f76481072af05ca898aab68ad1bc59"
+      "semantics": "fd3c432cb5a57564d642bc805817f4b2ba5a25c30631eec3f93efa7481277573"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/360/light": {
       "pixels": "cab1b4d7f8462d0fd8d8f36c2df7aaa955ad05668382e68e4c9fda4b2c4b0f7c",
-      "semantics": "315b1800b75593de901e0d255a8002fca210df06313221fa676c99e443691cc8"
+      "semantics": "3afcf2d61ad8100e6b968c93d4b623a4ef8e37e0852a765de9de957a93a736e1"
     },
     "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/360/dark": {
       "pixels": "4ba37278e97d1f4a7ff9e92e4ef317ac0e296e3dc031a402b120467060eac2e3",
-      "semantics": "febc0fd01fbb66f5af4b380e9e14da64acdbec259234df6343df12f5bff8fccf"
+      "semantics": "4304bd76d6c7b52c0aa2b35b90983c39247a7ca7f3b0914d6f5e8c907813ef0d"
     },
     "dashboard-operations-recover-studio-vault-checking-535de619/1440/light": {
       "pixels": "b750c7dc9cfc71f271a7933a25b1cacaa519025aac251ba4e9defb85aedcab10",
@@ -12315,27 +12315,27 @@
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/light": {
       "pixels": "77a1f000f752d07ce3dcb9a6b1e0bd1cd4ec2084320275a145d77875ede9a13c",
-      "semantics": "2d71871b96dfbf13a6036802a8598f2343b43a01bb40a76503322b8b5fa2143b"
+      "semantics": "cd606a0fa46d46f8b4426cc8bdbe4b2d4a228b58fef5b1ac7b16f76125120416"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/dark": {
       "pixels": "f5d085a845a0e6ab495805713e1bfffabfa1b3c79faa1dec94f5441cc41735dc",
-      "semantics": "9966b8523e58f7d44cbd7bc381c3c128b19f49e5b241d649fefb8c3cd2d98605"
+      "semantics": "cac48a77d34cbe3ae6d8c36c6f0a3bd36a9f21bf8b643398ed828473f0bb6338"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/light": {
       "pixels": "fd886afc5c33788e233aa48241a6e238a6aaca2fb88350cb4558386a36aa4fdb",
-      "semantics": "b74428c52ad0485874a763353bf2b56cbb8680c6c7105ce920aff585d726d580"
+      "semantics": "355b29b98e39ff05e45cf0bfa27fadbfb91d983628b234056e43ae4a545970a0"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/dark": {
       "pixels": "28c0cfdb947398943d1ca830b5317e4e81bee4ad3540f4390e5b42c148068b5f",
-      "semantics": "87b6355a9624feaa54c8f47134b2a815650fd9a5fea5158c4797c56f82507f3d"
+      "semantics": "64514b4f27ed3dbdecf15e7ea9afb497c8a9a29fed4c66d7063996e1d81688b9"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/light": {
       "pixels": "7246caf4910e2a65d6756d8833e273a608154d058497e76000925b66828df885",
-      "semantics": "086dbc19b096a9356e99d2555e04d21c484ee182de65a59bb4e33ee63f09276f"
+      "semantics": "8357e03dc36cb6dd278feea35cdc6785f6fbf849fc5588e5addcc4eb09821953"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/dark": {
       "pixels": "19f126969b7ac617e0e4b4bcdcb843486b51ea89569f78e423cabd33766b2638",
-      "semantics": "f649e73899ba603aa20b7c98ebd66d08897aa7e54457b86f4f29d9bb22ca3e74"
+      "semantics": "24a09f6478f677aa952fbf1c2444ededa75a8b9b81df76119b9d7445343008ac"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-resume-7e8efe75/1440/light": {
       "pixels": "81d9cf2bbd7825ad08ef62b003e8a45aea4c091204a0ca12cffb2d562c97694e",
@@ -12363,27 +12363,27 @@
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/1440/light": {
       "pixels": "226f79f7fd17323d6c1454b98e20895aa77545f4d8970134fd4ca7e75e21f128",
-      "semantics": "c7d8ea7f0692f3d631f0176f002a2f54d0cf68ff75e312e4d04114dc43bfa058"
+      "semantics": "817c861507fbc73951ca36fce356d67174bd3df3ee66410edb28e7384c630035"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/1440/dark": {
       "pixels": "2f739f51f3525d43db283a89f5ec91fbe4774184462bf4ebf4302296c6b2d343",
-      "semantics": "b3183c5e2fb5670ce9376ebcde801cc7e1194dcc03e38fb64ad19fa67a4f31ac"
+      "semantics": "af8d94274fd2d0f1b4ba83b98f6eb38a3f0f17aed006e75799b9a02cdb02e035"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/768/light": {
       "pixels": "3ec57c7417f562eefcfa4c2263f9e72b425ea081f1d001cf01dbf6a4b16a26d9",
-      "semantics": "0faafdf96b9005808c02dadfb594d8cfe098d2cea3eb45c0f7302c6ecae99ad8"
+      "semantics": "96402789c6cbb0395b77892e53e2328f4e21ea1cd59652d7747d56d41ef47f9c"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/768/dark": {
       "pixels": "16e3fa38d6e46982b10826a859412e8d96bf018954aa13ef4ccd2e3ea5cf0408",
-      "semantics": "dffbcae07bbdc13fde19a0e64e14e17275a0045055816a01196297c8a9d8252b"
+      "semantics": "3d0128118ffe0aead46c02596b7829c5f2ceb6baedfcaad801cbf4edceb97a0b"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/360/light": {
       "pixels": "f2ca8d2f9e4a8552f52537758f3983015df3969f71126c0a0b87a26da851c7b1",
-      "semantics": "62286520848e98dc12b8f855283f5549152ef117d7c6a5278af9090c2b45588c"
+      "semantics": "cfdb2bdd333437190b1cb32175f463e40133c0fb8895fd170fdf659369a15495"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/360/dark": {
       "pixels": "f5a2eb16e884d01b3ee2fbbc7f1b740cb9c5b16cec7edd7f8d132b9642601a44",
-      "semantics": "23cb00c79c324d50c781723acf5c8c43442e80443bffef651290058307d54680"
+      "semantics": "ec4968de601cd4b3d6cbaeefc34d5862f1010256ebb6ba5961357d96c736ba1c"
     },
     "dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/1440/light": {
       "pixels": "4a8873f9b8755c50d655da7401ce9e274a48c6b651660db0ba8c83ea799a8a0f",
@@ -20139,51 +20139,51 @@
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/1440/light": {
       "pixels": "933e91b1a583249b42eb03386f51fb039318e0d222a0e5ef7533488484937046",
-      "semantics": "5e765adad7e92464b13acb55bd443907e05b4ecd0a4b7bc2f927211c1fc06549"
+      "semantics": "6e6827091675b1c1a205f2f2e7853f45e9ea689a9274acbf2553ff6b5d281392"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/1440/dark": {
       "pixels": "39f15e3ad66fed836fb3ec6f38d840dc2110c7ab6ab6730fbf2d6583aa09f3a3",
-      "semantics": "ca974c0414900a83d58848d3b0402ae13e843974f486b8d5a0615b3e2197978c"
+      "semantics": "5a17669af4aaab2e168eec5f79121ff8d7b613eacabeb6fec138de544e71166b"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/768/light": {
       "pixels": "a38b53fd94e9fb7f69d4c53f439eaade2f1fab82a7701e69c6dd9aa5970308dd",
-      "semantics": "a392209ffd64c76828651f2f0b7a1c0a42702d50558d0115bc06a182620e057c"
+      "semantics": "208f850a317e728c572641778406069471dfc96b82969e03dc6f54396b0de884"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/768/dark": {
       "pixels": "be874813a363a1a45c56d29b92feb35dd947ab5768b5419a0d66677f471689a7",
-      "semantics": "1dbda23a68142b6cd4b846651c4a174425231ea0fe73fcdc3527b540daaaf7e1"
+      "semantics": "ec23fa997fc71747bba64fd03200c65bd93bc54ecc8b2f844dcd5e8e46de7283"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/360/light": {
       "pixels": "7cce5676cb652a7153787f2e9e9d5aa6c3ae02b8aa45d7c3b486f99979db218e",
-      "semantics": "281d189fb1b39453fa9243aa6f4d61a3d0d12609344e50cd430a50f7651199a7"
+      "semantics": "1bd6ab4c60b6685bb1ec700e506ada0b8e3a2235eabecb2fd4143dd28af43228"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/360/dark": {
       "pixels": "e8cf823e7f9c445a0027f69563d88a0d39d3589d2cd8af084dc98ef677921162",
-      "semantics": "a18a67302c8baf324706d21065ef0f742697a7211a29084e37a3034f677d380a"
+      "semantics": "8cc777e82e95e5ee34659b32e847e6993bb270ed26742dff949c44b379602f48"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/1440/light": {
       "pixels": "478f2c000ce30a53f72241ad5c9cb86c4368e23735969d8f8adcb3bcc8f1b614",
-      "semantics": "a661d4cca0c4c3403fa0f73f0164baaa4217021eddbc3ebb9c7d91913a7956e8"
+      "semantics": "b8af7efd4ca06f0df7e336f18360adf9dfdb127a3a5faad369047b82cc57e28f"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/1440/dark": {
       "pixels": "e69f16f9d76cda08feca59a704adecf53078c5e302c4d371f246290bba1b51a4",
-      "semantics": "8cd7d8c36fb11794db2d250342d4a1490d8349b377d51a9055e5d28c189fe253"
+      "semantics": "e1db6351ed14e50988619e2f08ad0408735128a841af8d60962b94ebb6eed49b"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/768/light": {
       "pixels": "addf3814461cd1a198c32f3e6ffeabea84f6ec71f8c86eef1d29d387f278bf1e",
-      "semantics": "7617439fd7d3b1475537134fa956a36e1ac16bda5cd69194940fb78792906d86"
+      "semantics": "33f4173d623b838964806f9be880902ffd03ccc275e4dcf57b0d3f71a04305ea"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/768/dark": {
       "pixels": "7fccab622b86aa6daeb81f29a11aa13cfd2310b834e15cc54925344806252221",
-      "semantics": "e3ffecc00fe51e4fe4621273cd311742de01ed289bde8047b6186030700491f2"
+      "semantics": "b7b895c53c39a2441f296eeecd671236ec22da9c23f164e43d228492e164ef57"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/360/light": {
       "pixels": "115b27b34fd440419ad539a4171f2e165cb0016663f4b74f5d6d066e2c6b21d3",
-      "semantics": "39ca0df91ea10562223a84fdb8a9e2a5be86113a099b3cf2f266970b67ab2db0"
+      "semantics": "fe2a334f69c3d4f3b1b5eb82a2a1e231488b526b39ac662723e0d0e08185e6fe"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/360/dark": {
       "pixels": "ff67464e6235d038278d186516bd44c79f1f052965ce708a5fd33795672e9102",
-      "semantics": "893582826e226556cdf57c327b239052d3ef59853f1075e1178e47156b268881"
+      "semantics": "15f43762a3b516b9c427da8b83b02ff274bdf73a5299ba82c5f2c4db14aa509b"
     },
     "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a/1440/light": {
       "pixels": "30cd6db2ef48d368013ada2588f0a27e6568f4a0603a67a075005c21d855b1a0",
@@ -28488,6 +28488,598 @@
       "screens": [
         "review-paid-feedback-credits"
       ]
+    },
+    {
+      "revision": "a19749579d4f3e9c509c2d87b22b5c9591d052a3",
+      "screens": [
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22",
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053",
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1",
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275",
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95",
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df",
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8",
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72"
+      ],
+      "reason": "Keep Starter Worker server authorization, Studio owner context, Sandbox address verification and workspace removal evidence in their indexed scopes.",
+      "audit": {
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/1440/light": {
+          "before": {
+            "pixels": "89060e09f676eedef98647e00619e4e3d064927fa7bd4fc9c39a8cdb1a7e013f",
+            "semantics": "1506c775c075759f4c11810e37151f80eaa0ff4a01e191e013ce8dc8fc276c72"
+          },
+          "priorProfile": 100,
+          "after": {
+            "pixels": "89060e09f676eedef98647e00619e4e3d064927fa7bd4fc9c39a8cdb1a7e013f",
+            "semantics": "c122f83c7efe53e1e3cd84bf2d0e0d0051c490d8c38859e0581f6f56d2131d58"
+          },
+          "profile": 1285
+        },
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/1440/dark": {
+          "before": {
+            "pixels": "127560f44d40f83b56d642f6f2872e5ec8dffcc4d7a97a42bad0a80d499c5795",
+            "semantics": "1c9fa25694049f67d2c77499360b16d9cd44d265e9191f2b6f6171324b485e42"
+          },
+          "priorProfile": 100,
+          "after": {
+            "pixels": "127560f44d40f83b56d642f6f2872e5ec8dffcc4d7a97a42bad0a80d499c5795",
+            "semantics": "672d0c8c91e80246216b71980db04d3eb6ceb61c7e7fc78c438a6d83a25c02c4"
+          },
+          "profile": 1285
+        },
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/768/light": {
+          "before": {
+            "pixels": "1d78e4abaa3d90696ab46b4ffd5fbe050888e84ab06cc4fa9ad49843d9c88c0f",
+            "semantics": "da97177a9c1b2025752cc3451eac7230de9f919527b21f9360eb804f28ffbb73"
+          },
+          "priorProfile": 101,
+          "after": {
+            "pixels": "1d78e4abaa3d90696ab46b4ffd5fbe050888e84ab06cc4fa9ad49843d9c88c0f",
+            "semantics": "3cdf7988f94332f8321d8b6d70e262cdb2c23b027f2cce71d8d51998d1a9a9e0"
+          },
+          "profile": 1286
+        },
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/768/dark": {
+          "before": {
+            "pixels": "3423b23bf77434daa9bc2cafdcc0468f16651c6a765ae4e3b50a47377cc8e8b9",
+            "semantics": "70d5dc04681e530b12c4781150b7a0122f0e00ca524876dd8c6580f08e443668"
+          },
+          "priorProfile": 101,
+          "after": {
+            "pixels": "3423b23bf77434daa9bc2cafdcc0468f16651c6a765ae4e3b50a47377cc8e8b9",
+            "semantics": "504aa60082803f3be77b3c419d26c4a34908764f9a017beb1cd0ba9527c81791"
+          },
+          "profile": 1286
+        },
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/360/light": {
+          "before": {
+            "pixels": "2e9e46ffb8cc981093ed1cb64a1a3c57ee9f2f91e48cdd18d9d22f030fd91b1c",
+            "semantics": "503689fb97e6758135514a0f046b4b6a450937133f2bc3548170adff95c25f44"
+          },
+          "priorProfile": 102,
+          "after": {
+            "pixels": "2e9e46ffb8cc981093ed1cb64a1a3c57ee9f2f91e48cdd18d9d22f030fd91b1c",
+            "semantics": "b19176697f67049310b109fc75d19e93d93ebea24951dfb614acd71c7ff30e64"
+          },
+          "profile": 1287
+        },
+        "dashboard-changes-disable-studio-hub-sign-in-17367e22/360/dark": {
+          "before": {
+            "pixels": "c554c8e161097a47e0672201434a0ad0d451c9f089882d78c866d352ad2d9da2",
+            "semantics": "3da4bd8df362def4f712cf217e86a16c1eb8b2a25c795418ab802d44097053e6"
+          },
+          "priorProfile": 102,
+          "after": {
+            "pixels": "c554c8e161097a47e0672201434a0ad0d451c9f089882d78c866d352ad2d9da2",
+            "semantics": "49fe0c58c4b62c5469678e08eee6e92389d392fcedc039d3a5662969ee25ab8d"
+          },
+          "profile": 1287
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/1440/light": {
+          "before": {
+            "pixels": "8a722bc41a8470bb1802c594c9ebb83a1cf8618d25fb1d83b8b97a123deac845",
+            "semantics": "680575176687ee491cf280fae13044cebd4a5193eabecbfabdc703586845aecb"
+          },
+          "priorProfile": 100,
+          "after": {
+            "pixels": "8a722bc41a8470bb1802c594c9ebb83a1cf8618d25fb1d83b8b97a123deac845",
+            "semantics": "f0862d548df13cdfa4b4f86334e2278f7d9dadc85f10ee98803751b444633411"
+          },
+          "profile": 1285
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/1440/dark": {
+          "before": {
+            "pixels": "89f6d7cb3659d6dd3179811ae1ebc840a45413e8ff7d691425a7a0c1f35d9b83",
+            "semantics": "030775fbb87936074cff5b558749b4a19ac12a7273cacadc28ef4f09c234096a"
+          },
+          "priorProfile": 100,
+          "after": {
+            "pixels": "89f6d7cb3659d6dd3179811ae1ebc840a45413e8ff7d691425a7a0c1f35d9b83",
+            "semantics": "506b7ed5e524b9c79735d1095b5501554124c4fdf3c386521394ba84a6380205"
+          },
+          "profile": 1285
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/768/light": {
+          "before": {
+            "pixels": "f441e449b18b3d410fbd9c1031cc2cdfc081f3358cc1e727b0aeadba599ed74f",
+            "semantics": "d9409ed879c014eaf261f1a74517a57763b45448b651849fe51b3af7e99ac4d0"
+          },
+          "priorProfile": 101,
+          "after": {
+            "pixels": "f441e449b18b3d410fbd9c1031cc2cdfc081f3358cc1e727b0aeadba599ed74f",
+            "semantics": "0b7dee9e92f4ac97f429c833ab3f2cbb12539630e8cf6caf562d902dec846006"
+          },
+          "profile": 1286
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/768/dark": {
+          "before": {
+            "pixels": "5722b6d387d13e3a334d8dd3d43dab532b47139b2240c63a33e6bce6a41527d3",
+            "semantics": "69ec15a6b1984dde53ee590e2e19bf7f285f3dcb5309407567e4d8697dbbc718"
+          },
+          "priorProfile": 101,
+          "after": {
+            "pixels": "5722b6d387d13e3a334d8dd3d43dab532b47139b2240c63a33e6bce6a41527d3",
+            "semantics": "681caf4981b7a3122b13609142dd81b34dfabf6749bc48893bcc8a94c912107a"
+          },
+          "profile": 1286
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/360/light": {
+          "before": {
+            "pixels": "bf17d1b8e31560e81161a61034e024431641b020abf8eb23b4c464596e82f795",
+            "semantics": "7a891d5876fb6fbe262a19996a385195b9288198859dc6c5de2a990d3aa44c19"
+          },
+          "priorProfile": 102,
+          "after": {
+            "pixels": "bf17d1b8e31560e81161a61034e024431641b020abf8eb23b4c464596e82f795",
+            "semantics": "63897f14f082527d21a6a14be292a450e8842abc47f2defb0e809481632d7e73"
+          },
+          "profile": 1287
+        },
+        "dashboard-changes-enable-studio-hub-sign-in-35bfe053/360/dark": {
+          "before": {
+            "pixels": "74781cc91587b2f80bef34a66940aa2c33eedc56b9a27553ad0ea46c1c52dd2a",
+            "semantics": "79a0082aa0e2fef1794791411ea909fcdc79934819c6ab5bcecff7d8aa4bbb2d"
+          },
+          "priorProfile": 102,
+          "after": {
+            "pixels": "74781cc91587b2f80bef34a66940aa2c33eedc56b9a27553ad0ea46c1c52dd2a",
+            "semantics": "f45a3580962850c4fe382db1bc065611b280a6a532493d33a4b06c612f50cbf9"
+          },
+          "profile": 1287
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/1440/light": {
+          "before": {
+            "pixels": "753c2469165face8fe225abad4dfd39e16cd3499d285aba0b457636b94fb4ad8",
+            "semantics": "557d85ec6fc3bb71125142af3c9201a94ee4fe60a3edae3b1e54477bc74de363"
+          },
+          "priorProfile": 242,
+          "after": {
+            "pixels": "753c2469165face8fe225abad4dfd39e16cd3499d285aba0b457636b94fb4ad8",
+            "semantics": "4ed4b5b528cdef4352c8d99975f2d31cf2448d83451f7f925c22934cc242df89"
+          },
+          "profile": 64
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/1440/dark": {
+          "before": {
+            "pixels": "d2378ee7277caf8783367ff6297c44cda865121db51346579f1eaf0f3897ba53",
+            "semantics": "4c323af203ec7831a9639ddc28c7de58df5da941361cd0385f1f732d054c2a9e"
+          },
+          "priorProfile": 242,
+          "after": {
+            "pixels": "d2378ee7277caf8783367ff6297c44cda865121db51346579f1eaf0f3897ba53",
+            "semantics": "b685d71a9cc9f3587a4d7204c29242b999423ba77e5fb16840766b84b21954ea"
+          },
+          "profile": 64
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/768/light": {
+          "before": {
+            "pixels": "4124521ffe7e3e1d9993019c9e9f3aac7d33790db23d1597b8d950cfcbd3c77b",
+            "semantics": "21c83cdcc24f7fb7d6e491708b4d2dd8cbf143cea3176884f77ed609dfa7efc2"
+          },
+          "priorProfile": 242,
+          "after": {
+            "pixels": "4124521ffe7e3e1d9993019c9e9f3aac7d33790db23d1597b8d950cfcbd3c77b",
+            "semantics": "66e2e0171e2b74c27a407ddb2da1c5964931117d91a86f39aa136649c3cdc1f6"
+          },
+          "profile": 64
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/768/dark": {
+          "before": {
+            "pixels": "c7d15abdfa09b6aa48b849e4cd907db5a119f2316fd9bb9c422d724af129a5df",
+            "semantics": "5eaf715a3914cfbbed6df2b946de14c395831b9011f505f99b9bc2f665d73890"
+          },
+          "priorProfile": 242,
+          "after": {
+            "pixels": "c7d15abdfa09b6aa48b849e4cd907db5a119f2316fd9bb9c422d724af129a5df",
+            "semantics": "49c71cf4a701f3611992b352831998999278d98195388a864c94d2046f4f6b99"
+          },
+          "profile": 64
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/360/light": {
+          "before": {
+            "pixels": "27f1501ee78191aa905c437f1bc4ad3d865b5b9105e2238ab2a25ea934abdbff",
+            "semantics": "3e1bee136bd59b33bd7f992d15539a03af7151f68e995366a44470a4602b45a1"
+          },
+          "priorProfile": 243,
+          "after": {
+            "pixels": "27f1501ee78191aa905c437f1bc4ad3d865b5b9105e2238ab2a25ea934abdbff",
+            "semantics": "e0cda7df799c47fd58d66855c4b4816e7e8e6365e233b7c091184874db8293ae"
+          },
+          "profile": 65
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-disabled-5a4bf3a1/360/dark": {
+          "before": {
+            "pixels": "b8da8dd2ea24c8e9c824942c89395a2b103cd1c738a6260be88f85835f5727a1",
+            "semantics": "ac3758f3bf60b26350e09c4214b5463df7ddedd86cb7f77a1ad8d132a0ca20be"
+          },
+          "priorProfile": 243,
+          "after": {
+            "pixels": "b8da8dd2ea24c8e9c824942c89395a2b103cd1c738a6260be88f85835f5727a1",
+            "semantics": "8cecf321a92590e18fba6c2176bdb697a1c0e5437655a2360d009887768a4154"
+          },
+          "profile": 65
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/1440/light": {
+          "before": {
+            "pixels": "ccd79ad13bf87765106c6f13a916b410b35256a1ed025c310f47af55634f78b5",
+            "semantics": "b3dfd19badb9ce50e7365692bbf5e645d9edc168556d964182d1f37e5947d49d"
+          },
+          "priorProfile": 1150,
+          "after": {
+            "pixels": "ccd79ad13bf87765106c6f13a916b410b35256a1ed025c310f47af55634f78b5",
+            "semantics": "f7e62d98213741f958e2f7a71e8b4b897dfab5fe60ab82383c094c32fca1d155"
+          },
+          "profile": 1288
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/1440/dark": {
+          "before": {
+            "pixels": "dd19f5831c0b49a1ba72d89f1fd62557841513c3294977d43da69ebce6b69570",
+            "semantics": "0240e6bb50829571169adf4055145ce3e4e0e218c675084b6d22d3f10a111859"
+          },
+          "priorProfile": 1150,
+          "after": {
+            "pixels": "dd19f5831c0b49a1ba72d89f1fd62557841513c3294977d43da69ebce6b69570",
+            "semantics": "76cf8c240bc02285dfa321c38b29557c8b6d3d50a00c7eed55e6b7b6cde806b0"
+          },
+          "profile": 1288
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/768/light": {
+          "before": {
+            "pixels": "6aacb0775f283b4576760cb07bb3fff27298aed5dbc758bbd6a289568d11f5d8",
+            "semantics": "2ba801ea5bb927a734c594a727b419e6b7aa5f91fa030ad6475f671fbf377818"
+          },
+          "priorProfile": 1150,
+          "after": {
+            "pixels": "6aacb0775f283b4576760cb07bb3fff27298aed5dbc758bbd6a289568d11f5d8",
+            "semantics": "ec8a1bd70ea2d85008f00583d91f20a95ca6b9f41b661df048f73dd7fb534544"
+          },
+          "profile": 1288
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/768/dark": {
+          "before": {
+            "pixels": "d4e70ff8fbcda2964fbfc4090acce8864aa137ecb0ca1d230242dbc74f1d6c79",
+            "semantics": "59da363df7ef0ea4db0d7e7378bf16dd36f76481072af05ca898aab68ad1bc59"
+          },
+          "priorProfile": 1150,
+          "after": {
+            "pixels": "d4e70ff8fbcda2964fbfc4090acce8864aa137ecb0ca1d230242dbc74f1d6c79",
+            "semantics": "fd3c432cb5a57564d642bc805817f4b2ba5a25c30631eec3f93efa7481277573"
+          },
+          "profile": 1288
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/360/light": {
+          "before": {
+            "pixels": "cab1b4d7f8462d0fd8d8f36c2df7aaa955ad05668382e68e4c9fda4b2c4b0f7c",
+            "semantics": "315b1800b75593de901e0d255a8002fca210df06313221fa676c99e443691cc8"
+          },
+          "priorProfile": 1151,
+          "after": {
+            "pixels": "cab1b4d7f8462d0fd8d8f36c2df7aaa955ad05668382e68e4c9fda4b2c4b0f7c",
+            "semantics": "3afcf2d61ad8100e6b968c93d4b623a4ef8e37e0852a765de9de957a93a736e1"
+          },
+          "profile": 1289
+        },
+        "dashboard-operations-reconcile-studio-hub-sign-in-registering-e27f4275/360/dark": {
+          "before": {
+            "pixels": "4ba37278e97d1f4a7ff9e92e4ef317ac0e296e3dc031a402b120467060eac2e3",
+            "semantics": "febc0fd01fbb66f5af4b380e9e14da64acdbec259234df6343df12f5bff8fccf"
+          },
+          "priorProfile": 1151,
+          "after": {
+            "pixels": "4ba37278e97d1f4a7ff9e92e4ef317ac0e296e3dc031a402b120467060eac2e3",
+            "semantics": "4304bd76d6c7b52c0aa2b35b90983c39247a7ca7f3b0914d6f5e8c907813ef0d"
+          },
+          "profile": 1289
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/light": {
+          "before": {
+            "pixels": "77a1f000f752d07ce3dcb9a6b1e0bd1cd4ec2084320275a145d77875ede9a13c",
+            "semantics": "2d71871b96dfbf13a6036802a8598f2343b43a01bb40a76503322b8b5fa2143b"
+          },
+          "priorProfile": 253,
+          "after": {
+            "pixels": "77a1f000f752d07ce3dcb9a6b1e0bd1cd4ec2084320275a145d77875ede9a13c",
+            "semantics": "cd606a0fa46d46f8b4426cc8bdbe4b2d4a228b58fef5b1ac7b16f76125120416"
+          },
+          "profile": 253
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/dark": {
+          "before": {
+            "pixels": "f5d085a845a0e6ab495805713e1bfffabfa1b3c79faa1dec94f5441cc41735dc",
+            "semantics": "9966b8523e58f7d44cbd7bc381c3c128b19f49e5b241d649fefb8c3cd2d98605"
+          },
+          "priorProfile": 253,
+          "after": {
+            "pixels": "f5d085a845a0e6ab495805713e1bfffabfa1b3c79faa1dec94f5441cc41735dc",
+            "semantics": "cac48a77d34cbe3ae6d8c36c6f0a3bd36a9f21bf8b643398ed828473f0bb6338"
+          },
+          "profile": 253
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/light": {
+          "before": {
+            "pixels": "fd886afc5c33788e233aa48241a6e238a6aaca2fb88350cb4558386a36aa4fdb",
+            "semantics": "b74428c52ad0485874a763353bf2b56cbb8680c6c7105ce920aff585d726d580"
+          },
+          "priorProfile": 254,
+          "after": {
+            "pixels": "fd886afc5c33788e233aa48241a6e238a6aaca2fb88350cb4558386a36aa4fdb",
+            "semantics": "355b29b98e39ff05e45cf0bfa27fadbfb91d983628b234056e43ae4a545970a0"
+          },
+          "profile": 254
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/dark": {
+          "before": {
+            "pixels": "28c0cfdb947398943d1ca830b5317e4e81bee4ad3540f4390e5b42c148068b5f",
+            "semantics": "87b6355a9624feaa54c8f47134b2a815650fd9a5fea5158c4797c56f82507f3d"
+          },
+          "priorProfile": 254,
+          "after": {
+            "pixels": "28c0cfdb947398943d1ca830b5317e4e81bee4ad3540f4390e5b42c148068b5f",
+            "semantics": "64514b4f27ed3dbdecf15e7ea9afb497c8a9a29fed4c66d7063996e1d81688b9"
+          },
+          "profile": 254
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/light": {
+          "before": {
+            "pixels": "7246caf4910e2a65d6756d8833e273a608154d058497e76000925b66828df885",
+            "semantics": "086dbc19b096a9356e99d2555e04d21c484ee182de65a59bb4e33ee63f09276f"
+          },
+          "priorProfile": 255,
+          "after": {
+            "pixels": "7246caf4910e2a65d6756d8833e273a608154d058497e76000925b66828df885",
+            "semantics": "8357e03dc36cb6dd278feea35cdc6785f6fbf849fc5588e5addcc4eb09821953"
+          },
+          "profile": 255
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/dark": {
+          "before": {
+            "pixels": "19f126969b7ac617e0e4b4bcdcb843486b51ea89569f78e423cabd33766b2638",
+            "semantics": "f649e73899ba603aa20b7c98ebd66d08897aa7e54457b86f4f29d9bb22ca3e74"
+          },
+          "priorProfile": 255,
+          "after": {
+            "pixels": "19f126969b7ac617e0e4b4bcdcb843486b51ea89569f78e423cabd33766b2638",
+            "semantics": "24a09f6478f677aa952fbf1c2444ededa75a8b9b81df76119b9d7445343008ac"
+          },
+          "profile": 255
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/1440/light": {
+          "before": {
+            "pixels": "226f79f7fd17323d6c1454b98e20895aa77545f4d8970134fd4ca7e75e21f128",
+            "semantics": "c7d8ea7f0692f3d631f0176f002a2f54d0cf68ff75e312e4d04114dc43bfa058"
+          },
+          "priorProfile": 6,
+          "after": {
+            "pixels": "226f79f7fd17323d6c1454b98e20895aa77545f4d8970134fd4ca7e75e21f128",
+            "semantics": "817c861507fbc73951ca36fce356d67174bd3df3ee66410edb28e7384c630035"
+          },
+          "profile": 6
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/1440/dark": {
+          "before": {
+            "pixels": "2f739f51f3525d43db283a89f5ec91fbe4774184462bf4ebf4302296c6b2d343",
+            "semantics": "b3183c5e2fb5670ce9376ebcde801cc7e1194dcc03e38fb64ad19fa67a4f31ac"
+          },
+          "priorProfile": 6,
+          "after": {
+            "pixels": "2f739f51f3525d43db283a89f5ec91fbe4774184462bf4ebf4302296c6b2d343",
+            "semantics": "af8d94274fd2d0f1b4ba83b98f6eb38a3f0f17aed006e75799b9a02cdb02e035"
+          },
+          "profile": 6
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/768/light": {
+          "before": {
+            "pixels": "3ec57c7417f562eefcfa4c2263f9e72b425ea081f1d001cf01dbf6a4b16a26d9",
+            "semantics": "0faafdf96b9005808c02dadfb594d8cfe098d2cea3eb45c0f7302c6ecae99ad8"
+          },
+          "priorProfile": 7,
+          "after": {
+            "pixels": "3ec57c7417f562eefcfa4c2263f9e72b425ea081f1d001cf01dbf6a4b16a26d9",
+            "semantics": "96402789c6cbb0395b77892e53e2328f4e21ea1cd59652d7747d56d41ef47f9c"
+          },
+          "profile": 7
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/768/dark": {
+          "before": {
+            "pixels": "16e3fa38d6e46982b10826a859412e8d96bf018954aa13ef4ccd2e3ea5cf0408",
+            "semantics": "dffbcae07bbdc13fde19a0e64e14e17275a0045055816a01196297c8a9d8252b"
+          },
+          "priorProfile": 7,
+          "after": {
+            "pixels": "16e3fa38d6e46982b10826a859412e8d96bf018954aa13ef4ccd2e3ea5cf0408",
+            "semantics": "3d0128118ffe0aead46c02596b7829c5f2ceb6baedfcaad801cbf4edceb97a0b"
+          },
+          "profile": 7
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/360/light": {
+          "before": {
+            "pixels": "f2ca8d2f9e4a8552f52537758f3983015df3969f71126c0a0b87a26da851c7b1",
+            "semantics": "62286520848e98dc12b8f855283f5549152ef117d7c6a5278af9090c2b45588c"
+          },
+          "priorProfile": 8,
+          "after": {
+            "pixels": "f2ca8d2f9e4a8552f52537758f3983015df3969f71126c0a0b87a26da851c7b1",
+            "semantics": "cfdb2bdd333437190b1cb32175f463e40133c0fb8895fd170fdf659369a15495"
+          },
+          "profile": 8
+        },
+        "dashboard-teams-fractalsynapse-spokes-studio-sandbox-retired-23f490df/360/dark": {
+          "before": {
+            "pixels": "f5a2eb16e884d01b3ee2fbbc7f1b740cb9c5b16cec7edd7f8d132b9642601a44",
+            "semantics": "23cb00c79c324d50c781723acf5c8c43442e80443bffef651290058307d54680"
+          },
+          "priorProfile": 8,
+          "after": {
+            "pixels": "f5a2eb16e884d01b3ee2fbbc7f1b740cb9c5b16cec7edd7f8d132b9642601a44",
+            "semantics": "ec4968de601cd4b3d6cbaeefc34d5862f1010256ebb6ba5961357d96c736ba1c"
+          },
+          "profile": 8
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/1440/light": {
+          "before": {
+            "pixels": "933e91b1a583249b42eb03386f51fb039318e0d222a0e5ef7533488484937046",
+            "semantics": "5e765adad7e92464b13acb55bd443907e05b4ecd0a4b7bc2f927211c1fc06549"
+          },
+          "priorProfile": 985,
+          "after": {
+            "pixels": "933e91b1a583249b42eb03386f51fb039318e0d222a0e5ef7533488484937046",
+            "semantics": "6e6827091675b1c1a205f2f2e7853f45e9ea689a9274acbf2553ff6b5d281392"
+          },
+          "profile": 985
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/1440/dark": {
+          "before": {
+            "pixels": "39f15e3ad66fed836fb3ec6f38d840dc2110c7ab6ab6730fbf2d6583aa09f3a3",
+            "semantics": "ca974c0414900a83d58848d3b0402ae13e843974f486b8d5a0615b3e2197978c"
+          },
+          "priorProfile": 985,
+          "after": {
+            "pixels": "39f15e3ad66fed836fb3ec6f38d840dc2110c7ab6ab6730fbf2d6583aa09f3a3",
+            "semantics": "5a17669af4aaab2e168eec5f79121ff8d7b613eacabeb6fec138de544e71166b"
+          },
+          "profile": 985
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/768/light": {
+          "before": {
+            "pixels": "a38b53fd94e9fb7f69d4c53f439eaade2f1fab82a7701e69c6dd9aa5970308dd",
+            "semantics": "a392209ffd64c76828651f2f0b7a1c0a42702d50558d0115bc06a182620e057c"
+          },
+          "priorProfile": 986,
+          "after": {
+            "pixels": "a38b53fd94e9fb7f69d4c53f439eaade2f1fab82a7701e69c6dd9aa5970308dd",
+            "semantics": "208f850a317e728c572641778406069471dfc96b82969e03dc6f54396b0de884"
+          },
+          "profile": 986
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/768/dark": {
+          "before": {
+            "pixels": "be874813a363a1a45c56d29b92feb35dd947ab5768b5419a0d66677f471689a7",
+            "semantics": "1dbda23a68142b6cd4b846651c4a174425231ea0fe73fcdc3527b540daaaf7e1"
+          },
+          "priorProfile": 986,
+          "after": {
+            "pixels": "be874813a363a1a45c56d29b92feb35dd947ab5768b5419a0d66677f471689a7",
+            "semantics": "ec23fa997fc71747bba64fd03200c65bd93bc54ecc8b2f844dcd5e8e46de7283"
+          },
+          "profile": 986
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/360/light": {
+          "before": {
+            "pixels": "7cce5676cb652a7153787f2e9e9d5aa6c3ae02b8aa45d7c3b486f99979db218e",
+            "semantics": "281d189fb1b39453fa9243aa6f4d61a3d0d12609344e50cd430a50f7651199a7"
+          },
+          "priorProfile": 987,
+          "after": {
+            "pixels": "7cce5676cb652a7153787f2e9e9d5aa6c3ae02b8aa45d7c3b486f99979db218e",
+            "semantics": "1bd6ab4c60b6685bb1ec700e506ada0b8e3a2235eabecb2fd4143dd28af43228"
+          },
+          "profile": 987
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-server-connect-9e48c0c8/360/dark": {
+          "before": {
+            "pixels": "e8cf823e7f9c445a0027f69563d88a0d39d3589d2cd8af084dc98ef677921162",
+            "semantics": "a18a67302c8baf324706d21065ef0f742697a7211a29084e37a3034f677d380a"
+          },
+          "priorProfile": 987,
+          "after": {
+            "pixels": "e8cf823e7f9c445a0027f69563d88a0d39d3589d2cd8af084dc98ef677921162",
+            "semantics": "8cc777e82e95e5ee34659b32e847e6993bb270ed26742dff949c44b379602f48"
+          },
+          "profile": 987
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/1440/light": {
+          "before": {
+            "pixels": "478f2c000ce30a53f72241ad5c9cb86c4368e23735969d8f8adcb3bcc8f1b614",
+            "semantics": "a661d4cca0c4c3403fa0f73f0164baaa4217021eddbc3ebb9c7d91913a7956e8"
+          },
+          "priorProfile": 985,
+          "after": {
+            "pixels": "478f2c000ce30a53f72241ad5c9cb86c4368e23735969d8f8adcb3bcc8f1b614",
+            "semantics": "b8af7efd4ca06f0df7e336f18360adf9dfdb127a3a5faad369047b82cc57e28f"
+          },
+          "profile": 985
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/1440/dark": {
+          "before": {
+            "pixels": "e69f16f9d76cda08feca59a704adecf53078c5e302c4d371f246290bba1b51a4",
+            "semantics": "8cd7d8c36fb11794db2d250342d4a1490d8349b377d51a9055e5d28c189fe253"
+          },
+          "priorProfile": 985,
+          "after": {
+            "pixels": "e69f16f9d76cda08feca59a704adecf53078c5e302c4d371f246290bba1b51a4",
+            "semantics": "e1db6351ed14e50988619e2f08ad0408735128a841af8d60962b94ebb6eed49b"
+          },
+          "profile": 985
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/768/light": {
+          "before": {
+            "pixels": "addf3814461cd1a198c32f3e6ffeabea84f6ec71f8c86eef1d29d387f278bf1e",
+            "semantics": "7617439fd7d3b1475537134fa956a36e1ac16bda5cd69194940fb78792906d86"
+          },
+          "priorProfile": 986,
+          "after": {
+            "pixels": "addf3814461cd1a198c32f3e6ffeabea84f6ec71f8c86eef1d29d387f278bf1e",
+            "semantics": "33f4173d623b838964806f9be880902ffd03ccc275e4dcf57b0d3f71a04305ea"
+          },
+          "profile": 986
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/768/dark": {
+          "before": {
+            "pixels": "7fccab622b86aa6daeb81f29a11aa13cfd2310b834e15cc54925344806252221",
+            "semantics": "e3ffecc00fe51e4fe4621273cd311742de01ed289bde8047b6186030700491f2"
+          },
+          "priorProfile": 986,
+          "after": {
+            "pixels": "7fccab622b86aa6daeb81f29a11aa13cfd2310b834e15cc54925344806252221",
+            "semantics": "b7b895c53c39a2441f296eeecd671236ec22da9c23f164e43d228492e164ef57"
+          },
+          "profile": 986
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/360/light": {
+          "before": {
+            "pixels": "115b27b34fd440419ad539a4171f2e165cb0016663f4b74f5d6d066e2c6b21d3",
+            "semantics": "39ca0df91ea10562223a84fdb8a9e2a5be86113a099b3cf2f266970b67ab2db0"
+          },
+          "priorProfile": 987,
+          "after": {
+            "pixels": "115b27b34fd440419ad539a4171f2e165cb0016663f4b74f5d6d066e2c6b21d3",
+            "semantics": "fe2a334f69c3d4f3b1b5eb82a2a1e231488b526b39ac662723e0d0e08185e6fe"
+          },
+          "profile": 987
+        },
+        "dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72/360/dark": {
+          "before": {
+            "pixels": "ff67464e6235d038278d186516bd44c79f1f052965ce708a5fd33795672e9102",
+            "semantics": "893582826e226556cdf57c327b239052d3ef59853f1075e1178e47156b268881"
+          },
+          "priorProfile": 987,
+          "after": {
+            "pixels": "ff67464e6235d038278d186516bd44c79f1f052965ce708a5fd33795672e9102",
+            "semantics": "15f43762a3b516b9c427da8b83b02ff274bdf73a5299ba82c5f2c4db14aa509b"
+          },
+          "profile": 987
+        }
+      }
     }
   ]
 }

@@ -1,3 +1,4 @@
+import {sandboxMail,sandboxNotice,sandboxMessage} from './sandbox-mail.ts';
 import {harborMail,harborNotice,harborMessage} from './harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseMessage} from './release-mail.ts';
 import {acquisitionMail,acquisitionNotice,acquisitionMessage} from './acquisition-mail.ts';
@@ -20,6 +21,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...sandboxMail,
   ...harborMail,
   ...releaseMail,
   ...acquisitionMail,
@@ -67,6 +69,7 @@ export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
   if (acquisitionNotice(event)) return acquisitionMessage(source,target,event,origin);
   if (releaseNotice(event)) return releaseMessage(source,target,event,origin);
+  if (sandboxNotice(event)) return sandboxMessage(source,target,event,origin);
   if (harborNotice(event)) return harborMessage(source,target,event,origin);
   if (event==='publication') {
     const {label,path,record}=studioMail.publication;

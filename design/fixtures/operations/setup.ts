@@ -12,7 +12,9 @@ export const setupScenarios = {
 } as const;
 
 export function ownerSetup(scenario:Scenario, installation:Model['Installation']) {
-  if (!Object.hasOwn(setupScenarios,scenario) && !scenario.startsWith('admin-')) return;
+  if (!Object.hasOwn(setupScenarios,scenario) && !scenario.startsWith('admin-') &&
+      !['review-disable-studio-hub-sign-in','review-enable-studio-hub-sign-in','job-reconcile-studio-hub-sign-in-disabled',
+        'job-reconcile-studio-hub-sign-in-registering'].includes(scenario)) return;
   const currentStep = scenario==='setup-mail' ? 'verify_mail' :
     scenario==='setup-vault' || scenario==='setup-recovery' ? 'prepare_vault' :
     scenario==='setup-services' || scenario==='setup-retry' ? 'connect_services' : 'ready';

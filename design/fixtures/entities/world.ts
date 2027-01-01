@@ -145,7 +145,9 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
   includeDecisionApp(apps,change);
   const dns=domains(scenario);
   if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
-  if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
+  if (dns.workspace) Object.assign(spokes[1]!,{
+    site:dns.items.some(d=>d.endpoint==='verified')?'https://studio.example.test':'https://sandbox.studio.example',
+    state:'succeeded'});
   const purchase=scenario==='app-purchase'?editionsFor(scenario,spoke,listings,releases,apps):undefined;
   const deployments = journal(installation,apps,timestamp,scenario,purchase?.receipts.find(r=>r.id==='field-021'));
   if (scenario==='promotion-stale' && change) change.environment.applied=changedProductionPin();
@@ -161,7 +163,7 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
   return { providerRequest:undefined as import('../operations/providers.ts').ProviderNotice|undefined,
     taskConnections:undefined as Model['Connection'][]|undefined, providerPhase:undefined as 'authorize'|'review'|undefined, studioImageMissing:false, promotionRace:false, incidentPlans:new Map<string,NonNullable<typeof change>>(), pastPromotions, searchUnavailable:scenario==='search-unavailable', enrollment:enrollment(scenario),appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:purchase??editionsFor(scenario,spoke,listings,releases,apps), store:store(
         // The Platforms and Integrations tabs belong to one team catalog.
-        scenario==='private-marketplace'?'store-spoke-all-browse':scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+        scenario==='private-marketplace'?'store-spoke-all-browse':scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(['admin-federation-disabled','review-enable-studio-hub-sign-in','job-reconcile-studio-hub-sign-in-disabled'].includes(scenario)?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
