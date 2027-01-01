@@ -1494,6 +1494,12 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
         continue;
       }
+      if (kind==='buyer-statement') {
+        const calls=trace.filter(line=>!line.startsWith('GET ') || / (listOrders|quoteOffer|resolveTeam) /.test(line));
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || !isDeepStrictEqual(calls,['GET resolveTeam 200  ','GET listOrders 200  '])) return false;
+        continue;
+      }
       if (buyerNotice(kind)) {
         const calls=trace.filter(line=>!line.startsWith('GET ') || / (listOrders|quoteOffer) /.test(line));
         if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||

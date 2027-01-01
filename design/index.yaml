@@ -11882,6 +11882,11 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Open the Harbor Studio owner statement for four fulfilled orders
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
+        studioMail: buyer-statement
+        control: {role: link, name: Open the Harbor Studio owner statement for four fulfilled orders}
       - label: Review PF-1047 funding while the team invitation is pending
         destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-no-team-3f02f1f0
         kind: open

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {world} from '../../../fixtures/entities/world.ts';
-import {buyerMail,buyerMessage} from '../../../fixtures/runtime/buyer-mail.ts';
+import {buyerMail,buyerMessage,statementMessage} from '../../../fixtures/runtime/buyer-mail.ts';
 import {eligibilityMail,eligibilityMessage} from '../../../fixtures/runtime/eligibility-mail.ts';
 import {supportMessage} from '../../../fixtures/runtime/support-mail.ts';
 
@@ -52,4 +52,17 @@ test('support review mail requires matching proposal and release evidence',()=>{
     else review.publicProposalId='dns-alert';
     assert.equal(open(),409);
   }
+});
+
+test('a Harbor Studio owner statement requires the complete fulfilled ledger and a distinct authorized session',()=>{
+  const hub=world('hub',source);
+  const buyer=world('commerce-buyer-orders',target);
+  const open=()=>statementMessage(hub,buyer,target).status;
+  assert.equal(open(),200);
+  assert.equal(hub.teams.some(t=>t.id==='harbor-studio'),false);
+  buyer.commerce.orders.get('pf-1042')!.teamId='fractalsynapse';
+  assert.equal(open(),409);
+  buyer.commerce.orders.get('pf-1042')!.teamId='harbor-studio';
+  buyer.teams.find(t=>t.id==='harbor-studio')!.role='member';
+  assert.equal(open(),409);
 });
