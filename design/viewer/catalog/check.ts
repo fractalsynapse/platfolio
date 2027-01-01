@@ -1,3 +1,4 @@
+import {harborMail,harborNotice} from '../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice} from '../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice} from '../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice} from '../../fixtures/runtime/launch-mail.ts';
@@ -2168,7 +2169,8 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,releaseNotice(action.studioMail)?releaseMail[action.studioMail].source:
+    assert.equal(id,harborNotice(action.studioMail)?harborMail[action.studioMail].source:
+      releaseNotice(action.studioMail)?releaseMail[action.studioMail].source:
       acquisitionNotice(action.studioMail)?acquisitionMail[action.studioMail].source:
       action.studioMail==='team-backups'?'dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5':
       action.studioMail==='removed-directory'?'studio-sandbox-removed-team-overview':

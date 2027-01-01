@@ -1,3 +1,4 @@
+import {harborMail,harborNotice,harborMessage} from './harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseMessage} from './release-mail.ts';
 import {acquisitionMail,acquisitionNotice,acquisitionMessage} from './acquisition-mail.ts';
 import {activeGrant,grantReceipt} from '../operations/agent-notices.ts';
@@ -19,6 +20,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...harborMail,
   ...releaseMail,
   ...acquisitionMail,
   'team-backups':{
@@ -65,6 +67,7 @@ export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
   if (acquisitionNotice(event)) return acquisitionMessage(source,target,event,origin);
   if (releaseNotice(event)) return releaseMessage(source,target,event,origin);
+  if (harborNotice(event)) return harborMessage(source,target,event,origin);
   if (event==='publication') {
     const {label,path,record}=studioMail.publication;
     const deployment=target.deployments.entries.find(d=>d.id==='field-notes-staging');

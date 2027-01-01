@@ -1,3 +1,4 @@
+import {harborMail,harborNotice,harborViews} from '../../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseViews} from '../../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice,acquisitionViews} from '../../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
@@ -1537,7 +1538,7 @@ export function accepted(edge: Edge) {
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
         !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
-          isDeepStrictEqual(evidence.matches,releaseNotice(kind)?releaseViews(kind):acquisitionNotice(kind)?acquisitionViews(kind):kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          isDeepStrictEqual(evidence.matches,harborNotice(kind)?harborViews(kind):releaseNotice(kind)?releaseViews(kind):acquisitionNotice(kind)?acquisitionViews(kind):kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1562,6 +1563,13 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listPublishingListings|getDeployment|listEnvironmentDeployments) /.test(t)),
             ['GET listPublishingListings 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
+        continue;
+      }
+      if (harborNotice(kind)) {
+        const reads=trace.filter(t=>!t.startsWith('GET ')||/ (listOrders|getOrder|listOrderInvoices|quoteOffer) /.test(t));
+        if (!('methods' in side)||side.path!==harborMail[kind].path||!isDeepStrictEqual(side.methods,['GET'])||
+            !isDeepStrictEqual(side.requests,[200])||!isDeepStrictEqual(reads,['GET listOrders 200  ',
+              ...(kind==='harbor-quote'?['GET listOrders 200  ','GET quoteOffer 200  ']:['GET getOrder 200  ','GET listOrderInvoices 200  '])])) return false;
         continue;
       }
       if (releaseNotice(kind)) {

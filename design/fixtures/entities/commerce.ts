@@ -96,7 +96,7 @@ export function commerce(scenario:string,origin:string) {
   const late = due && mode.startsWith('orders');
   if (late) settlementsDue.set(renewal.id,{offerId:renewal.offerId,invoice:invoice(renewal.id,200)});
   renewal.receiptId='receipt-pf-1042';
-  renewal.renewal={state:late?'past_due':canceled?'ending':'renewing',paidThrough:ends,
+  renewal.renewal={state:late?'past_due':canceled?'ending':'renewing',paidThrough:late?begins:ends,
     ...(!late && !canceled && {nextCharge:usd(200),nextChargeAt:ends})};
   renewal.coverage={teamId,listingId:'field-notes',state:late?'expired':'active',endsAt:late?begins:ends};
   invoices.set(renewal.id,[invoice(renewal.id,200,late)]);
@@ -106,6 +106,22 @@ export function commerce(scenario:string,origin:string) {
   if (service.state==='processing')
     settlementsDue.set(service.id,{offerId:service.offerId,service:origin+'/payments/service'});
   if (service.state==='fulfilled') service.serviceDelivery={rel:'service',href:origin+'/payments/service'};
+  // Alternate pre-upgrade statement. An earlier purchase is retained, but
+  // its expired maintenance never covered the quoted 0.2.1 release.
+  if (mode==='orders-review') {
+    release.offerId='field-notes-020';
+    for (const row of [release,renewal,renewed]) {
+      row.coverage={teamId,listingId:'field-notes',state:'expired',endsAt:begins,
+        initialReleaseId:'0.2.0',coveredReleaseIds:['0.2.0']};
+    }
+    renewal.renewal={state:'ending',paidThrough:begins};
+    for (const id of [release.id,renewal.id]) {
+      for (const bill of invoices.get(id)??[]) {
+        bill.periodStartsAt='2026-11-01T00:00:00Z';
+        bill.periodEndsAt=begins;
+      }
+    }
+  }
   if (pending) put('development-inv-1042','development-platfolio',2500,'processing');
   const sellerStatus:Model['Seller']['status'] = mode.endsWith('requirements-due')?'requirements_due':
     mode.endsWith('disconnected')?'disconnected':mode.endsWith('restricted')?'restricted':

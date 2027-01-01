@@ -91,7 +91,7 @@ export function settle(w:World) {
 
 export function commerceOperation(w:World, operation:string, path:Record<string,string>, body:Record<string,string>, query:URLSearchParams) {
   const book=w.commerce;
-  const {teamId,orders,subscriptions,offers,settlements,mode} = book;
+  const {teamId,orders,subscriptions,offers,settlements} = book;
   const {origin} = w.installation;
   const sellerUrl = origin+'/dashboard/teams/'+teamId+'/seller';
   const order=orders.get(path.orderId??'');
@@ -116,7 +116,9 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
   function quote(quantity:number):Model['OfferPreview'] {
     const credits=offerId==='development-platfolio';
     const service=offerId==='workbench-service';
-    const covered=mode==='orders-already-acquired' && offerId==='field-notes-021';
+    const covered=offerId==='field-notes-021' && [...orders.values()].some(row=>
+      row.teamId===teamId && row.state==='fulfilled' && row.receiptId &&
+      (row.coverage?.initialReleaseId==='0.2.1' || row.coverage?.coveredReleaseIds?.includes('0.2.1')));
     return {teamId,offerId,offerRevision:1,price:credits?usd(quantity*50):service?usd(2500):offerId==='coverage-90'?usd(500):
       offerId==='field-notes-monthly'?usd(200):usd(100),eligibility:covered?'already_covered':'eligible',
       billingInterval:credits || offerId==='field-notes-monthly'?'month':'once',

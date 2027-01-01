@@ -21460,6 +21460,12 @@ screens:
     evidence:
       - "The list shows orders only for this team. Each status opens the matching order."
     actions:
+      - {"label":"Inspect a first purchase of Field Notes 0.2.1","destination":"dashboard-teams-harbor-studio-orders-review-246bc622","kind":"open","studioMail":"harbor-quote","control":{"role":"link","name":"Inspect a first purchase of Field Notes 0.2.1"}}
+      - {"label":"Open the original Workbench service request","destination":"dashboard-teams-harbor-studio-orders-pf-1062-service-request-ee5950ed","kind":"open","studioMail":"harbor-request","control":{"role":"link","name":"Open the original Workbench service request"}}
+      - {"label":"Inspect the unpaid December invoice for PF-1051","destination":"dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015","kind":"open","studioMail":"harbor-due","control":{"role":"link","name":"Inspect the unpaid December invoice for PF-1051"}}
+      - {"label":"Inspect PF-1051 after renewal was stopped","destination":"dashboard-teams-harbor-studio-orders-pf-1051-canceled-56ab625e","kind":"open","studioMail":"harbor-canceled","control":{"role":"link","name":"Inspect PF-1051 after renewal was stopped"}}
+      - {"label":"Inspect the original PF-1042 checkout","destination":"dashboard-teams-harbor-studio-orders-pf-1042-open-b66ddf69","kind":"open","studioMail":"harbor-checkout","control":{"role":"link","name":"Inspect the original PF-1042 checkout"}}
+      - {"label":"Open PF-1042 after its coverage expired","destination":"dashboard-teams-harbor-studio-orders-pf-1042-coverage-ended-ee33b957","kind":"open","studioMail":"harbor-ended","control":{"role":"link","name":"Open PF-1042 after its coverage expired"}}
       - label: Inspect the one-time Workbench service price
         destination: dashboard-teams-harbor-studio-orders-review-workbench-service-4debdba1
         kind: open
@@ -21941,7 +21947,7 @@ screens:
     url: "/dashboard/teams/harbor-studio/orders?offerId=field-notes-021"
     state: orders-review
     evidence:
-      - "The quoted release is pinned to Field Notes 0.2.1."
+      - "The quoted release is pinned to Field Notes 0.2.1. This historical buyer owns only 0.2.0 with expired maintenance. The current statement blocks a duplicate 0.2.1 purchase."
     actions:
       - label: "Back to orders"
         destination: dashboard-teams-harbor-studio-orders-d523ff11
