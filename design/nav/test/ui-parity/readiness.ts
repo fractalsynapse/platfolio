@@ -1,3 +1,4 @@
+import {releaseMail,releaseNotice,releaseViews} from '../../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice,acquisitionViews} from '../../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
@@ -1536,7 +1537,7 @@ export function accepted(edge: Edge) {
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
         !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
-          isDeepStrictEqual(evidence.matches,acquisitionNotice(kind)?acquisitionViews(kind):kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          isDeepStrictEqual(evidence.matches,releaseNotice(kind)?releaseViews(kind):acquisitionNotice(kind)?acquisitionViews(kind):kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1561,6 +1562,15 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listPublishingListings|getDeployment|listEnvironmentDeployments) /.test(t)),
             ['GET listPublishingListings 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
+        continue;
+      }
+      if (releaseNotice(kind)) {
+        const blocked=kind==='oci-unavailable' || kind==='oci-private';
+        if (!('publicationHistory' in side) || side.publicationHistory!==releaseMail[kind].record ||
+            (kind==='grant-buyer' && !isDeepStrictEqual(side.steps,['Focus empty buyer team'])) ||
+            side.path!==path || !isDeepStrictEqual(side.methods,blocked?['GET','POST']:['GET']) ||
+            !isDeepStrictEqual(side.requests,blocked?[200,200]:[200]) ||
+            !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ')),blocked?['POST draftRelease 409 changes,delivery,deploymentId,listingId,visibility ']:[])) return false;
         continue;
       }
       if (acquisitionNotice(kind)) {

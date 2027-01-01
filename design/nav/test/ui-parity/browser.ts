@@ -1,3 +1,4 @@
+import {releaseMail,releaseNotice} from '../../../fixtures/runtime/release-mail.ts';
 import {acquisitionMail,acquisitionNotice} from '../../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice} from '../../../fixtures/runtime/fleet-mail.ts';
@@ -594,7 +595,7 @@ async function runCase(
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && (action.studioMail==='removed-directory' || action.studioMail==='buyer-statement' || action.studioMail==='treedx' || buyerNotice(action.studioMail) || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || reviewerNotice(action.studioMail))) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && ((action.studioMail==='compare-public') || action.studioMail==='removed-directory' || action.studioMail==='buyer-statement' || action.studioMail==='treedx' || buyerNotice(action.studioMail) || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || reviewerNotice(action.studioMail))) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -1551,9 +1552,16 @@ async function runCase(
         const kind=action.studioMail;
         const listing=studioMail[kind].scenario.startsWith('edition-');
         const admin=studioMail[kind].scenario.startsWith('admin-');
-        if (!signedIn || spoke.signedIn!==(kind!=='owner-invitation')) throw Error('Wrong Studio session identities');
+        if (!signedIn || spoke.signedIn!==(kind!=='owner-invitation' && kind!=='compare-public')) throw Error('Wrong Studio session identities');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (acquisitionNotice(kind)) {
+          if (releaseNotice(kind)) {
+            const entry=catalog.screens[releaseMail[kind].source]!;
+            const link=kind.startsWith('grant-')?'Buyer coverage':'Manage listing';
+            if (page.url()!==base+entry.url || !(kind==='compare-public'
+                ? await page.getByRole('button',{name:'Save listing',exact:true}).isVisible()
+                : await page.getByRole('link',{name:link,exact:true}).first().isVisible()))
+              throw Error('Unexpected publisher source '+page.url());
+          } else if (acquisitionNotice(kind)) {
             const start=catalog.screens[acquisitionMail[kind].source]!;
             if (page.url()!==base+start.url) throw Error('Unexpected PF-1048 source');
             if (kind==='field-update') {
@@ -1643,9 +1651,16 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:acquisitionNotice(kind)?'Product Engineering · Field Notes':kind==='publication'?'Product Engineering · Publishing candidate':kind==='team-backups'?'Product Engineering · Backups':kind==='removed-directory'?'Fractal Synapse · Hub administrator':kind==='publisher-directory'?'Fractal Synapse · Studio publisher':kind==='workbench'?'Product Engineering · Workbench':kind==='active-grant'?'Product Engineering · Agent access':kind==='treedx'?'Fractal Synapse · TreeDX':kind==='buyer-statement'?'Harbor Studio · Owner statement':buyerNotice(kind)?'Harbor Studio · Purchase review':eligibilityNotice(kind)?'Hub · Before team membership':sellerHistoryNotice(kind)?'Fractal Synapse · Seller history':fleetNotice(kind)?'Fractal Synapse · Server activity':launchNotice(kind)?'Fractal Synapse · Studio Sandbox':billingNotice(kind)?statement(kind).heading:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':kind==='pairing'?'Hub · Marketplace access':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:releaseNotice(kind)?'Product Engineering · Release desk':acquisitionNotice(kind)?'Product Engineering · Field Notes':kind==='publication'?'Product Engineering · Publishing candidate':kind==='team-backups'?'Product Engineering · Backups':kind==='removed-directory'?'Fractal Synapse · Hub administrator':kind==='publisher-directory'?'Fractal Synapse · Studio publisher':kind==='workbench'?'Product Engineering · Workbench':kind==='active-grant'?'Product Engineering · Agent access':kind==='treedx'?'Fractal Synapse · TreeDX':kind==='buyer-statement'?'Harbor Studio · Owner statement':buyerNotice(kind)?'Harbor Studio · Purchase review':eligibilityNotice(kind)?'Hub · Before team membership':sellerHistoryNotice(kind)?'Fractal Synapse · Seller history':fleetNotice(kind)?'Fractal Synapse · Server activity':launchNotice(kind)?'Fractal Synapse · Studio Sandbox':billingNotice(kind)?statement(kind).heading:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':kind==='pairing'?'Hub · Marketplace access':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
+          if (kind==='compare-public' && side==='web') {
+            if (!(await live.cookies(base)).some(c=>c.name==='platfolio-session' && c.value===handle))
+              throw Error('Missing authenticated draft owner');
+            await live.clearCookies({name:'platfolio-session',path:'/'});
+            if ((await live.cookies(spoke.origin+studioMail[kind].path)).some(c=>c.name==='platfolio-session'))
+              throw Error('Public listing inherited the publisher session');
+          }
           anonymousChecks.push(side+':studio:'+kind);
         }
       }

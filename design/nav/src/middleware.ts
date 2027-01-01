@@ -336,7 +336,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       run.funding=hub;
     }
   }
-  const w = fundingPath ? run.funding! : run.destination && (!path.startsWith('/marketplace') || run.destination.scenario==='public') ? run.destination : run.state;
+  const w = fundingPath ? run.funding! : run.destination && (!path.startsWith('/marketplace') || run.destination.scenario==='public' ||
+      (run.destination.scenario==='edition-preview' && screen.actions?.some(a=>a.studioMail==='compare-public'))) ? run.destination : run.state;
   if (path==='/fixtures/dock-condition' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     const requested=await ctx.request.text();

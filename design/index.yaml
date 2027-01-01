@@ -2700,6 +2700,10 @@ workflows:
       - public
       - record_policy
     pages:
+      - home
+      - run-spoke
+      - workspace
+      - team
       - marketplace
       - app
       - app-dependencies
@@ -2736,6 +2740,10 @@ workflows:
       - marketplace-field-notes-unlisted-124b7099
       - marketplace-starter-web-5d1fc054
       - marketplace-workbench-support-70cda459
+      - home-c14cecec
+      - run-private-9f23d5d1
+      - dashboard-ee4d911e
+      - dashboard-teams-fractalsynapse-c58a1a61
       - dashboard-changes-activate-workbench-service-9f23e089
       - dashboard-changes-publish-northline-identity-46c15268
       - dashboard-operations-publish-northline-identity-7f914aa0
@@ -5978,6 +5986,8 @@ workflows:
       - signed_in
       - reporter
     pages:
+      - apps
+      - app-new
       - feedback-list
       - support
       - invitations
@@ -6080,6 +6090,8 @@ workflows:
       - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-695a7b19
       - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-candidate-e21f9cd1
       - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-delivered-d830aa40
+      - dashboard-teams-product-engineering-apps-510aa6c7
+      - dashboard-teams-product-engineering-apps-new-d5ae839b
       - dashboard-teams-product-engineering-publishing-d39e0da2
       - dashboard-teams-product-engineering-publishing-from-app-9a7793ca
       - dashboard-teams-product-engineering-publishing-new-from-deployment-eb29b8c6
@@ -15986,6 +15998,9 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - {"label":"Inspect pending revocation · Deployment assistant · GR-061","destination":"dashboard-changes-revoke-agent-grant-ef4a0c94","kind":"open","decisionNotice":"review-revoke-agent-grant","control":{"role":"link","name":"Inspect pending revocation · Deployment assistant · GR-061"}}
+      - {"label":"Inspect pending access grant · Deployment assistant · GR-061","destination":"dashboard-changes-agent-grant-9677b94a","kind":"open","decisionNotice":"review-agent-grant","control":{"role":"link","name":"Inspect pending access grant · Deployment assistant · GR-061"}}
+      - {"label":"Inspect plan · Workbench service · review","destination":"dashboard-changes-activate-workbench-service-9f23e089","kind":"open","decisionNotice":"review-activate-workbench-service","control":{"role":"link","name":"Inspect plan · Workbench service · review"}}
       - label: Inspect plan · Studio Sandbox · Production · blocked
         destination: dashboard-changes-remove-studio-sandbox-reauthorize-116bdff6
         kind: open
@@ -27343,6 +27358,12 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Review Shared Identity public image delivery","destination":"dashboard-teams-product-engineering-publishing-shared-identity-oci-public-upstream-4a733176","kind":"open","studioMail":"oci-identity","control":{"role":"link","name":"Review Shared Identity public image delivery"}}
+      - {"label":"Prepare mixed delivery for private Field Notes images","destination":"dashboard-teams-product-engineering-publishing-field-notes-oci-private-upstream-7f2ba9b8","kind":"open","studioMail":"oci-mixed","control":{"role":"link","name":"Prepare mixed delivery for private Field Notes images"}}
+      - {"label":"Prepare public image delivery for Field Notes","destination":"dashboard-teams-product-engineering-publishing-field-notes-oci-delivery-b691efc2","kind":"open","studioMail":"oci-choice","control":{"role":"link","name":"Prepare public image delivery for Field Notes"}}
+      - {"label":"Prepare the pinned Field Notes deployment for release","destination":"dashboard-teams-product-engineering-publishing-field-notes-choose-build-9cf94f67","kind":"open","studioMail":"oci-pinned","control":{"role":"link","name":"Prepare the pinned Field Notes deployment for release"}}
+      - {"label":"Check the private Field Notes image against public delivery","destination":"dashboard-teams-product-engineering-publishing-field-notes-public-delivery-unavailable-7d36661f","kind":"open","studioMail":"oci-private","control":{"role":"link","name":"Check the private Field Notes image against public delivery"}}
+      - {"label":"Review a failed Field Notes registry probe","destination":"dashboard-teams-product-engineering-publishing-field-notes-artifact-unverified-9c7ccbd3","kind":"open","studioMail":"oci-unavailable","control":{"role":"link","name":"Review a failed Field Notes registry probe"}}
       - label: Review the verified Field Notes Compose build for publication
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-publishing-entry-9d678b63
         kind: open
@@ -27516,6 +27537,7 @@ screens:
     evidence:
       - "Edit public listing details. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Compare the private draft with the published Field Notes listing","destination":"dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d","kind":"open","studioMail":"compare-public","control":{"role":"link","name":"Compare the private draft with the published Field Notes listing"}}
       - label: Save Field Notes details without changing release pins
         destination: dashboard-teams-product-engineering-publishing-field-notes-listing-details-saved-5bf82b97
         kind: submit
@@ -27623,6 +27645,8 @@ screens:
     evidence:
       - "Manage listing and published releases. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Inspect the October Field Notes grant expiry","destination":"dashboard-teams-product-engineering-publishing-field-notes-grant-ended-c41667de","kind":"open","studioMail":"grant-expired","control":{"role":"link","name":"Inspect the October Field Notes grant expiry"}}
+      - {"label":"Choose the recipient for a Field Notes grant","destination":"dashboard-teams-product-engineering-publishing-field-notes-grant-buyer-coverage-9882bec1","kind":"open","studioMail":"grant-buyer","control":{"role":"link","name":"Choose the recipient for a Field Notes grant"}}
       - label: Inspect the unlisted Field Notes record with existing pins
         destination: dashboard-teams-product-engineering-publishing-field-notes-unlisted-a3e85a29
         kind: open
@@ -27717,14 +27741,14 @@ screens:
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d:
     page: marketplace-listing
-    title: Preview the public listing privately
+    title: Compare the private draft with the published Field Notes listing
     review: historical
     implementation: interactive
     scenario: edition-preview
     url: "/marketplace/field-notes"
     state: preview
     evidence:
-      - "Preview the public listing privately. Confirm the team, release and applicable next action."
+      - "Previously “Preview the public listing privately”. Open the published hub listing separately. The Product Engineering draft remains private and unpublished."
     actions:
       - label: "0.2.1"
         previousDestination: dashboard-teams-product-engineering-publishing-d39e0da2
@@ -27922,6 +27946,7 @@ screens:
     evidence:
       - "Open the private team’s Publishing queue. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Open the verified Workbench listing draft","destination":"dashboard-teams-product-engineering-publishing-new-from-deployment-eb29b8c6","kind":"open","studioMail":"workbench-listing","control":{"role":"link","name":"Open the verified Workbench listing draft"}}
       - label: "Open listing"
         destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
         kind: open

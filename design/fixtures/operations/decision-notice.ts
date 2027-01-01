@@ -14,7 +14,8 @@ export function details(key:DecisionNotice) {
   const spec=decisions[event.id];
   const job=key.startsWith('job-');
   const path='/dashboard/'+(job?'operations':'changes')+'/'+encodeURIComponent(event.id);
-  const label=(job?'Inspect operation':'Inspect plan')+' · '+spec.target+' · '+event.phase;
+  const label=key==='review-agent-grant'?'Inspect pending access grant · Deployment assistant · GR-061':
+    key==='review-revoke-agent-grant'?'Inspect pending revocation · Deployment assistant · GR-061':(job?'Inspect operation':'Inspect plan')+' · '+spec.target+' · '+event.phase;
   return {event,spec,job,path,label};
 }
 
@@ -24,6 +25,8 @@ function eligible(w:World,key:DecisionNotice) {
   if (!Object.hasOwn(decisionScenarios,key) || w.session.installationId!==w.installation.id ||
       w.session.subjectId!=='adrian' || w.session.verifiedPrimaryEmail!=='adrian@studio.example') return;
   const {event,spec,job}=details(key);
+  if (['review-agent-grant','review-revoke-agent-grant','review-activate-workbench-service'].includes(key) &&
+      (w.scenario!=='hub' || w.writes.size || event.phase!=='review' || job)) return;
   if (key==='review-stage-field-notes-022-ready-to-apply' && !stagingPins(w)) return;
   const hub=spec.place==='hub';
   if (w.installation.role!==(hub?'hub':'spoke') || w.installation.id!==(hub?'hub':'studio')) return;

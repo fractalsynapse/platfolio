@@ -25,7 +25,7 @@ function submission(id:string,pkg:string,version:string,status:Model['Integratio
 function receipt(id:string,teamId:string,platformTitle:string,version:string,mode:string):Model['Receipt'] {
   const repo=mode.startsWith('private')?'private.studio.example':'registry.example';
   return {id,teamId,releaseId:version,version,platformTitle,acquiredAt:time,orderId:'PF-1048',
-    coverageUntil:mode==='ended'?'2026-10-01T00:00:00Z':'2027-04-01T00:00:00Z',
+    coverageUntil:mode==='ended'||mode==='expired'?'2026-10-01T00:00:00Z':'2027-04-01T00:00:00Z',
     pin:{kind:'release',releaseId:version,digest:digest(id),recipeDigest:digest('recipe-'+id),
       images:[{service:'web',digest:digest('web-'+id),repository:repo+'/'+id}]}};
 }
