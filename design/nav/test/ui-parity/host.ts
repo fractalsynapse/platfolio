@@ -39,14 +39,14 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
         if (!auth?.pending()) return json(null,409);
         if (request.method==='GET') {
           response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(
-            '<h1>Authorize Railway</h1><form method="post"><button name="next" value="authorize">Allow access</button></form>');
+            '<h1>Authorize Railway</h1><form method="post"><button name="next" value="authorize">Allow access</button><button name="next" value="cancel">Cancel</button></form>');
           return;
         }
         if (request.method!=='POST' || request.headers.origin!==url) return json(null,403);
         let body='';
         for await (const part of request) body+=part;
-        if (body!=='next=authorize') return json(null,400);
-        const target=auth.finish(true);
+        if (body!=='next=authorize' && body!=='next=cancel') return json(null,400);
+        const target=auth.finish(body==='next=authorize');
         if (!target) return json(null,409);
         response.writeHead(303,{location:origin+target}).end();
         return;

@@ -2382,6 +2382,23 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===quote),edge.action.previousDestination && edge.action.monthlyCredits===50?[quote]:[quote,quote])) return false;
     }
   }
+  if (edge.action.cancelLaunchGrant) {
+    const result=edge.result;
+    const proof=result?.destinationAudit;
+    if (!edge.contracts || !result || !proof || !isDeepStrictEqual(proof.matches,expiredLaunchViews) ||
+        edge.action.destination!==expiredLaunchViews[1] || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[expiredLaunchViews[0],'railway:cancelled:expired']) ||
+        proof.hashes.length!==2 || !proof.hashes[0] || proof.hashes[0]!==proof.hashes[1] ||
+        !isDeepStrictEqual(proof.hashes,proof.beforeHashes)) return false;
+    const read='GET listConnections 200  integrationId,limit';
+    for (const side of ['web','design'] as const) {
+      const trip=result[side];
+      if (!('consent' in trip) || trip.consent!=='cancelled' || trip.path!==studioMail['launch-connect'].path ||
+          !isDeepStrictEqual(trip.requests,[303,200,303,200]) || !isDeepStrictEqual(trip.methods,['POST','GET','POST','GET']) ||
+          !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || t===read),
+            [read,read,'POST beginConnection 200 continuation,integrationId,label ',read])) return false;
+    }
+  }
   if (edge.action.launchConsent) {
     const result=edge.result;
     const proof=result && 'destinationAudit' in result && result.destinationAudit;

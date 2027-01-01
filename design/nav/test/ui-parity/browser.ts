@@ -768,7 +768,7 @@ async function runCase(
             const response=await route.fetch({url:service.apiOrigin+url.pathname,maxRedirects:0});
             return route.fulfill({response});
           }
-          if (ctx===live && action?.launchConsent && route.request().isNavigationRequest()) {
+          if (ctx===live && (action?.launchConsent || action?.cancelLaunchGrant) && route.request().isNavigationRequest()) {
             const consent='/authorize/fractalsynapse/railway';
             if (url.href===service.apiOrigin+consent) return route.continue();
             if (url.href===origin+'/dashboard/teams/fractalsynapse/spokes/new' && route.request().method()==='POST') {

@@ -463,6 +463,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(action.label,'Review purchase');
       assert.equal(screens[action.destination]?.url,'/dashboard/teams/harbor-studio/development?quantity=50');
     }
+    if (action.cancelLaunchGrant!==undefined) {
+      assert.equal(s.scenario,'launch-connect');
+      assert.equal(screens[action.destination]?.scenario,'launch-grant');
+      assert.deepEqual(action,{label:'Cancel Railway consent and keep the grant required',destination:action.destination,
+        kind:'open',control:{role:'button',name:'Connect Railway'},cancelLaunchGrant:true});
+    }
     if (action.launchConsent!==undefined || action.label==='Configure workspace' && ['launch-connect','launch-grant'].includes(s.scenario!)) {
       assert.equal(action.launchConsent,true);
       assert.ok(['launch-connect','launch-grant'].includes(s.scenario!));

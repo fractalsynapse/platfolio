@@ -16075,6 +16075,11 @@ screens:
     evidence:
       - "The hub team sees its own authorized services."
     actions:
+      - label: Inspect the expired setup code for Studio node 01
+        destination: dashboard-teams-fractalsynapse-connections-server-runners-expired-code-c2624c7c
+        kind: open
+        studioMail: access-expired
+        control: {role: link, name: Inspect the expired setup code for Studio node 01}
       - label: Inspect the expired Railway authorization before launching Studio Sandbox
         destination: dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
         kind: open
@@ -19357,6 +19362,11 @@ screens:
     evidence:
       - "Connect Railway when needed. Inspect the installer pin, team and destination."
     actions:
+      - label: Cancel Railway consent and keep the grant required
+        destination: dashboard-teams-fractalsynapse-spokes-new-integration-railway-needed-da080924
+        kind: open
+        control: {role: button, name: Connect Railway}
+        cancelLaunchGrant: true
       - label: "Configure workspace"
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open

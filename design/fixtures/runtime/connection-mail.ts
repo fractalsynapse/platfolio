@@ -17,6 +17,10 @@ export const connectionMail={
     scenario:'access-mismatch',destination:'dashboard-teams-workspace-connections-railway-token-discovery-wrong-workspace-2d14502b',
     path:'/dashboard/teams/product-engineering/connections/railway?replace=1',label:'Check a replacement from a different Railway workspace',
   },
+  'access-expired':{
+    scenario:'access-expired',destination:'dashboard-teams-fractalsynapse-connections-server-runners-expired-code-c2624c7c',
+    path:'/dashboard/teams/fractalsynapse/connections/server?step=expired',label:'Inspect the expired setup code for Studio node 01',
+  },
   'access-import':{
     scenario:'access-import',destination:'dashboard-teams-workspace-connections-server-ssh-key-import-f5dc5437',
     path:'/dashboard/teams/product-engineering/connections/server?step=import',label:'Inspect the offline key import for Studio node 01',
@@ -59,9 +63,9 @@ export function connectionNotice(kind:string):kind is Event {
   return Object.hasOwn(connectionMail,kind);
 }
 export function connectionScope(event:Event) {
-  const hub=['launch-connect','access-enable','access-new','access-wrong','access-consent'].includes(event);
-  return {hub,heading:hub?'Fractal Synapse · Railway access':'Product Engineering · Studio connections',
-    status:event==='launch-connect'?'Authorization expired':event==='access-retire'?'Replacement verified':event==='access-import'?'Offline import':
+  const hub=['access-expired','launch-connect','access-enable','access-new','access-wrong','access-consent'].includes(event);
+  return {hub,heading:event==='access-expired'?'Fractal Synapse · Server setup':hub?'Fractal Synapse · Railway access':'Product Engineering · Studio connections',
+    status:event==='access-expired'?'Setup code expired':event==='launch-connect'?'Authorization expired':event==='access-retire'?'Replacement verified':event==='access-import'?'Offline import':
       event==='access-placement'?'Credential required':event==='access-mismatch'?'Replacement pending':event==='access-overview'?'Verified':event==='access-wrong'?'Unavailable':'Pending',
     team:hub?'fractalsynapse':'product-engineering'};
 }
@@ -85,6 +89,10 @@ export function connectionMessage(source:World,target:World,event:Event,origin:s
       if (!grant || grant.pending() || w.change || railway?.railwayAccess?.method!=='oauth' ||
           railway.evidence?.source!=='provider' || railway.evidence.result!=='verified' ||
           railway.evidence.reference!=='Studio') return reject();
+    } else if (w===target && event==='access-expired') {
+      const host=w.access.byTeam.get(id)?.find(c=>c.id==='server');
+      if (id!=='fractalsynapse' || w.access.enrollment.get(id)!=='expired' ||
+          host?.teamId!==id || host.status!=='pending' || host.allowedResources?.join()!=='studio-node-01') return reject();
     } else if (w===source || hub) {
       const expected=w===source?'verified':event==='access-wrong'?'failed':'pending';
       if (railway?.status!==expected || railway.teamId!==id || railway.railwayAccess?.method!=='oauth' ||

@@ -1,3 +1,4 @@
+import {startLaunch} from '../../fixtures/operations/launch.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {world} from '../../fixtures/entities/world.ts';
@@ -9,6 +10,12 @@ test('Connection history requires an existing hub identity and an independent au
     const hub=world('access-hub',local);
     const destination=world(scenario,local);
     const link=()=>connectionMessage(hub,destination,scenario,local);
+    if (scenario==='launch-connect') {
+      assert.ok(destination.spokes.some(s=>s.id==='studio-sandbox'));
+      assert.equal(link().status,409);
+      startLaunch(destination);
+      assert.equal(destination.spokes.some(s=>s.id==='studio-sandbox'),false);
+    }
     const notice=link();
     assert.equal(notice.status,200,scenario);
     assert.ok((await notice.text()).includes('href="'+local+path+'"'));

@@ -1547,10 +1547,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       } else if (kind==='access-enable' || kind==='access-overview') {
         const issue=await connections(page,world,path,hub?'hub':'spoke');
         if (issue) throw Error('Wrong connection inventory '+issue);
-      } else if (kind==='access-import' || kind==='access-retire' || kind==='access-placement') {
+      } else if (kind==='access-expired' || kind==='access-import' || kind==='access-retire' || kind==='access-placement') {
         const stage=kind.slice(7);
         const [heading,detail,observation,,action]=(await import('../../../fixtures/scenarios/ssh.ts')).stages[stage]!;
-        if (world.access.enrollment.get('product-engineering')!==stage ||
+        if (world.access.enrollment.get(connectionScope(kind).team)!==stage ||
             !await page.getByRole('heading',{name:heading,exact:true}).isVisible() ||
             !await page.getByText(detail,{exact:true}).isVisible() || !await page.getByText(observation,{exact:true}).isVisible() ||
             !await page.getByRole('button',{name:action!,exact:true}).isVisible()) throw Error('Wrong node credential handoff');
@@ -2839,7 +2839,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         await quantity.inputValue()!==String(next) || !await checkout.isVisible() || await amount.inputValue()!==String(next*50))
       throw Error('Incorrect credit quote '+JSON.stringify([page.url(),requests,await quantity.inputValue()]));
     return {status:'ambiguous destination',path:before.pathname.slice(prefix.length)+query,requests,methods};
-  } else if (action.launchConsent) {
+  } else if (action.launchConsent || action.cancelLaunchGrant) {
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),control.click({timeout:3000})]);
     const allow=page.getByRole('button',{name:'Allow access',exact:true});
     const provider=new URL(page.url());
@@ -2849,6 +2849,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         !await page.getByRole('heading',{name:'Authorize Railway',exact:true}).isVisible() ||
         !await allow.isVisible() || await allow.getAttribute('name')!=='next' || await allow.getAttribute('value')!=='authorize')
       throw Error('Missing Railway consent '+JSON.stringify([methods,requests,page.url(),await page.locator('h1').allTextContents()]));
+    if (action.cancelLaunchGrant) {
+      const cancel=page.getByRole('button',{name:'Cancel',exact:true});
+      if (await cancel.getAttribute('value')!=='cancel') throw Error('Missing explicit consent cancellation');
+      await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),cancel.click({timeout:3000})]);
+      if (page.url()!==before.href || requests.join()!=='303,200,303,200' || methods.join()!=='POST,GET,POST,GET' ||
+          !await page.getByRole('button',{name:'Connect Railway',exact:true}).isVisible() ||
+          await page.locator('input[name=name]').count()) throw Error('Expected grant to remain expired');
+      return {status:'ambiguous destination',path:before.pathname.slice(prefix.length),methods,requests,consent:'cancelled'};
+    }
     await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),allow.click({timeout:3000})]);
     const input=page.locator('input[name=name]');
     if (page.url()!==before.href || requests.join()!=='303,200,303,200' || methods.join()!=='POST,GET,POST,GET' ||
@@ -4792,7 +4801,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
-  if (source && (action.dnsChoice || action.resourceObservation || action.refundObservation || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
+  if (source && (action.dnsChoice || action.resourceObservation || action.refundObservation || action.cancelLaunchGrant || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
@@ -5372,7 +5381,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || action.cancelLaunchGrant || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -5676,6 +5685,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       const pair=['publishing-tagged-compose','publishing-tagged-compose-blocked'];
       if (!isDeepStrictEqual(siblings,pair) || !isDeepStrictEqual(destinationAudit.matches,pair) ||
           hashes.some(hash=>visited.includes(hash))) throw Error('Unverified release recovery '+JSON.stringify(destinationAudit));
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.cancelLaunchGrant) {
+      const row=world?.access.byTeam.get('fractalsynapse')?.find(r=>r.id==='railway');
+      if (!source || source!==expiredLaunchViews[0] || id!==expiredLaunchViews[1] || world?.scenario!=='launch-connect' ||
+          !isDeepStrictEqual(beforeHashes,hashes) || !isDeepStrictEqual(destinationAudit.matches,expiredLaunchViews) ||
+          row?.status!=='expired' || world.access.launchConsent!==undefined || world.spokes.some(s=>s.id==='studio-sandbox'))
+        throw Error('Cancellation must leave the grant expired');
+      visited.push(source,'railway:cancelled:expired');
       left.status=right.status='reached';
       reached=true;
     } else if (action.launchConsent) {

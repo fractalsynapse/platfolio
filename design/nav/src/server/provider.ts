@@ -21,6 +21,10 @@ export async function providerInputs(Astro: Pick<AstroGlobal, 'url' | 'request' 
   const label = 'Allow access';
   if (Astro.request.method === 'POST') {
     const form = await Astro.request.formData();
+    if (launch && form.get('next')==='cancel') {
+      const target=authorization?.finish(false);
+      return target ? Astro.redirect(target,303) : new Response(null,{status:409});
+    }
     if (form.get('next') !== next) return new Response(null, { status: 409 });
     if (launch) {
       const target=authorization?.finish(true);
@@ -34,7 +38,7 @@ export async function providerInputs(Astro: Pick<AstroGlobal, 'url' | 'request' 
     access: {
       team,
       teams: orderedTeams(state.teams),
-      review: { title, description, evidence, next, label, back, error: false },
+      review: { title, description, evidence, next, label, back, error: false, cancelConsent:launch },
     },
   };
   return view;
