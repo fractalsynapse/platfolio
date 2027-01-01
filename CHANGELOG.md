@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let an attended subscription pilot offer one exact monthly maintenance plan to the same buyer as Priority Credits (#288).
+
 - Scope a priority-credit subscription pilot to one buyer team, quantity, and UTC window (#288).
 
 - Show monthly maintenance offer authoring in the live first-party Seller page when the Hub permits it (#288).
