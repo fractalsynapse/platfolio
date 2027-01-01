@@ -96,17 +96,30 @@ export const domainVisits={
   overview:['dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72','dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-verified-ff0e257a'],
   records:['dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a'],
 } as const;
-export const editionLinks={
-  "manage": {
-    "source": "dashboard-teams-product-engineering-publishing-d39e0da2",
-    "target": "dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379",
-    "name": "Manage listing",
-    "matches": [
+const publishedViews=[
       "dashboard-teams-product-engineering-publishing-field-notes-04e05502",
       "dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379",
       "dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0",
       "dashboard-teams-product-engineering-publishing-field-notes-releases-and-delivery-fab3b3bc"
-    ]
+    ] as const;
+export const editionLinks={
+  pins: {
+    source:'dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7',
+    target:'dashboard-teams-product-engineering-publishing-field-notes-releases-and-delivery-fab3b3bc',
+    name:'Back to releases',
+    matches:publishedViews,
+  },
+  published: {
+    source:'dashboard-teams-product-engineering-publishing-field-notes-release-delivery-record-70edd1e7',
+    target:'dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0',
+    name:'Field Notes',
+    matches:publishedViews,
+  },
+  "manage": {
+    "source": "dashboard-teams-product-engineering-publishing-d39e0da2",
+    "target": "dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379",
+    "name": "Manage listing",
+    "matches": publishedViews
   },
   "coverage": {
     "source": "dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379",

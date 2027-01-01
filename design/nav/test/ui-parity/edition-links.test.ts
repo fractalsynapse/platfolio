@@ -4,7 +4,7 @@ import {accepted} from './readiness.ts';
 import {catalog,editionLinks} from '../../../viewer/catalog/index.ts';
 
 test('a shared Field Notes fingerprint cannot substitute for the correct listing and coverage visits',()=>{
-  for (const step of ['manage','coverage'] as const) {
+  for (const step of ['manage','coverage','pins','published'] as const) {
     const entry=editionLinks[step];
     const action=catalog.screens[entry.source]!.actions!.find(a=>a.editionLink===step)!;
     const side={status:'reached',path:catalog.screens[entry.target]!.url!,requests:[200],methods:['GET'],link:entry.name};

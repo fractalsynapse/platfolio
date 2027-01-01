@@ -27711,6 +27711,16 @@ screens:
     evidence:
       - "Published release delivery record. Confirm the team, release and applicable next action."
     actions:
+      - label: Field Notes
+        destination: dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0
+        kind: open
+        editionLink: published
+        control: {role: link, name: Field Notes, region: content}
+      - label: Back to releases
+        destination: dashboard-teams-product-engineering-publishing-field-notes-releases-and-delivery-fab3b3bc
+        kind: open
+        editionLink: pins
+        control: {role: link, name: Back to releases, region: content}
       - label: "Publishing"
         destination: dashboard-teams-product-engineering-publishing-d39e0da2
         kind: open

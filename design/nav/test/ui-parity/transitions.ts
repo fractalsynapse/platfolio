@@ -2147,6 +2147,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         coverage?.listingId!=='field-notes' || coverage.state!=='active' || coverage.initialReleaseId!=='0.2.1' ||
         !w.editions.receipts.some(r=>r.teamId===team && r.id==='field-021' && r.orderId==='PF-1048') ||
         w.writes.size) throw Error('Missing active Field Notes publication');
+    if (action.editionLink==='pins' || action.editionLink==='published') {
+      const history=fieldHistory(w,'published');
+      const release=history?.releases.find(r=>r.id==='0.2.1');
+      const main=page.locator('main');
+      if (w.scenario!=='edition-record' || before.pathname+before.search!==prefix+listingPath+'?release=0.2.1' ||
+          !release?.pin.images?.length || !await main.getByText('Field Notes 0.2.1 is published',{exact:true}).isVisible() ||
+          !await main.getByRole('heading',{name:'Published delivery',exact:true}).isVisible() ||
+          !await main.getByRole('heading',{name:'Buyer experience',exact:true}).isVisible())
+        throw Error('Missing published Field Notes 0.2.1 delivery');
+      const pins=await main.locator('.delivery-record code').allTextContents();
+      if (!isDeepStrictEqual(pins,[release.pin.digest,...(release.pin.recipeDigest?[release.pin.recipeDigest]:[]),
+          ...release.pin.images.flatMap(image=>image.repository?[image.repository,image.digest]:[image.digest])]))
+        throw Error('Published pin or service image mismatch');
+    }
   }
   if (action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.exactLink || action.grantLoss || action.importExpired || action.uploadChoice) {
     const path=catalog.screens[action.destination]!.url!;
@@ -5823,6 +5837,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (source!==entry.source || id!==entry.target || !isDeepStrictEqual(destinationAudit.matches,entry.matches) ||
           !('link' in left) || !('link' in right) || left.link!==entry.name || right.link!==entry.name)
         throw Error('Wrong publication link '+JSON.stringify(destinationAudit.matches));
+      if (action.editionLink==='pins' || action.editionLink==='published') {
+        if (!world || world.writes.size) throw Error('Delivery navigation must preserve all published releases');
+        await Promise.all([publication(web,world),publication(nav,world)]);
+      }
       visited.push(entry.source,entry.name);
       left.status=right.status='reached';
       reached=true;
