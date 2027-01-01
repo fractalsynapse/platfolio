@@ -204,7 +204,21 @@ for (const id of ids) {
       before.screens[firstPull]?.actions.some(e=>e.action.label==='Environment overview' && priorConfirmed.has(e)) &&
       catalog.screens[firstPull]?.actions?.some(a=>a.studioPull==='again' && a.destination===id) &&
       edges.length===1 && edges[0]?.action.destination===firstPull && edges[0].action.exactLink;
-    if(!original && !repeatReview && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
+    // The paid review adds a funding history without replacing the original
+    // three-credit request, confirmation, or receipt.
+    const thread='embed-support-platfolio-feedback-pf-1047-4e13caa5';
+    const standard='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
+    const confirmation='priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5';
+    const paidReview=id==='review-paid-feedback-credits' && !Object.hasOwn(before.screens,id) &&
+      before.summary.screens===1131 && Object.keys(before.screens).length===1131 &&
+      before.screens[thread]?.actions.some(e=>e.action.creditRequest===3 && e.action.destination===standard && priorConfirmed.has(e)) &&
+      before.screens[standard]?.actions.some(e=>e.action.destination===confirmation && priorConfirmed.has(e)) &&
+      catalog.screens[thread]?.actions?.some(a=>a.destination===standard && a.creditRequest===3 && !a.paidInvoice) &&
+      catalog.screens[thread]?.actions?.some(a=>a.destination===id && a.creditRequest===3 && a.paidInvoice) &&
+      catalog.screens[id]?.scenario==='report-review-paid' && catalog.screens[id]?.url===catalog.screens[standard]?.url &&
+      edges.length===1 && edges[0]?.action.destination===confirmation &&
+      isDeepStrictEqual(edges[0].action,before.screens[standard]?.actions[0]?.action);
+    if(!original && !paidReview && !repeatReview && !newHistory && !removedOwner && !restored && !receiptArrival && !memberArrival && !subscriptionScreens.has(id) && !newMarketScreens.has(id) && !configurationScreens.has(id) && !configurationInventories.has(id)) throw Error('No original inventory for '+id);
     const previous = new Map((original??[]).map((edge) => [key(edge), edge]));
     for (const edge of edges) {
       let priorKey=key(edge);

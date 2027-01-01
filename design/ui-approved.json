@@ -27144,6 +27144,30 @@
     "studio-web-staging-repeat-pull/360/dark": {
       "pixels": "a7ecb3e921433ef59abe36901718067b1c953ee1921db2cc554c72f65ff60cdc",
       "semantics": "96beff0c1fb76829c3205f1cfae9829edfd5526e6f94b2b48fc2ab140e432b57"
+    },
+    "review-paid-feedback-credits/1440/light": {
+      "pixels": "2c5eaf7694c47edabcfd001e0c0468bc92062c52891af44ade60c34cc6f978ce",
+      "semantics": "59628144d1216148ac2981c9dfb6dec57e9f94004c74f4d02ec5b029b9aed572"
+    },
+    "review-paid-feedback-credits/1440/dark": {
+      "pixels": "f33eef3043508d93bffb2a8eb52c7e91df16ac34eccd8c69aad9a86ff67c8056",
+      "semantics": "5c9b382dd8448afd1de379d3544b87325e8b2bb75cf3aafef55463c0dfeb8e33"
+    },
+    "review-paid-feedback-credits/768/light": {
+      "pixels": "26253e20828473f86019b6d636717910bd8f7e6fcc7ada5a7625e5f6cf8fb60e",
+      "semantics": "6e0808d1e06c106fd2ec4d2ba9f6c7765954fed107f97331ee75a821227d20cc"
+    },
+    "review-paid-feedback-credits/768/dark": {
+      "pixels": "81cdf954bbde7e001381ff26289fc6bd67c7d55c620e397bf74b6b535e0c9d07",
+      "semantics": "f211e982fa9fbfb8328813a8bf07853a3242622af2a40e51d95045f4ad70b939"
+    },
+    "review-paid-feedback-credits/360/light": {
+      "pixels": "7e527012adbd44047c09d9192b1b2779d74946088c4961c4c00378c44244aff2",
+      "semantics": "19b49dbdab56915c4488603693c510aa77ccbb0a9fff01589024c6e8ef10ef22"
+    },
+    "review-paid-feedback-credits/360/dark": {
+      "pixels": "e67712802bc20d74945559382457e6808a47d66d367134330472e088ef4e6023",
+      "semantics": "03824c3efebdf3f194270ce80a3c6acab1a11087b13d3f657a7ef4452dd14b29"
     }
   },
   "semanticRevisions": [
@@ -28457,6 +28481,13 @@
           }
         }
       }
+    },
+    {
+      "revision": "784916df5f95a4804fd78f3aca7805a4d06eedf5",
+      "reason": "PF-1047 paid funding. The team allocated 100 free credits before requesting three of its 50 paid credits. Only the hub owner confirms.",
+      "screens": [
+        "review-paid-feedback-credits"
+      ]
     }
   ]
 }

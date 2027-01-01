@@ -13,6 +13,7 @@ import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {savedLink,merger,publicNotice,recognition,guideNotice,proposalNotice,mergeReceipt,ownerLink,ownerLedger,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
 import {fieldHistory,listingPath} from '../../../fixtures/runtime/listing-mail.ts';
 import {adminCaption} from '../../../fixtures/runtime/admin-mail.ts';
+import {paidReview} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationTabs,teamMarketplace,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
@@ -2709,7 +2710,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     if (before.pathname!==prefix+'/priority-credits/feedback/review-dns' || before.search ||
         name!=='Reserve from Fractal Synapse' || !await form.getByRole('button',{name,exact:true}).and(control).isVisible() ||
         await form.locator('[name=teamId]').inputValue()!=='fractalsynapse' ||
-        !await form.getByText('150 credits available · december-2026 UTC',{exact:true}).isVisible() ||
+        !await form.getByText((world && paidReview(world)?'50':'150')+' credits available · december-2026 UTC',{exact:true}).isVisible() ||
         !await page.getByText('Reserve '+(action.approveCredits??3)+' credits for this feedback.',{exact:true}).isVisible())
       throw Error('Incorrect funding review');
   }
@@ -5361,10 +5362,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const record=world?.reports.get('pf-1047')?.priorityCredits;
     const budget=world?.commerce.budget;
     const credits=action.approveCredits??3;
-    const scenario=credits===3?'report-review':credits===1?'report-review-one':'report-review-two';
+    const scenario=source==='review-paid-feedback-credits'?'report-review-paid':credits===3?'report-review':credits===1?'report-review-one':'report-review-two';
     if (!beforeHashes || world?.scenario!==scenario || world.commerce.teamId!=='fractalsynapse' ||
         !intent?.confirmed || intent.reportId!=='pf-1047' || intent.credits!==credits || record?.state!=='reserved' ||
-        record.activeCredits!==credits || record.revision!==1 || budget?.usable!==150-credits || budget.reserved!==credits ||
+        record.activeCredits!==credits || record.revision!==1 || budget?.usable!==(paidReview(world)?50:150)-credits || budget.reserved!==credits ||
         budget.periodId!==record.periodId || budget.revision!==2) throw Error('Incorrect funding allocation');
   }
   const posted = !!(beforeHashes && url && postedHere(left,url) && postedHere(right,url));

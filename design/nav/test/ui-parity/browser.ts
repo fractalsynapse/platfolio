@@ -573,8 +573,10 @@ async function runCase(
       approvedDesign=await start('design/nav/dist/server/entry.mjs',undefined,'/viewer');
     }
     if (fundingLane) {
-      funding=await fundingLane.prepare('priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
-        'report-review',creditPath,'journey');
+      funding=action?.paidInvoice || action?.settlement==='reverse'
+        ?await fundingLane.prepare('review-paid-feedback-credits','report-review-paid',creditPath,'journey')
+        :await fundingLane.prepare('priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
+          'report-review',creditPath,'journey');
       if (funding.origin===origin || funding.role!=='hub' || role!=='spoke') throw Error('Incorrect funding installation');
       linkFunding(run.state,funding.run.state);
     }
@@ -1756,13 +1758,20 @@ async function runCase(
           ['rejected:403','product-engineering',projectEntry,'new-session:200']);
         return record;
       }
+      const paid=action.paidInvoice || action.settlement==='reverse';
+      if (funding && paid) {
+        const {paidReview}=await import('../../../fixtures/operations/report-settlement.ts');
+        const history=await fetch(design+prefix+'/events/paid-review',{method:'POST',headers:{origin:design},body:'pf-1047'});
+        if (history.status!==204 || !paidReview(funding.run.state) || run.state.intents.size)
+          throw Error('Missing paid invoice and allocated free credits '+history.status);
+      }
       if (funding && (action.settlement || action.creditReturn)) {
         const stale=action.creditReturn==='stale';
         if (!stale) for (const p of [web,nav])
           await p.frameLocator('[data-dock-app=feedback]').getByRole('spinbutton').fill('3');
-        const [a,b]=await Promise.all([openFunding(web,funding.origin,'',3,stale,stale),openFunding(nav,design,prefix,3,stale,stale)]);
-        pendingFunding(funding.run.state,3,stale);
-        const from=stale?id:'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
+        const [a,b]=await Promise.all([openFunding(web,funding.origin,'',3,stale,stale,paid),openFunding(nav,design,prefix,3,stale,stale,paid)]);
+        pendingFunding(funding.run.state,3,stale,paid);
+        const from=stale?id:paid?'review-paid-feedback-credits':'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
         const decision=entries[from]!.actions![0]!;
         funding.beginInteraction();
         const proof=await transition(a,b,prefix,decision,undefined,undefined,stale?run.state:funding.run.state,undefined,from);
@@ -1806,10 +1815,10 @@ async function runCase(
         }
         const preset=action.label==='Open credit review';
         const stale=s.scenario==='report-changed';
-        [web,nav]=await Promise.all([openFunding(web,funding.origin,'',action.creditRequest,preset,stale),
-          openFunding(nav,design,prefix,action.creditRequest,preset,stale)]);
-        pendingFunding(funding.run.state,action.creditRequest,stale);
-        anonymousChecks.push(s.scenario!,'pf-1047',String(action.creditRequest),stale?'stale':'pending');
+        [web,nav]=await Promise.all([openFunding(web,funding.origin,'',action.creditRequest,preset,stale,paid),
+          openFunding(nav,design,prefix,action.creditRequest,preset,stale,paid)]);
+        pendingFunding(funding.run.state,action.creditRequest,stale,paid);
+        anonymousChecks.push(s.scenario!,'pf-1047',String(action.creditRequest),paid?'paid:50':stale?'stale':'pending');
       }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, sourceID, anonymousChecks, enrollmentPage);

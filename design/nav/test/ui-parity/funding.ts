@@ -3,7 +3,7 @@ import type {Page} from '@playwright/test';
 import type {World} from '../../../fixtures/entities/world.ts';
 
 export const creditPath='/priority-credits/feedback/review-dns';
-export async function openFunding(page:Page,hub:string,prefix:string,n:number,preset:boolean,stale:boolean) {
+export async function openFunding(page:Page,hub:string,prefix:string,n:number,preset:boolean,stale:boolean,paid=false) {
   const source=page.url();
   const frame=page.frameLocator('[data-dock-app=feedback]');
   const report=frame.locator('[data-feedback-list]');
@@ -40,19 +40,19 @@ export async function openFunding(page:Page,hub:string,prefix:string,n:number,pr
   } else {
     assert.ok(await popup.getByText('Reserve '+n+' credits for this feedback.',{exact:true}).isVisible());
     assert.equal(await form.locator('[name=teamId]').inputValue(),'fractalsynapse');
-    assert.ok(await form.getByText('150 credits available · december-2026 UTC',{exact:true}).isVisible());
+    assert.ok(await form.getByText((paid?'50':'150')+' credits available · december-2026 UTC',{exact:true}).isVisible());
     assert.ok(await form.getByRole('button',{name:'Reserve from Fractal Synapse',exact:true}).isEnabled());
   }
   return popup;
 }
 
-export function pendingFunding(hub:World,n:number,stale:boolean) {
+export function pendingFunding(hub:World,n:number,stale:boolean,paid=false) {
   const budget=hub.commerce.budget;
   assert.equal(hub.installation.role,'hub');
   assert.equal(hub.intents.size,1);
   assert.deepEqual(hub.intents.get('review-dns'),{id:'review-dns',reportId:'pf-1047',credits:n,confirmed:false,stale});
   assert.equal(hub.reports.get('pf-1047')?.priorityCredits,undefined);
-  assert.deepEqual([budget.revision,budget.reserved,budget.usable],[1,0,150]);
+  assert.deepEqual([budget.revision,budget.reserved,budget.usable],[1,0,paid?50:150]);
 }
 
 export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale'|import('../../../fixtures/operations/report-settlement.ts').Outcome) {
@@ -78,8 +78,8 @@ export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'
   assert.equal(detail.message,name,'Returned report title '+detail.message);
   if (receipt!=='confirmed' && receipt!=='stale' && receipt!=='track' && receipt!=='dock') {
     const expired=receipt==='expire' || receipt==='end';
-    const state=expired?'expired':'released';
-    const status=expired?'clarification_needed':'closed';
+    const state=receipt==='reverse'?'funding_reversed':expired?'expired':'released';
+    const status=expired||receipt==='reverse'?'clarification_needed':'closed';
     const c=detail.priorityCredits;
     assert.equal(detail.status,status);
     assert.deepEqual([c.id,c.state,c.activeCredits,c.credits,c.periodId,c.revision,c.proposalId],
@@ -88,7 +88,7 @@ export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'
     await heading.waitFor();
     assert.equal(detail.proposalId,undefined);
     assert.equal(await report.locator('article > p a').count(),0);
-    assert.equal(await report.locator('article > p').first().innerText(),status.replaceAll('_',' ')+' · '+state);
+    assert.equal(await report.locator('article > p').first().innerText(),status.replaceAll('_',' ')+' · '+state.replaceAll('_',' '));
     assert.equal(page.url(),url);
     return path;
   }

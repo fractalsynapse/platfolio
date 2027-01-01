@@ -475,10 +475,10 @@ export function accepted(edge: Edge) {
     const event=edge.action.settlement;
     const [from,to,label]=outcomes[event];
     const result=edge.result;
-    const balance=['release','returned','close'].includes(event)?'150/0/0/0/3':'147/3/0/0/2';
+    const balance=event==='reverse'?'0/0/100/0/3':['release','returned','close'].includes(event)?'150/0/0/0/3':'147/3/0/0/2';
     if (!edge.contracts || !result || !('visited' in result) || !result.visited ||
         !isDeepStrictEqual(result.visited.slice(0,3).map(id=>catalog.screens[id]?.scenario),
-          ['report-clarification','report-review','report-confirmed']) ||
+          ['report-clarification',event==='reverse'?'report-review-paid':'report-review','report-confirmed']) ||
         catalog.screens[result.visited[5]!]?.scenario!=='report-'+from || edge.action.label!==label ||
         !isDeepStrictEqual(result.visited.slice(3),['pf-1047','reserved:3',result.visited[5],event,'fractalsynapse/december-2026/'+balance]) ||
         catalog.screens[edge.action.destination]?.scenario!=='report-'+to) return false;
@@ -507,7 +507,7 @@ export function accepted(edge: Edge) {
     const count=edge.action.creditRequest;
     const stale=catalog.screens[edge.action.destination]?.scenario==='report-stale';
     if (!result?.destinationAudit || !edge.contracts || !('visited' in result) || result.visited?.length!==4 ||
-        !isDeepStrictEqual(result.visited.slice(1),['pf-1047',String(count),stale?'stale':'pending']) ||
+        !isDeepStrictEqual(result.visited.slice(1),['pf-1047',String(count),edge.action.paidInvoice?'paid:50':stale?'stale':'pending']) ||
         !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
     for (const side of ['web','design'] as const) {
       const trip=result[side];

@@ -147,6 +147,19 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     run.funding=hub;
     return new Response(null,{status:204});
   }
+  if (path==='/events/paid-review' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.destination || run.funding ||
+        run.operator!==run.state || run.state.scenario!=='report-clarification' ||
+        await ctx.request.text()!=='pf-1047') return new Response(null,{status:403});
+    const {paidReview}=await import('../../fixtures/operations/report-settlement.ts');
+    const hub=world('report-review-paid',origin);
+    if (!paidReview(hub) || run.state.intents.size || run.state.reports.get('pf-1047')?.status!=='clarification_needed' ||
+        run.state.reports.get('pf-1047')?.priorityCredits || !screen.actions?.some(a=>a.paidInvoice))
+      return new Response(null,{status:409});
+    linkFunding(run.state,hub);
+    run.funding=hub;
+    return new Response(null,{status:204});
+  }
   if (path==='/events/report-settlement' && ctx.request.method==='POST' && !query) {
     const {settleReport,outcomes}=await import('../../fixtures/operations/report-settlement.ts');
     const event=await ctx.request.text() as keyof typeof outcomes;

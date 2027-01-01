@@ -532,7 +532,12 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(s.scenario,'report-'+action.creditReturn);
       assert.equal(screens[action.destination]?.scenario,action.creditReturn==='stale'?'report-clarification':'report-reserved');
     }
-    if (action.creditRequest) {
+    if (action.paidInvoice!==undefined) {
+      assert.equal(s.scenario,'report-clarification');
+      assert.deepEqual(action,{label:'Review priority credits after allocating the free balance',kind:'submit',
+        destination:'review-paid-feedback-credits',creditRequest:3,paidInvoice:true});
+      assert.equal(screens[action.destination]?.scenario,'report-review-paid');
+    } else if (action.creditRequest) {
       const n=action.creditRequest;
       const preset=['report-reserve','report-dock-reserve','report-changed'].includes(s.scenario!);
       assert.equal(action.label,preset?'Open credit review':'Review priority credits');

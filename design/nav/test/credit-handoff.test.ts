@@ -29,11 +29,12 @@ for(const credits of [1,2,3]) test('PF-1047 requires explicit approval for '+cre
   assert.equal(dock.commerce.budget.reserved,0);
 });
 
-for (const event of ['expire','release'] as const) test('Only the confirmed team may '+event+' PF-1047 once',async()=>{
-  const {settleReport}=await import('../../fixtures/operations/report-settlement.ts');
+for (const event of ['expire','release','reverse'] as const) test('Only the confirmed team may '+event+' PF-1047 once',async()=>{
+  const {settleReport,paidReview}=await import('../../fixtures/operations/report-settlement.ts');
   const dock=world('report-clarification',site);
-  const hub=world('report-review',origin);
+  const hub=world(event==='reverse'?'report-review-paid':'report-review',origin);
   linkFunding(dock,hub);
+  assert.equal(paidReview(hub),event==='reverse');
   const request=new Request(site,{method:'POST',body:JSON.stringify({action:'priority',id:'pf-1047',payload:{credits:3}})});
   assert.equal((await feedback(request,dock)).status,200);
   assert.equal(settleReport(dock,hub,event),undefined);
@@ -45,13 +46,19 @@ for (const event of ['expire','release'] as const) test('Only the confirmed team
   const original=structuredClone(hub.commerce.budget);
   assert.equal(settleReport(world('report-clarification',site),hub,event),undefined);
   assert.deepEqual(hub.commerce.budget,original);
+  if (event!=='reverse') assert.equal(settleReport(dock,hub,'reverse'),undefined);
   assert.equal(settleReport(dock,hub,event),'fractalsynapse/december-2026/'+
-    (event==='expire'?'147/3/0/0/2':'150/0/0/0/3'));
+    (event==='reverse'?'0/0/100/0/3':event==='expire'?'147/3/0/0/2':'150/0/0/0/3'));
   assert.equal(settleReport(dock,hub,event),undefined);
   assert.equal(settleReport(dock,hub,event==='release'?'expire':'release'),undefined);
   const allocation=dock.reports.get('pf-1047')!.priorityCredits!;
   assert.equal(allocation.activeCredits,0);
-  assert.equal(allocation.state,event==='release'?'released':'expired');
+  assert.equal(allocation.state,event==='reverse'?'funding_reversed':event==='release'?'released':'expired');
+  if (event==='reverse') {
+    assert.equal(allocation.revision,2);
+    assert.equal(hub.commerce.budget.paidCredits,0);
+    assert.equal(hub.priorities.allocations.get('dns-alert'),100);
+  }
   if (event==='expire') {
     assert.deepEqual(hub.commerce.budget,original);
     assert.equal(allocation.observedAt,original.endsAt);

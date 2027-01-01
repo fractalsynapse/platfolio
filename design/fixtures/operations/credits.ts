@@ -61,6 +61,7 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
       mode==='reversed'?'funding_reversed':mode==='used'?'support_used':undefined;
     if (state) {
       report.priorityCredits=reservation(state,mode==='personal'?1:3);
+      if (state==='funding_reversed') report.priorityCredits.revision=2;
       if (state==='reserved' && mode!=='personal') {budget.reserved+=3;budget.usable-=3;}
       if (state==='support_used') {budget.supportUsed+=3;budget.usable-=3;}
     }
@@ -84,7 +85,7 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
     const {attachments: _evidence,...summary}=report;
     reports.set('pf-1040',{...summary,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
     reports.set('pf-1024',{id:'pf-1024',kind:'idea',context,createdAt:time,message:'Show the applied version in Deployments',status:'delivered',proposalId:'restore-diff'});
-    if (['review','review-one','review-two','confirmed','no-team','stale'].includes(mode))
+    if (['review','review-paid','review-one','review-two','confirmed','no-team','stale'].includes(mode))
       intents.set('review-dns',{id:'review-dns',reportId:report.id,credits:mode==='review-one'?1:mode==='review-two'?2:3,confirmed:mode==='confirmed',stale:mode==='stale'});
   }
   return {reports,messages,attachments,intents,fundingOrigin:origin,mode,interrupted:mode==='failed'||mode==='upload-retry'};
@@ -96,7 +97,7 @@ export function linkFunding(dock:World,hub:World) {
   if (dock.installation.role!=='spoke' || hub.installation.role!=='hub' ||
       dock.session.subjectId!==hub.session.subjectId || !dock.scenario.startsWith('report-') ||
       !dock.reports.has('pf-1047') || !dock.teams.some(t=>t.id==='product-engineering') ||
-      hub.commerce.teamId!=='fractalsynapse' || hub.scenario!=='report-review')
+      hub.commerce.teamId!=='fractalsynapse' || !['report-review','report-review-paid'].includes(hub.scenario))
     throw Error('Invalid linked Feedback review');
   dock.fundingOrigin=hub.installation.origin;
   hub.reports=dock.reports;

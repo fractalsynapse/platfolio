@@ -64100,6 +64100,12 @@
     "studio-web-staging-repeat-pull/768/light": 107,
     "studio-web-staging-repeat-pull/768/dark": 107,
     "studio-web-staging-repeat-pull/360/light": 108,
-    "studio-web-staging-repeat-pull/360/dark": 108
+    "studio-web-staging-repeat-pull/360/dark": 108,
+    "review-paid-feedback-credits/1440/light": 1060,
+    "review-paid-feedback-credits/1440/dark": 1060,
+    "review-paid-feedback-credits/768/light": 1060,
+    "review-paid-feedback-credits/768/dark": 1060,
+    "review-paid-feedback-credits/360/light": 1061,
+    "review-paid-feedback-credits/360/dark": 1061
   }
 }
