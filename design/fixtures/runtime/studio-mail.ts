@@ -1,3 +1,4 @@
+import {activeGrant,grantReceipt} from '../operations/agent-notices.ts';
 import {tagMail,tagMessage} from './tagged-mail.ts';
 import {buyerStatement,statementMessage,buyerMail,buyerNotice,buyerMessage} from './buyer-mail.ts';
 import {eligibilityMail,eligibilityNotice,eligibilityMessage} from './eligibility-mail.ts';
@@ -16,6 +17,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  'active-grant':activeGrant,
   treedx:tagMail,
   'buyer-statement':buyerStatement,
   ...buyerMail,
@@ -36,6 +38,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (event==='active-grant') return grantReceipt(source,target,origin);
   if (event==='treedx') return tagMessage(source,target,origin);
   if (event==='buyer-statement') return statementMessage(source,target,origin);
   if (buyerNotice(event)) return buyerMessage(source,target,event,origin);

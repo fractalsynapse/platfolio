@@ -385,7 +385,7 @@ for (const [id,s] of Object.entries(screens)) {
       assert.equal(screens[action.destination]?.url,'/dashboard/administration/recovery?point=latest');
       assert.deepEqual(action.control,{role:'link',name:'Review point',capturedAt:'2026-12-26T15:24:00Z'});
     }
-    if (action.control?.role==='summary') {
+    if (action.control?.role==='summary' && action.grantAccess!=='audit') {
       assert.equal(s.page,'marketplace-release',id);
       assert.equal(action.control.name,'Release verification details',id);
       const base=s.url!.split('?')[0]!;
@@ -2048,6 +2048,16 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
 }
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.grantAccess!==undefined) {
+    assert.equal(s.page,'agent-grants');
+    assert.equal(screens[action.destination]?.page,s.page);
+    const step=action.grantAccess;
+    const [role,target]=({audit:['summary','admin-audit'],prepare:['link','admin-issue'],issue:['button','admin-key-issued']} as const)[step];
+    assert.equal(s.scenario,step==='issue'?'admin-issue':'admin-access');
+    assert.equal(screens[action.destination]?.scenario,target);
+    assert.equal(action.kind,step==='issue'?'submit':'open');
+    assert.deepEqual(action.control,{role,name:step==='audit'?'Audit record':'Create API key',region:'content'});
+  }
   if (action.registryRefusal!==undefined) {
     assert.equal(action.registryRefusal,true);
     assert.equal(id,'publishing-tagged-compose');
@@ -2132,7 +2142,7 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,action.studioMail==='treedx'?'dashboard-teams-fractalsynapse-c58a1a61':buyerNotice(action.studioMail)?'dashboard-teams-harbor-studio-orders-d523ff11':action.studioMail==='workbench'?'dashboard-teams-product-engineering-publishing-d39e0da2':domainNotice(action.studioMail)?domainSource:action.studioMail==='owner-invitation' || action.studioMail==='buyer-statement' || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || supportNotice(action.studioMail) || reviewerNotice(action.studioMail)?'dashboard-ee4d911e':connectionNotice(action.studioMail)?connectionSource:packageNotice(action.studioMail)?packageContext(action.studioMail).source:action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
+    assert.equal(id,action.studioMail==='active-grant'?'dashboard-teams-product-engineering-settings-agent-access-af303852':action.studioMail==='treedx'?'dashboard-teams-fractalsynapse-c58a1a61':buyerNotice(action.studioMail)?'dashboard-teams-harbor-studio-orders-d523ff11':action.studioMail==='workbench'?'dashboard-teams-product-engineering-publishing-d39e0da2':domainNotice(action.studioMail)?domainSource:action.studioMail==='owner-invitation' || action.studioMail==='buyer-statement' || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || supportNotice(action.studioMail) || reviewerNotice(action.studioMail)?'dashboard-ee4d911e':connectionNotice(action.studioMail)?connectionSource:packageNotice(action.studioMail)?packageContext(action.studioMail).source:action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
       scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');
     assert.equal(action.destination,destination);
     assert.equal(screens[destination]?.scenario,scenario);

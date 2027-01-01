@@ -86,3 +86,26 @@ export function agentMessage(w:World,event:AgentNotice,prefix:string) {
     <p>${decisionScenarios[scenario].note}</p><a href="${prefix+path}">${label}</a></main></html>`,{
     headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
 }
+
+export const activeGrant={
+  scenario:'admin-granted',path:'/dashboard/teams/product-engineering/settings?agent=granted',
+  destination:'dashboard-teams-product-engineering-settings-agent-access-grant-active-de00eefc',
+  label:'Read the original Studio Web staging access receipt',
+  record:'gr-061 · Deployment assistant · Studio Web staging',
+} as const;
+export function grantReceipt(source:World,target:World,base:string) {
+  const reject=()=>new Response(null,{status:409});
+  if (source.scenario!=='admin-access' || target.scenario!==activeGrant.scenario) return reject();
+  for (const w of [source,target]) {
+    const [grant]=w.admin.grants;
+    if (!authorized(w,'owner') || w.session.subjectId!=='adrian' || w.change || w.writes.size ||
+        w.admin.grants.length!==1 || w.admin.keys.length || grant?.clientId!=='assistant' ||
+        grant.authentication!=='api_key' || grant.name!=='Deployment assistant' ||
+        grant.capabilities.join()!=='listDeployments,getOperation' || grant.expiresAt!=='2027-01-25T15:24:00Z')
+      return reject();
+  }
+  return new Response(`<!doctype html><html lang="en"><title>Grant receipt</title>
+    <main><p>To adrian@studio.example</p><h1>Product Engineering · Agent access</h1>
+    <p>${activeGrant.record}</p><a href="${base+activeGrant.path}">${activeGrant.label}</a></main></html>`,
+    {headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+}

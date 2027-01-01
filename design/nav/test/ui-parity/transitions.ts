@@ -163,6 +163,12 @@ export async function paymentDocument(page:Page,control:import('@playwright/test
     throw Error('Expected one checkout POST, 303 and successful GET');
 }
 async function follow(page: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, webResult?: Promise<unknown>, opened?:(document:Page)=>void) {
+  if (action.grantAccess) {
+    const {accessGrant}=await import('./access-grant.ts');
+    if (!world) throw Error('Missing grant context');
+    const receipt=await accessGrant(page,prefix,world,action.grantAccess);
+    return {...receipt,heading:await page.locator('main h1').innerText(),candidates:[] as string[]};
+  }
   if (action.shortlistFilter) {
     const term=action.shortlistFilter;
     const form=page.locator('form.priority-filters');
@@ -1360,13 +1366,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='treedx'||kind==='buyer-statement')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':kind==='active-grant'?world.installation.id!=='studio'||world.admin.keys.length!==0:kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1431,6 +1437,11 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
             slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
+    } else if (kind==='active-grant') {
+      if ((await page.locator('[data-region=outcome]').innerText()).trim()!=='Access granted. Connect the client using ID assistant.' ||
+          !await page.getByText('product-engineering-studio-web · staging · active',{exact:true}).isVisible() ||
+          !await page.getByText('listDeployments · getOperation',{exact:true}).isVisible() ||
+          await page.locator('#new-key').count()) throw Error('Expected scoped active grant receipt without a key');
     } else if (kind==='treedx') {
       if (await page.getByLabel('Git tag',{exact:true}).inputValue()!=='0.0.0-platfolio.63db8d5.ghcr' ||
           await page.locator('input[name=repository]').inputValue()!=='fractalsynapse/treedx' ||

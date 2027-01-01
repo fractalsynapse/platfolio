@@ -550,7 +550,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   return context.run({...run,state:w,screen:active}, async () => {
     // Re-read backup verification under the operator's scope. A query for
     // an individual restore point must not inherit the inventory receipt.
-    const teamReceipt=['commerce-development-credits-payment-recovered','commerce-seller-draft-saved','triage-released'].includes(w.scenario);
+    const teamReceipt=['commerce-development-credits-payment-recovered','commerce-seller-draft-saved','triage-released','admin-granted'].includes(w.scenario);
     if ((w.scenario==='admin-saved' || (delivered && (w.scenario==='admin-current' || teamReceipt))) && authenticated && ctx.request.method==='GET') {
       const event=receipt(w);
       const teamId=event?.target.teamId;
@@ -670,7 +670,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       headers.set('set-cookie',verificationCookie+'; Path='+base+'/fixtures/mail; HttpOnly; SameSite=Strict');
     }
     headers.delete('content-length');
-    headers.set('cache-control','no-store');
+    if (headers.get('cache-control')!=='private, no-store') headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
     return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!,w.access.replacementDraft==='cancelled',!w.triage.workerEvent)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});

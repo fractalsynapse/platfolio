@@ -89,6 +89,24 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.grantAccess) {
+    const step=edge.action.grantAccess;
+    const result=edge.result;
+    if (!result?.passed || !edge.contracts || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    const path='/dashboard/teams/product-engineering/settings?agent='+
+      ({prepare:'issue&grant=gr-061',audit:'access',issue:'issue'} as const)[step];
+    const reads=['GET listAgentGrants 200  ','GET listAgentApiKeys 200  '];
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const ops=edge.contracts[lane].filter(line=>!line.startsWith('GET ') || line.includes('Agent'));
+      if (!('grantVisit' in side) || side.grantVisit!==step || side.path!==path ||
+          !isDeepStrictEqual(side.methods,step==='audit'?[]:[step==='prepare'?'GET':'POST']) ||
+          !isDeepStrictEqual(side.requests,step==='audit'?[]:[200]) ||
+          !isDeepStrictEqual(ops,step==='audit'?reads:step==='prepare'?[...reads,...reads]:
+            [...reads,reads[0],'POST issueAgentApiKey 201 audience,expiresAt,label ',reads[1]])) return false;
+    }
+  }
   if (edge.action.assessRisk) {
     const result=edge.result;
     if (!result?.passed || !edge.contracts || !result.destinationAudit ||
@@ -1492,6 +1510,14 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (kind==='active-grant') {
+        const reads=['GET listAgentGrants 200  ','GET listAgentApiKeys 200  '];
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || !isDeepStrictEqual(trace.filter(line=>line.includes('Agent')),[...reads,...reads]) ||
+            !isDeepStrictEqual(trace.filter(line=>!line.startsWith('GET ') || line.includes('listActivity')),['GET listActivity 200  limit']))
+          return false;
         continue;
       }
       if (kind==='treedx') {

@@ -92,7 +92,9 @@ export async function projection(
     const development = await invoiceInputs(entry);
     return development instanceof Response ? development : { development };
   }
-  if (path === '/dashboard/teams/product-engineering/settings' && query.has('agent')) {
+  // The fallback key form uses the shared owner and expiry checks against the local client.
+  // The separate key-issued entry still needs its one-time preview initialization.
+  if (path === '/dashboard/teams/product-engineering/settings' && query.has('agent') && query.get('agent')!=='issue') {
     const settings = await agentInputs(entry);
     return settings instanceof Response ? settings : { settings };
   }

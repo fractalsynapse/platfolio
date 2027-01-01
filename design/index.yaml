@@ -27954,6 +27954,21 @@ screens:
     evidence:
       - "Agent access. Check the installation and the permission required for the next step."
     actions:
+      - label: Read the original Studio Web staging access receipt
+        destination: dashboard-teams-product-engineering-settings-agent-access-grant-active-de00eefc
+        kind: open
+        studioMail: active-grant
+        control: {role: link, name: Read the original Studio Web staging access receipt}
+      - label: Create API key
+        destination: dashboard-teams-product-engineering-settings-agent-access-new-api-key-2cbb6848
+        kind: open
+        grantAccess: prepare
+        control: {role: link, name: Create API key, region: content}
+      - label: Audit record
+        destination: dashboard-teams-product-engineering-settings-agent-access-deployment-assistant-d4766a4d
+        kind: open
+        grantAccess: audit
+        control: {role: summary, name: Audit record, region: content}
       - label: "Configure a grant"
         destination: dashboard-teams-product-engineering-settings-agent-access-new-grant-407e57af
         kind: open
@@ -28018,6 +28033,11 @@ screens:
     evidence:
       - "Create a fallback API key. Check the installation and the permission required for the next step."
     actions:
+      - label: Create API key
+        destination: dashboard-teams-product-engineering-settings-agent-access-api-key-created-5d8a19e8
+        kind: submit
+        grantAccess: issue
+        control: {role: button, name: Create API key, region: content}
       - label: "Agent access"
         destination: dashboard-teams-product-engineering-settings-agent-access-af303852
         kind: open
