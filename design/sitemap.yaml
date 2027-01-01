@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.56
+version: 0.1.57
 governance:
   state: versioned
   initialApproval:
@@ -850,8 +850,9 @@ routes:
     parent: hub-publishing
     role: hub
     access: team_owner
-    description: The configured first-party publisher can prepare a reviewed one-time release offer
-      while payments are off or paused. Stripe Connect setup and settlement apply to sandbox sellers.
+    description: The configured first-party publisher sees the offer forms allowed by the Hub.
+      Catalog policy allows monthly maintenance alongside one-time release offers while checkout is paused.
+      Stripe Connect setup and settlement apply to sandbox sellers.
     operations:
       [
         getSeller,

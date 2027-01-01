@@ -94,8 +94,11 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
     const records = await store.listSellerMarketplaceOffers(teamId);
     const views = await Promise.all(records.map(async row => offerView(row, team.value.name, (await publication(row))?.releaseId)));
     const items = views.filter((row): row is Model['Offer'] => !!row);
-    return { status: 200, body: paginateById(items, Number(query.limit ?? 30),
-      typeof query.cursor === 'string' ? query.cursor : undefined, ['seller-offers', teamId]) };
+    const page = paginateById(items, Number(query.limit ?? 30),
+      typeof query.cursor === 'string' ? query.cursor : undefined, ['seller-offers', teamId]);
+    return { status: 200, body: firstParty?.teamId === teamId ? {
+      ...page, firstPartyOfferAuthoring: releasePilot(teamId) ? 'release_access_only' : 'release_and_maintenance',
+    } : page };
   });
 
   const draft = bindProtectedOperation(contract, context, 'draftOffer', async ({ operator, path, headers, body }) => {

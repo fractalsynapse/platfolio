@@ -4482,12 +4482,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the seller’s release and service offers */
+        /**
+         * List the seller’s release and service offers
+         * @description The configured first-party publisher's owner also receives the permitted offer authoring mode. Checkout pause is independent of the offer authoring mode.
+         */
         get: operations["listSellerOffers"];
         put?: never;
         /**
          * Create a new immutable draft terms revision
-         * @description Save a new offer or a replacement revision. A replacement names the exact previous revision. Existing orders retain their reviewed terms and seller. Public listings never expose buyer-only fulfillment links. Outside the sandbox, the configured first-party publisher can draft exact one-time paid release access for $0.50 to $1.00 USD with Stripe off or paused.
+         * @description Save a new offer or a replacement revision. A replacement names the exact previous revision. Existing orders retain their reviewed terms and seller. Public listings never expose buyer-only fulfillment links. A release pilot allows exact one-time paid release access from $0.50 to $1.00 USD. The first-party catalog policy also allows maintenance offers, including monthly coverage. Checkout can remain paused during authoring and activation.
          */
         post: operations["draftOffer"];
         delete?: never;
@@ -10361,6 +10364,11 @@ export interface components {
         };
         OfferPage: {
             checkoutPaused?: boolean;
+            /**
+             * @description Present only in the owner-authorized first-party seller offers response.
+             * @enum {string}
+             */
+            firstPartyOfferAuthoring?: "release_access_only" | "release_and_maintenance";
             items: components["schemas"]["Offer"][];
             nextCursor?: components["schemas"]["Cursor"];
         };

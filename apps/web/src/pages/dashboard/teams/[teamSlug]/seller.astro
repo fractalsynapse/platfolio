@@ -60,14 +60,13 @@ if (Astro.request.method === 'POST') {
 }
 const cursor = Astro.url.searchParams.get('cursor');
 const offersCursor = Astro.url.searchParams.get('offers');
-const [seller, settlements, offers, system] = await Promise.all([
+const [seller, settlements, offers] = await Promise.all([
   client.GET('/teams/{teamId}/seller', { params: { path } }).catch(() => undefined),
   client.GET('/teams/{teamId}/seller/settlements', { params: { path, ...(cursor ? { query: { cursor } } : {}) } }).catch(() => undefined),
   client.GET('/teams/{teamId}/offers', { params: { path, ...(offersCursor ? { query: { cursor: offersCursor } } : {}) } }).catch(() => undefined),
-  client.GET('/system').catch(() => undefined),
 ]);
 const firstParty = seller?.response.status === 404 && Boolean(offers?.data);
-const releasePilot = firstParty && system?.data?.commerceMode !== 'sandbox';
+const releasePilot = firstParty && offers?.data?.firstPartyOfferAuthoring !== 'release_and_maintenance';
 if (!error && seller?.response.status === 404 && !firstParty) return Astro.rewrite('/404');
 ---
 <Workspace title="Seller and offers" {team} {teams}>
