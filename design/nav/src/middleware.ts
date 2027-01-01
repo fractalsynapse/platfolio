@@ -3,6 +3,7 @@ import {packageNotice} from '../../fixtures/runtime/integration-mail.ts';
 import {ballotMail,ballotMessage} from '../../fixtures/runtime/ballot-mail.ts';
 import {startLaunch} from '../../fixtures/operations/launch.ts';
 import {launchNotice} from '../../fixtures/runtime/launch-mail.ts';
+import {refusePull} from '../../fixtures/runtime/tagged-mail.ts';
 import {studioMail,studioMessage} from '../../fixtures/runtime/studio-mail.ts';
 import {observeResource,type ResourceObservation} from '../../fixtures/operations/providers.ts';
 import {loseGrant} from '../../fixtures/operations/connections.ts';
@@ -422,6 +423,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const event=await ctx.request.text();
     if (!screen.actions?.some(a=>a.progressEvent===event || event==='readiness-timeout' && a.agentStep==='timeout' || event==='inventory-unavailable' && a.watchRemoval==='unavailable')) return new Response(null,{status:400});
     return new Response(null,{status:progressObservation(w.change,event)?204:409});
+  }
+  if (path==='/events/treedx-pull' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.operator!==run.state || run.destination ||
+        !screen.actions?.some(a=>a.registryRefusal)) return new Response(null,{status:403});
+    return new Response(null,{status:refusePull(run.state)?204:409});
   }
   if (path === '/events/field-notes' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});

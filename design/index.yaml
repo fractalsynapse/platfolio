@@ -15958,6 +15958,11 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: Inspect the TreeDX public tag for a new release
+        destination: publishing-tagged-compose
+        kind: open
+        studioMail: treedx
+        control: {role: link, name: Inspect the TreeDX public tag for a new release}
       - label: Open Feedback
         destination: dashboard-teams-fractalsynapse-feedback-hub-9045b96c
         kind: open
@@ -18201,6 +18206,11 @@ screens:
     evidence:
       - The hub owner selects a public Git tag and Compose path for the existing TreeDX listing.
     actions:
+      - label: Recover after the public registry rejects the TreeDX image
+        destination: publishing-tagged-compose-blocked
+        kind: recovery
+        registryRefusal: true
+        control: {role: button, name: Review exact release}
       - label: Review exact release
         destination: publishing-tagged-compose-review
         kind: submit

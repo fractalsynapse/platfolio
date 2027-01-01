@@ -103,7 +103,7 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
     }
   }
   const historyAvailable=mode!=='review-queue';
-  return {historyAvailable,invalidatedDigest:'',refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+  return {pullRefused:false,historyAvailable,invalidatedDigest:'',refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
 }
 // External facts arrive independently of the reviewer's GET. Never publish by
 // navigating back to the queue or consume the current reviewer's draft.
@@ -240,7 +240,10 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
       if (!listing || listing.status==='retired') return missing;
       if (mode==='unavailable'||(mode==='ineligible'&&body.delivery==='public_upstream')) return conflict('Verify registry access or choose a private delivery method.');
       const tagged = (body as unknown as { taggedCompose?: Model['TaggedComposeSelection'] }).taggedCompose;
-      if (tagged && mode === 'hub-tagged-blocked') return problem(422, 'The pinned image could not be pulled from the public registry.');
+      const refused=w.editions.pullRefused && mode==='hub-tagged' && listing.id==='treedx' &&
+        tagged?.repository==='fractalsynapse/treedx' && tagged.tag==='0.0.0-platfolio.63db8d5.ghcr' &&
+        tagged.composePath==='compose.platfolio.yaml' && body.delivery==='public_upstream' && body.visibility==='published';
+      if (tagged && (mode === 'hub-tagged-blocked' || refused)) return problem(422, 'The pinned image could not be pulled from the public registry.');
       const version=tagged?.tag||body.version||'0.2.4';
       if (releases.some(r=>r.listingId===listing.id && r.version===version)) return conflict('Choose a new version.');
       const release:Model['Release']={id:listing.id+'-'+version,listingId:listing.id,kind:listing.kind,version,

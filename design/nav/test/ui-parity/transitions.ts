@@ -1360,13 +1360,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='buyer-statement'?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='treedx'||kind==='buyer-statement')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1431,6 +1431,12 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
             slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
+    } else if (kind==='treedx') {
+      if (await page.getByLabel('Git tag',{exact:true}).inputValue()!=='0.0.0-platfolio.63db8d5.ghcr' ||
+          await page.locator('input[name=repository]').inputValue()!=='fractalsynapse/treedx' ||
+          await page.locator('input[name=composePath]').inputValue()!=='compose.platfolio.yaml' ||
+          !await page.getByRole('button',{name:'Review exact release',exact:true}).isVisible() ||
+          await page.locator('main [role=alert]').count()) throw Error('Wrong tagged Compose selection');
     } else if (kind==='buyer-statement') {
       const main=page.locator('main');
       if (!await main.getByRole('heading',{name:'Orders',level:1,exact:true}).isVisible() ||
@@ -5135,7 +5141,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     visited.push('railway-token-review:pending');
   }
   if (blockedRelease) {
-    if (source!==action.destination || world?.scenario!=='edition-hub-tagged-blocked' || world.change ||
+    const validSource=action.registryRefusal
+      ? source==='publishing-tagged-compose' && world?.scenario==='edition-hub-tagged' && world.editions.pullRefused
+      : source===action.destination && world?.scenario==='edition-hub-tagged-blocked';
+    if (!world || !validSource || world.change ||
         !isDeepStrictEqual(priorRelease,[world.editions.releases,world.editions.listings]) ||
         !('registryBlocker' in left && 'registryBlocker' in right && left.registryBlocker===right.registryBlocker))
       throw Error('Registry rejection changed the listing or created a review');
@@ -5824,6 +5833,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !('files' in left) || !('files' in right) || !isDeepStrictEqual(left.files,right.files) ||
           left.files.length!==(action.uploadChoice==='defaults'?1:0)) throw Error('Unproven local upload '+JSON.stringify(destinationAudit));
       visited.push(source!,action.uploadChoice);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail==='treedx') {
+      const pair=['publishing-tagged-compose','publishing-tagged-compose-blocked'];
+      if (source!=='dashboard-teams-fractalsynapse-c58a1a61' || id!==pair[0] || world?.scenario!=='edition-hub-tagged' ||
+          world.editions.pullRefused || world.change || world.writes.size ||
+          !isDeepStrictEqual(siblings,pair) || !isDeepStrictEqual(destinationAudit.matches,pair))
+        throw Error('Missing unsubmitted TreeDX tag selection');
       left.status=right.status='reached';
       reached=true;
     } else if (blockedRelease) {

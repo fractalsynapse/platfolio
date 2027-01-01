@@ -1474,7 +1474,7 @@ export function accepted(edge: Edge) {
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
         !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
-          isDeepStrictEqual(evidence.matches,kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          isDeepStrictEqual(evidence.matches,kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1492,6 +1492,13 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (kind==='treedx') {
+        const reads=trace.filter(t=>!t.startsWith('GET ') || / (getPublishingListing|listPublishingReleases|listGithubRepositoryTags) /.test(t));
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || !isDeepStrictEqual(reads,['GET getPublishingListing 200  ',
+              'GET listPublishingReleases 200  limit','GET listGithubRepositoryTags 200  limit,repository'])) return false;
         continue;
       }
       if (kind==='buyer-statement') {
@@ -2419,9 +2426,11 @@ export function accepted(edge: Edge) {
     const result=edge.result;
     if (!edge.contracts || !result?.destinationAudit || !('visited' in result) ||
         !isDeepStrictEqual(result.destinationAudit.matches,['publishing-tagged-compose','publishing-tagged-compose-blocked']) ||
-        result.visited?.length!==3 || result.visited[0]!=='draftRelease:422' ||
-        !/^[a-f0-9]{64}$/.test(result.visited[1]!) || result.visited[1]!==result.visited[2] ||
-        result.destinationAudit.hashes.includes(result.visited[1]!)) return false;
+        !result.visited) return false;
+    const proof=result.visited.slice(-3);
+    if (!isDeepStrictEqual(result.visited.slice(0,-3),edge.action.registryRefusal?['treedx:pull-refused']:[]) ||
+        proof.length!==3 || proof[0]!=='draftRelease:422' || !/^[a-f0-9]{64}$/.test(proof[1]!) ||
+        proof[1]!==proof[2] || result.destinationAudit.hashes.includes(proof[1]!)) return false;
     for (const key of ['web','design'] as const) {
       const side=result[key];
       if (!('registryBlocker' in side) || side.registryBlocker!=='The pinned image could not be pulled from the public registry.' ||

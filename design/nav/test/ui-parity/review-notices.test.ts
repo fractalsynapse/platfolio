@@ -1,3 +1,4 @@
+import {tagMessage,refusePull} from '../../../fixtures/runtime/tagged-mail.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {world} from '../../../fixtures/entities/world.ts';
@@ -65,4 +66,19 @@ test('a Harbor Studio owner statement requires the complete fulfilled ledger and
   buyer.commerce.orders.get('pf-1042')!.teamId='harbor-studio';
   buyer.teams.find(t=>t.id==='harbor-studio')!.role='member';
   assert.equal(open(),409);
+});
+
+test('TreeDX registry refusal is scoped to the published listing and cannot be injected twice',()=>{
+  const from=world('hub',source);
+  const publisher=world('edition-hub-tagged',target);
+  const open=()=>tagMessage(from,publisher,target).status;
+  assert.equal(open(),200);
+  assert.equal(refusePull(from),false);
+  assert.equal(refusePull(publisher),true);
+  assert.equal(open(),409);
+  assert.equal(refusePull(publisher),false);
+  assert.equal(refusePull(world('edition-hub-tagged-blocked',target)),false);
+  const member=world('edition-hub-tagged',target);
+  member.teams.find(t=>t.id==='fractalsynapse')!.role='member';
+  assert.equal(refusePull(member),false);
 });
