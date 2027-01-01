@@ -1,5 +1,6 @@
 import {sellerHistory,sellerHistoryMessage,sellerHistoryNotice} from './seller-history.ts';
 import {fleetMail,fleetMessage,fleetNotice} from './fleet-mail.ts';
+import {launchMail,launchMessage,launchNotice} from './launch-mail.ts';
 import {billingMail,billingMessage,billingNotice} from './billing-mail.ts';
 import {supportMail,supportNotice,supportMessage} from './support-mail.ts';
 import {domainMail,domainNotice,domainMessage} from './domain-mail.ts';
@@ -14,6 +15,7 @@ import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
   ...sellerHistory,
   ...fleetMail,
+  ...launchMail,
   ...billingMail,
   ...supportMail,
   ...domainMail,
@@ -29,6 +31,7 @@ export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
   if (sellerHistoryNotice(event)) return sellerHistoryMessage(source,target,event,origin);
   if (fleetNotice(event)) return fleetMessage(source,target,event,origin);
+  if (launchNotice(event)) return launchMessage(source,target,event,origin);
   if (billingNotice(event)) return billingMessage(source,target,event,origin);
   if (supportNotice(event)) return supportMessage(source,target,event,origin);
   if (domainNotice(event)) return domainMessage(source,target,event,origin);

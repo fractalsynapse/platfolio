@@ -64,6 +64,12 @@ export function startLaunch(w:World) {
       // A resumed launch has a project record before the site has verified.
       if (step==='resume') w.spokes.push({id:workspace.id,name:workspace.name,state:'verifying',packageReleaseId:'studio-next'});
       const change=w.change!;
+      // Preserve the prior operator decision on these historical operations.
+      // A newly opened placement plan must still go through explicit approval.
+      if (step==='resume' || step==='verified') {
+        const {id:planId,digest,expiresAt}=change.plan;
+        change.approval={id:'approval-'+planId,planId,digest,expiresAt};
+      }
       recordDecision(change,change.decision!,step==='resume'?'uncertain':'succeeded',step==='resume'?'The project is confirmed. Resume the saved verification.':'');
     }
   }

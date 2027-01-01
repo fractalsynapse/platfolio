@@ -1,3 +1,4 @@
+import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
@@ -37,7 +38,7 @@ import {publicationMatches} from './listing.ts';
 import {teamEvents} from '../../../fixtures/operations/team-events.ts';
 import {sandboxMatches,sandboxVisits,disclosureMatches} from './sandbox.ts';
 import {retainedReceipt} from './workspace-plan.ts';
-import {workspacePair,workspaceWrites} from './workspace-plan.ts';
+import {launchHistoryPair,workspacePair,workspaceWrites} from './workspace-plan.ts';
 import {publicBodies} from './public-body.ts';
 import { componentCell, compareComponents, type ComponentMatrix } from './components.ts';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -1407,8 +1408,9 @@ export function accepted(edge: Edge) {
     const {destination,path}=studioMail[kind];
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
-        !isDeepStrictEqual(evidence.matches,kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
-          kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination]) ||
+        !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
+          isDeepStrictEqual(evidence.matches,kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
       const side=result[lane], trace=contracts[lane];
@@ -1442,6 +1444,20 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             trace.some(t=>!t.startsWith('GET ')) || trace.filter(t=>t===operation).length!==1 ||
             (kind==='fleet-delegation' && !trace.includes('GET getPlan 200  '))) return false;
+        continue;
+      }
+      if (launchNotice(kind)) {
+        const receipt={
+          'launch-placement':'internal-platfolio · 0.1.3 · sha256:'+'3'.repeat(64),
+          'launch-verified':'internal-platfolio · 0.1.3 · verified https://studio-sandbox.studio.example',
+          'launch-resume':'internal-platfolio · 0.1.3 · project confirmed, verification pending',
+          'launch-blocked':'Studio Sandbox · 0.1.2 · installation failed',
+          'launch-reconnect':'Studio Sandbox · 0.1.2 · project authorization expired',
+        }[kind];
+        if (!('launchRecord' in side) || side.launchRecord!==receipt || side.path!==path ||
+            !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) || !trace.includes(launchMail[kind].operation) ||
+            !trace.includes('GET getSpokePackage 200  teamId')) return false;
         continue;
       }
       if (billingNotice(kind)) {

@@ -1,3 +1,4 @@
+import {launchNotice,launchMail,launchRecord} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail,fleetRecord} from '../../../fixtures/runtime/fleet-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
@@ -39,7 +40,7 @@ import {publication,publicationMatches} from './listing.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {sandboxMatches,sandboxVisits,disclosureMatches,revealOwner} from './sandbox.ts';
 import {retainedReceipt} from './workspace-plan.ts';
-import {workspacePair,workspaceProof} from './workspace-plan.ts';
+import {launchHistoryPair,workspacePair,workspaceProof} from './workspace-plan.ts';
 import { confirmRemoval, removalResult } from './removal.ts';
 import { publicBody, publicBodies } from './public-body.ts';
 import { editShortlist, teamHandoff, readSavedTeam } from './ballot.ts';
@@ -1302,13 +1303,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1423,6 +1424,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       if (kind==='fleet-expiry' && !await main.getByRole('link',{name:'Open runner',exact:true}).isVisible())
         throw Error('Missing certificate owner');
       return {status:'ambiguous destination',path,methods:['GET'],requests:[200],fleetDetail:detail};
+    } else if (launchNotice(kind)) {
+      const main=page.locator('main');
+      const {detail}=launchMail[kind];
+      if (!await main.getByText(detail,{exact:true}).first().isVisible()) throw Error('Missing launch evidence '+detail);
+      if (kind==='launch-blocked' && await main.getByRole('link',{name:'Open private workspace'}).count())
+        throw Error('Failed installation exposed a site');
+      if (kind==='launch-reconnect' && await main.locator('[name=purpose][value=update]').count()!==1)
+        throw Error('Unexpected Railway continuation');
+      if (kind==='launch-resume' && await main.getByRole('link',{name:'View private workspace'}).count())
+        throw Error('Unverified installation exposed a site');
+      if (kind==='launch-placement' || kind==='launch-verified') {
+        if (!workspaceProof(world,kind==='launch-placement'?'create':'apply')) throw Error('Invalid installer history');
+      }
+      return {status:'ambiguous destination',path,methods:['GET'],requests:[200],launchRecord:launchRecord(world,kind)};
     } else if (billingNotice(kind)) {
       const {status,team,paid,next,record}=statement(kind);
       const main=page.locator('main');
@@ -5632,6 +5647,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
             source!=='dashboard-ee4d911e' || id!==onboardingViews[1] ||
             !isDeepStrictEqual(visited,['web:studio:seller-not-connected','design:studio:seller-not-connected'])))
         throw Error('Unexpected seller onboarding history');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail==='launch-placement' || action.studioMail==='launch-verified') {
+      const kind=action.studioMail;
+      if (source!=='dashboard-ee4d911e' || !world || world.scenario!==kind ||
+          !isDeepStrictEqual(visited,['web:studio:'+kind,'design:studio:'+kind]) ||
+          !launchHistoryPair(kind,id,destinationAudit.matches) || !launchRecord(world,kind))
+        throw Error('Incorrect historical launch review');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='launch-connect') {

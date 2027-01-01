@@ -11,6 +11,12 @@ const pairs={
   apply:['new-integration-launch-verified-9223346d','product-engineering-integration-launch-verified-37ef99c3'],
 };
 type Step=keyof typeof pairs|'railway';
+// Only a separate owner notification may prove the historical second item.
+export function launchHistoryPair(key:string,id:string,matches:string[]) {
+  const step=key==='launch-placement'?'create':key==='launch-verified'?'apply':undefined;
+  return !!step && matches[1]===id && workspacePair(step,matches[0]!,matches);
+}
+
 export function workspacePair(step:Step,target:string,matches:string[]) {
   const pair=pairs[step==='railway'?'update':step].map(key=>base+key);
   return target===pair[step==='railway'?1:0] && isDeepStrictEqual(matches,pair) &&
