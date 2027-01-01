@@ -11881,6 +11881,10 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - {"label": "Fractal Synapse · Verified Stripe account and first offer", "destination": "dashboard-teams-fractalsynapse-seller-ready-9ceb5435", "kind": "open", "studioMail": "seller-ready", "control": {"role": "link", "name": "Fractal Synapse · Verified Stripe account and first offer"}}
+      - {"label": "Fractal Synapse · Field Notes draft receipt", "destination": "dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27", "kind": "open", "studioMail": "seller-draft-saved", "control": {"role": "link", "name": "Fractal Synapse · Field Notes draft receipt"}}
+      - {"label": "Fractal Synapse · Active Field Notes one-time offer", "destination": "dashboard-teams-fractalsynapse-seller-active-offer-56e1a375", "kind": "open", "studioMail": "seller-active-offer", "control": {"role": "link", "name": "Fractal Synapse · Active Field Notes one-time offer"}}
+      - {"label": "Fractal Synapse · Settlement history after Stripe disconnection", "destination": "dashboard-teams-fractalsynapse-seller-disconnected-0e60dc85", "kind": "open", "studioMail": "seller-disconnected", "control": {"role": "link", "name": "Fractal Synapse · Settlement history after Stripe disconnection"}}
       - label: Review Studio Sandbox marketplace access for Fractal Synapse
         destination: dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed
         kind: open

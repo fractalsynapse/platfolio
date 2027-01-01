@@ -1,3 +1,4 @@
+import {sellerHistoryNotice,ledger} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
@@ -1408,6 +1409,15 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (sellerHistoryNotice(kind)) {
+        if (!('ledger' in side) || side.ledger!==ledger || side.statement!==kind || side.path!==path ||
+            !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/ (getSeller|listSellerSettlements|listSellerOffers) /.test(t)),
+              ['GET getSeller 200  ','GET listSellerSettlements 200  ','GET listSellerOffers 200  ']) ||
+            (kind==='seller-draft-saved' && !trace.includes('GET listActivity 200  limit'))) return false;
         continue;
       }
       if (billingNotice(kind)) {

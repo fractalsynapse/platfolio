@@ -1,3 +1,4 @@
+import {sellerHistoryNotice,ledger} from '../../../fixtures/runtime/seller-history.ts';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
@@ -1275,13 +1276,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':sellerHistoryNotice(kind)?ledger:billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1346,6 +1347,33 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
             slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
+    } else if (sellerHistoryNotice(kind)) {
+      const main=page.locator('main');
+      const disconnected=kind==='seller-disconnected';
+      const active=kind==='seller-active-offer';
+      const item=main.locator('#offer-field-notes-021');
+      if (!await main.getByText((disconnected?'Disconnected':'Ready')+' · Sandbox',{exact:true}).isVisible() ||
+          !isDeepStrictEqual(await main.locator('section').filter({has:page.getByRole('heading',{name:'Settlements',exact:true})})
+            .locator('li').evaluateAll(rows=>rows.map(row=>Array.from(row.childNodes)
+              .filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join('').trim())),
+            ['Sale · Paid · $1.00','Fee · Paid · $0.10']) ||
+          await main.locator('details input[name=orderId]').inputValue({timeout:2000})!=='pf-1042' ||
+          await main.locator('details input[name=amountMinor]').getAttribute('max',{timeout:2000})!=='100' ||
+          await main.locator('li[id^=offer-]').count()!==(disconnected?0:1))
+        throw Error('Wrong seller ledger '+kind);
+      if (disconnected) {
+        if (!await main.getByText('No offers yet.',{exact:true}).isVisible() ||
+            !await main.getByRole('button',{name:'Continue to Stripe',exact:true}).isVisible())
+          throw Error('Expected disconnected owner');
+      } else if (!await item.getByText('Field Notes 0.2.1 · One-time purchase',{exact:true}).isVisible() ||
+          !await item.getByText('$1.00 · '+(active?'active':'draft')+' · Revision 1',{exact:true}).isVisible() ||
+          !await item.getByRole('button',{name:active?'Review withdrawal':'Review activation',exact:true}).isVisible())
+        throw Error('Wrong Field Notes pricing revision');
+      const receipt=page.locator('[data-region=outcome]');
+      if (kind==='seller-draft-saved' ? (await receipt.innerText({timeout:2000})).trim()!==
+          'Draft saved. Review Field Notes 0.2.1 · One-time purchase before activation.' : await receipt.isVisible())
+        throw Error('Unexpected draft receipt '+kind);
+      return {status:'ambiguous destination',path,methods:['GET'],requests:[200],ledger,statement:kind};
     } else if (billingNotice(kind)) {
       const {status,team,paid,next,record}=statement(kind);
       const main=page.locator('main');
