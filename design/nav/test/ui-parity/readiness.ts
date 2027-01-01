@@ -87,6 +87,18 @@ export function removalReads(trace:string[]) {
 }
 
 export function accepted(edge: Edge) {
+  if (edge.action.assessRisk) {
+    const result=edge.result;
+    if (!result?.passed || !edge.contracts || !result.destinationAudit ||
+        !isDeepStrictEqual(result.destinationAudit.matches,[edge.action.destination])) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=result[lane];
+      const history=edge.contracts[lane].filter(line=>!line.startsWith('GET ') || line.startsWith('GET getReview '));
+      if (!('technicalDecision' in side) || side.technicalDecision!=='under_review' ||
+          !isDeepStrictEqual(side.methods,['POST','GET']) || !isDeepStrictEqual(side.requests,[303,200]) ||
+          !isDeepStrictEqual(history,['GET getReview 200  ','PUT setTechnicalReview 200 cost,decision,feasibility,rationale,risk ','GET getReview 200  '])) return false;
+    }
+  }
   if (edge.action.ballotStep==='conflict') {
     const result=edge.result;
     if (!result?.passed || !edge.contracts || !result.destinationAudit ||
@@ -1527,10 +1539,12 @@ export function accepted(edge: Edge) {
         continue;
       }
       if (supportNotice(kind)) {
-        const read=kind==='triage-age'?'GET listTriageReports 200  ':'GET getProposalDraft 200  ';
+        const review=kind==='triage-overlap'||kind==='triage-released';
+        const read=review?'GET getReview 200  ':kind==='triage-age'?'GET listTriageReports 200  ':'GET getProposalDraft 200  ';
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
-            !isDeepStrictEqual(trace.filter(t=>/ (listTriageReports|getProposalDraft) /.test(t)),[read])) return false;
+            (kind==='triage-released' && !trace.includes('GET listActivity 200  limit')) ||
+            !isDeepStrictEqual(trace.filter(t=>/ (listTriageReports|getProposalDraft|getReview) /.test(t)),[read])) return false;
         continue;
       }
       if (kind==='owner-invitation') {

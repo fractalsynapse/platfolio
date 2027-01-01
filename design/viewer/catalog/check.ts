@@ -2046,6 +2046,14 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
 }
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.assessRisk!==undefined) {
+    assert.equal(action.assessRisk,true);
+    assert.equal(s.scenario,'triage-decision');
+    assert.equal(screens[action.destination]?.scenario,'triage-risks');
+    assert.equal(screens[action.destination]?.url,s.url);
+    assert.equal(action.kind,'submit');
+    assert.deepEqual(action.control,{role:'button',name:'Save technical decision'});
+  }
   if (action.shortlistFilter!==undefined) {
     const term=action.shortlistFilter;
     assert.ok(['DNS','zebra','delivered'].includes(term));

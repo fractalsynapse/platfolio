@@ -11882,6 +11882,16 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Inspect the Studio delivery receipt for Field Notes 0.2.1
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-delivered-d5fb8476
+        kind: open
+        studioMail: triage-released
+        control: {role: link, name: Inspect the Studio delivery receipt for Field Notes 0.2.1}
+      - label: Compare overlapping DNS proposals in the Studio technical queue
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-merge-candidate-96af58a8
+        kind: open
+        studioMail: triage-overlap
+        control: {role: link, name: Compare overlapping DNS proposals in the Studio technical queue}
       - {"label": "Inspect the failed Studio Sandbox installation", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-blocked-e94877d0", "kind": "open", "studioMail": "launch-blocked", "control": {"role": "link", "name": "Inspect the failed Studio Sandbox installation"}}
       - {"label": "Renew the original Railway project authorization for Studio Sandbox", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-reconnect-9a122723", "kind": "open", "studioMail": "launch-reconnect", "control": {"role": "link", "name": "Renew the original Railway project authorization for Studio Sandbox"}}
       - {"label": "Inspect the confirmed Studio Sandbox project awaiting verification", "destination": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-resume-7e8efe75", "kind": "open", "studioMail": "launch-resume", "control": {"role": "link", "name": "Inspect the confirmed Studio Sandbox project awaiting verification"}}
@@ -20704,6 +20714,11 @@ screens:
     evidence:
       - "The form keeps rationale and public status separate."
     actions:
+      - label: Keep under review and prepare a risk assessment
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-de93f0f2
+        kind: submit
+        assessRisk: true
+        control: {role: button, name: Save technical decision}
       - label: "Accept for implementation"
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accepted-3835539b
         kind: submit

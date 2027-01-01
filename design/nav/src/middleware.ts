@@ -544,12 +544,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   return context.run({...run,state:w,screen:active}, async () => {
     // Re-read backup verification under the operator's scope. A query for
     // an individual restore point must not inherit the inventory receipt.
-    if ((w.scenario==='admin-saved' || (delivered && (w.scenario==='admin-current' || ['commerce-development-credits-payment-recovered','commerce-seller-draft-saved'].includes(w.scenario)))) && authenticated && ctx.request.method==='GET') {
+    const teamReceipt=['commerce-development-credits-payment-recovered','commerce-seller-draft-saved','triage-released'].includes(w.scenario);
+    if ((w.scenario==='admin-saved' || (delivered && (w.scenario==='admin-current' || teamReceipt))) && authenticated && ctx.request.method==='GET') {
       const event=receipt(w);
       const teamId=event?.target.teamId;
       if (event && teamId) {
         const session={...w.session,recentResult:{teamId,eventId:event.id}};
-        const team=['commerce-development-credits-payment-recovered','commerce-seller-draft-saved'].includes(w.scenario)?
+        const team=teamReceipt?
           w.teams.find(t=>t.id===teamId && t.role==='owner'):undefined;
         const message=await recentResult(productClient(),session,team,new URL(path+query,w.installation.origin));
         if (message) ctx.locals.workspaceOutcome=message;

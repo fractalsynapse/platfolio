@@ -408,6 +408,28 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     await prepare(page,target,[],async()=>{throw Error('Unexpected ballot mutation')});
     if (new URL(page.url()).pathname!==prefix+target.url) throw Error('Wrong review address');
   }
+  if (action.assessRisk) {
+    const start=page.url();
+    const decision=page.locator('main #decision');
+    const etag=page.locator('main input[name=etag]');
+    const revision=await etag.inputValue();
+    if (!revision || await decision.inputValue()!=='accepted' ||
+        !await page.getByText('Rank 1 · ready',{exact:true}).isVisible()) throw Error('Missing ready technical draft');
+    await decision.selectOption('under_review');
+    const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+      page.getByRole('button',{name:'Save technical decision',exact:true}).click()]);
+    const post=response?.request().redirectedFrom();
+    if (response?.status()!==200 || response.request().method()!=='GET' || post?.method()!=='POST' ||
+        post.url()!==start || post.redirectedFrom() || (await post.response())?.status()!==303 ||
+        new URLSearchParams(post.postData()!).get('decision')!=='under_review' || page.url()!==start ||
+        await etag.inputValue()===revision || !await page.getByText('Rank 1 · under review',{exact:true}).isVisible())
+      throw Error('Expected a new review version without acceptance');
+    await draftReview();
+    if (await decision.inputValue()!=='accepted' || await page.locator('main #risk').inputValue()!=='Do not hide stale evidence.')
+      throw Error('Missing unsaved assessment');
+    return {status:'ambiguous destination',path:new URL(start).pathname.slice(prefix.length),
+      methods:['POST','GET'],requests:[303,200],technicalDecision:'under_review'};
+  }
   if (action.resourceObservation) {
     const task=action.resourceObservation;
     const {providerTasks}=await import('../../../fixtures/scenarios/providers.ts');
@@ -1534,7 +1556,20 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       return {status:'ambiguous destination',path,requests:[200],methods:['GET'],statement:record};
     } else if (supportNotice(kind)) {
       const main=page.locator('main');
-      if (kind==='triage-age') {
+      if (kind==='triage-overlap') {
+        if (!await main.getByText('Rank 1 · under review',{exact:true}).isVisible() ||
+            !await main.getByText('Compare overlapping DNS proposals',{exact:true}).isVisible() ||
+            await main.locator('#decision').inputValue()!=='under_review' || await main.locator('#rationale').inputValue())
+          throw Error('Expected an undecided overlap');
+      } else if (kind==='triage-released') {
+        const release='Version 0.2.1 · Delivery verified and reporters notified.';
+        const link=main.getByRole('link',{name:'Release '+release,exact:true});
+        if (!await main.getByText('Rank 1 · delivered',{exact:true}).isVisible() ||
+            !await link.isVisible() || new URL(await link.evaluate(a=>(a as HTMLAnchorElement).href)).pathname!==
+              '/marketplace/field-notes/releases/0.2.1' ||
+            (await page.locator('[data-region=outcome]').innerText({timeout:3000})).trim()!=='Delivery complete. '+release)
+          throw Error('Missing delivery receipt');
+      } else if (kind==='triage-age') {
         const issue=world.triage.queue[0]!.report;
         const link=main.getByRole('link',{name:issue.message,exact:true});
         if (!await link.isVisible() || await link.getAttribute('href')!==path+'/feedback/'+issue.id ||
