@@ -1022,7 +1022,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     return {status:'ambiguous destination',path,requests:[message.status(),response.status()],
       methods:[message.request().method(),response.request().method()]};
   }
-  if (action.retainedStep) {
+  if (action.checkpointReview || action.retainedStep) {
     const step=action.retainedStep;
     const refresh=step==='summary';
     const staging='/dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle';
@@ -1033,6 +1033,37 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         deployment.scope.appId!=='product-engineering-workbench' || deployment.scope.environment!=='staging' ||
         !isDeepStrictEqual(deployment.applied,pin) ||
         !world.teams.some(t=>t.id==='product-engineering' && t.role==='owner')) throw Error('Missing applied Workbench 0.3.9');
+    if (action.checkpointReview) {
+      const point=world.backups.points.find(p=>p.id==='previous');
+      const target={...pin,releaseId:'0.3.8',digest:'sha256:'+'8'.repeat(64)};
+      if (point?.status!=='verified' || point.scope.appId!==deployment.scope.appId ||
+          point.scope.teamId!=='product-engineering' || point.scope.environment!=='staging' ||
+          point.capturedAt!=='2026-12-23T14:41:00Z' || !isDeepStrictEqual(point.pin,target))
+        throw Error('Missing previous verified Workbench checkpoint');
+      const address=staging+'?point=previous';
+      const open=page.getByRole('link',{name:'Review point',exact:true}).and(page.locator('a[href="'+address+'"]'));
+      const [evidence]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),open.click()]);
+      const review=page.getByRole('button',{name:'Review checkpoint restore',exact:true});
+      const form=page.locator('form[method=post]').filter({has:review});
+      if (evidence?.status()!==200 || evidence.request().redirectedFrom() || page.url()!==base+address ||
+          !await page.locator('main').getByText(target.digest,{exact:true}).isVisible() ||
+          await form.locator('[name=pin]').inputValue()!==pin.digest || !await review.isEnabled())
+        throw Error('Missing verified point or current applied digest');
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),review.click()]);
+      const post=response?.request().redirectedFrom();
+      const path='/dashboard/changes/restore-previous-workbench-staging';
+      if (response?.status()!==200 || page.url()!==base+path || !post || post.redirectedFrom() ||
+          post.url()!==base+address || post.method()!=='POST' || (await post.response())?.status()!==303 ||
+          new URLSearchParams(post.postData()??'').get('pin')!==pin.digest)
+        throw Error('Wrong checkpoint review submission');
+      const plan=world.change?.plan;
+      if (!prefix && (!plan || plan.id!=='restore-previous-workbench-staging' || plan.action!=='restore' ||
+          plan.scope.appId!==point.scope.appId || plan.scope.environment!=='staging' || plan.scope.teamId!=='product-engineering' ||
+          !isDeepStrictEqual(plan.expected,pin) || !isDeepStrictEqual(plan.proposed,target) ||
+          world.change?.approval || world.change?.operation)) throw Error('Expected an unapproved 0.3.8 restore');
+      return {status:'ambiguous destination',path,checkpoint:point.capturedAt,
+        requests:[evidence.status(),303,response.status()],methods:[evidence.request().method(),post.method(),response.request().method()]};
+    }
     const link=page.getByRole('navigation',{name:'Environment navigation'}).getByRole('link',{name:'Lifecycle',exact:true});
     const key=step==='stop'?'stop_keep_data':'resume';
     const button=page.getByRole('button',{name:step==='stop'?'Review stop with data retained':'Review resume',exact:true});
@@ -1366,13 +1397,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='publication'||kind==='removed-directory'||kind==='publisher-directory'||kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':kind==='active-grant'?world.installation.id!=='studio'||world.admin.keys.length!==0:kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='publication'?world.installation.id!=='studio':
+          kind==='removed-directory'?world.installation.id!=='hub'||!world.owner:
+          kind==='publisher-directory'?world.installation.id!=='studio'||world.editions.teamId!=='fractalsynapse':kind==='workbench'?world.installation.id!=='studio':kind==='active-grant'?world.installation.id!=='studio'||world.admin.keys.length!==0:kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1429,13 +1462,29 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         const field=page.locator('main input[type=password][name='+name+'][required][autocomplete=new-password]');
         if (await field.inputValue() || await field.getAttribute('minlength')!=='12') throw Error('Unexpected password prefill');
       }
-    } else if (kind==='workbench') {
+    } else if (kind==='publication') {
+      const deployment=world.deployments.entries.find(d=>d.id==='field-notes-staging');
+      if (deployment?.applied?.sourceCommit!=='381f7ac' || deployment.state!=='succeeded' ||
+          deployment.applied.images?.[0]?.digest!=='sha256:'+'d'.repeat(64) ||
+          !await page.getByRole('link',{name:'Open environment',exact:true}).isVisible() ||
+          !(await page.locator('main').innerText()).includes('381f7ac'))
+        throw Error('Missing verified staging build for publication');
+      return {status:'ambiguous destination',path,methods:[response.request().method()],requests:[response.status()],
+        publicationCommit:deployment.applied.sourceCommit};
+    } else if (kind==='removed-directory') {
+      const rows=page.locator('.team-workspaces .spoke-list > li');
+      const menu=page.locator('header details.account-menu');
+      if (await rows.count()!==1 || !(await rows.innerText()).includes('Fractal Studio') ||
+          !(await rows.innerText()).includes('Production ready') ||
+          await menu.locator('a[href="/dashboard/administration"]').count()!==1)
+        throw Error('Incorrect administrator inventory after removal');
+    } else if (kind==='workbench' || kind==='publisher-directory') {
       const links=page.getByRole('link',{name:'Manage listing',exact:true});
       const destinations=await links.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')));
       if (!await page.getByRole('heading',{name:'Publishing',level:1,exact:true}).isVisible() ||
           !await page.getByRole('link',{name:'Create listing',exact:true}).isVisible() ||
           !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
-            slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
+            slug=>(kind==='publisher-directory'?path:'/dashboard/teams/product-engineering/publishing')+'/'+slug)))
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
     } else if (kind==='active-grant') {
       if ((await page.locator('[data-region=outcome]').innerText()).trim()!=='Access granted. Connect the client using ID assistant.' ||
@@ -4985,7 +5034,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unexpected link source '+source);
     }
   }
-  if (action.retainedStep) {
+  if (action.checkpointReview || action.retainedStep) {
     if (!source) throw Error('No lifecycle source');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (compare(...initial).length) throw Error('Unequal Workbench lifecycle entry');
@@ -5537,7 +5586,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || action.cancelLaunchGrant || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.checkpointReview || action.retainedStep || action.cancelLaunchGrant || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -5862,6 +5911,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !('files' in left) || !('files' in right) || !isDeepStrictEqual(left.files,right.files) ||
           left.files.length!==(action.uploadChoice==='defaults'?1:0)) throw Error('Unproven local upload '+JSON.stringify(destinationAudit));
       visited.push(source!,action.uploadChoice);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail==='publication') {
+      if (source!=='dashboard-teams-product-engineering-publishing-d39e0da2' || id!==fieldSourceViews[1] ||
+          world?.scenario!=='app-publication' || world.writes.size || !isDeepStrictEqual(destinationAudit.matches,fieldSourceViews) ||
+          !('publicationCommit' in left) || !('publicationCommit' in right) ||
+          left.publicationCommit!=='381f7ac' || right.publicationCommit!==left.publicationCommit)
+        throw Error('Missing verified Compose publication history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='treedx') {

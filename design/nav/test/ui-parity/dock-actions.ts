@@ -190,7 +190,29 @@ export async function enterDock(page:Page,key:DockEntry,prefix:string) {
   await checkFiles();
   page.on('response',record);
   try {
-    if (key==='compose' || key==='mine') {
+    if (key==='evidence') {
+      await checkList();
+      await list.getByRole('button',{name,exact:true}).click();
+      await feedbackReady(page,target);
+      const record=prefix?'pf-1047':'00000000-0000-4000-8000-000000001047';
+      for (const file of ['dns-check.txt','dns-check.png'])
+        assert.ok(await list.getByRole('button',{name:'Download '+file,exact:true}).isVisible());
+      assert.deepEqual(requests.map(r=>r.request().postDataJSON().action).sort(),['detail','messages']);
+      for (const response of requests) {
+        const request=response.request().postDataJSON();
+        assert.equal(request.id,record);
+        if (request.action==='detail') {
+          const detail=await response.json();
+          assert.equal(detail.id,record);
+          assert.equal(detail.message,message);
+          assert.equal(detail.status,'clarification_needed');
+          assert.deepEqual(detail.attachments.map((file:{id:string,name:string})=>[file.id,file.name]),[
+            ['00000000-0000-4000-8000-000000000047','dns-check.txt'],
+            ['00000000-0000-4000-8000-000000000048','dns-check.png']]);
+          assert.equal(detail.attachments[1].screenshotRedacted,true);
+        }
+      }
+    } else if (key==='compose' || key==='mine') {
       if (key==='compose') await checkList();
       assert.equal(await text.inputValue(),'');
       assert.equal(await tab.getAttribute('aria-pressed'),'false');
@@ -364,7 +386,7 @@ export async function exerciseCondition(page:Page,key:DockCondition) {
   return {target,requests,draft:key!=='rejected',attachment,screenshot:false};
 }
 
-export async function requestReview(page:Page,key:'click'|'enter',prefix:string,hub:string) {
+export async function requestReview(page:Page,key:'click'|'enter'|'stale',prefix:string,hub:string) {
   const record=prefix?'pf-1047':'00000000-0000-4000-8000-000000001047';
   const url=page.url();
   const widget=page.frameLocator('[data-dock-app=feedback]');
@@ -379,7 +401,12 @@ export async function requestReview(page:Page,key:'click'|'enter',prefix:string,
   assert.equal(reads.length,1);
   const report=await reads[0]!.json();
   assert.equal(report.id,record);
-  assert.equal(report.status,'received');
+  assert.equal(report.status,key==='stale'?'clarification_needed':'received');
+  if (key==='stale') {
+    assert.equal(await field.inputValue(),'1');
+    assert.ok(await list.getByRole('button',{name:'Send reply',exact:true}).isVisible());
+    await field.fill('3');
+  }
   assert.equal(report.priorityCredits,undefined);
   assert.equal(await field.inputValue(),'3');
   assert.equal(await link.count(),0);
@@ -402,7 +429,7 @@ export async function requestReview(page:Page,key:'click'|'enter',prefix:string,
   assert.equal(await link.getAttribute('href'),hub+path);
   assert.equal(await link.getAttribute('target'),'_blank');
   assert.equal(await field.inputValue(),'3');
-  assert.equal(await list.locator('article > p').first().innerText(),'received');
+  assert.equal(await list.locator('article > p').first().innerText(),key==='stale'?'clarification needed':'received');
   assert.equal(page.url(),url);
   assert.deepEqual(page.context().pages(),pages);
   return {key,record,amount:request.payload.credits as number,path,status:response.status(),opened:false};

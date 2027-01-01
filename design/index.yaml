@@ -3257,6 +3257,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - publishing
       - environment
       - marketplace-release
       - apps
@@ -3352,6 +3353,7 @@ workflows:
       - dashboard-teams-fractalsynapse-connections-registry-rotate-key-98ed15fc
       - dashboard-teams-product-engineering-connections-registry-e5f6779f
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
+      - dashboard-teams-product-engineering-publishing-d39e0da2
       - dashboard-teams-product-engineering-publishing-field-notes-artifact-unverified-9c7ccbd3
       - dashboard-teams-product-engineering-publishing-field-notes-buyer-coverage-ea2b6bd4
       - dashboard-teams-product-engineering-publishing-field-notes-choose-build-9cf94f67
@@ -15963,6 +15965,11 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: Inspect plan · Studio Sandbox · Production · blocked
+        destination: dashboard-changes-remove-studio-sandbox-reauthorize-116bdff6
+        kind: open
+        decisionNotice: review-remove-studio-sandbox-reauthorize
+        control: {role: link, name: Inspect plan · Studio Sandbox · Production · blocked}
       - label: Inspect the TreeDX public tag for a new release
         destination: publishing-tagged-compose
         kind: open
@@ -17593,6 +17600,11 @@ screens:
     evidence:
       - "The reporter can select a private conversation."
     actions:
+      - label: Open PF-1047 with the submitted DNS evidence
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8
+        kind: open
+        dockEntry: evidence
+        control: {role: button, name: DNS verification status disappears after I reopen Domains}
       - {"label":"Return to an empty private report","destination":"embed-support-platfolio-submit-e8edb3d0","kind":"open","dockEntry":"compose","control":{"role":"button","name":"Submit"}}
       - label: "Open conversation"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042
@@ -21179,6 +21191,11 @@ screens:
     evidence:
       - The team owner returns to the active directory without gaining installation permissions.
     actions:
+      - label: Inspect the hub administrator directory after Sandbox removal
+        destination: dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
+        kind: open
+        studioMail: removed-directory
+        control: {role: link, name: Inspect the hub administrator directory after Sandbox removal}
       - label: Launch private workspace
         destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
         kind: open
@@ -23344,6 +23361,11 @@ screens:
     evidence:
       - "Choose a source. Confirm the application, deployment source and target environment."
     actions:
+      - label: Open Product Engineering publishing
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
+        exactLink: true
+        control: {role: link, name: Publishing, region: sidebar}
       - label: Inspect plan · Studio Web · Organization repository · review
         destination: starter-organization-review
         kind: open
@@ -25729,6 +25751,11 @@ screens:
     evidence:
       - "Lifecycle identifies the latest usable backup and any coverage gaps."
     actions:
+      - label: Review checkpoint restore
+        destination: dashboard-changes-restore-previous-workbench-staging-0b6d560e
+        kind: submit
+        checkpointReview: previous
+        control: {role: button, name: Review checkpoint restore}
       - label: Review stop with data retained
         destination: dashboard-changes-stop-workbench-staging-e107c0e8
         kind: submit
@@ -26636,6 +26663,11 @@ screens:
     evidence:
       - "Existing receipt still opens the retained version. Confirm the team, release and applicable next action."
     actions:
+      - label: Open PF-1048 from a signed-out browser
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
+        kind: open
+        receiptEvent: login
+        control: {role: link, name: Open PF-1048 from a signed-out browser}
       - label: "Inspect plan · Field Notes 0.2.1 · Production · review"
         destination: dashboard-changes-deploy-field-notes-021-81617a18
         kind: open
@@ -27281,6 +27313,16 @@ screens:
     evidence:
       - "Publishing. Confirm the team, release and applicable next action."
     actions:
+      - label: Review the verified Field Notes Compose build for publication
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-publishing-entry-9d678b63
+        kind: open
+        studioMail: publication
+        control: {role: link, name: Review the verified Field Notes Compose build for publication}
+      - label: Review the Fractal Synapse publishing queue in Studio
+        destination: dashboard-teams-fractalsynapse-publishing-2044df54
+        kind: open
+        studioMail: publisher-directory
+        control: {role: link, name: Review the Fractal Synapse publishing queue in Studio}
       - label: Open the saved Workbench publishing queue
         destination: dashboard-teams-product-engineering-publishing-from-app-9a7793ca
         kind: open
@@ -30608,6 +30650,10 @@ screens:
     evidence:
       - "The reporter can reply to the clarification."
     actions:
+      - label: Request three credits before the review becomes stale
+        destination: embed-support-platfolio-feedback-pf-1047-budget-changed-84eed29a
+        kind: submit
+        creditIntent: stale
       - label: Review priority credits
         destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
         kind: submit

@@ -136,6 +136,17 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (write) return new Response(null,{status:receiveReceipt(run.state,event)?204:409});
     return receiptNotice(run.state,event,base);
   }
+  if (path==='/events/credit-review-expired' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.destination || run.funding ||
+        !screen.actions?.some(a=>a.creditIntent==='stale') || await ctx.request.text()!=='review-dns')
+      return new Response(null,{status:403});
+    const {invalidateCreditReview}=await import('../../fixtures/operations/credits.ts');
+    const hub=world('report-review',origin);
+    linkFunding(run.state,hub);
+    if (!invalidateCreditReview(run.state,hub)) return new Response(null,{status:409});
+    run.funding=hub;
+    return new Response(null,{status:204});
+  }
   if (path==='/events/report-settlement' && ctx.request.method==='POST' && !query) {
     const {settleReport,outcomes}=await import('../../fixtures/operations/report-settlement.ts');
     const event=await ctx.request.text() as keyof typeof outcomes;
@@ -343,6 +354,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         run.destination || run.operator) return new Response(null,{status:409});
     run.operator=w;
     return new Response(null,{status:204});
+  }
+  if (path==='/events/report-archive' && ctx.request.method==='POST' && !query) {
+    if (ctx.request.headers.get('origin')!==origin || run.operator || run.state.traces.length || run.destination ||
+        !screen.actions?.some(a=>a.dockEntry==='evidence') || await ctx.request.text()!=='pf-1047')
+      return new Response(null,{status:403});
+    const {archivedSubmission}=await import('../../fixtures/operations/credits.ts');
+    return new Response(null,{status:archivedSubmission(run.state)?204:409});
   }
   // Select the installed dock applications before visiting the source page.
   // This fixture option never changes the reports or the active conversation.
@@ -601,7 +619,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       });
       return new Response(null,{status:result.response.status});
     }
-    const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
+    const receiptLogin = (w.scenario==='edition-sign-in' || w.scenario==='edition-retained' && w.editions.loginRequested) && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
     if (ctx.request.method==='GET' && w.scenario==='identity' && ctx.cookies.get('local_issuer_session')?.value==='standalone') {
       const standalone=standaloneAddress(path,url.search);

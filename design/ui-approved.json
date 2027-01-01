@@ -3770,28 +3770,28 @@
       "semantics": "dcb35d9418c41f4f01d228773b28db3cb02561ac5a6831965099140018222b22"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/1440/light": {
-      "pixels": "db25d9e7d9539fe7b2d5271b4421df6b3a4b685b785fc3fe5742f2b4d902b066",
-      "semantics": "fc6cf9edf4f5f08598be54f2e9882fe70d90929b07d23fb5e11d814d6b1fa01a"
+      "pixels": "4a2cbed2f12f1759f711af5e77741b340b749c081039fd5e120c5375614cbb1e",
+      "semantics": "14e857c4264f658e27b92e59ff797c74eb006ef2bdd44bc5681200d0f3e6eeee"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/1440/dark": {
-      "pixels": "c900d8fd602a240b78b92e1f57f61e04c1aa242cb4ebbd47a4c77a85b67a3aed",
-      "semantics": "be9cb57876e5986bc3a68c81737f3ed60205bce1e8563cd2e573eaa91570e8b8"
+      "pixels": "2e0594609d7015fc4b20885dddc87654d265daf86a92f16773e26b38e0b48f70",
+      "semantics": "bc42c7b4b00926293079ad5da1c0592937ad58b3965fa5dee653469a0526e5c0"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/768/light": {
-      "pixels": "413f6604d8396a5e08d03fd5fba5b640b505d91b05abaa51c82c946061025467",
-      "semantics": "aca2d980e0b36c5e49c51a6bb289d69d0b3517ce7477fd436bd411c80e722994"
+      "pixels": "a27a028452354ed80746de7788b85c0c6d9302133f658fbbf177d9b51291cae0",
+      "semantics": "0493ed57fdc2c0acd063bebe2573a26c93217c08bfd8046f378cdb5bcc4210cc"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/768/dark": {
-      "pixels": "9d379f9c53e0351bbe4547075fa8f5ce358f44b36a64c0d6bc70ec64fcd0734f",
-      "semantics": "313137fd1f8366cec81e73224d52bfc3966b7a85bd99c55b377d08f8246eed53"
+      "pixels": "ed1a1d5a943d2a4b1d2ac9f219b4ba412562ae93ef1b94f06f20fa7d1bf8becb",
+      "semantics": "8c8f607d09dc77101fb3896ecf5fef8f69813438c06249a8507444aea976bb4e"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/light": {
-      "pixels": "5bd71a6cf7970798401026bc2de83b3f69285bfb19b03ccdf810e963f1c15777",
-      "semantics": "d67bf1161914b1579eaeddfabdc3c5106f264cc40a93988a80db26bc78647d13"
+      "pixels": "b97b26820a8d0560a948475d57f90ac14351501c1a216f301267dac431384f54",
+      "semantics": "294a4a689827c7f453a09771071a9c2d7dae44480b7f456f2c5e426f7d7b7761"
     },
     "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/dark": {
-      "pixels": "88873944322ecf7626413d168a110812914e3edeafe9350ee41642522fc4d415",
-      "semantics": "13cf9c3ce64d0f488b2dd77d8c163733de3c9a0b85814c15d0bb59c8ddd60649"
+      "pixels": "a4d4b8a3a69c65495715b44706b82d1033bca7cfca3b35e53fcc14e4d7eac91a",
+      "semantics": "50a315c7875db773b74042c6aa75f9375f8b18e431d132337c3a21596b64ecda"
     },
     "dashboard-changes-restore-studio-workspace-blocked-aac2861a/1440/light": {
       "pixels": "7f8c142232f63ccc6f0b3de6dff74f4932623613cf6453b5bbef89accd5994e9",
@@ -28388,6 +28388,75 @@
       "screens": [
         "studio-web-staging-repeat-pull"
       ]
+    },
+    {
+      "revision": "ec62c0b2b19b87fe1c802030c60828f9509e9d68",
+      "screens": [
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e"
+      ],
+      "reason": "Review restoring the verified Workbench 0.3.8 checkpoint from the current 0.3.9 deployment. Preserve the applied pin until restoration succeeds.",
+      "audit": {
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/1440/light": {
+          "before": {
+            "pixels": "db25d9e7d9539fe7b2d5271b4421df6b3a4b685b785fc3fe5742f2b4d902b066",
+            "semantics": "fc6cf9edf4f5f08598be54f2e9882fe70d90929b07d23fb5e11d814d6b1fa01a"
+          },
+          "after": {
+            "pixels": "4a2cbed2f12f1759f711af5e77741b340b749c081039fd5e120c5375614cbb1e",
+            "semantics": "14e857c4264f658e27b92e59ff797c74eb006ef2bdd44bc5681200d0f3e6eeee"
+          }
+        },
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/1440/dark": {
+          "before": {
+            "pixels": "c900d8fd602a240b78b92e1f57f61e04c1aa242cb4ebbd47a4c77a85b67a3aed",
+            "semantics": "be9cb57876e5986bc3a68c81737f3ed60205bce1e8563cd2e573eaa91570e8b8"
+          },
+          "after": {
+            "pixels": "2e0594609d7015fc4b20885dddc87654d265daf86a92f16773e26b38e0b48f70",
+            "semantics": "bc42c7b4b00926293079ad5da1c0592937ad58b3965fa5dee653469a0526e5c0"
+          }
+        },
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/768/light": {
+          "before": {
+            "pixels": "413f6604d8396a5e08d03fd5fba5b640b505d91b05abaa51c82c946061025467",
+            "semantics": "aca2d980e0b36c5e49c51a6bb289d69d0b3517ce7477fd436bd411c80e722994"
+          },
+          "after": {
+            "pixels": "a27a028452354ed80746de7788b85c0c6d9302133f658fbbf177d9b51291cae0",
+            "semantics": "0493ed57fdc2c0acd063bebe2573a26c93217c08bfd8046f378cdb5bcc4210cc"
+          }
+        },
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/768/dark": {
+          "before": {
+            "pixels": "9d379f9c53e0351bbe4547075fa8f5ce358f44b36a64c0d6bc70ec64fcd0734f",
+            "semantics": "313137fd1f8366cec81e73224d52bfc3966b7a85bd99c55b377d08f8246eed53"
+          },
+          "after": {
+            "pixels": "ed1a1d5a943d2a4b1d2ac9f219b4ba412562ae93ef1b94f06f20fa7d1bf8becb",
+            "semantics": "8c8f607d09dc77101fb3896ecf5fef8f69813438c06249a8507444aea976bb4e"
+          }
+        },
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/light": {
+          "before": {
+            "pixels": "5bd71a6cf7970798401026bc2de83b3f69285bfb19b03ccdf810e963f1c15777",
+            "semantics": "d67bf1161914b1579eaeddfabdc3c5106f264cc40a93988a80db26bc78647d13"
+          },
+          "after": {
+            "pixels": "b97b26820a8d0560a948475d57f90ac14351501c1a216f301267dac431384f54",
+            "semantics": "294a4a689827c7f453a09771071a9c2d7dae44480b7f456f2c5e426f7d7b7761"
+          }
+        },
+        "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/dark": {
+          "before": {
+            "pixels": "88873944322ecf7626413d168a110812914e3edeafe9350ee41642522fc4d415",
+            "semantics": "13cf9c3ce64d0f488b2dd77d8c163733de3c9a0b85814c15d0bb59c8ddd60649"
+          },
+          "after": {
+            "pixels": "a4d4b8a3a69c65495715b44706b82d1033bca7cfca3b35e53fcc14e4d7eac91a",
+            "semantics": "50a315c7875db773b74042c6aa75f9375f8b18e431d132337c3a21596b64ecda"
+          }
+        }
+      }
     }
   ]
 }

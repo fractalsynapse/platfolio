@@ -103,7 +103,7 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
     }
   }
   const historyAvailable=mode!=='review-queue';
-  return {pullRefused:false,historyAvailable,invalidatedDigest:'',refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+  return {loginRequested:false,pullRefused:false,historyAvailable,invalidatedDigest:'',refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
 }
 // External facts arrive independently of the reviewer's GET. Never publish by
 // navigating back to the queue or consume the current reviewer's draft.
@@ -301,6 +301,8 @@ export function stagingPins(w:World) {
 }
 const library='/dashboard/teams/product-engineering/marketplace/acquisitions';
 export const receiptEvents={
+  login:{label:'Open PF-1048 from a signed-out browser',repository:'registry.example',
+    path:library+'/'+previous+'?authenticate=1',scenario:'edition-sign-in'},
   applied:{label:'Inspect verified PF-1048 staging deployment',repository:'registry.example',
     path:'/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging',scenario:'app-purchase'},
   issued:{label:'Open the PF-1048 acquisition receipt',repository:'registry.example',path:library+'/'+previous,scenario:'edition-receipt'},
@@ -332,6 +334,12 @@ function privateBuyer(w:World) {
 }
 
 export function receiveReceipt(w:World,event:ReceiptEvent) {
+  if (event==='login') {
+    if (!buyerCoverage(w) || w.writes.size || w.editions.loginRequested ||
+        !isDeepStrictEqual(w.editions.receipts[0],receipt(previous,buyer,'Field Notes','0.2.1','public'))) return false;
+    w.editions.loginRequested=true;
+    return true;
+  }
   if (event==='applied') {
     // A completed provider observation may add an application to this private inventory.
     // Never replace an existing app, running deployment or retained purchase.
@@ -382,6 +390,17 @@ export function receiptNotice(w:World,event:ReceiptEvent,prefix:string) {
   const {label,path,repository}=receiptEvents[event];
   const row=w.editions.receipts[0];
   if (!row) return new Response(null,{status:409});
+  if (event==='login') {
+    if (!w.editions.loginRequested || !buyerCoverage(w) || row.id!==previous || w.writes.size)
+      return new Response(null,{status:409});
+    // Only the viewer needs the local issuer selector. The anonymous gateway
+    // saves the original receipt path as the continuation.
+    const address=prefix?prefix+path:library+'/'+previous;
+    return new Response(`<!doctype html><html lang="en"><title>Private purchase</title><main>
+      <h1>Product Engineering</h1><p>To adrian@studio.example</p><p>PF-1048 · Field Notes 0.2.1 · Local access required</p>
+      <a href="${address}">${label}</a></main></html>`,{headers:{'content-type':'text/html; charset=utf-8',
+      'cache-control':'no-store','content-security-policy':"default-src 'none'"}});
+  }
   const issued=event==='issued';
   if (event==='applied') {
     const deployment=w.deployments.entries.find(d=>d.id==='field-notes-staging');

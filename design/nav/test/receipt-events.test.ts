@@ -89,3 +89,19 @@ test('staging review requires both retained PF-1048 images and never authorizes 
   }
   assert.equal(receiveDecision(world('edition-retained',origin),key),false);
 });
+
+test('a private sign-in notification preserves the retained purchase and requires the original buyer',async()=>{
+  const w=world('edition-retained',origin);
+  const previous=structuredClone(w.editions.receipts);
+  assert.equal(receiptNotice(w,'login','').status,409);
+  assert.equal(receiveReceipt(w,'login'),true);
+  assert.equal(receiveReceipt(w,'login'),false);
+  assert.match(await receiptNotice(w,'login','').text(),/field-021"/);
+  assert.match(await receiptNotice(w,'login','/preview').text(),/field-021[?]authenticate=1"/);
+  assert.deepEqual(w.editions.receipts,previous);
+  w.session.installationId='hub';
+  assert.equal(receiptNotice(w,'login','').status,409);
+  const changed=world('edition-retained',origin);
+  changed.editions.receipts[0]!.orderId='PF-1059';
+  assert.equal(receiveReceipt(changed,'login'),false);
+});

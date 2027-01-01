@@ -852,6 +852,21 @@ export function accepted(edge: Edge) {
           edge.contracts[lane].some(op=>!op.startsWith('GET '))) return false;
     }
   }
+  if (edge.action.checkpointReview) {
+    const audit=edge.result?.destinationAudit;
+    if (!edge.contracts || !edge.result?.passed || edge.result.differences!==0 ||
+        audit?.beforeHashes?.length!==2 || audit.beforeHashes[0]!==audit.beforeHashes[1] ||
+        !isDeepStrictEqual(audit.matches,[edge.action.destination])) return false;
+    for (const side of ['web','design'] as const) {
+      const trip=edge.result[side], trace=edge.contracts[side];
+      if (!('checkpoint' in trip) || trip.checkpoint!=='2026-12-23T14:41:00Z' ||
+          trip.path!==catalog.screens[edge.action.destination]?.url ||
+          !isDeepStrictEqual(trip.requests,[200,303,200]) || !isDeepStrictEqual(trip.methods,['GET','POST','GET']) ||
+          !isDeepStrictEqual(trace.filter(t=>!t.startsWith('GET ') || /^GET (getRestorePoint|getPlan) /.test(t)),[
+            'GET getRestorePoint 200  ','GET getRestorePoint 200  ',
+            'POST planEnvironmentChange 201 action,expectedAppliedDigest,restorePointId ','GET getPlan 200  '])) return false;
+    }
+  }
   if (edge.action.retainedStep) {
     const result=edge.result;
     const refresh=edge.action.retainedStep==='summary';
@@ -1087,8 +1102,10 @@ export function accepted(edge: Edge) {
   }
   if (edge.action.creditIntent) {
     const key=edge.action.creditIntent;
+    if (key==='stale' && (!edge.result || !('visited' in edge.result) ||
+        !isDeepStrictEqual(edge.result.visited,['pf-1047','review-dns:3','expired','unreserved:150']))) return false;
     if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts ||
-        catalog.screens[edge.action.destination]?.scenario!==(key==='click'?'report-reserve':'report-dock-reserve')) return false;
+        catalog.screens[edge.action.destination]?.scenario!==(key==='stale'?'report-changed':key==='click'?'report-reserve':'report-dock-reserve')) return false;
     for (const lane of ['web','design'] as const) {
       const side=edge.result[lane];
       const expected={key,record:lane==='web'?'00000000-0000-4000-8000-000000001047':'pf-1047',
@@ -1114,8 +1131,8 @@ export function accepted(edge: Edge) {
   if (edge.action.dockEntry) {
     const key=edge.action.dockEntry;
     const [source,target,label,name]=dockEntries[key];
-    const expected={source,target,name,requests:key==='mine'?[200]:[],
-      reports:['mine','compose'].includes(key)?['pf-1047','pf-1040','pf-1024']:[],
+    const expected={source,target,name,requests:key==='mine'?[200]:key==='evidence'?[200,200]:[],
+      reports:['mine','compose','evidence'].includes(key)?['pf-1047','pf-1040','pf-1024']:[],
       attached:key==='redact'||key==='together',file:key==='together',preview:key==='capture'};
     if (!edge.result?.passed || edge.result.differences!==0 || !edge.contracts || edge.action.label!==label ||
         edge.action.control?.name!==name || catalog.screens[edge.action.destination]?.scenario!==target) return false;
@@ -1281,7 +1298,20 @@ export function accepted(edge: Edge) {
             ['GET listEnvironmentDeployments 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
     }
   }
-  if (edge.action.receiptEvent) {
+  if (edge.action.receiptEvent==='login') {
+    const result=edge.result;
+    const source=buyerSource('login');
+    if (!edge.contracts || !result?.passed || result.differences!==0 || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,[source,'PF-1048:private-link','gateway:303','issuer:private','session:adrian',
+          catalog.screens[source]!.url]) || !isDeepStrictEqual(result.web,result.design) ||
+        result.web.path!==catalog.screens[edge.action.destination]?.url || !('methods' in result.web) ||
+        !isDeepStrictEqual(result.web.methods,['GET','GET','GET']) ||
+        !isDeepStrictEqual(result.web.requests,[200,200,200])) return false;
+    for (const lane of ['web','design'] as const) {
+      const trace=edge.contracts[lane];
+      if (trace.some(t=>!t.startsWith('GET ')) || trace.filter(t=>t==='GET getReceipt 200  ').length!==2) return false;
+    }
+  } else if (edge.action.receiptEvent) {
     const result=edge.result;
     const audit=result?.destinationAudit;
     if (!audit || audit.beforeHashes?.length!==2 || audit.beforeHashes[0]!==audit.beforeHashes[1] ||
@@ -1505,7 +1535,7 @@ export function accepted(edge: Edge) {
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
         !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
-          isDeepStrictEqual(evidence.matches,kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          isDeepStrictEqual(evidence.matches,kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1523,6 +1553,21 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (kind==='publication') {
+        if (!('publicationCommit' in side) || side.publicationCommit!=='381f7ac' || side.path!==path ||
+            !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listPublishingListings|getDeployment|listEnvironmentDeployments) /.test(t)),
+            ['GET listPublishingListings 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
+        continue;
+      }
+      if (kind==='removed-directory' || kind==='publisher-directory') {
+        const read=kind==='removed-directory'?'GET listSpokes 200  ':'GET listPublishingListings 200  limit';
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || trace.some(t=>!t.startsWith('GET ')) ||
+            trace.filter(t=>t===read).length!==2) return false;
+        if (kind==='removed-directory' && !isDeepStrictEqual(trace.filter(t=>t.startsWith('GET getMail ')),['GET getMail 403  ','GET getMail 200  '])) return false;
         continue;
       }
       if (kind==='active-grant') {

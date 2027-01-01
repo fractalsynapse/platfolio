@@ -79,6 +79,7 @@ export type DockStep = keyof typeof dockSteps;
 // These entries use different controls on the same host route. Each requires
 // evidence from the embedded document and the surrounding capture UI.
 export const dockEntries={
+  evidence:['report-dock-list','report-attachments','Open PF-1047 with the submitted DNS evidence','DNS verification status disappears after I reopen Domains'],
   compose:['report-dock-list','report-form','Return to an empty private report','Submit'],
   mine:['report-form','report-mine','Find my previous private reports','My feedback'],
   capture:['report-dock','report-dock-preview','Preview the current Domains tab','Capture page'],

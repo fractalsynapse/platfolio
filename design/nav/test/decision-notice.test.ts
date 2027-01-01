@@ -239,3 +239,22 @@ test('the owner invitation only opens the matching isolated pre-setup workspace'
   assert.equal(invite().status,409);
   assert.equal(setup.writes.size+hub.writes.size,0);
 });
+
+test('a blocked removal notice requires expired Railway consent for the same Sandbox',()=>{
+  const w=world('hub',origin);
+  const key='review-remove-studio-sandbox-reauthorize';
+  const connection=w.access.byTeam.get('fractalsynapse')!.find(c=>c.id==='railway')!;
+  const inventory=structuredClone(w.spokes);
+  const scope=connection.usedBy![0]!;
+  scope.spokeId='fractal-studio';
+  assert.equal(receiveDecision(w,key),false);
+  assert.equal(connection.status,'verified');
+  scope.spokeId='studio-sandbox';
+  assert.equal(receiveDecision(w,key),true);
+  assert.equal(connection.status,'expired');
+  assert.equal(connection.evidence?.result,'failed');
+  assert.ok(decisionReceipt(w,key));
+  assert.deepEqual(w.spokes,inventory);
+  connection.status='verified';
+  assert.equal(decisionReceipt(w,key),undefined);
+});

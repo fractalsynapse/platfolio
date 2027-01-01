@@ -591,7 +591,7 @@ async function runCase(
         ? await spokeLane.prepare('dashboard-private-workspace-d07e59d2','continue-to-app','/dashboard','journey')
         : await spokeLane.prepare(managedPin==='treeseed/0.1.0'?'managed-app-install':'managed-app-provider-configure','managed','/dashboard','journey');
       const site=run.state.spokes.find(s=>s.id==='fractal-studio' && s.state==='succeeded');
-      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && (action.studioMail==='buyer-statement' || action.studioMail==='treedx' || buyerNotice(action.studioMail) || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || reviewerNotice(action.studioMail))) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
+      if (!site || site.site!=='https://studio.example' || spoke.role!==(action?.ballotMail || action?.publisherMail || (action?.studioMail && (action.studioMail==='removed-directory' || action.studioMail==='buyer-statement' || action.studioMail==='treedx' || buyerNotice(action.studioMail) || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || reviewerNotice(action.studioMail))) || (action?.studioMail && connectionNotice(action.studioMail) && connectionScope(action.studioMail).hub) || (action?.studioMail && packageNotice(action.studioMail) && packageContext(action.studioMail).hub)?'hub':'spoke') ||
           new URL(spoke.origin).hostname!=='127.0.0.1' || spoke.origin===origin) throw Error('Missing isolated private workspace');
       if (managedPin) site.site=spoke.origin;
       spoke.beginInteraction();
@@ -951,6 +951,11 @@ async function runCase(
       );
     }
     if (action?.settlement || action?.creditReturn || action?.creditIntent || action?.creditDraft || action?.dockEntry || action?.dockStep || action?.control?.frame === 'feedback') {
+      if (action?.dockEntry==='evidence') {
+        const {archivedSubmission}=await import('../../../fixtures/operations/credits.ts');
+        const choice=await fetch(design+prefix+'/events/report-archive',{method:'POST',headers:{origin:design},body:'pf-1047'});
+        if (choice.status!==204 || !archivedSubmission(run.state)) throw Error('Missing archived DNS submission '+choice.status);
+      }
       const installed = await fetch(design + prefix + '/fixtures/dock', {
         method:'POST', headers:{origin:design}, body:'feedback',
       });
@@ -1545,7 +1550,14 @@ async function runCase(
         const admin=studioMail[kind].scenario.startsWith('admin-');
         if (!signedIn || spoke.signedIn!==(kind!=='owner-invitation')) throw Error('Wrong Studio session identities');
         for (const [page,base,side] of [[web,origin,'web'],[nav,design+prefix,'design']] as const) {
-          if (kind==='active-grant') {
+          if (kind==='removed-directory') {
+            const rows=page.locator('.team-workspaces .spoke-list > li');
+            if (page.url()!==base+'/dashboard/teams/fractalsynapse' || await rows.count()!==1 ||
+                !(await rows.innerText()).includes('Fractal Studio') ||
+                await page.locator('header details.account-menu a[href="/dashboard/administration"]').count() ||
+                !await page.getByRole('link',{name:'Launch private workspace',exact:true}).isVisible())
+              throw Error('Expected team-only directory after removal');
+          } else if (kind==='active-grant') {
             if (page.url()!==base+'/dashboard/teams/product-engineering/settings?agent=access' ||
                 !await page.getByRole('heading',{name:'Deployment assistant',exact:true}).isVisible() ||
                 await page.locator('[data-region=outcome]').count()) throw Error('Expected active grant before reading receipt');
@@ -1586,7 +1598,7 @@ async function runCase(
             if (page.url()!==base+(kind==='verified'?studioMail.verified.path:studioMail.checked.path) ||
                 !await page.getByRole('link',{name:kind==='verified'?'Edit backup policy':'View recovery',exact:true}).isVisible() ||
                 await page.locator('[data-region=outcome]').count()) throw Error('Wrong operator source');
-          } else if (kind==='workbench') {
+          } else if (kind==='workbench' || kind==='publisher-directory' || kind==='publication') {
             if (page.url()!==base+'/dashboard/teams/product-engineering/publishing' ||
                 !await page.getByRole('heading',{name:'Publishing',level:1,exact:true}).isVisible() ||
                 await page.getByRole('link',{name:'Manage listing',exact:true}).count()!==4)
@@ -1604,7 +1616,7 @@ async function runCase(
           const link=page.getByRole('link',{name:studioMail[kind].label,exact:true});
           if (mail?.status()!==200 || mail.request().redirectedFrom() ||
               !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||
-              !await page.getByRole('heading',{name:kind==='workbench'?'Product Engineering · Workbench':kind==='active-grant'?'Product Engineering · Agent access':kind==='treedx'?'Fractal Synapse · TreeDX':kind==='buyer-statement'?'Harbor Studio · Owner statement':buyerNotice(kind)?'Harbor Studio · Purchase review':eligibilityNotice(kind)?'Hub · Before team membership':sellerHistoryNotice(kind)?'Fractal Synapse · Seller history':fleetNotice(kind)?'Fractal Synapse · Server activity':launchNotice(kind)?'Fractal Synapse · Studio Sandbox':billingNotice(kind)?statement(kind).heading:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':kind==='pairing'?'Hub · Marketplace access':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
+              !await page.getByRole('heading',{name:kind==='publication'?'Product Engineering · Publishing candidate':kind==='removed-directory'?'Fractal Synapse · Hub administrator':kind==='publisher-directory'?'Fractal Synapse · Studio publisher':kind==='workbench'?'Product Engineering · Workbench':kind==='active-grant'?'Product Engineering · Agent access':kind==='treedx'?'Fractal Synapse · TreeDX':kind==='buyer-statement'?'Harbor Studio · Owner statement':buyerNotice(kind)?'Harbor Studio · Purchase review':eligibilityNotice(kind)?'Hub · Before team membership':sellerHistoryNotice(kind)?'Fractal Synapse · Seller history':fleetNotice(kind)?'Fractal Synapse · Server activity':launchNotice(kind)?'Fractal Synapse · Studio Sandbox':billingNotice(kind)?statement(kind).heading:supportNotice(kind)?'Fractal Synapse · Studio support':domainNotice(kind)?domainContext(kind).heading:kind==='owner-invitation'?'Fractal Studio · Owner setup':kind==='pairing'?'Hub · Marketplace access':reviewerNotice(kind)?'Hub · Integration reviews':connectionNotice(kind)?connectionScope(kind).heading:packageNotice(kind)?packageContext(kind).heading:kind==='preferences'?'Fractal Studio · Account':admin?'Fractal Studio · Administration':listing?'Product Engineering · Field Notes':'Product Engineering · registry.studio.example',exact:true}).isVisible() ||
               await link.count()!==1 || await link.evaluate(a=>(a as HTMLAnchorElement).href)!==(side==='web'?spoke.origin:base)+studioMail[kind].path)
             throw Error('Invalid Studio notification on '+side);
           anonymousChecks.push(side+':studio:'+kind);
@@ -1702,6 +1714,14 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (action.receiptEvent==='login') {
+        if (!signedIn || role!=='spoke' || !run.state.editions.loginRequested || run.state.writes.size)
+          throw Error('Missing private receipt invitation');
+        const {receiptSession}=await import('./receipt-session.ts');
+        record.transition=await receiptSession(web,nav,prefix,destination);
+        if (run.state.writes.size) throw Error('Receipt changed on login');
+        return record;
+      }
       if (action.reporterInvitation) {
         const w=run.state;
         if (!signedIn || w.scenario!=='domains-before' || w.installation.id!=='studio' ||
@@ -1794,6 +1814,14 @@ async function runCase(
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, sourceID, anonymousChecks, enrollmentPage);
       if (action.creditIntent) pendingFunding(funding!.run.state,3,false);
+      if (action.creditIntent==='stale') {
+        const {invalidateCreditReview}=await import('../../../fixtures/operations/credits.ts');
+        const expired=await fetch(design+prefix+'/events/credit-review-expired',{method:'POST',headers:{origin:design},body:'review-dns'});
+        if (expired.status!==204 || !invalidateCreditReview(run.state,funding!.run.state))
+          throw Error('Failed to invalidate the outstanding PF-1047 review');
+        pendingFunding(funding!.run.state,3,true);
+        record.transition={...record.transition,visited:['pf-1047','review-dns:3','expired','unreserved:150']};
+      }
       for (const trace of run.state.traces)
         if (trace.issue) observations.add('Unimplemented web interaction: ' + trace.issue);
       return record;

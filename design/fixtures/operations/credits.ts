@@ -16,6 +16,34 @@ const reservation=(state:Model['CreditReservation']['state'],credits:number):Mod
 });
 type Intent={id:string;reportId:string;credits:number;confirmed:boolean;stale:boolean};
 
+function submittedEvidence(report:Model['Feedback'],attachments:World['attachments']) {
+  const file=new File(['Expected CNAME for preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+  const metadata={id:'00000000-0000-4000-8000-000000000047',name:file.name,mediaType:file.type,sizeBytes:file.size};
+  attachments.set(metadata.id,{metadata,file});
+  // Frozen output of the local synthetic display at 900 x 480. No host capture.
+  const bytes=readFileSync(new URL('fixtures/entities/dns-check.png',designRoot));
+  const screenshot=new File([new Uint8Array(bytes)],'dns-check.png',{type:'image/png'});
+  const image={id:'00000000-0000-4000-8000-000000000048',name:screenshot.name,mediaType:screenshot.type,
+    sizeBytes:screenshot.size,screenshotRedacted:true};
+  attachments.set(image.id,{metadata:image,file:screenshot});
+  report.attachments=[metadata,image];
+}
+
+// Select the historical submission before loading My feedback. The ordinary
+// thread has no files. Neither history lets a reporter append to a sent report.
+export function archivedSubmission(w:World) {
+  const report=w.reports.get('pf-1047');
+  if (w.scenario!=='report-dock-list' || w.mode!=='dock-list' || w.installation.id!=='studio' ||
+      w.session.installationId!==w.installation.id || w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
+      !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner') ||
+      w.writes.size || w.attachments.size || report?.message!==subject || report.status!=='clarification_needed' ||
+      report.attachments || report.priorityCredits || report.proposalId ||
+      report.context?.path!=='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains')
+    return false;
+  submittedEvidence(report,w.attachments);
+  return true;
+}
+
 export function reporter(scenario:string,origin:string,budget:Model['Credits']) {
   const mode=scenario.startsWith('report-') ? scenario.slice(7) : '';
   const reports=new Map<string,Model['Feedback']>();
@@ -46,18 +74,7 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
       thread.length=0;
     }
     if (mode==='replied') thread.push({id:'answer',authorKind:'reporter',createdAt:time,message:'Only after reloading the whole page.'});
-    if (mode==='attachments') {
-      const file=new File(['Expected CNAME for preview.studio.example'],'dns-check.txt',{type:'text/plain'});
-      const metadata={id:'00000000-0000-4000-8000-000000000047',name:file.name,mediaType:file.type,sizeBytes:file.size};
-      attachments.set(metadata.id,{metadata,file});
-      // Frozen output of the local synthetic display at 900 x 480. No host capture.
-      const bytes=readFileSync(new URL('fixtures/entities/dns-check.png',designRoot));
-      const screenshot=new File([new Uint8Array(bytes)],'dns-check.png',{type:'image/png'});
-      const image={id:'00000000-0000-4000-8000-000000000048',name:screenshot.name,mediaType:screenshot.type,
-        sizeBytes:screenshot.size,screenshotRedacted:true};
-      attachments.set(image.id,{metadata:image,file:screenshot});
-      report.attachments=[metadata,image];
-    }
+    if (mode==='attachments') submittedEvidence(report,attachments);
     // The receipt journey starts before PF-1047 exists. The real widget
     // submits it on entry. Older reports stay available in the same list.
     if (mode!=='sent') {
@@ -116,4 +133,21 @@ export function creditOperation(w:World,operation:string,path:Record<string,stri
   intent.confirmed=true;
   const result:Model['FeedbackCreditIntent']={id,state:'confirmed',expiresAt,reservation:row,requestedCredits:credits};
   return ok(result);
+}
+
+
+// The hub invalidates the pending quote, without reserving or returning credits.
+export function invalidateCreditReview(dock:World,hub:World) {
+  const {budget,teamId}=hub.commerce;
+  const pending=hub.intents.get('review-dns');
+  const report=hub.reports.get('pf-1047');
+  if (dock.scenario!=='report-clarification' || dock.installation.id!=='studio' ||
+      dock.session.subjectId!==hub.session.subjectId || hub.installation.role!=='hub' ||
+      dock.reports!==hub.reports || dock.intents!==hub.intents || hub.intents.size!==1 ||
+      teamId!=='fractalsynapse' || !hub.teams.some(t=>t.id===teamId && t.role==='owner') ||
+      pending?.reportId!=='pf-1047' || pending.confirmed || pending.stale || pending.credits!==3 ||
+      report?.status!=='clarification_needed' || report.priorityCredits || report.proposalId ||
+      budget.revision!==1 || budget.reserved!==0 || budget.usable!==150) return false;
+  pending.stale=true;
+  return true;
 }

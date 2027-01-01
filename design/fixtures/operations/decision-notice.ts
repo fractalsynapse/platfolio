@@ -42,9 +42,27 @@ function eligible(w:World,key:DecisionNotice) {
   return {team,change};
 }
 
+function sandboxRailway(w:World) {
+  const railway=w.access.byTeam.get('fractalsynapse')?.find(c=>c.id==='railway');
+  if (w.scenario!=='hub' || railway?.teamId!=='fractalsynapse' || railway.integrationId!=='railway' ||
+      railway.railwayAccess?.method!=='oauth' || railway.allowedResources?.join()!=='Internal Platfolio' ||
+      !railway.usedBy?.some(scope=>scope.installationId==='hub' && scope.teamId==='fractalsynapse' &&
+        scope.spokeId==='studio-sandbox') || !w.spokes.some(s=>s.id==='studio-sandbox' && s.state==='failed')) return;
+  return railway;
+}
+
 export function receiveDecision(w:World,key:DecisionNotice) {
   const entry=eligible(w,key);
   if (!entry || w.incidentPlans.has(entry.change.plan.id)) return false;
+  if (key==='review-remove-studio-sandbox-reauthorize') {
+    const railway=sandboxRailway(w);
+    const {plan,approval,operation}=entry.change;
+    if (!railway || railway.status!=='verified' || railway.evidence?.result!=='verified' ||
+        plan.scope.spokeId!=='studio-sandbox' || plan.action!=='remove_private_workspace' ||
+        plan.blockers.length!==1 || plan.blockers[0]?.code!=='precondition_failed' || approval || operation) return false;
+    railway.status='expired';
+    railway.evidence.result='failed';
+  }
   entry.change.notified=true;
   includeDecisionApp(w.apps,entry.change);
   w.incidentPlans.set(entry.change.plan.id,entry.change);
@@ -54,6 +72,10 @@ export function receiveDecision(w:World,key:DecisionNotice) {
 export function decisionReceipt(w:World,key:DecisionNotice) {
   const entry=eligible(w,key);
   if (!entry) return;
+  if (key==='review-remove-studio-sandbox-reauthorize') {
+    const railway=sandboxRailway(w);
+    if (railway?.status!=='expired' || railway.evidence?.result!=='failed') return;
+  }
   const {plan,operation}=entry.change;
   const stored=w.incidentPlans.get(plan.id);
   if (!stored || stored.decision!==entry.change.decision ||
