@@ -5,7 +5,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test as baseTest } from '@playwright/test';
+import { browserViews } from '../browser-views.ts';
 
 const pairingId = 'p'.repeat(43);
 const reviewDigest = 'sha256:' + 'a'.repeat(64);
@@ -22,19 +23,28 @@ const platform = { id: 'platform-fixture', title: 'Fixture platform', summary: '
 const release = { id: 'release-fixture', listingId: platform.id, version: '1.0.0', status: 'published',
   pin: { digest: reviewDigest } };
 
-async function loopbackPort() {
-  const listener = createServer();
-  listener.listen(0, '127.0.0.1');
-  await once(listener, 'listening');
-  const address = listener.address();
-  listener.close();
-  return typeof address === 'object' && address ? address.port : 0;
+async function availablePorts() {
+  const listeners = [createServer(), createServer()] as const;
+  try {
+    await Promise.all(listeners.map(listener => {
+      listener.listen(0, '127.0.0.1');
+      return once(listener, 'listening');
+    }));
+    const hub = listeners[0].address();
+    const spoke = listeners[1].address();
+    assertAddress(hub);
+    assertAddress(spoke);
+    return [hub.port, spoke.port] as const;
+  } finally {
+    await Promise.all(listeners.map(listener => new Promise<void>(resolve => listener.close(() => resolve()))));
+  }
 }
 
-test('independent marketplace pairing starts from setup and resumes after hub approval', async ({ page, context }, info) => {
-  test.setTimeout(100_000);
+type Pairing = { hub: string; spoke: string; reset(): void };
+
+async function pairingFixture(use: (pairing: Pairing) => Promise<void>) {
+  const [hubPort, spokePort] = await availablePorts();
   const cache = await mkdtemp(join(tmpdir(), 'platfolio-pairing-browser-'));
-  const [hubPort, spokePort] = [await loopbackPort(), await loopbackPort()];
   const site = (port: number) => 'http://127.0.0.1:' + port;
   const hub = site(hubPort);
   const spoke = site(spokePort);
@@ -86,18 +96,51 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
   assertAddress(address);
   const processes = (['hub', 'spoke'] as const).map((role, index) => {
     const port = index ? spokePort : hubPort;
-    return spawn('pnpm', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
+    const child = spawn('pnpm', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
       cwd, detached: true, stdio: 'ignore',
       env: { ...process.env, PLATFOLIO_DEPLOY_PROFILE: role, PLATFOLIO_SITE_ORIGIN: site(port),
         PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
         PLATFOLIO_INTERNAL_API_ORIGIN: site(address.port), PLATFOLIO_WEB_SESSION_KEY: 'c'.repeat(64),
         PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_WEB_CACHE_DIR: join(cache, role) },
     });
+    return { child, origin: site(port), role };
   });
   try {
-    for (const origin of [hub, spoke]) {
-      await expect.poll(async () => (await fetch(origin + '/status').catch(() => undefined))?.status, { timeout: 35_000 }).toBe(200);
+    for (const { child, origin, role } of processes) {
+      await expect.poll(async () => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          throw new Error(`The ${role} browser fixture exited before it became ready.`);
+        }
+        const response = await fetch(origin + '/status', { signal: AbortSignal.timeout(2000) }).catch(() => undefined);
+        await response?.body?.cancel();
+        return response?.status;
+      }, { message: `The ${role} browser fixture should report ready.`, timeout: 35_000 }).toBe(200);
     }
+    await use({ hub, spoke, reset() { requested = false; approved = false; } });
+  } finally {
+    await Promise.all(processes.map(async ({ child }) => {
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+      const exited = once(child, 'exit');
+      process.kill(-child.pid, 'SIGTERM');
+      await exited;
+    }));
+    gateway.closeAllConnections();
+    gateway.close();
+    await rm(cache, { force: true, recursive: true });
+  }
+}
+
+// All four views use the same hub and spoke. Each test starts with fresh pairing state and browser storage.
+const test = baseTest.extend<object, { pairing: Pairing }>({
+  pairing: [async ({}, use) => pairingFixture(use), { scope: 'worker', timeout: 80_000 }],
+});
+
+for (const view of browserViews) test.describe(view.name, () => {
+  test.use(view.use);
+  test('independent marketplace pairing starts from setup and resumes after hub approval', async ({ page, context, pairing }, info) => {
+    test.setTimeout(100_000);
+    const { hub, spoke } = pairing;
+    pairing.reset();
     await context.addCookies([{ name: 'platfolio-session', value: sessionKey, domain: '127.0.0.1', path: '/' }]);
     for (const path of [hub + ownerSetup, spoke + '/marketplace', spoke + pairPath]) {
       expect((await context.request.get(path, { maxRedirects: 0 })).status()).toBe(404);
@@ -132,17 +175,7 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
     await expect(sections.getByRole('link', { name: 'Platforms' })).toHaveAttribute('aria-current', 'page');
     await hubPage.goto(catalog + '?listing=' + platform.id + '&release=' + release.id);
     await expect(hubPage.getByRole('region', { name: 'Selected release' })).toBeVisible();
-  } finally {
-    await Promise.all(processes.map(async (child) => {
-      if (!child.pid || child.exitCode !== null) return;
-      const exited = once(child, 'exit');
-      process.kill(-child.pid, 'SIGTERM');
-      await exited;
-    }));
-    gateway.closeAllConnections();
-    gateway.close();
-    await rm(cache, { force: true, recursive: true });
-  }
+  });
 });
 
 function assertAddress(address: ReturnType<ReturnType<typeof createServer>['address']>): asserts address is { port: number; address: string; family: string } {
