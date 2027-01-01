@@ -1809,9 +1809,12 @@ Use `--candidate` for a verified candidate under `test-results/ui-parity/` inste
 For later approvals review the affected entries of `candidate.json` against the
 previous reference. Do not promote captures from a failing workflow to silence
 a discrepancy. The regression comparison is sensitive to rendering environment,
-including fonts and browser version. On Ubuntu install `fonts-noto-core`
+including fonts and browser version. On Ubuntu install `fonts-noto-core`,
+`fonts-dejavu-core` and `language-selector-common`
 alongside the Playwright Chromium dependencies. The hosted verification
-action checks the approved Noto Sans and symbol font hashes before capture.
+action checks the approved font hashes and the actual Chromium fallbacks
+for ↗ and ⌘ before capture. Run `pnpm exec tsx design/nav/test/reference-fonts.ts`
+to diagnose the same settings locally.
 A fallback change can affect the layout and the action destination hashes
 even when the primary web fonts load successfully.
 
