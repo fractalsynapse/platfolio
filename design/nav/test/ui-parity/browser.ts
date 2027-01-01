@@ -579,6 +579,7 @@ async function runCase(
     if (fundingLane) {
       funding=action?.paidInvoice || action?.settlement==='reverse'
         ?await fundingLane.prepare('review-paid-feedback-credits','report-review-paid',creditPath,'journey')
+        :action?.settlement==='one'?await fundingLane.prepare('review-one-feedback-credit','report-review-one',creditPath,'journey')
         :await fundingLane.prepare('priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50',
           'report-review',creditPath,'journey');
       if (funding.origin===origin || funding.role!=='hub' || role!=='spoke') throw Error('Incorrect funding installation');
@@ -1821,11 +1822,12 @@ async function runCase(
       }
       if (funding && (action.settlement || action.creditReturn)) {
         const stale=action.creditReturn==='stale';
+        const amount=action.settlement==='one'?1:3;
         if (!stale) for (const p of [web,nav])
-          await p.frameLocator('[data-dock-app=feedback]').getByRole('spinbutton').fill('3');
-        const [a,b]=await Promise.all([openFunding(web,funding.origin,'',3,stale,stale,paid),openFunding(nav,design,prefix,3,stale,stale,paid)]);
-        pendingFunding(funding.run.state,3,stale,paid);
-        const from=stale?id:paid?'review-paid-feedback-credits':'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
+          await p.frameLocator('[data-dock-app=feedback]').getByRole('spinbutton').fill(String(amount));
+        const [a,b]=await Promise.all([openFunding(web,funding.origin,'',amount,stale,stale,paid),openFunding(nav,design,prefix,amount,stale,stale,paid)]);
+        pendingFunding(funding.run.state,amount,stale,paid);
+        const from=stale?id:amount===1?'review-one-feedback-credit':paid?'review-paid-feedback-credits':'priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50';
         const decision=entries[from]!.actions![0]!;
         funding.beginInteraction();
         const proof=await transition(a,b,prefix,decision,undefined,undefined,stale?run.state:funding.run.state,undefined,from);
@@ -1834,23 +1836,28 @@ async function runCase(
           throw Error('Unproven credit receipt '+JSON.stringify(proof));
         if (stale) pendingFunding(funding.run.state,3,true);
         await Promise.all([a.close(),b.close()]);
-        anonymousChecks.push(id,from,receiptID,'pf-1047',stale?'unallocated':'reserved:3');
+        anonymousChecks.push(id,from,receiptID,'pf-1047',stale?'unallocated':'reserved:'+amount);
         if (action.settlement) {
           const {reopenReport}=await import('./funding.ts');
-          const {settleReport,outcomes}=await import('../../../fixtures/operations/report-settlement.ts');
+          const {settleReport,outcomes,allocation,ledgerHistory}=await import('../../../fixtures/operations/report-settlement.ts');
           const event=action.settlement;
           const refresh=async()=>Promise.all([reopenReport(web,'','confirmed'),reopenReport(nav,prefix,'confirmed')]);
-          await refresh();
+          if (amount===3) await refresh();
           if (outcomes[event][0]==='tracking') await refresh();
-          if (event==='dock' || event==='close') {
+          if (event==='dock' || event==='close' || event==='dockCount') {
             const {toggleReservation}=await import('./funding.ts');
             await Promise.all([toggleReservation(web),toggleReservation(nav)]);
             if (event==='close') await refresh();
           }
-          const response=await fetch(design+prefix+'/events/report-settlement',{method:'POST',headers:{origin:design},body:event});
-          const balance=settleReport(run.state,funding.run.state,event);
-          if (!balance || response.status!==200 || await response.text()!==balance) throw Error('Wrong settlement '+event);
-          anonymousChecks.push(sourceID,event,balance);
+          anonymousChecks.push(sourceID);
+          const history=allocation(event)?ledgerHistory[event]:[event];
+          for (const step of history) {
+            const response=await fetch(design+prefix+'/events/report-settlement',{method:'POST',headers:{origin:design},body:step});
+            const balance=settleReport(run.state,funding.run.state,step);
+            if (!balance || response.status!==200 || await response.text()!==balance) throw Error('Wrong settlement '+step);
+            anonymousChecks.push(step,balance);
+            if (step!==event) await Promise.all([reopenReport(web,'',step,funding.origin),reopenReport(nav,prefix,step,design)]);
+          }
         }
       }
       if (funding && action.creditRequest) {

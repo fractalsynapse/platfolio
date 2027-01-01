@@ -17,7 +17,7 @@ import {packageNotice,packageContext} from '../../../fixtures/runtime/integratio
 import {blockedPlacement} from '../../../viewer/catalog/index.ts';
 import {supportVisits,workerEvents} from '../../../fixtures/operations/triage.ts';
 import {merger,publicNotice,recognition,proposalNotice,ownerLink,ballotMail} from '../../../fixtures/runtime/ballot-mail.ts';
-import {outcomes} from '../../../fixtures/operations/report-settlement.ts';
+import {outcomes,allocation} from '../../../fixtures/operations/report-settlement.ts';
 import {studioMail} from '../../../fixtures/runtime/studio-mail.ts';
 import {repository,requested,serving} from '../../../fixtures/operations/workbench-build.ts';
 import {buildScreens,buildFailures,integrationTabs,teamMarketplace,cloudflareReviews,integrationPlan,fieldSourceViews,blockedBuild,expiredGithubViews,domainVisits,editionLinks,uploadTargets} from '../../../viewer/catalog/index.ts';
@@ -479,12 +479,19 @@ export function accepted(edge: Edge) {
     const event=edge.action.settlement;
     const [from,to,label]=outcomes[event];
     const result=edge.result;
+    const prefix='fractalsynapse/december-2026/';
+    const use=['use',prefix+'147/0/0/3/3'];
+    const converted=prefix+'147/0/3/0/4';
+    const history=event==='one'?['one',prefix+'149/1/0/0/2']:event==='use'?use:
+      event==='count'||event==='dockCount'||event==='convert'?[...use,event,converted]:
+      [...use,'convert',converted,event,converted];
     const balance=event==='reverse'?'0/0/100/0/3':['release','returned','close'].includes(event)?'150/0/0/0/3':'147/3/0/0/2';
     if (!edge.contracts || !result || !('visited' in result) || !result.visited ||
         !isDeepStrictEqual(result.visited.slice(0,3).map(id=>catalog.screens[id]?.scenario),
-          ['report-clarification',event==='reverse'?'report-review-paid':'report-review','report-confirmed']) ||
+          ['report-clarification',event==='reverse'?'report-review-paid':event==='one'?'report-review-one':'report-review','report-confirmed']) ||
         catalog.screens[result.visited[5]!]?.scenario!=='report-'+from || edge.action.label!==label ||
-        !isDeepStrictEqual(result.visited.slice(3),['pf-1047','reserved:3',result.visited[5],event,'fractalsynapse/december-2026/'+balance]) ||
+        !isDeepStrictEqual(result.visited.slice(3),['pf-1047',event==='one'?'reserved:1':'reserved:3',result.visited[5],
+          ...(allocation(event)?history:[event,prefix+balance])]) ||
         catalog.screens[edge.action.destination]?.scenario!=='report-'+to) return false;
     for (const side of ['web','design'] as const)
       if (result[side].path!==catalog.screens[edge.action.destination]?.url ||

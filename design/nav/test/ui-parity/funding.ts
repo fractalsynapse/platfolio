@@ -1,3 +1,4 @@
+import {allocation,respondedAt,responseMessage} from '../../../fixtures/operations/report-settlement.ts';
 import assert from 'node:assert/strict';
 import type {Page} from '@playwright/test';
 import type {World} from '../../../fixtures/entities/world.ts';
@@ -55,7 +56,7 @@ export function pendingFunding(hub:World,n:number,stale:boolean,paid=false) {
   assert.deepEqual([budget.revision,budget.reserved,budget.usable],[1,0,paid?50:150]);
 }
 
-export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale'|import('../../../fixtures/operations/report-settlement.ts').Outcome) {
+export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'stale'|import('../../../fixtures/operations/report-settlement.ts').Outcome,hub?:string) {
   const path='/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains';
   const url=page.url();
   assert.equal(new URL(url).pathname,prefix+path);
@@ -76,6 +77,37 @@ export async function reopenReport(page:Page,prefix:string,receipt:'confirmed'|'
   assert.equal(requested,expected,'Requested '+requested+' and received '+detail.id+' for '+receipt);
   assert.equal(detail.id,expected,'Returned report id '+detail.id+' keys '+Object.keys(detail));
   assert.equal(detail.message,name,'Returned report title '+detail.message);
+  if (allocation(receipt)) {
+    const one=receipt==='one',used=receipt==='use';
+    const state=one?'reserved':used?'support_used':'converted';
+    const status=one?'clarification_needed':used?'under_review':receipt==='deliver'?'delivered':'proposed';
+    const proposal=one||used?undefined:'guided-custom-domains';
+    const linked=receipt==='merge'?'keep-dns-verification-status':proposal;
+    const c=detail.priorityCredits;
+    assert.equal(detail.status,status);
+    assert.deepEqual([c.id,c.state,c.activeCredits,c.credits,c.periodId,c.revision,c.proposalId,c.supportUsedAt],
+      ['reservation-dns',state,one?1:3,one?1:3,'december-2026',one?1:used?2:3,proposal,one?undefined:respondedAt]);
+    assert.equal(detail.proposalId,linked);
+    await heading.waitFor();
+    const label=receipt==='deliver'?'View delivery evidence':'View public proposal';
+    const anchor=report.locator('article > p a');
+    assert.equal(await anchor.count(),linked?1:0);
+    if (linked) {
+      assert.equal(await anchor.innerText(),label);
+      assert.equal(await anchor.getAttribute('target'),'_blank');
+      const href=new URL((await anchor.getAttribute('href'))!,page.url());
+      assert.equal(href.hostname,'127.0.0.1');
+      assert.equal(href.origin,hub);
+      assert.equal(href.href,hub+'/proposals/'+linked);
+      assert.equal(href.pathname,'/proposals/'+linked);
+      assert.equal(href.search+href.hash,'');
+    }
+    assert.equal(await report.locator('article > p').first().innerText(),
+      [status.replaceAll('_',' '),...(linked?[label]:[]),state.replaceAll('_',' '),one?'1 priority credits':'3 priority credits'].join(' · '));
+    assert.equal(await report.getByText('Support: '+responseMessage,{exact:true}).count(),one?0:1);
+    assert.equal(page.url(),url);
+    return path;
+  }
   if (receipt!=='confirmed' && receipt!=='stale' && receipt!=='track' && receipt!=='dock') {
     const expired=receipt==='expire' || receipt==='end';
     const state=receipt==='reverse'?'funding_reversed':expired?'expired':'released';
@@ -124,14 +156,22 @@ export async function toggleReservation(page:Page) {
 // lane inspect() already removed the current origin. Bind the single link to
 // its verified hub in both trees, leaving every other URL and field intact.
 export function bindReviewLink(view:{aria:string;nodes:Record<string,{controls:string}>},origin:string) {
-  const href=origin+creditPath;
+  bindHubDestination(view,origin,creditPath,'Open credit review');
+}
+export function bindProposalLink(view:Parameters<typeof bindReviewLink>[0],origin:string,event:string) {
+  assert.ok(['convert','count','dockCount','link','merge','deliver'].includes(event));
+  bindHubDestination(view,origin,event==='merge'?'/proposals/keep-dns-verification-status':'/proposals/guided-custom-domains',
+    event==='deliver'?'View delivery evidence':'View public proposal');
+}
+function bindHubDestination(view:Parameters<typeof bindReviewLink>[0],origin:string,path:string,name:string) {
+  const href=origin+path;
   const control=Object.values(view.nodes).filter(n=>n.controls.split(' ').includes('href='+href));
   assert.equal(control.length,1);
   const lines=view.aria.split('\n');
   const row=lines.findIndex(l=>l.trim()==='- /url: '+href);
-  assert.ok(row>0 && lines[row-1]!.trim()==='- link "Open credit review":');
+  assert.ok(row>0 && lines[row-1]!.trim()==='- link "'+name+'":');
   assert.equal(lines.filter(l=>l.trim()==='- /url: '+href).length,1);
-  const canonical='hub:'+creditPath;
+  const canonical='hub:'+path;
   lines[row]=lines[row]!.replace(href,canonical);
   view.aria=lines.join('\n');
   control[0]!.controls=control[0]!.controls.split(' ').map(token=>token==='href='+href?'href='+canonical:token).join(' ');

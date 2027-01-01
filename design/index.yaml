@@ -17344,6 +17344,7 @@ screens:
     evidence:
       - "The reservation remains visible alongside the original page."
     actions:
+      - {"label":"Inspect the proposal allocation in the reopened dock","destination":"dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f","kind":"open","settlement":"dockCount"}
       - label: "My feedback"
         destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
         kind: open
@@ -30707,6 +30708,7 @@ screens:
     evidence:
       - "The reservation status is distinct from the clarification request."
     actions:
+      - {"label":"Track the proposal allocation","destination":"embed-support-platfolio-feedback-pf-1047-team-credits-draft-converted-0379ff85","kind":"open","settlement":"count"}
       - label: "My feedback"
         destination: embed-support-platfolio-feedback-4ef6cd44
         kind: open
@@ -30794,6 +30796,9 @@ screens:
     evidence:
       - "A converted reservation links to the public proposal."
     actions:
+      - {"label":"Follow the published delivery evidence","destination":"dashboard-teams-fractalsynapse-feedback-spoke-delivered-607aefe0","kind":"open","settlement":"deliver"}
+      - {"label":"Inspect the public proposal link beside the private thread","destination":"dashboard-teams-fractalsynapse-feedback-spoke-linked-proposal-99b60b5c","kind":"open","settlement":"link"}
+      - {"label":"Follow the merged DNS proposal","destination":"embed-support-platfolio-feedback-pf-1047-merged-thread-2a5ba83f","kind":"open","settlement":"merge"}
       - label: "My feedback"
         destination: embed-support-platfolio-feedback-4ef6cd44
         kind: open
@@ -30851,7 +30856,7 @@ screens:
   embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde:
     parity: { journey: feedback, exception: chat-registration, region: dock, reason: Open Feedback and follow the selected report task }
     page: feedback-thread
-    title: Personal reservation saved
+    title: One team credit reserved for PF-1047
     review: historical
     implementation: interactive
     proposed: true
@@ -30859,7 +30864,7 @@ screens:
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
     state: personal
     evidence:
-      - "One personal credit is shown separately from the team balance."
+      - "Previously “Personal reservation saved”. An owner confirms one Fractal Synapse team credit. The current period has 149 usable credits and one reserved."
     actions:
       - label: "My feedback"
         destination: embed-support-platfolio-feedback-4ef6cd44
@@ -30953,6 +30958,7 @@ screens:
     evidence:
       - "The reservation is visible on the originating report."
     actions:
+      - {"label":"Confirm the maintainer response and support use","destination":"embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66","kind":"open","settlement":"use"}
       - label: "My feedback"
         destination: embed-support-platfolio-feedback-4ef6cd44
         kind: open
@@ -31203,6 +31209,7 @@ screens:
     evidence:
       - "Support use is visible without an outstanding reservation."
     actions:
+      - {"label":"Follow the funded report into the public proposal","destination":"embed-support-platfolio-feedback-pf-1047-converted-d9057dd0","kind":"open","settlement":"convert"}
       - label: "My feedback"
         destination: embed-support-platfolio-feedback-4ef6cd44
         kind: open
@@ -32369,6 +32376,7 @@ screens:
     evidence:
       - "Approved credits are deducted once. The reporter can return to the conversation."
     actions:
+      - {"label":"Reopen the report after confirming one team credit","destination":"embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde","kind":"open","settlement":"one"}
       - label: "Reopen report"
         creditReturn: confirmed
         destination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e

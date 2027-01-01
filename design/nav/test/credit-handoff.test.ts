@@ -65,3 +65,37 @@ for (const event of ['expire','release','reverse'] as const) test('Only the conf
   }
   assert.equal(dock.commerce.budget.reserved,0);
 });
+
+for (const event of ['one','use','convert','dockCount','count','merge','link','deliver'] as const)
+  test('PF-1047 confirms and preserves the current team ledger · '+event,async()=>{
+    const {settleReport,ledgerHistory,allocationEvents}=await import('../../fixtures/operations/report-settlement.ts');
+    const dock=world('report-clarification',site);
+    const hub=world(event==='one'?'report-review-one':'report-review',origin);
+    const credits=event==='one'?1:3;
+    linkFunding(dock,hub);
+    const request=new Request(site,{method:'POST',body:JSON.stringify({action:'priority',id:'pf-1047',payload:{credits}})});
+    assert.equal((await feedback(request,dock)).status,200);
+    assert.equal(settleReport(dock,hub,event),undefined);
+    const key={intentId:'review-dns'};
+    const review=creditOperation(hub,'getFeedbackCreditReview',key,{}).data as {teams:{reviewDigest:string}[]};
+    assert.equal(creditOperation(hub,'approveFeedbackCredit',key,{
+      teamId:'fractalsynapse',reviewDigest:review.teams[0]!.reviewDigest,
+    }).status,200);
+    assert.equal(settleReport(dock,hub,'convert'),undefined);
+    for (const step of ledgerHistory[event]) {
+      const expected=step==='one'?'149/1/0/0/2':step==='use'?'147/0/0/3/3':'147/0/3/0/4';
+      assert.equal(settleReport(dock,hub,step),'fractalsynapse/december-2026/'+expected);
+      if (step==='use') {
+        const message=dock.messages.get('pf-1047')!.pop()!;
+        assert.equal(settleReport(dock,hub,'convert'),undefined);
+        dock.messages.get('pf-1047')!.push(message);
+        assert.equal(settleReport(dock,hub,'use'),undefined);
+      }
+      if (step==='convert') assert.equal(settleReport(dock,hub,'convert'),undefined);
+      const target=world(('report-'+allocationEvents[step][1]) as Parameters<typeof world>[0],site);
+      assert.deepEqual(dock.reports.get('pf-1047'),target.reports.get('pf-1047'));
+      assert.deepEqual(dock.messages.get('pf-1047'),target.messages.get('pf-1047'));
+      assert.deepEqual(hub.commerce.budget,target.commerce.budget);
+      assert.equal(dock.reports.get('pf-1040')?.priorityCredits,undefined);
+    }
+  });

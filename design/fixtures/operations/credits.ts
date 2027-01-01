@@ -1,3 +1,4 @@
+import {respondedAt,responseMessage} from './report-settlement.ts';
 import {readFileSync} from 'node:fs';
 import {designRoot} from '../../viewer/catalog/index.ts';
 import { createHash } from 'node:crypto';
@@ -11,7 +12,7 @@ const subject='DNS verification status disappears after I reopen Domains';
 const proposal='guided-custom-domains';
 const periodId='december-2026';
 const reservation=(state:Model['CreditReservation']['state'],credits:number):Model['CreditReservation']=>({
-  id:'reservation-dns',periodId,credits,activeCredits:state==='reserved'?credits:0,state,
+  id:'reservation-dns',periodId,credits,activeCredits:['reserved','converted','support_used'].includes(state)?credits:0,state,
   revision:1,reservedAt:time,observedAt:time,...(state==='converted' && {proposalId:proposal}),
 });
 type Intent={id:string;reportId:string;credits:number;confirmed:boolean;stale:boolean};
@@ -62,8 +63,20 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
     if (state) {
       report.priorityCredits=reservation(state,mode==='personal'?1:3);
       if (state==='funding_reversed') report.priorityCredits.revision=2;
-      if (state==='reserved' && mode!=='personal') {budget.reserved+=3;budget.usable-=3;}
-      if (state==='support_used') {budget.supportUsed+=3;budget.usable-=3;}
+      if (state==='reserved') {
+        budget.reserved+=report.priorityCredits.credits;
+        budget.usable-=report.priorityCredits.credits;
+        budget.revision=2;
+      }
+      if (state==='support_used'||converted) {
+        report.status='under_review';
+        thread.push({id:'dns-response',authorKind:'maintainer',createdAt:respondedAt,message:responseMessage});
+        budget.usable-=3;
+        if (converted) budget.allocated+=3;
+        else budget.supportUsed+=3;
+        budget.revision=converted?4:3;
+        Object.assign(report.priorityCredits,{revision:converted?3:2,supportUsedAt:respondedAt,observedAt:respondedAt});
+      }
     }
     if (converted) {
       report.proposalId=mode==='merged'?'keep-dns-verification-status':proposal;
@@ -82,7 +95,7 @@ export function reporter(scenario:string,origin:string,budget:Model['Credits']) 
       messages.set(report.id,thread);
       reports.set(report.id,report);
     }
-    const {attachments: _evidence,...summary}=report;
+    const {attachments: _evidence,priorityCredits:_allocation,...summary}=report;
     reports.set('pf-1040',{...summary,id:'pf-1040',message:'Show the exact DNS records to copy',status:'proposed',proposalId:proposal});
     reports.set('pf-1024',{id:'pf-1024',kind:'idea',context,createdAt:time,message:'Show the applied version in Deployments',status:'delivered',proposalId:'restore-diff'});
     if (['review','review-paid','review-one','review-two','confirmed','no-team','stale'].includes(mode))
@@ -97,7 +110,7 @@ export function linkFunding(dock:World,hub:World) {
   if (dock.installation.role!=='spoke' || hub.installation.role!=='hub' ||
       dock.session.subjectId!==hub.session.subjectId || !dock.scenario.startsWith('report-') ||
       !dock.reports.has('pf-1047') || !dock.teams.some(t=>t.id==='product-engineering') ||
-      hub.commerce.teamId!=='fractalsynapse' || !['report-review','report-review-paid'].includes(hub.scenario))
+      hub.commerce.teamId!=='fractalsynapse' || !['report-review','report-review-one','report-review-paid'].includes(hub.scenario))
     throw Error('Invalid linked Feedback review');
   dock.fundingOrigin=hub.installation.origin;
   hub.reports=dock.reports;

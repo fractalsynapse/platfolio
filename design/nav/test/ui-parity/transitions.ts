@@ -595,7 +595,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
   }
   if (action.settlement) {
     const {reopenReport}=await import('./funding.ts');
-    return {status:'reached',path:await reopenReport(page,prefix,action.settlement)};
+    return {status:'reached',path:await reopenReport(page,prefix,action.settlement,prefix?new URL(page.url()).origin:world!.fundingOrigin)};
   }
   if (action.creditReturn) {
     const {reopenReport}=await import('./funding.ts');
@@ -6267,6 +6267,11 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (!frame) throw Error('Feedback document disappeared');
       return inspect(frame, i ? prefix : '');
     }));
+    if (action.settlement && ['convert','count','dockCount','link','merge','deliver'].includes(action.settlement)) {
+      const {bindProposalLink}=await import('./funding.ts');
+      bindProposalLink(frames[0]!,world!.fundingOrigin,action.settlement);
+      bindProposalLink(frames[1]!,'',action.settlement);
+    }
     if (action.creditIntent) {
       const {bindReviewLink}=await import('./funding.ts');
       bindReviewLink(frames[0]!,world!.fundingOrigin);
