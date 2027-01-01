@@ -1,3 +1,4 @@
+import {receiveDecision,decisionReceipt} from '../../fixtures/operations/decision-notice.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {world} from '../../fixtures/entities/world.ts';
@@ -66,4 +67,25 @@ test('the purchase observation binds staging to its verified receipt and preserv
   const other=world('edition-retained',origin);
   other.editions.retained.get('field-021')!.pin!.images![0]!.digest='sha256:'+'0'.repeat(64);
   assert.ok(!receiveReceipt(other,'applied'));
+});
+
+test('staging review requires both retained PF-1048 images and never authorizes the change',()=>{
+  const key='review-stage-field-notes-022-ready-to-apply';
+  for(const id of ['field-021','field-022']){
+    const w=world('edition-pins',origin);
+    const prior=structuredClone(w.editions.retained);
+    assert.ok(receiveDecision(w,key));
+    assert.ok(decisionReceipt(w,key));
+    assert.deepEqual(w.editions.retained,prior);
+    const review=w.incidentPlans.get('stage-field-notes-022')!;
+    assert.equal(review.approval,undefined);
+    assert.equal(review.operation,undefined);
+    w.editions.retained.delete(id);
+    assert.equal(decisionReceipt(w,key),undefined);
+    const stale=world('edition-pins',origin);
+    stale.editions.retained.get(id)!.pin!.images![0]!.digest='sha256:'+'0'.repeat(64);
+    assert.equal(receiveDecision(stale,key),false);
+    assert.equal(stale.incidentPlans.size,0);
+  }
+  assert.equal(receiveDecision(world('edition-retained',origin),key),false);
 });

@@ -26561,6 +26561,11 @@ screens:
     evidence:
       - "See the new receipt and existing pins. Confirm the team, release and applicable next action."
     actions:
+      - label: "Inspect plan · Field Notes 0.2.2 · Staging · ready"
+        destination: dashboard-changes-stage-field-notes-022-ready-to-apply-c05c973e
+        kind: open
+        decisionNotice: review-stage-field-notes-022-ready-to-apply
+        control: {role: link, name: "Inspect plan · Field Notes 0.2.2 · Staging · ready"}
       - label: "Open receipt"
         acquisition: retained
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df

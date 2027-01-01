@@ -1,3 +1,4 @@
+import {stagingPins} from './editions.ts';
 import {notifySeller,sellerReceipt,sellerEvents,type SellerEvent} from './seller-notice.ts';
 import {notifyProvider,providerReceipt,providerNotices,type ProviderNotice} from './providers.ts';
 import {includeDecisionApp,timestamp,type World} from '../entities/world.ts';
@@ -23,6 +24,7 @@ function eligible(w:World,key:DecisionNotice) {
   if (!Object.hasOwn(decisionScenarios,key) || w.session.installationId!==w.installation.id ||
       w.session.subjectId!=='adrian' || w.session.verifiedPrimaryEmail!=='adrian@studio.example') return;
   const {event,spec,job}=details(key);
+  if (key==='review-stage-field-notes-022-ready-to-apply' && !stagingPins(w)) return;
   const hub=spec.place==='hub';
   if (w.installation.role!==(hub?'hub':'spoke') || w.installation.id!==(hub?'hub':'studio')) return;
   const change=decisionFor(key,w.installation,timestamp);

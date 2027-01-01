@@ -280,6 +280,22 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
 const buyer='product-engineering';
 const previous='field-021';
 const update='field-023';
+
+// Both acquired versions must still have their independently verified local images.
+export function stagingPins(w:World) {
+  if (w.scenario!=='edition-pins' || w.editions.teamId!==buyer || w.writes.size) return;
+  const images:string[]=[];
+  for (const [id,version] of [['field-021','0.2.1'],['field-022','0.2.2']] as const) {
+    const rows=w.editions.receipts.filter(row=>row.id===id);
+    const saved=w.editions.retained.get(id);
+    const expected=receipt(id,buyer,'Field Notes',version,'pins');
+    if (!isDeepStrictEqual(rows,[expected]) || saved?.receiptId!==id || saved.releaseId!==version ||
+        saved.status!=='verified_offline' || !isDeepStrictEqual(saved.pin,retainedCopy(expected)) ||
+        !saved.evidence?.some(e=>e.source==='provider' && e.freshness==='current' && e.result==='verified')) return;
+    images.push(expected.pin.images![0]!.digest);
+  }
+  return images;
+}
 const library='/dashboard/teams/product-engineering/marketplace/acquisitions';
 export const receiptEvents={
   applied:{label:'Inspect verified PF-1048 staging deployment',repository:'registry.example',

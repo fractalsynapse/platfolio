@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
@@ -1213,6 +1214,15 @@ export function accepted(edge: Edge) {
         catalog.screens[id]?.scenario!==(observation?.scenario??setting?.scenario??publication?.scenario??statement?.[1]??event) ||
         !('decision' in result.web) || !('decision' in result.design) ||
         !isDeepStrictEqual(result.web.decision,result.design.decision)) return false;
+    const acquired=event==='review-stage-field-notes-022-ready-to-apply';
+    if (acquired) {
+      const pins=['field-021','field-022'].map(key=>'sha256:'+createHash('sha256').update('web-'+key).digest('hex'));
+      if (id!=='dashboard-changes-stage-field-notes-022-ready-to-apply-c05c973e' ||
+          result.visited[0]!=='dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de' ||
+          result.web.decision.reference!=='stage-field-notes-022 · ready' ||
+          result.web.decision.scope!=='Product Engineering · product-engineering-field-notes · staging' ||
+          !isDeepStrictEqual(result.web.prepared,pins) || !isDeepStrictEqual(result.design.prepared,pins)) return false;
+    }
     const packageReceipt=event==='job-export-workbench-staging-package-ready';
     if (packageReceipt) {
       if (id!=='dashboard-operations-export-workbench-staging-package-ready-dc93080d' ||
@@ -1245,7 +1255,7 @@ export function accepted(edge: Edge) {
     if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
-    } else if (!proof || !isDeepStrictEqual(proof.matches,packageReceipt?['dashboard-operations-export-workbench-staging-b641525e',id]:sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
+    } else if (!proof || !isDeepStrictEqual(proof.matches,acquired?['dashboard-changes-stage-field-notes-022-ed442cfc',id]:packageReceipt?['dashboard-operations-export-workbench-staging-b641525e',id]:sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
         proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
         proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1]) return false;
     const checks=['images','data','identity','dependencies','health'];

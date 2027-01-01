@@ -1083,6 +1083,18 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         activityReceipt(world,event)?.digest!==digest || world.writes.size)
       throw Error('Invalid decision arrival '+event+' '+response?.status());
     const prepared:string[]=[];
+    if (event==='review-stage-field-notes-022-ready-to-apply') {
+      const {stagingPins}=await import('../../../fixtures/operations/editions.ts');
+      const pins=stagingPins(world);
+      const plan=world.incidentPlans.get('stage-field-notes-022');
+      if (!pins || plan?.approval || plan?.operation || plan?.plan.action!=='stage_release' ||
+          plan.plan.scope.appId!=='product-engineering-field-notes' || plan.plan.scope.environment!=='staging' ||
+          !await page.getByRole('button',{name:'Approve staging update',exact:true}).isVisible() ||
+          !plan.plan.changes.includes('Keep production pinned to 0.2.1.') ||
+          await page.locator('form:has(button[type=submit]) input[name=digest]').inputValue({timeout:2000})!==digest)
+        throw Error('Expected an unapproved staging review retaining both acquired versions');
+      prepared.push(...pins);
+    }
     if (event==='job-export-workbench-staging-package-ready') {
       const {operationRevision}=await import('../../../../apps/web/src/server/decision.ts');
       const archived=world.incidentPlans.get('export-workbench-staging');
@@ -5559,6 +5571,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !domainResult(world,action.dnsProbe))
         throw Error('Incorrect DNS transition '+JSON.stringify([origins,destinationAudit.matches,world?.domains.mode]));
       visited.push(source,'dns:'+action.dnsProbe+':readback');
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.decisionNotice==='review-stage-field-notes-022-ready-to-apply') {
+      if (id!=='dashboard-changes-stage-field-notes-022-ready-to-apply-c05c973e' ||
+          !source || catalog.screens[source]?.scenario!=='edition-pins' ||
+          !isDeepStrictEqual(destinationAudit.matches,['dashboard-changes-stage-field-notes-022-ed442cfc',id]) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !('prepared' in left) || !('prepared' in right) || !isDeepStrictEqual(left.prepared,right.prepared) ||
+          left.prepared?.length!==2 || left.prepared[0]===left.prepared[1]) throw Error('Unproven acquisition history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.decisionNotice==='job-export-workbench-staging-package-ready') {
