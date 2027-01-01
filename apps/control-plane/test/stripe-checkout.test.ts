@@ -218,7 +218,7 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...coveragePilot, monthly: coveragePilot.oneTime }) }, site), /valid Stripe release pilot/);
 });
 
-test('a catalog priority-credit checkout pilot retains its exact team, quantity, and UTC window', () => {
+test('a subscription checkout pilot retains its team, credit quantity, window, and optional exact maintenance offer', () => {
   const checkoutPilot = {
     buyerTeamId: 'buyer', paidCreditQuantity: 2, startsAt: '2026-09-02T18:00:00Z', endsAt: '2026-09-02T18:30:00Z',
   };
@@ -232,9 +232,16 @@ test('a catalog priority-credit checkout pilot retains its exact team, quantity,
   }, 'https://example.test')?.checkout;
   assert.deepEqual(load(catalog), { paused: true, catalog });
   assert.deepEqual(load(catalog, 'open'), { paused: false, catalog });
+  const monthlyCoverageOffer = { offerId: '066b3f56-ff3a-4af2-ad79-fc404101d0d4', revision: 2, amountMinor: 100 };
+  const combined = { ...catalog, priorityCredits: { ...catalog.priorityCredits,
+    checkoutPilot: { ...checkoutPilot, monthlyCoverageOffer } } };
+  assert.deepEqual(load(combined), { paused: true, catalog: combined });
+  assert.deepEqual(load(combined, 'open'), { paused: false, catalog: combined });
   for (const rejected of [
     { buyerTeamId: 'seller' }, { paidCreditQuantity: 0 }, { endsAt: checkoutPilot.startsAt },
     { endsAt: '2026-10-01T18:30:00Z' }, { endsAt: '2026-09-02T18:30:00+02:00' },
+    { monthlyCoverageOffer: { ...monthlyCoverageOffer, amountMinor: 101 } },
+    { monthlyCoverageOffer: { ...monthlyCoverageOffer, buyerTeamId: 'other-team' } },
   ]) {
     assert.throws(() => load({ ...catalog, priorityCredits: { ...catalog.priorityCredits,
       checkoutPilot: { ...checkoutPilot, ...rejected } } }), /valid Stripe release pilot/);

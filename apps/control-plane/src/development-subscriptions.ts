@@ -6,6 +6,7 @@ import {
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
+import { withinSubscriptionCheckoutWindow } from '@platfolio/deployments/hosting/hub-billing-config';
 import type { CapabilityDeps, scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import { developmentInvoiceLine, type StripeDevelopment } from './stripe-development.ts';
@@ -114,8 +115,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
     if (policy?.paused || policy?.firstPartyRelease || policy?.coveragePilot || policy?.connectPilot) return false;
     if (checkoutPilot) {
       return provider?.immediateFunding === true && teamId === checkoutPilot.buyerTeamId &&
-        paidCreditQuantity === checkoutPilot.paidCreditQuantity && at.getTime() >= Date.parse(checkoutPilot.startsAt) &&
-        at.getTime() < Date.parse(checkoutPilot.endsAt);
+        paidCreditQuantity === checkoutPilot.paidCreditQuantity && withinSubscriptionCheckoutWindow(checkoutPilot, at);
     }
     const pilot = provider?.immediateFunding ? undefined : provider?.config.pilot;
     return pilot ? paidCreditQuantity !== undefined && teamId === pilot.teamId : !policy?.pilot;
