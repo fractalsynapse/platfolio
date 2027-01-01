@@ -780,6 +780,19 @@ async function runCase(
               return route.fulfill({response,headers:{...headers,location:service.apiOrigin+consent}});
             }
           }
+          if (ctx===live && action?.cancelOnboarding && route.request().isNavigationRequest()) {
+            const payment=service.apiOrigin+'/payments/onboard';
+            if (url.href===payment) return route.continue();
+            if (url.href===origin+'/dashboard/teams/fractalsynapse/seller' && route.request().method()==='POST') {
+              const response=await route.fetch({maxRedirects:0});
+              const headers=response.headers();
+              if (response.status()!==303 || headers.location!=='https://connect.stripe.com/setup/s/onboard') {
+                observations.add('Unexpected seller onboarding destination');
+                return route.abort();
+              }
+              return route.fulfill({response,headers:{...headers,location:payment}});
+            }
+          }
           if (ctx === live && action?.label === 'Continue to Stripe' && route.request().isNavigationRequest()) {
             const payment = '/pay/development-inv-1042';
             if (url.href === service.apiOrigin + payment) return route.continue();

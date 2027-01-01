@@ -1,4 +1,4 @@
-import {sellerHistoryNotice,ledger} from '../../../fixtures/runtime/seller-history.ts';
+import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice} from '../../../fixtures/runtime/support-mail.ts';
@@ -1385,13 +1385,28 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(contracts[lane].filter(t=>!t.startsWith('GET ')),['PUT updateListing 200 kind,slug,summary,title '])) return false;
     }
   }
+  if (edge.action.cancelOnboarding) {
+    const audit=edge.result?.destinationAudit;
+    if (!edge.contracts || !edge.result || !audit || edge.action.destination!==onboardingViews[0] ||
+        !isDeepStrictEqual(audit.matches,onboardingViews) || !isDeepStrictEqual(audit.beforeHashes,audit.hashes) ||
+        audit.hashes.length!==2 || !audit.hashes[0] || audit.hashes[0]!==audit.hashes[1]) return false;
+    for (const lane of ['web','design'] as const) {
+      const side=edge.result[lane];
+      const calls=edge.contracts[lane];
+      if (!('onboarding' in side) || !isDeepStrictEqual(side.onboarding,['onboard','Cancel','not_connected']) ||
+          !isDeepStrictEqual(side.methods,['POST','GET','POST','GET']) || side.path!=='/dashboard/teams/fractalsynapse/seller' ||
+          !isDeepStrictEqual(side.requests,[303,200,303,200]) ||
+          !isDeepStrictEqual(calls.filter(t=>!t.startsWith('GET ')),['POST beginSellerOnboarding 200 continuation ']) ||
+          !isDeepStrictEqual(calls.filter(t=>t.startsWith('GET getSeller ')),Array(2).fill('GET getSeller 200  '))) return false;
+    }
+  }
   if (edge.action.studioMail) {
     const {result,contracts}=edge;
     const kind=edge.action.studioMail;
     const {destination,path}=studioMail[kind];
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
-        !isDeepStrictEqual(evidence.matches,kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+        !isDeepStrictEqual(evidence.matches,kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination]) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1412,7 +1427,7 @@ export function accepted(edge: Edge) {
         continue;
       }
       if (sellerHistoryNotice(kind)) {
-        if (!('ledger' in side) || side.ledger!==ledger || side.statement!==kind || side.path!==path ||
+        if (!('ledger' in side) || side.ledger!==(kind==='seller-not-connected'?'empty':ledger) || side.statement!==kind || side.path!==path ||
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/ (getSeller|listSellerSettlements|listSellerOffers) /.test(t)),

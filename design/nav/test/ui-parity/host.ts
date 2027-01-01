@@ -87,6 +87,23 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
           '/development?invoice='+encodeURIComponent(invoice.id)}).end();
         return;
       }
+      if (interaction && request.url==='/payments/onboard') {
+        const {commerce,teams,installation}=row.state;
+        if (row.state.scenario!=='commerce-seller-not-connected' || installation.role!=='hub' ||
+            commerce.teamId!=='fractalsynapse' || commerce.seller.status!=='not_connected' ||
+            !teams.some(t=>t.id===commerce.teamId && t.role==='owner')) return json(null,403);
+        if (request.method==='GET') {
+          response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(
+            '<h1>Connect seller account</h1><form method="post"><button>Cancel</button></form>');
+          return;
+        }
+        if (request.method!=='POST' || request.headers.origin!==url) return json(null,403);
+        let body='';
+        for await (const part of request) body+=part;
+        if (body!=='') return json(null,400);
+        response.writeHead(303,{location:origin+'/dashboard/teams/'+commerce.teamId+'/seller'}).end();
+        return;
+      }
       // Local provider for a web checkout. The return is derived from the actual
       // order created by the gateway. Confirmation is not a settlement event.
       if (interaction && request.url === '/pay/development-inv-1042') {

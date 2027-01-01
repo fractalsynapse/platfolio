@@ -11881,6 +11881,11 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Fractal Synapse · First Stripe account invitation
+        destination: dashboard-teams-fractalsynapse-seller-not-connected-f722934f
+        kind: open
+        studioMail: seller-not-connected
+        control: {role: link, name: Fractal Synapse · First Stripe account invitation}
       - {"label": "Fractal Synapse · Verified Stripe account and first offer", "destination": "dashboard-teams-fractalsynapse-seller-ready-9ceb5435", "kind": "open", "studioMail": "seller-ready", "control": {"role": "link", "name": "Fractal Synapse · Verified Stripe account and first offer"}}
       - {"label": "Fractal Synapse · Field Notes draft receipt", "destination": "dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27", "kind": "open", "studioMail": "seller-draft-saved", "control": {"role": "link", "name": "Fractal Synapse · Field Notes draft receipt"}}
       - {"label": "Fractal Synapse · Active Field Notes one-time offer", "destination": "dashboard-teams-fractalsynapse-seller-active-offer-56e1a375", "kind": "open", "studioMail": "seller-active-offer", "control": {"role": "link", "name": "Fractal Synapse · Active Field Notes one-time offer"}}
@@ -18915,6 +18920,11 @@ screens:
     evidence:
       - "The seller needs a connected account before selling."
     actions:
+      - label: Open Stripe onboarding and cancel before connecting
+        destination: dashboard-teams-fractalsynapse-seller-connect-c977e3c3
+        kind: submit
+        cancelOnboarding: true
+        control: {role: button, name: Continue to Stripe}
       - label: "Team overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
         kind: open

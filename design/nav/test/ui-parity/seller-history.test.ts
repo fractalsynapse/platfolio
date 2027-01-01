@@ -18,9 +18,15 @@ test('seller statements require the exact payment, offer and owner and preserve 
       assert.equal(open(),409);
       offer.revision--;
     }
-    target.commerce.settlements[1]!.amount.amountMinor=9;
-    assert.equal(open(),409);
-    target.commerce.settlements[1]!.amount.amountMinor=10;
+    if (key==='seller-not-connected') {
+      target.commerce.seller.status='ready';
+      assert.equal(open(),409);
+      target.commerce.seller.status='not_connected';
+    } else {
+      target.commerce.settlements[1]!.amount.amountMinor=9;
+      assert.equal(open(),409);
+      target.commerce.settlements[1]!.amount.amountMinor=10;
+    }
     hub.teams.find(t=>t.id==='fractalsynapse')!.role='member';
     assert.equal(open(),409);
   }

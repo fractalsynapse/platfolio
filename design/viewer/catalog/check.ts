@@ -2036,6 +2036,12 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
     assert.equal(screens[action.destination]?.url,s.url,id);
     assert.deepEqual(action,{label,destination:action.destination,kind:'open',creditDraft:action.creditDraft},id);
   }
+  if (action.cancelOnboarding!==undefined) {
+    assert.equal(id,'dashboard-teams-fractalsynapse-seller-not-connected-f722934f');
+    assert.deepEqual(action,{label:'Open Stripe onboarding and cancel before connecting',kind:'submit',
+      destination:'dashboard-teams-fractalsynapse-seller-connect-c977e3c3',cancelOnboarding:true,
+      control:{role:'button',name:'Continue to Stripe'}});
+  }
   if (action.dockEntry!==undefined) {
     const [from,to,label,name]=dockEntries[action.dockEntry];
     assert.equal(s.scenario,from,id);

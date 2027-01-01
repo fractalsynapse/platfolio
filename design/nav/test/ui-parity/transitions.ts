@@ -1,4 +1,4 @@
-import {sellerHistoryNotice,ledger} from '../../../fixtures/runtime/seller-history.ts';
+import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
 import {domainNotice,domainContext} from '../../../fixtures/runtime/domain-mail.ts';
@@ -834,6 +834,31 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong returning hub destination '+JSON.stringify([page.url(),redirect?.url()]));
     return {status:'ambiguous destination',path:'/dashboard',requests:[303,200],methods:['GET','GET']};
   }
+  if (action.cancelOnboarding) {
+    const path='/dashboard/teams/fractalsynapse/seller';
+    const start=page.url();
+    const click=async(name:string)=>{
+      const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
+        page.getByRole('button',{name,exact:true}).click({timeout:3000})]);
+      const post=response?.request().redirectedFrom();
+      if (response?.status()!==200 || response.request().method()!=='GET' || post?.method()!=='POST' ||
+          post.redirectedFrom() || (await post.response())?.status()!==303) throw Error('Incorrect onboarding redirect '+name);
+      return post;
+    };
+    await unconnectedSeller(page);
+    const submitted=await click('Continue to Stripe');
+    const handoff=new URL(page.url());
+    if (submitted.url()!==start || new URLSearchParams(submitted.postData()??'').get('intent')!=='onboard' ||
+        handoff.hostname!=='127.0.0.1' || handoff.pathname!==prefix+'/payments/onboard' || handoff.search || handoff.hash ||
+        !await page.getByRole('heading',{name:'Connect seller account',exact:true}).isVisible())
+      throw Error('Expected scoped local onboarding');
+    const cancelled=await click('Cancel');
+    if (cancelled.url()!==handoff.href || cancelled.postData() || page.url()!==start ||
+        start!==new URL(start).origin+prefix+path) throw Error('Expected unchanged seller after cancellation');
+    await unconnectedSeller(page);
+    return {status:'ambiguous destination',path,methods:['POST','GET','POST','GET'],requests:[303,200,303,200],
+      onboarding:['onboard','Cancel','not_connected']};
+  }
   if (action.dockCondition) {
     const condition=await exerciseCondition(page,action.dockCondition);
     return {status:'reached',path:new URL(page.url()).pathname.slice(prefix.length),condition};
@@ -1276,7 +1301,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':sellerHistoryNotice(kind)?ledger:billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
@@ -1349,6 +1374,10 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
     } else if (sellerHistoryNotice(kind)) {
       const main=page.locator('main');
+      if (kind==='seller-not-connected') {
+        await unconnectedSeller(page);
+        return {status:'ambiguous destination',path,methods:['GET'],requests:[200],ledger:'empty',statement:kind};
+      }
       const disconnected=kind==='seller-disconnected';
       const active=kind==='seller-active-offer';
       const item=main.locator('#offer-field-notes-021');
@@ -5323,7 +5352,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
-      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
+      ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.retainedStep || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
       ...(entryFile && { explanation: explanation ?? 'unapproved reference',
         ...(entry && !explanation && {candidateDifferences:compare(JSON.parse(entry),samples[1]).slice(0,5)}) }),
       theme: trees.map(t => t.theme), width: trees.map(t=>t.width), hashes,
@@ -5565,6 +5594,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         throw Error('Unproven existing DNS provider history');
       left.status=right.status='reached';
       reached=true;
+    } else if (action.cancelOnboarding || action.studioMail==='seller-not-connected') {
+      if (!isDeepStrictEqual(destinationAudit.matches,onboardingViews) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          (action.cancelOnboarding ? source!==onboardingViews[1] || id!==onboardingViews[0] ||
+            !isDeepStrictEqual(beforeHashes,hashes) || !('onboarding' in left) || !('onboarding' in right) ||
+            !isDeepStrictEqual(left.onboarding,right.onboarding) :
+            source!=='dashboard-ee4d911e' || id!==onboardingViews[1] ||
+            !isDeepStrictEqual(visited,['web:studio:seller-not-connected','design:studio:seller-not-connected'])))
+        throw Error('Unexpected seller onboarding history');
+      left.status=right.status='reached';
+      reached=true;
     } else if (action.studioMail==='launch-connect') {
       if (source!==connectionSource || world?.scenario!=='launch-connect' || id!==expiredLaunchViews[0] ||
           !isDeepStrictEqual(visited,['web:studio:launch-connect','design:studio:launch-connect']) ||
@@ -5803,4 +5843,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     ...(diffs?.length ? { examples: diffs.slice(0, 3) } : {}),
     passed: reached && differences === 0,
   };
+}
+
+async function unconnectedSeller(page:Page) {
+  const main=page.locator('main');
+  if (!await main.getByText('Ready to connect · Sandbox',{exact:true}).isVisible() ||
+      !await main.getByText('No offers yet.',{exact:true}).isVisible() ||
+      !await main.getByText('No settlements yet.',{exact:true}).isVisible() ||
+      !await main.getByRole('button',{name:'Continue to Stripe',exact:true}).isVisible() ||
+      await main.locator('li[id^=offer-]').count()) throw Error('Expected an empty unconnected seller');
 }
