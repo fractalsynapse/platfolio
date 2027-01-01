@@ -3845,6 +3845,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - dependencies
       - invitations
       - team
       - app
@@ -3892,6 +3893,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-operations-checkpoint-workbench-staging-a044b5a1
       - dashboard-operations-verify-studio-backup-policy-601ef885
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-review-9afb2d48
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-verified-9cb77d4b
     operations:
@@ -3925,6 +3927,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - dependencies
       - account-sign-in
       - account
       - workspace
@@ -4027,6 +4030,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
+      - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-checkpoint-764e6b10
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-restored-24399e81
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-restore-review-1c10f802
@@ -25392,6 +25396,26 @@ screens:
     evidence:
       - "Dependencies overview. Verify the selected application and environment."
     actions:
+      - label: Inspect the verified Railway worker recovery
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-restored-24399e81
+        recoveryAlert: worker-recovered
+        control: {role: link, name: Inspect the verified Railway worker recovery}
+      - label: Review restoring the Railway job-data volume
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-restore-review-1c10f802
+        recoveryAlert: worker-restore
+        control: {role: link, name: Review restoring the Railway job-data volume}
+      - label: Inspect the verified Railway job-data checkpoint
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-railway-checkpoint-764e6b10
+        recoveryAlert: worker-checkpoint
+        control: {role: link, name: Inspect the verified Railway job-data checkpoint}
+      - label: Review the Railway job-data backup
+        kind: open
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-review-9afb2d48
+        recoveryAlert: worker-backup
+        control: {role: link, name: Review the Railway job-data backup}
       - label: "Review Starter Worker rollback"
         kind: open
         destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-review-43bdd114

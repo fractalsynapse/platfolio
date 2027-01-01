@@ -27,8 +27,16 @@ for(const event of Object.keys(recoveryAlerts) as RecoveryAlert[]) test('scoped 
     assert.equal(record.plan.scope.appId,'product-engineering-starter-worker');
     assert.equal(record.plan.scope.environment,'staging');
     assert.equal(record.plan.blockers.length,event==='worker-missing'?1:0);
-    assert.equal(record.operation?.state,event==='worker-verified'?'succeeded':undefined);
-    if (event!=='worker-verified') assert.equal(record.approval,undefined);
+    const done=['worker-verified','worker-checkpoint','worker-recovered'].includes(event);
+    assert.equal(record.operation?.state,done?'succeeded':undefined);
+    if (!done) assert.equal(record.approval,undefined);
+    if (['worker-checkpoint','worker-recovered','worker-restore'].includes(event)) {
+      const point=w.services.workerCheckpoint!;
+      assert.equal(point.scope.appId,'product-engineering-starter-worker');
+      assert.equal(point.pin?.images?.[0]?.service,'worker');
+      point.scope.appId='product-engineering-workbench';
+      assert.equal(recoveryMessage(w,event,'').status,409);
+    }
     return;
   }
   const environment=w.deployments.environments.get('product-engineering-field-notes')!.find(e=>e.name==='production')!;

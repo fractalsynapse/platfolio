@@ -44,7 +44,9 @@ export function recordedDecision(w: World) {
     !change ||
     !seed ||
     w.scenario === 'managed' ||
-    (change.plan.action==='rollback_images' && w.incidentPlans.get(change.plan.id)===change) ||
+    ((change.plan.action==='rollback_images' ||
+      ['worker-restored','worker-recovered','worker-checkpoint'].includes(change.plan.id)) &&
+      w.incidentPlans.get(change.plan.id)===change) ||
     gatewayDecision(selected?.[1].scenario ?? w.scenario,w.change?.plan.action) ||
     change.plan.publication?.taggedCompose ||
     (change.plan.action === 'redeploy' && change.plan.expected)

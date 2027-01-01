@@ -1324,6 +1324,9 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       throw Error('Wrong team application at recovery entry');
     const message=await page.goto(base+'/fixtures/recovery-alert?event='+action.recoveryAlert,{timeout:5000});
     const link=page.getByRole('link',{name:label,exact:true});
+    if (action.recoveryAlert && ['worker-backup','worker-checkpoint','worker-restore','worker-recovered'].includes(action.recoveryAlert) &&
+        !await page.getByText('Starter Worker · Staging · Railway · job-data',{exact:true}).isVisible())
+      throw Error('Wrong worker recovery volume');
     if (message?.status()!==200 || message.request().redirectedFrom() ||
         !await page.getByRole('heading',{name:'Product Engineering',exact:true}).isVisible() ||
         !await page.getByText('To adrian@studio.example',{exact:true}).isVisible() ||

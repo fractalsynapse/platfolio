@@ -61,7 +61,7 @@ export function services(scenario:string) {
     requests[0]!.state=mode==='approve'?'approved':'denied';
     bindings[0]!.state=mode==='approve'?'approved':'revoked';
   }
-  return {mode,catalog,requests,bindings,request,observation:undefined as import('../runtime/dependency-events.ts').Visit|undefined,unavailableIdentity:undefined as Model['ServiceContract']|undefined,realm:undefined as Model['IdentityProviderSetup']|undefined,requestResult:undefined as Model['Event']|undefined};
+  return {mode,catalog,requests,bindings,request,workerCheckpoint:undefined as Model['RestorePoint']|undefined,observation:undefined as import('../runtime/dependency-events.ts').Visit|undefined,unavailableIdentity:undefined as Model['ServiceContract']|undefined,realm:undefined as Model['IdentityProviderSetup']|undefined,requestResult:undefined as Model['Event']|undefined};
 }
 export function startMaintenance(w:World) {
   const mode=w.services.mode;
@@ -74,6 +74,20 @@ export function maintenanceRecord(w:World,mode:string) {
   const server=['blocked','verified','rollback','rolled-back'].includes(mode);
   const action=backup?'Create backup':restore?'Restore volume':'Roll back image';
   const scope={...consumer,appId:teamId+'-starter-worker'};
+  const staging=w.deployments.environments.get(scope.appId)?.find(e=>e.name==='staging');
+  if (!staging) throw Error('Missing Starter Worker staging environment');
+  const image=(digit:string):Model['Pin']=>({
+    kind:'source',digest:'sha256:'+digit.repeat(64),sourceCommit:digit.repeat(40),
+    composeDigest:'sha256:'+'c'.repeat(64),images:[{service:'worker',repository:'registry.studio.example/starter-worker',digest:'sha256:'+digit.repeat(64)}],
+  });
+  staging.applied=image('a');
+  function checkpoint() {
+    const capturedAt=restore?'2026-12-25T14:41:00Z':time;
+    w.services.workerCheckpoint={id:'worker-checkpoint',scope,status:'verified',capturedAt,pin:image('a'),schemaVersion:'1',
+      evidence:[{source:'provider',reference:'Railway · starter-worker-staging · job-data',
+        result:'verified',observedAt:capturedAt,freshness:'current'}]};
+  }
+  if (restore) checkpoint();
   // The recorded backup request issues a distinct checkpoint job. Native
   // restore and rollback reviews use the same ID for plan and operation.
   const id=mode==='rollback'?'worker-rolled-back':
@@ -85,11 +99,18 @@ export function maintenanceRecord(w:World,mode:string) {
         'Verify the worker heartbeat and access to the existing jobs.'],proof:'The worker can read its data and accept jobs.'},
     ...(mode==='blocked'?{blocker:'The saved image is unavailable. Restore an accessible copy before rolling back.'}:{}),
     complete:()=>{
-      const target=w.deployments.environments.get(scope.appId)?.find(e=>e.name==='staging');
-      if (target) {
-        target.state='healthy';
-        target.applied=w.backups.points[backup?0:1]!.pin!;
+      if (backup) checkpoint();
+      if (server) staging.applied=image('b');
+      if (restore) {
+        const point=w.services.workerCheckpoint;
+        if (!point?.pin || point.status!=='verified' || point.scope.appId!==scope.appId ||
+            point.scope.teamId!==teamId || point.scope.environment!=='staging' ||
+            point.scope.installationId!==scope.installationId || point.pin.digest!==image('a').digest ||
+            point.evidence?.[0]?.reference!=='Railway · starter-worker-staging · job-data')
+          throw Error('Missing verified worker checkpoint');
+        staging.applied=structuredClone(point.pin);
       }
+      staging.state='healthy';
     }});
   if (!['backup','rollback','restore','blocked'].includes(mode)) recordDecision(change,change.decision!,'succeeded');
   return change;
