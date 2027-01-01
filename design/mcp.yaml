@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.64
+version: 0.1.65
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -2098,7 +2098,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: order
   platfolio_list_public_offers:
-    description: Read eligible public offer terms; commerce mode controls checkout
+    description: Read eligible public offer terms. Checkout policy controls purchase availability.
+      Seller authoring modes are private to the first-party publisher's owner and are omitted.
     audience: product
     operationId: listOffers
     installation: hub

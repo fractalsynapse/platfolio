@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.85
+  version: 0.1.86
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10148,6 +10148,8 @@ paths:
     get:
       operationId: listSellerOffers
       summary: List the seller’s release and service offers
+      description: The configured first-party publisher's owner also receives the permitted offer authoring mode.
+        Checkout pause is independent of the offer authoring mode.
       tags: [ Commerce ]
       x-installation: hub
       security:
@@ -10184,8 +10186,9 @@ paths:
       tags: [ Commerce ]
       description: Save a new offer or a replacement revision. A replacement names the exact previous
         revision. Existing orders retain their reviewed terms and seller. Public listings never expose
-        buyer-only fulfillment links. Outside the sandbox, the configured first-party publisher can
-        draft exact one-time paid release access for $0.50 to $1.00 USD with Stripe off or paused.
+        buyer-only fulfillment links. A release pilot allows exact one-time paid release access from
+        $0.50 to $1.00 USD. The first-party catalog policy also allows maintenance offers, including
+        monthly coverage. Checkout can remain paused during authoring and activation.
       x-installation: hub
       security:
         - Operator: []
@@ -21616,6 +21619,10 @@ components:
       required: [ items ]
       properties:
         checkoutPaused: { type: boolean }
+        firstPartyOfferAuthoring:
+          description: Present only in the owner-authorized first-party seller offers response.
+          type: string
+          enum: [ release_access_only, release_and_maintenance ]
         items:
           type: array
           maxItems: 100

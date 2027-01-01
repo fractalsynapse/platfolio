@@ -175,6 +175,7 @@ test('the exact live release pilot stays paused, then checks out once and reconc
     assert.equal(replay.response.status, 202, JSON.stringify(replay.error));
     assert.equal(replay.data?.id, plan.data!.id);
     const saved = await live.GET('/teams/{teamId}/offers', { headers: owner, params: { path: { teamId: publisherId } } });
+    assert.equal(saved.data?.firstPartyOfferAuthoring, 'release_access_only');
     assert.deepEqual(saved.data?.items, [{ ...draft.data!, state: 'active', revision: 2 }]);
     const liveQuote = await live.GET('/teams/{teamId}/offers/{offerId}/quote', { headers: buyer, params: quotePath });
     assert.equal(liveQuote.data?.initialReleaseId, paid.id);

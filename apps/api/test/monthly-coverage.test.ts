@@ -165,6 +165,14 @@ test('published live monthly offers use a reusable catalog price and preserve th
   }), 'created');
   const api = createProductClient({ baseUrl: origin + '/api/v2' });
   const sellerScope = { path: { teamId: sellerTeam }, header: { 'Idempotency-Key': randomUUID() } };
+  const sellerOffers = await api.GET('/teams/{teamId}/offers', { headers: seller, params: { path: sellerScope.path } });
+  assert.equal(sellerOffers.response.status, 200, JSON.stringify(sellerOffers.error));
+  assert.equal(sellerOffers.data?.firstPartyOfferAuthoring, 'release_and_maintenance');
+  const unrelatedBuyerOffers = await api.GET('/teams/{teamId}/offers', { headers: buyer, params: { path: sellerScope.path } });
+  assert.equal(unrelatedBuyerOffers.response.status, 404);
+  const publicOffers = await api.GET('/platforms/{listingId}/offers', { params: { path: { listingId } } });
+  assert.equal(publicOffers.response.status, 200, JSON.stringify(publicOffers.error));
+  assert.equal(publicOffers.data?.firstPartyOfferAuthoring, undefined);
   const draft = await api.POST('/teams/{teamId}/offers', { headers: seller, params: sellerScope, body: {
     listingId, kind: 'release', benefit: 'maintenance_coverage', interval: 'month', terms: 'Monthly coverage',
     price: { amountMinor: 1000, currency: 'usd' },
