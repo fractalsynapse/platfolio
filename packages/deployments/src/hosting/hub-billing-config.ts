@@ -40,10 +40,15 @@ const priorityCreditCheckoutPilot = z.strictObject({
   paidCreditQuantity: z.number().int().min(1).max(1000),
   startsAt: z.iso.datetime(),
   endsAt: z.iso.datetime(),
+  monthlyCoverageOffer: z.strictObject(checkoutOffer).optional(),
 }).refine(({ startsAt, endsAt }) => {
   const end = Date.parse(endsAt);
   return end > Date.parse(startsAt) && startsAt.slice(0, 7) === new Date(end - 1).toISOString().slice(0, 7);
 }, 'Choose an ordered UTC window within one credit month.');
+
+export function withinSubscriptionCheckoutWindow(window: Pick<z.infer<typeof priorityCreditCheckoutPilot>, 'startsAt' | 'endsAt'>, at: Date) {
+  return at.getTime() >= Date.parse(window.startsAt) && at.getTime() < Date.parse(window.endsAt);
+}
 
 export const CatalogCheckoutSchema = z.strictObject({
   kind: z.literal('marketplace'), sellerTeamId: checkoutTeamId,

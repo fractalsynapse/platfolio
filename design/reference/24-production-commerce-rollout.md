@@ -122,18 +122,27 @@ one distinct buyer team and one exact credit quantity. Keep the existing project
 cutover. Set `buyerTeamId`, `paidCreditQuantity`, and an attended window with `startsAt` and
 `endsAt` in UTC within one credit month. The opening instant is inclusive and the closing instant
 is exclusive. The protected checkout pause still takes precedence. Other teams and quantities
-cannot open an invoice, and release, coverage, and connected-seller purchases stay blocked while
-this policy is configured.
+cannot open an invoice. To also allow a platform subscription, include
+`priorityCredits.checkoutPilot.monthlyCoverageOffer` with the exact approved
+`offerId`, `revision`, and USD `amountMinor`. That offer must be active,
+first-party monthly maintenance from the configured publisher. It shares the
+same buyer and UTC window as the priority-credit invoice. The Hub checks both
+quotes and attempts to open or reopen payment. All other paid offers remain
+unavailable during the pilot.
 
 Rehearse the exact approved quantity and the rejection cases in sandbox. Before an attended live
 window, approve the stable buyer team ID and owner, the configured live Stripe account and legal
 seller, the first invoice amount and funding month, the next renewal amount and UTC date, and
 who will attend and close checkout. The buyer reviews and pays the hosted invoice themselves.
-Close checkout after the first invoice is issued or the window expires. Check any issued but
-unpaid invoice in Stripe before leaving it outstanding. A signed payment may still settle after
-checkout closes. Confirm one paid invoice and one credit grant, and explicitly agree whether to
-keep the subscription renewing or stop renewal. Closing checkout leaves existing Stripe renewals
-and signed event processing active.
+Close checkout after the approved payment links have been issued or the window expires.
+Confirm their exact terms before handing them to the buyer. Check any issued but unpaid
+invoice or session in Stripe before leaving it outstanding. A signed payment may still
+settle after checkout closes. Confirm one paid credit invoice and one immediate credit
+grant. For maintenance, match the paid order to the exact release receipt and verify its
+availability on the enrolled spoke. A buyer who already holds the exact release keeps
+the same acquisition. Explicitly agree whether each subscription will renew or end after
+its first paid period. Closing checkout leaves existing Stripe renewals and signed event
+processing active.
 
 ### First-party release checkout after the attended pilot
 

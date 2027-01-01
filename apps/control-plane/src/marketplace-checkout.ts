@@ -4,6 +4,7 @@ import {
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, Request, Response_ } from '@platfolio/kernel';
 import type { MarketplaceSellerSale } from '@platfolio/api-contract/generated/types';
+import { withinSubscriptionCheckoutWindow } from '@platfolio/deployments/hosting/hub-billing-config';
 import { reconcileDevelopmentEvent } from './development-subscriptions.ts';
 import type { StripeCoverage } from './stripe-coverage.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
@@ -34,6 +35,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   const approval = policy.pilot ?? policy.firstPartyRelease;
   const coveragePilot = policy.coveragePilot;
   const connectApproval = policy.connectPilot;
+  const subscriptionPilot = policy.catalog?.priorityCredits?.checkoutPilot;
   const limited = (): Response_ => ({ status: 503, body: { error: 'checkout-limited',
     message: 'This purchase is outside the approved checkout scope.' } });
 
@@ -61,17 +63,23 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       !quote.offer.connectedSeller && quote.offer.price.currency === 'USD' && quote.offer.price.amountMinor === approval.amountMinor;
   }
 
-  function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+  function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose'] = 'purchase') {
     if (approval) return releaseAllowed(buyerTeamId, quote);
     if (connectApproval) return connectAllowed(buyerTeamId, quote);
-    if (policy.catalog) return catalogAllowed(quote);
-    return !coveragePilot || coverageAllowed(buyerTeamId, quote, 'purchase');
+    if (policy.catalog) return catalogAllowed(buyerTeamId, quote, purpose);
+    return !coveragePilot || coverageAllowed(buyerTeamId, quote, purpose);
   }
 
-  function catalogAllowed(quote: MarketplaceOfferRevision) {
-    return !policy.catalog?.priorityCredits?.checkoutPilot && policy.catalog?.sellerTeamId === quote.sellerTeamId &&
-      quote.offer.kind === 'release' &&
-      !quote.offer.connectedSeller && quote.offer.price.currency === 'USD';
+  function catalogAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose']) {
+    const { offer } = quote;
+    if (policy.catalog?.sellerTeamId !== quote.sellerTeamId || offer.kind !== 'release' ||
+        offer.connectedSeller || offer.price.currency !== 'USD') return false;
+    if (!subscriptionPilot) return true;
+    const approved = subscriptionPilot.monthlyCoverageOffer;
+    return !!approved && purpose === 'purchase' && buyerTeamId === subscriptionPilot.buyerTeamId &&
+      withinSubscriptionCheckoutWindow(subscriptionPilot, now()) && !offer.releaseAccessOnly &&
+      offer.coverageInterval === 'month' && quote.id === approved.offerId &&
+      quote.revision === approved.revision && offer.price.amountMinor === approved.amountMinor;
   }
 
   async function start(store: OrderWriter, record: MarketplaceOrderRecord): Promise<
@@ -81,7 +89,10 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     const { order, sessionRef, providerScope } = record;
     const processor = providerFor(providerScope);
     if (!processor) throw new Error('The original processor account is unavailable.');
-    if (policy.catalog && (processor !== provider || !catalogAllowed(order.quote))) return { blocked: limited() };
+    if (policy.catalog && (processor !== provider || !catalogAllowed(order.buyerTeamId, order.quote, order.purpose) ||
+        (subscriptionPilot && !withinSubscriptionCheckoutWindow(subscriptionPilot, new Date(order.createdAt))))) {
+      return { blocked: limited() };
+    }
     if (coveragePilot && (processor !== provider || order.connectFeeMinor !== undefined ||
         !coverageAllowed(order.buyerTeamId, order.quote, order.purpose))) return { blocked: limited() };
     if (connectApproval && (processor !== connect?.provider || order.connectFeeMinor === undefined ||
@@ -152,7 +163,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     try {
       if (policy.firstPartyRelease || policy.catalog) {
         const quote = await store.getMarketplaceOffer(input.offerId);
-        if (!quote || input.revision !== quote.revision || !canStartQuote(teamId, quote)) return limited();
+        if (!quote || input.revision !== quote.revision || !canStartQuote(teamId, quote, input.purpose)) return limited();
       }
       if (coveragePilot) {
         if (teamId !== coveragePilot.oneTime.buyerTeamId && teamId !== coveragePilot.monthly.buyerTeamId) return limited();
