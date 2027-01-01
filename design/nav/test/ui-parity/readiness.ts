@@ -15,7 +15,7 @@ import {buildScreens,buildFailures,integrationTabs,teamMarketplace,cloudflareRev
 import {hubPath} from '../../../fixtures/runtime/publisher-mail.ts';
 import {expectedStatement,sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
 import {sourceNotices} from '../../../fixtures/operations/source-notice.ts';
-import {settingDetails,studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
+import {settingDetails,studioDraftViews,studioImageViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {dependencyVisits,dependencyMatches} from '../../../fixtures/runtime/dependency-events.ts';
 import {buyerSource} from '../../../fixtures/operations/editions.ts';
@@ -1246,6 +1246,14 @@ export function accepted(edge: Edge) {
           (sellerPair && (id!==sellerViews[event==='monthly-active'?0:1] || digest.slice(0,64)===digest.slice(65))) ||
           !proof?.beforeHashes?.[0] || !proof.hashes[0] || proof.hashes[0]===proof.beforeHashes[0]) return false;
     } else if (sellerPair) return false;
+    const image=event==='hosting-image-source';
+    if (image || event==='hosting-defaults') {
+      if ((image && id!==studioImageViews[0]) || result.visited[0]!=='dashboard-teams-product-engineering-apps-new-d5ae839b' ||
+          result.web.decision.scope!=='Product Engineering · staging' ||
+          !/^product-engineering-studio-web\/staging · sha256:[a-f0-9]{64}$/.test(result.web.decision.reference) ||
+          !isDeepStrictEqual(result.web.prepared,[image?'web · From Compose':'platfolio/hosting.yaml']) ||
+          !isDeepStrictEqual(result.web.prepared,result.design.prepared)) return false;
+    }
     const prepared=event==='hosting-prepared';
     const studioDraft=prepared || event==='hosting-staging';
     if (studioDraft && (edge.action.settingNotice!==event || id!==studioDraftViews[prepared?1:0] ||
@@ -1255,7 +1263,7 @@ export function accepted(edge: Edge) {
     if (observation?.protectedRelay) {
       if (!('beforeHashes' in result) || result.beforeHashes?.length!==2 ||
           !result.beforeHashes[0] || result.beforeHashes[0]!==result.beforeHashes[1]) return false;
-    } else if (!proof || !isDeepStrictEqual(proof.matches,acquired?['dashboard-changes-stage-field-notes-022-ed442cfc',id]:packageReceipt?['dashboard-operations-export-workbench-staging-b641525e',id]:sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
+    } else if (!proof || !isDeepStrictEqual(proof.matches,image?studioImageViews:acquired?['dashboard-changes-stage-field-notes-022-ed442cfc',id]:packageReceipt?['dashboard-operations-export-workbench-staging-b641525e',id]:sellerPair?sellerViews:studioDraft?studioDraftViews:[id]) ||
         proof.beforeHashes?.length!==2 || proof.beforeHashes[0]!==proof.beforeHashes[1] ||
         proof.hashes.length!==2 || proof.hashes[0]!==proof.hashes[1]) return false;
     const checks=['images','data','identity','dependencies','health'];

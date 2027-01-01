@@ -5,6 +5,10 @@ import {appConfiguration,includeAppliedSecret} from './apps.ts';
 
 const team='product-engineering';
 const base='/dashboard/teams/'+team+'/apps/';
+export const studioImageViews=[
+  'dashboard-teams-fractalsynapse-apps-treedx-environments-staging-configuration-compose-to-release-3508f7de',
+  'dashboard-teams-product-engineering-apps-new-configure-compose-cee40263',
+] as const;
 export const studioDraftViews=[
   'dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301',
   'dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1',
@@ -17,6 +21,8 @@ export const settingNotices={
   'hosting-running':['Inspect the first healthy Studio Web deployment','studio-web','staging','ee34d84a-5a6e-45aa-bf16-a14e5f587727','source-running'],
   'hosting-inspection':['Inspect the Workbench repository definition','workbench','production','','app-inspect'],
   'hosting-document':['Inspect the Workbench Compose document','workbench','production','','app-inspect-file'],
+  'hosting-defaults':['Inspect Studio Web maintainer defaults and staging overrides','studio-web','staging','?hosting=edit','app-defaults'],
+  'hosting-image-source':['Check the Studio Web Compose image source and runtime inputs','studio-web','staging','?hosting=edit','app-image-source'],
   'hosting-missing':['Resolve the missing Studio Web database mapping','studio-web','staging','?hosting=edit','app-unmapped'],
   'hosting-blocked':['Inspect the unsupported database service','studio-web','staging','?hosting=edit','app-unsupported'],
   'hosting-expired':['Inspect lost Railway access for Studio Web','studio-web','staging','?hosting=edit','app-railway'],
@@ -130,7 +136,7 @@ export function observeSetting(w:World,key:SettingNotice) {
     field.status=key==='vault-unreachable'?'unverifiable':'missing';
   } else {
     if (settings.has(record) || w.appRecords.sources.has(item.app.id)) return false;
-    const mode=key==='hosting-missing'?'unmapped':key==='hosting-blocked'?'unsupported':w.appRecords.mode;
+    const mode=key==='hosting-defaults'?'defaults':key==='hosting-image-source'?'image-source':key==='hosting-missing'?'unmapped':key==='hosting-blocked'?'unsupported':w.appRecords.mode;
     const data=appConfiguration(mode,item.app,environment);
     if (key==='hosting-expired') {
       const account=w.access.byTeam.get(team)?.find(a=>a.id==='railway');
@@ -204,6 +210,18 @@ export function settingReceipt(w:World,key:SettingNotice) {
           c.allowedResources?.includes('fractalsynapse/platfolio-starter-web'))) return;
   }
   if (!inspection && slug==='workbench' && session?.status!==(key==='vault-unreachable'?'unverifiable':'missing')) return;
+  if (key==='hosting-defaults' || key==='hosting-image-source') {
+    const mapped=data.hosting.mappings.services.find(s=>s.service==='web');
+    const defaults=data.definition.hostingDefaults;
+    if (data.definition.sourceKind!=='starter' || data.reference.repository!=='fractalsynapse/platfolio-starter-web' ||
+        data.reference.tag!=='v0.1.0' || data.reference.filename!=='compose.yaml' ||
+        data.definition.definitionDigest!==data.reference.digest || data.hosting.revision!=='1' ||
+        mapped?.runtime!=='container' || mapped.containerPort!==3000 || mapped.imageSource ||
+        !mapped.inputs?.some(input=>input.input==='SESSION_KEY' && input.source==='secret' && input.name==='SESSION_KEY') ||
+        session?.status!=='set' || (key==='hosting-defaults'?
+          defaults?.filename!=='platfolio/hosting.yaml' || defaults.digest!==appConfiguration('defaults',item.app,environment).definition.hostingDefaults?.digest:
+          !!defaults)) return;
+  }
   if (key==='field-applied' && !data.config.secrets.some(s=>s.name==='EXCHANGE_SECRET' && s.status==='missing')) return;
   if (key==='hosting-expired' && !w.access.byTeam.get(team)?.some(a=>a.id==='railway' && a.status==='expired')) return;
   if ((key==='hosting-missing' || key==='hosting-blocked') &&

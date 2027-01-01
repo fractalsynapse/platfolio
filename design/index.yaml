@@ -23280,6 +23280,16 @@ screens:
         kind: open
         settingNotice: hosting-blocked
         control: {role: link, name: "Inspect the unsupported database service"}
+      - label: Inspect Studio Web maintainer defaults and staging overrides
+        destination: dashboard-teams-fractalsynapse-apps-starter-web-environments-staging-configuration-hosting-defaults-e680a7f5
+        kind: open
+        settingNotice: hosting-defaults
+        control: {role: link, name: "Inspect Studio Web maintainer defaults and staging overrides"}
+      - label: Check the Studio Web Compose image source and runtime inputs
+        destination: dashboard-teams-fractalsynapse-apps-treedx-environments-staging-configuration-compose-to-release-3508f7de
+        kind: open
+        settingNotice: hosting-image-source
+        control: {role: link, name: "Check the Studio Web Compose image source and runtime inputs"}
       - label: Resolve the missing Studio Web database mapping
         destination: dashboard-teams-product-engineering-apps-new-configure-compose-unmapped-975c788a
         kind: open

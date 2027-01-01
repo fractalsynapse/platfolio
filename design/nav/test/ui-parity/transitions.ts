@@ -22,7 +22,7 @@ import {choices} from '../../../viewer/catalog/dns.ts';
 import {starterArrival} from './starter-hosting.ts';
 import {saveSellerDraft,returnToBilling} from './commerce-actions.ts';
 import {sellerEvents,sellerViews,sellerScope} from '../../../fixtures/operations/seller-notice.ts';
-import {studioDraftViews} from '../../../fixtures/operations/configuration-notice.ts';
+import {studioDraftViews,studioImageViews} from '../../../fixtures/operations/configuration-notice.ts';
 import {observationDetails} from '../../../fixtures/operations/owner-observation.ts';
 import {activityReceipt} from '../../../fixtures/operations/decision-notice.ts';
 import {decisionScenarios} from '../../../fixtures/scenarios/decisions.ts';
@@ -1083,6 +1083,26 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         activityReceipt(world,event)?.digest!==digest || world.writes.size)
       throw Error('Invalid decision arrival '+event+' '+response?.status());
     const prepared:string[]=[];
+    if (event==='hosting-defaults' || event==='hosting-image-source') {
+      const editor=page.locator('form.hosting-editor');
+      if (!await editor.isVisible() || await editor.locator('[name=revision]').inputValue()!=='1' ||
+          reference!=='product-engineering-studio-web/staging · '+await editor.locator('[name=definitionDigest]').inputValue())
+        throw Error('Wrong hosting definition');
+      if (event==='hosting-defaults') {
+        if (!await editor.getByText('Defaults from platfolio/hosting.yaml',{exact:true}).isVisible())
+          throw Error('Expected maintainer hosting defaults');
+        prepared.push('platfolio/hosting.yaml');
+      } else {
+        const image=editor.locator('#hosting-service-web select[name$="-imageSource"]');
+        if (!await image.isVisible() || await image.inputValue()!=='' ||
+            !isDeepStrictEqual(await image.locator('option').allTextContents(),
+              ['From Compose','Build in GitHub Actions','Publisher’s release image']))
+          throw Error('Expected Compose image source and both overrides');
+        await image.selectOption({label:'From Compose'});
+        if (await image.inputValue()!=='' || world.writes.size) throw Error('Unexpected saved override');
+        prepared.push('web · From Compose');
+      }
+    }
     if (event==='review-stage-field-notes-022-ready-to-apply') {
       const {stagingPins}=await import('../../../fixtures/operations/editions.ts');
       const pins=stagingPins(world);
@@ -5448,6 +5468,15 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           left.decision.scope!==sellerScope || left.decision.reference!==reference ||
           !world || activityReceipt(world,event)?.digest!==left.decision.digest)
         throw Error('Wrong seller statement history '+event);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.settingNotice==='hosting-image-source') {
+      if (!source || catalog.screens[source]?.scenario!=='app-choose' || id!==studioImageViews[0] ||
+          !isDeepStrictEqual(visited,[source,'decision:hosting-image-source']) ||
+          !isDeepStrictEqual(destinationAudit.matches,studioImageViews) ||
+          !siblings.every(key=>reference[key+'/1440/light']?.semantics) ||
+          !('prepared' in left) || !('prepared' in right) || !isDeepStrictEqual(left.prepared,right.prepared) ||
+          !isDeepStrictEqual(left.prepared,['web · From Compose'])) throw Error('Unproven Studio Web image selection');
       left.status=right.status='reached';
       reached=true;
     } else if (action.settingNotice==='hosting-staging' || action.settingNotice==='hosting-prepared') {
