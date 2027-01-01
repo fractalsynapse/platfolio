@@ -5337,6 +5337,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         throw Error('Tag discovery failed to restore the original editor '+page.url());
     }
   }
+  async function returnFromReceipt(url:string) {
+    // Hold the receipt before its 600 ms continuation while comparing both documents.
+    await Promise.all([web,nav].map(async page=>{
+      await page.mouse.move(0,0);
+      await page.clock.runFor(32);
+      const next=await page.locator('[data-operation-progress]').getAttribute('data-next',{timeout:3000});
+      if (next!==url) throw Error('Wrong setup continuation '+next);
+    }));
+    const receiptDiff=compare(await inspect(web,''),await inspect(nav,prefix));
+    if (receiptDiff.length) throw Error('Setup receipt mismatch '+JSON.stringify(receiptDiff[0]));
+    await pairedLink('Return to setup',url);
+  }
   if (action.vaultStep) {
     const first=action.vaultStep==='initialize';
     const owner=world?.owner;
@@ -5346,16 +5358,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         owner.setup.currentStep!==(first?'prepare_vault':'connect_services') ||
         ![left,right].every(r=>r.status==='vault receipt'))
       throw Error('Invalid vault operation or verification result');
-    // Hold the receipt before its 600 ms continuation while comparing both documents.
-    await Promise.all([web,nav].map(async page=>{
-      await page.mouse.move(0,0);
-      await page.clock.runFor(32);
-      const next=await page.locator('[data-operation-progress]').getAttribute('data-next',{timeout:3000});
-      if (next!==url) throw Error('Wrong vault continuation '+next);
-    }));
-    const receiptDiff=compare(await inspect(web,''),await inspect(nav,prefix));
-    if (receiptDiff.length) throw Error('Vault receipt mismatch '+JSON.stringify(receiptDiff[0]));
-    await pairedLink('Return to setup',url);
+    await returnFromReceipt(url);
     const expected=first?'Save the vault recovery file':'Connect services';
     for (const page of [web,nav]) {
       await page.locator('astro-island[ssr]').first().waitFor({state:'detached',timeout:5000});
@@ -5371,10 +5374,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!url || !owner || owner.setup.mail!=='ready' || owner.setup.currentStep!=='prepare_vault' ||
         owner.relay.port!==587 || owner.relay.transport!=='starttls' || owner.relay.state!=='ready' ||
         owner.jobs.size!==1 || owner.jobs.get('verify-mail-1')?.state!=='succeeded' ||
-        ![left,right].every(r=>r.status==='relay verified') ||
-        compare(await inspect(web,''),await inspect(nav,prefix)).length)
+        ![left,right].every(r=>r.status==='relay verified'))
       throw Error('Unexpected saved relay or operation');
-    await pairedLink('Return to setup',url);
+    await returnFromReceipt(url);
     for(const page of [web,nav]) {
       await page.locator('astro-island[ssr]').first().waitFor({state:'detached',timeout:5000});
       if ((await page.locator('main h1').innerText()).trim()!==action.expectedHeading)
