@@ -2048,6 +2048,13 @@ function checkDock(id:string,s:Screen,action:NonNullable<Screen['actions']>[numb
 }
 
 function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['actions']>[number]) {
+  if (action.reporterInvitation!==undefined) {
+    assert.equal(action.reporterInvitation,true);
+    assert.equal(s.scenario,'domains-before');
+    assert.equal(action.destination,'embed-support-starter-web-submit-team-credits-draft-9bb12fc2');
+    assert.equal(action.kind,'open');
+    assert.deepEqual(action.control,{role:'link',name:'Open the Starter Web reporter invitation'});
+  }
   if (action.grantAccess!==undefined) {
     assert.equal(s.page,'agent-grants');
     assert.equal(screens[action.destination]?.page,s.page);

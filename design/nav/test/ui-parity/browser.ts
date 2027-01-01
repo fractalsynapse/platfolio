@@ -1702,6 +1702,23 @@ async function runCase(
       }
       if (managedPin && spoke)
         anonymousChecks.push(...await reviewOnSpoke(web,nav,prefix,managedPin,spoke.run.state));
+      if (action.reporterInvitation) {
+        const w=run.state;
+        if (!signedIn || w.scenario!=='domains-before' || w.installation.id!=='studio' ||
+            w.session.installationId!==w.installation.id || w.session.verifiedPrimaryEmail!=='adrian@studio.example' ||
+            !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner') || w.writes.size)
+          throw Error('Missing Studio reporter context');
+        const checkHost=async()=>{
+          for (const [p,base] of [[web,origin],[nav,design+prefix]] as const)
+            if (p.url()!==base+projectPath || !await p.getByRole('button',{name:'Feedback',exact:true}).isVisible() ||
+                await p.locator('[data-dock-app=feedback]').isVisible()) throw Error('Operator page changed during reporter handoff');
+        };
+        await checkHost();
+        const {externalReporter}=await import('./external-reporter.ts');
+        record.transition=await externalReporter(live,preview,design,false,true);
+        await checkHost();
+        return record;
+      }
       if (action.reporterConsent) {
         const {externalReporter}=await import('./external-reporter.ts');
         record.transition=await externalReporter(live,preview,design,action.reporterConsent==='grant');

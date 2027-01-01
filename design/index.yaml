@@ -15934,6 +15934,11 @@ screens:
     evidence:
       - "Opening Feedback leaves the domain details mounted."
     actions:
+      - label: Open the Starter Web reporter invitation
+        destination: embed-support-starter-web-submit-team-credits-draft-9bb12fc2
+        kind: open
+        reporterInvitation: true
+        control: {role: link, name: Open the Starter Web reporter invitation}
       - {"label":"Retain the DNS attachment when the upload fails","destination":"embed-support-platfolio-submit-team-credits-draft-upload-interrupted-7f880350","kind":"open","dockCondition":"upload-retry","control":{"role":"button","name":"Feedback"}}
       - {"label":"Retain the message when the report service fails","destination":"dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b","kind":"open","dockCondition":"failed","control":{"role":"button","name":"Feedback"}}
       - {"label":"Keep writing without media devices","destination":"embed-support-platfolio-submit-team-credits-draft-capture-unavailable-5a078aed","kind":"open","dockCondition":"unavailable","control":{"role":"button","name":"Feedback"}}

@@ -15,17 +15,25 @@ const consent='feedback-connect-preview';
 
 // Stand-in for the third party only. Both documents inside the handoff (the
 // cross-origin widget and the consent popup) come from the assembled gateways.
-async function exercise(ctx:BrowserContext,hub:string,intake:string,prefix:string,approve:boolean,reporterOrigin:string) {
+async function exercise(ctx:BrowserContext,hub:string,intake:string,prefix:string,approve:boolean,reporterOrigin:string,invitation:boolean) {
   const address=reporterOrigin+hostPath+(prefix?'?adapter=design':'');
   const attempts:string[]=[];
   const unexpected:string[]=[];
   const responses:string[]=[];
+  const invitationRequests:number[]=[];
   ctx.on('response',r=>{
+    if (invitation && r.request().isNavigationRequest() && r.request().method()==='GET' &&
+        [reporterOrigin+'/invitation',address,intake+prefix+widgetPath+'?origin='+encodeURIComponent(reporterOrigin)].includes(r.url()))
+      invitationRequests.push(r.status());
     if (r.request().method()==='POST') responses.push(new URL(r.url()).pathname+' '+r.status());
   });
   await ctx.route('**/*',async route=>{
     const request=route.request();
     const url=new URL(request.url());
+    if (invitation && url.href===reporterOrigin+'/invitation' && request.method()==='GET')
+      return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html lang="en"><title>Starter Web</title>'+
+        '<main><h1>Starter Web · Domains</h1><p>To adrian@studio.example</p><p>Report a problem to Platfolio</p>'+
+        '<a href="'+address+'">Open the Starter Web reporter invitation</a></main></html>'});
     if(url.href===address && request.method()==='GET')
       return route.continue();
     if (url.origin===reporterOrigin) return route.abort();
@@ -41,7 +49,20 @@ async function exercise(ctx:BrowserContext,hub:string,intake:string,prefix:strin
   if (!prefix) await ctx.addCookies([{name:'platfolio-session',value:handle,url:hub}]);
   const page=await ctx.newPage();
   page.setDefaultTimeout(5000);
-  await page.goto(address);
+  if (invitation) {
+    const mail=await page.goto(reporterOrigin+'/invitation');
+    assert.equal(mail?.status(),200);
+    assert.equal(mail?.request().redirectedFrom(),null);
+    assert.ok(await page.getByText('To adrian@studio.example',{exact:true}).isVisible());
+    const link=page.getByRole('link',{name:'Open the Starter Web reporter invitation',exact:true});
+    assert.equal(await link.getAttribute('href'),address);
+    const [opened]=await Promise.all([page.waitForNavigation({waitUntil:'load'}),link.click()]);
+    assert.equal(opened?.request().method(),'GET');
+    assert.equal(opened?.request().redirectedFrom(),null);
+    assert.equal(opened?.status(),200);
+    assert.equal(page.url(),address);
+    assert.ok(await page.getByRole('heading',{name:'Starter Web / Domains',exact:true}).isVisible());
+  } else await page.goto(address);
   const frame=page.frameLocator('iframe');
   const connect=frame.getByRole('button',{name:'Connect to Platfolio',exact:true});
   await connect.waitFor();
@@ -50,6 +71,16 @@ async function exercise(ctx:BrowserContext,hub:string,intake:string,prefix:strin
   const document=await page.locator('iframe').elementHandle().then(el=>el!.contentFrame());
   assert.ok(document);
   const initial=await inspect(document,prefix);
+  if (invitation) {
+    assert.equal(document.url(),intake+prefix+widgetPath+'?origin='+encodeURIComponent(reporterOrigin));
+    assert.deepEqual(attempts,[]);
+    assert.deepEqual(responses,[]);
+    assert.deepEqual(unexpected,[]);
+    assert.equal(await frame.locator('textarea').inputValue(),'');
+    assert.ok(await connect.isEnabled());
+    assert.deepEqual(invitationRequests,[200,200,200]);
+    return {requests:invitationRequests,samples:[initial]};
+  }
   const [popup,entry]=await Promise.all([ctx.waitForEvent('page',{timeout:5000}),
     ctx.waitForEvent('response',{timeout:5000,predicate:r=>new URL(r.url()).pathname===prefix+formPath && r.request().isNavigationRequest()}),
     connect.click()]);
@@ -94,7 +125,7 @@ async function exercise(ctx:BrowserContext,hub:string,intake:string,prefix:strin
   return {requests,samples:[initial,review,await inspect(document,prefix)]};
 }
 
-export async function externalReporter(live:BrowserContext,preview:BrowserContext,design:string,approve:boolean) {
+export async function externalReporter(live:BrowserContext,preview:BrowserContext,design:string,approve:boolean,invitation=false) {
   const sources=new Map<string,string>();
   const host=createServer((request,response)=>{
     const src=sources.get(request.url!);
@@ -122,14 +153,22 @@ export async function externalReporter(live:BrowserContext,preview:BrowserContex
     });
     assert.equal(registered.status,204);
     const pair=await Promise.allSettled([
-      exercise(live,owner.origin,app.origin,'',approve,address),
-      exercise(preview,design,design,prefix,approve,address),
+      exercise(live,owner.origin,app.origin,'',approve,address,invitation),
+      exercise(preview,design,design,prefix,approve,address,invitation),
     ]);
     const [web,nav]=pair;
     const failure=pair.flatMap((sample,i)=>sample.status==='rejected'?[(i?'design':'web')+' '+String(sample.reason).split('\n')[0]]:[]);
     if (web.status==='rejected'||nav.status==='rejected') throw Error(failure.join(' / '));
     assert.deepEqual(web.value.requests,nav.value.requests);
     const differences=web.value.samples.flatMap((sample,i)=>compare(sample,nav.value.samples[i]!));
+    if (invitation) {
+      assert.equal(approve,false);
+      assert.equal(web.value.samples.length,1);
+      assert.equal(nav.value.samples.length,1);
+      const proof={status:'reached',path:hostPath,requests:web.value.requests,methods:['GET','GET','GET']};
+      return {web:proof,design:{...proof,requests:nav.value.requests},visited:['studio-workbench:staging','starter-web:invitation',external,'consent-required'],
+        differences:differences.length,examples:differences.slice(0,3),passed:differences.length===0};
+    }
     const path=approve?hostPath:formPath;
     const proof={status:'reached',path,requests:web.value.requests,methods:approve?['GET','POST','POST']:['GET']};
     return {web:proof,design:{...proof},visited:[external,consent,...(approve?['hub-grant','empty-form']:[])],

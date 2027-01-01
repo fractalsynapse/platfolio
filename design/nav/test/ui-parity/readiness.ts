@@ -441,6 +441,19 @@ export function accepted(edge: Edge) {
           !isDeepStrictEqual(edge.contracts[side].filter(t=>!t.startsWith('GET ') || /^GET (getPlan|getOperation) /.test(t)),expected)) return false;
     }
   }
+  if (edge.action.reporterInvitation) {
+    const result=edge.result;
+    if (!edge.contracts || !result?.passed || result.differences!==0 || !('visited' in result) ||
+        !isDeepStrictEqual(result.visited,['studio-workbench:staging','starter-web:invitation',
+          'embed-support-starter-web-submit-team-credits-draft-9bb12fc2','consent-required']) ||
+        !isDeepStrictEqual(result.web,result.design) || result.web.path!==catalog.screens[edge.action.destination]?.url ||
+        !('methods' in result.web) || !isDeepStrictEqual(result.web.methods,['GET','GET','GET']) ||
+        !isDeepStrictEqual(result.web.requests,[200,200,200])) return false;
+    for (const lane of ['web','design'] as const) {
+      const trace=edge.contracts[lane];
+      if (trace.some(t=>!t.startsWith('GET ')) || !trace.includes('GET listDomains 200  ')) return false;
+    }
+  }
   if (edge.action.reporterConsent) {
     const result=edge.result;
     const grant=edge.action.reporterConsent==='grant';
