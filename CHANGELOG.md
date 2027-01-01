@@ -37,6 +37,8 @@ change; entries describe merged intent, not aspirations.
 - Show Railway’s disk deletion hold in app removal receipts. Let the owner confirm immediate deletion of a dedicated app project from the same receipt.
 
 - Check Vault permissions before reviewing and applying a managed PostgreSQL deployment on Server Fleet. Show a retry while an existing Vault starts.
+- Verify the Noto fallback fonts used by local UI references before hosted browser comparisons (#288).
+
 - Compare initialized forms, dock workflows, review records and simulated outcomes in the web and design builds. Retain separate evidence for ordinary entry and matched inputs.
 
 - Share page views, workspace layouts, components and brand assets between web and design. Compare setup, publishing, handovers, sign-in and approval states through their gateway controls and report external handoffs separately.

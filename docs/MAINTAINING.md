@@ -1809,7 +1809,11 @@ Use `--candidate` for a verified candidate under `test-results/ui-parity/` inste
 For later approvals review the affected entries of `candidate.json` against the
 previous reference. Do not promote captures from a failing workflow to silence
 a discrepancy. The regression comparison is sensitive to rendering environment,
-including fonts and browser version.
+including fonts and browser version. On Ubuntu install `fonts-noto-core`
+alongside the Playwright Chromium dependencies. The hosted verification
+action checks the approved Noto Sans and symbol font hashes before capture.
+A fallback change can affect the layout and the action destination hashes
+even when the primary web fonts load successfully.
 
 To measure repeatability, keep the entire first results directory and use
 `pnpm run ui:verify --compare-run path/to/first/report.json`. With matching

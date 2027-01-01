@@ -16,7 +16,8 @@ jobs:
   checks:
     name: Development checks
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The fresh browser gate alone takes about 75 minutes on hosted runners.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
