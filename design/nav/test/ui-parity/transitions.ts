@@ -1281,7 +1281,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1435,6 +1435,16 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
       }
     } else if (reviewerNotice(kind)) {
       const {artifact,id}=reviewerMail[kind];
+      if (kind==='pairing') {
+        const item=world.admin.pairing;
+        const approval=page.getByRole('button',{name:'Approve marketplace access',exact:true});
+        if (item.id!==id || !await approval.isVisible() || !await approval.isEnabled() ||
+            !await page.locator('main code[title="'+item.keyFingerprint+'"]').isVisible() ||
+            await page.locator('main input[name=reviewDigest]').inputValue()!==item.reviewDigest ||
+            !await page.locator('main').getByText(item.workspaceName,{exact:true}).first().isVisible())
+          throw Error('Expected pending Studio Sandbox pairing with its reviewed key');
+        return {status:'ambiguous destination',path,methods:['GET'],requests:[200],pairingDigest:item.reviewDigest};
+      }
       if (kind==='review-queue') {
         const records=page.locator('main .integration-submissions > li');
         if (await records.count()!==1 || !await records.getByRole('link',{name:artifact,exact:true}).isVisible())

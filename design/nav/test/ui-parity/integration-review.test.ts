@@ -56,3 +56,26 @@ test('a changed artifact invalidates only the exact pending review',()=>{
   assert.deepEqual(w.editions.submissions,records);
   assert.equal(w.writes.size,0);
 });
+
+test('marketplace pairing review requires matching pending owner records and leaves both unchanged',()=>{
+  const origin='http://127.0.0.1:4328';
+  const source=world('hub',origin);
+  const target=world('admin-pairing',origin);
+  const before=structuredClone(target.admin.pairing);
+  const deliver=()=>reviewerMessage(source,target,'pairing',origin).status;
+  assert.equal(deliver(),200);
+  assert.deepEqual(source.admin.pairing,before);
+  assert.deepEqual(target.admin.pairing,before);
+  for (const w of [source,target]) {
+    w.admin.pairing.state='approved';
+    assert.equal(deliver(),409);
+    w.admin.pairing.state='pending';
+    w.admin.pairing.reviewDigest='sha256:'+'0'.repeat(64);
+    assert.equal(deliver(),409);
+    w.admin.pairing.reviewDigest=before.reviewDigest;
+    const team=w.teams.find(t=>t.id==='fractalsynapse')!;
+    team.role='member';
+    assert.equal(deliver(),409);
+    team.role='owner';
+  }
+});

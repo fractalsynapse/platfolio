@@ -1438,6 +1438,13 @@ export function accepted(edge: Edge) {
             !trace.includes('GET listTeams 200  limit')) return false;
         continue;
       }
+      if (kind==='pairing') {
+        if (!('pairingDigest' in side) || side.pairingDigest!=='sha256:'+'8'.repeat(64) ||
+            side.path!==path || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>t.includes('MarketplacePairing')),['GET getMarketplacePairingReview 200  '])) return false;
+        continue;
+      }
       if (reviewerNotice(kind)) {
         const list='GET listIntegrationReviews 200  limit';
         const get='GET getIntegrationReview 200  ';

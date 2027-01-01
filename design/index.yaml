@@ -11881,6 +11881,11 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Review Studio Sandbox marketplace access for Fractal Synapse
+        destination: dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed
+        kind: open
+        studioMail: pairing
+        control: {role: link, name: Review Studio Sandbox marketplace access for Fractal Synapse}
       - {"label": "Harbor Studio · Refunded December credit payment", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d", "kind": "open", "studioMail": "development-credits-invoice-refunded", "control": {"role": "link", "name": "Harbor Studio · Refunded December credit payment"}}
       - {"label": "Harbor Studio · Confirmed December credit payment", "destination": "dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a", "kind": "open", "studioMail": "development-credits-payment-recovered", "control": {"role": "link", "name": "Harbor Studio · Confirmed December credit payment"}}
       - {"label": "Fractal Synapse · January invoice INV-1301 due", "destination": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb", "kind": "open", "studioMail": "development-invoices", "control": {"role": "link", "name": "Fractal Synapse · January invoice INV-1301 due"}}
