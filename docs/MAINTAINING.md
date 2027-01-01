@@ -1818,6 +1818,13 @@ to diagnose the same settings locally.
 A fallback change can affect the layout and the action destination hashes
 even when the primary web fonts load successfully.
 
+Astro generates scoped CSS attributes from absolute shared template paths.
+The island input validator compiles each registered template in the current
+checkout and maps its exact attribute back to its original reference key.
+Register new scoped island owners in `design/nav/test/ui-parity/island-scope.ts`.
+Unknown or ambiguous attributes fail inspection. Template changes and product
+input changes remain subject to the existing reference comparison.
+
 To measure repeatability, keep the entire first results directory and use
 `pnpm run ui:verify --compare-run path/to/first/report.json`. With matching
 input and journey signatures the validator also writes `stability.json`.

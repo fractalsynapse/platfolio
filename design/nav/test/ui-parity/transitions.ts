@@ -5344,9 +5344,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!url || !owner || owner.jobs.size!==1 || receipt?.state!=='succeeded' ||
         receipt.action!==action.vaultStep+'_vault' || owner.setup.vault!==(first?'sealed':'ready') ||
         owner.setup.currentStep!==(first?'prepare_vault':'connect_services') ||
-        ![left,right].every(r=>r.status==='vault receipt') ||
-        compare(await inspect(web,''),await inspect(nav,prefix)).length)
+        ![left,right].every(r=>r.status==='vault receipt'))
       throw Error('Invalid vault operation or verification result');
+    // Hold the receipt before its 600 ms continuation while comparing both documents.
+    await Promise.all([web,nav].map(async page=>{
+      await page.mouse.move(0,0);
+      await page.clock.runFor(32);
+      const next=await page.locator('[data-operation-progress]').getAttribute('data-next',{timeout:3000});
+      if (next!==url) throw Error('Wrong vault continuation '+next);
+    }));
+    const receiptDiff=compare(await inspect(web,''),await inspect(nav,prefix));
+    if (receiptDiff.length) throw Error('Vault receipt mismatch '+JSON.stringify(receiptDiff[0]));
     await pairedLink('Return to setup',url);
     const expected=first?'Save the vault recovery file':'Connect services';
     for (const page of [web,nav]) {
