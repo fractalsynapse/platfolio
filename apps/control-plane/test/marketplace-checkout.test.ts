@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createIdentityFixture, defaultIdentityConfig, MarketplaceCheckoutSchema, MarketplaceOrderSchema, signToken,
+import { createIdentityFixture, defaultIdentityConfig, developmentCycle, MarketplaceCheckoutSchema, MarketplaceOrderSchema, signToken,
   type MarketplaceCheckoutProvider, type MarketplacePaymentObservation } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
@@ -262,6 +262,46 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
   assert.equal(guardedCatalog.canStartQuote(monthlyBuyerTeamId, firstPartyQuote), false);
   assert.equal(started.size, 3, 'the subscription pilot blocks unrelated purchases before Stripe is called');
 
+  const { cycleStart, cycleEnd } = developmentCycle(new Date());
+  let at = new Date(Date.parse(cycleStart) - 1);
+  const { buyerTeamId: _buyer, ...monthlyCoverageOffer } = monthly;
+  const policy = { paused: false, catalog: { ...catalog, priorityCredits: { ...catalog.priorityCredits, checkoutPilot: {
+    ...catalog.priorityCredits.checkoutPilot, startsAt: cycleStart, endsAt: cycleEnd, monthlyCoverageOffer,
+  } } } };
+  const subscriptions = marketplaceCheckout(scoped, true, provider, undefined, () => at, undefined, policy);
+  const monthlyQuote = await hub.store.getMarketplaceOffer(monthly.offerId);
+  assert.ok(monthlyQuote);
+  const buyMonthly = (teamId = monthlyBuyerTeamId, offerId = monthly.offerId, revision = monthly.revision,
+    purpose: 'purchase' | 'renew-maintenance' = 'purchase') => subscriptions.begin(hub.store, teamId, 'buyer',
+    { requestId: randomUUID(), offerId, revision, purpose });
+  assert.equal(subscriptions.canStartQuote(monthlyBuyerTeamId, monthlyQuote), false, 'before opening');
+  assert.equal((await buyMonthly()).status, 503);
+  at = new Date(cycleStart);
+  assert.equal(subscriptions.canStartQuote(monthlyBuyerTeamId, monthlyQuote), true, 'opening is inclusive');
+  assert.equal(subscriptions.canStartQuote(approval.buyerTeamId, monthlyQuote), false);
+  assert.equal(subscriptions.canStartQuote(monthlyBuyerTeamId, { ...monthlyQuote,
+    offer: { ...terms, coverageInterval: 'month', price: { ...terms.price, amountMinor: 99 } } }), false, 'changed price');
+  assert.equal((await buyMonthly(approval.buyerTeamId)).status, 503, 'other buyer');
+  assert.equal((await buyMonthly(monthlyBuyerTeamId, firstPartyQuote.id)).status, 503, 'one-time offer');
+  assert.equal((await buyMonthly(monthlyBuyerTeamId, monthly.offerId, 2)).status, 503, 'other revision');
+  assert.equal((await buyMonthly(monthlyBuyerTeamId, monthly.offerId, 1, 'renew-maintenance')).status, 503);
+  policy.paused = true;
+  assert.equal((await buyMonthly()).status, 503, 'pause takes precedence');
+  policy.paused = false;
+  assert.equal(started.size, 3);
+  const monthlyResponse = await buyMonthly();
+  assert.equal(monthlyResponse.status, 200, JSON.stringify(monthlyResponse.body));
+  const monthlyResult = MarketplaceCheckoutSchema.parse(monthlyResponse.body);
+  assert.ok(monthlyResult.state === 'order' && monthlyResult.checkoutUrl);
+  assert.deepEqual((await buyMonthly()).body, monthlyResponse.body, 'retry reuses the same order');
+  assert.equal(started.size, 4);
+  at = new Date(cycleEnd);
+  assert.equal(subscriptions.canStartQuote(monthlyBuyerTeamId, monthlyQuote), false, 'closing is exclusive');
+  assert.equal((await buyMonthly()).status, 503, 'cannot reopen the link after closing');
+  assert.ok((await hub.store.recordMarketplacePayment(monthlyBuyerTeamId, monthlyResult.order.id, {
+    orderId: monthlyResult.order.id, sessionRef: `session-${monthlyResult.order.id}`, status: 'expired',
+  })).ok);
+
   const firstPartyPolicy = { paused: true, firstPartyRelease };
   const checkoutRelease = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, firstPartyPolicy);
   const buyRelease = (teamId = monthlyBuyerTeamId, revision = 1, offerId = firstPartyRelease.offerId) =>
@@ -274,14 +314,14 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
   assert.equal(checkoutRelease.canStartQuote(monthlyBuyerTeamId, { ...firstPartyQuote, offer: terms }), false, 'coverage excluded');
   assert.equal(checkoutRelease.canStartQuote(monthlyBuyerTeamId, { ...firstPartyQuote,
     offer: { ...firstPartyQuote.offer, price: { ...terms.price, amountMinor: 99 } } }), false, 'wrong price');
-  assert.equal(started.size, 3);
+  assert.equal(started.size, 4);
   const newOrder = await buyRelease();
   assert.equal(newOrder.status, 200, JSON.stringify(newOrder.body));
   const result = MarketplaceCheckoutSchema.parse(newOrder.body);
   assert.ok(result.state === 'order' && result.checkoutUrl);
   assert.notEqual(result.order.id, first.order.id);
   assert.deepEqual((await buyRelease()).body, newOrder.body, 'resume the same checkout');
-  assert.equal(started.size, 4);
+  assert.equal(started.size, 5);
   assert.equal(await hub.store.reserveMarketplacePilotOrder(scope, first.order.id), true);
   assert.equal(await hub.store.reserveMarketplacePilotOrder(scope, result.order.id), false);
 });
