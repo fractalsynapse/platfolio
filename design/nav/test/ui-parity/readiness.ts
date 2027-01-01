@@ -1,5 +1,6 @@
 import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
+import {eligibilityNotice} from '../../../fixtures/runtime/eligibility-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
@@ -1490,6 +1491,14 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (eligibilityNotice(kind)) {
+        const calls=trace.filter(line=>!line.startsWith('GET ') || / (listTeams|getFeedbackCreditReview) /.test(line));
+        const teams='GET listTeams 200  limit';
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) || !isDeepStrictEqual(calls,kind==='funding-invitation'?
+              [teams,'GET getFeedbackCreditReview 200  ',teams]:[teams,teams])) return false;
         continue;
       }
       if (sellerHistoryNotice(kind)) {

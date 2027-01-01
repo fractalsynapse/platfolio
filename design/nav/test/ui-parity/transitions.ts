@@ -1,5 +1,6 @@
 import {launchNotice,launchMail,launchRecord} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail,fleetRecord} from '../../../fixtures/runtime/fleet-mail.ts';
+import {eligibilityNotice,eligibilityMail} from '../../../fixtures/runtime/eligibility-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {billingNotice,statement} from '../../../fixtures/runtime/billing-mail.ts';
 import {supportNotice,supportMail} from '../../../fixtures/runtime/support-mail.ts';
@@ -1358,13 +1359,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
+        world.writes.size || (kind==='workbench'?world.installation.id!=='studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
           kind==='preferences' ?
           !!world.owner || !await page.getByRole('link',{name:'Edit Outage opened rule',exact:true}).isVisible() :
           admin ? kind==='local' ?
@@ -1429,6 +1430,17 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           !isDeepStrictEqual(destinations,['field-notes','starter-web','workbench','shared-identity'].map(
             slug=>'/dashboard/teams/product-engineering/publishing/'+slug)))
         throw Error('Incorrect private queue '+JSON.stringify(destinations));
+    } else if (eligibilityNotice(kind)) {
+      const main=page.locator('main');
+      if (kind==='funding-invitation') {
+        const link=main.getByRole('link',{name:'Create team',exact:true});
+        if (!await main.getByText('Reserve 3 credits for this feedback.',{exact:true}).isVisible() ||
+            !await main.getByText('No eligible funding team is available.',{exact:false}).isVisible() ||
+            !await link.isVisible() || await link.getAttribute('href')!=='/dashboard/create-team' ||
+            await main.locator('form[method=post]').count()) throw Error('Pending invitation must not fund the report');
+      } else if (!await main.getByText('Create a team to allocate priority credits. After setup, return to the proposal to review your ballot.',{exact:true}).isVisible() ||
+          await main.locator('input[name=displayName]').inputValue() || await main.locator('input[name=slug]').inputValue() ||
+          !await main.getByRole('button',{name:'Create team',exact:true}).isVisible()) throw Error('Missing proposal continuation');
     } else if (sellerHistoryNotice(kind)) {
       const main=page.locator('main');
       if (kind==='seller-not-connected') {

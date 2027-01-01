@@ -11882,6 +11882,16 @@ screens:
     scenario: hub
     url: /dashboard
     actions:
+      - label: Review PF-1047 funding while the team invitation is pending
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-no-team-3f02f1f0
+        kind: open
+        studioMail: funding-invitation
+        control: {role: link, name: Review PF-1047 funding while the team invitation is pending}
+      - label: Resume the guided domains proposal before joining a team
+        destination: dashboard-create-team-team-credits-draft-06a700bf
+        kind: open
+        studioMail: proposal-onboarding
+        control: {role: link, name: Resume the guided domains proposal before joining a team}
       - label: Inspect the Studio delivery receipt for Field Notes 0.2.1
         destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-delivered-d5fb8476
         kind: open
