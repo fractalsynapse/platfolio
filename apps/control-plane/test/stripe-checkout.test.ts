@@ -217,3 +217,26 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
   assert.throws(() => stripeCheckoutConfig({ ...coverageEnvironment,
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...coveragePilot, monthly: coveragePilot.oneTime }) }, site), /valid Stripe release pilot/);
 });
+
+test('a catalog priority-credit checkout pilot retains its exact team, quantity, and UTC window', () => {
+  const checkoutPilot = {
+    buyerTeamId: 'buyer', paidCreditQuantity: 2, startsAt: '2026-09-02T18:00:00Z', endsAt: '2026-09-02T18:30:00Z',
+  };
+  const catalog = { kind: 'marketplace', sellerTeamId: 'seller',
+    priorityCredits: { projectId: 'platfolio', cutoverMonth: '2026-09', checkoutPilot } };
+  const env = { PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_ACCOUNT: config.account,
+    PLATFOLIO_STRIPE_KEY: 'rk_live_fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: config.webhookSecret,
+    PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: 'seller' };
+  const load = (value: object, checkout = 'paused') => stripeCheckoutConfig({
+    ...env, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(value), PLATFOLIO_STRIPE_CHECKOUT: checkout,
+  }, 'https://example.test')?.checkout;
+  assert.deepEqual(load(catalog), { paused: true, catalog });
+  assert.deepEqual(load(catalog, 'open'), { paused: false, catalog });
+  for (const rejected of [
+    { buyerTeamId: 'seller' }, { paidCreditQuantity: 0 }, { endsAt: checkoutPilot.startsAt },
+    { endsAt: '2026-10-01T18:30:00Z' }, { endsAt: '2026-09-02T18:30:00+02:00' },
+  ]) {
+    assert.throws(() => load({ ...catalog, priorityCredits: { ...catalog.priorityCredits,
+      checkoutPilot: { ...checkoutPilot, ...rejected } } }), /valid Stripe release pilot/);
+  }
+});

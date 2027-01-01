@@ -147,7 +147,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
         const admitted = await context.store.readTeamPriority({ projectId: development.projectId, teamId, personId, now: at.toISOString() });
         if (!admitted) return { status: 404 };
         return { status: 200, body: { offerId: creditOfferId, offerRevision: 1, teamId, price: quote.monthlyPrice,
-          eligibility: paused || !development.canStart(teamId, true) ? 'blocked' : 'eligible', developmentCredits: quote } };
+          eligibility: paused || !development.canStart(teamId, quote.paidCreditQuantity, at) ? 'blocked' : 'eligible', developmentCredits: quote } };
       }
       if (query.paidCreditQuantity !== undefined) return { status: 400 };
       const current = await offer(teamId, String(path.offerId));

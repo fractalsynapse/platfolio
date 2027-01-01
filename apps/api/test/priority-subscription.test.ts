@@ -9,7 +9,7 @@ import { productGateway } from '../src/product.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 
-test('the Hub grants current-month priority credits after one signed first invoice', { skip: !database },
+test('the live priority-credit pilot funds one reviewed team and quantity after a signed invoice', { skip: !database },
   t => checkFirstInvoice(t, 'live'));
 
 test('the Hub reconciles a first payment observed at the UTC cutoff without granting credits', { skip: !database },
@@ -26,6 +26,11 @@ async function checkFirstInvoice(t: TestContext, mode: 'live' | 'sandbox') {
   const { cycleStart, cycleEnd } = developmentCycle(new Date());
   const start = Date.parse(cycleStart) / 1000;
   const end = Date.parse(cycleEnd) / 1000;
+  const checkoutPilot = {
+    buyerTeamId: teamId, paidCreditQuantity: 50,
+    startsAt: new Date(Math.max(start * 1000, Date.now() - 60_000)).toISOString(),
+    endsAt: new Date(Math.min(end * 1000, Date.now() + 10 * 60_000)).toISOString(),
+  };
   const origin = 'https://hub.example.test';
   const apiOrigin = 'https://api.hub.example.test';
   const env = {
@@ -37,7 +42,7 @@ async function checkFirstInvoice(t: TestContext, mode: 'live' | 'sandbox') {
     PLATFOLIO_STRIPE_KEY: live ? 'rk_live_Fixture' : 'rk_test_Fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_Fixture',
     PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: sellerTeamId,
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ kind: 'marketplace', sellerTeamId,
-      priorityCredits: { projectId, cutoverMonth: cycleStart.slice(0, 7) } }),
+      priorityCredits: { projectId, cutoverMonth: cycleStart.slice(0, 7), ...(live && { checkoutPilot }) } }),
     ...(!live && { PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: JSON.stringify({ projectId, prices: [{
       stripePriceId: 'price_Recurring', unitQuantity: 1,
       plan: { id: 'priority-credits-v1', title: 'Priority credits', amountMinor: 50, monthlyCredits: 1, currency: 'USD' },
@@ -165,6 +170,48 @@ async function checkFirstInvoice(t: TestContext, mode: 'live' | 'sandbox') {
   assert.equal(quote.developmentCredits.effectiveAt, cycleStart);
   assert.deepEqual(quote.developmentCredits.initialPayment, { amount: { amountMinor: 2500, currency: 'usd' },
     periodEndsAt: cycleEnd, nextRenewalAt: cycleEnd });
+
+  assert.equal(quote.eligibility, 'eligible');
+  if (live) {
+    const otherTeamId = 'another-credit-buyer';
+    assert.ok((await app.ctx.store.seedInstallationTeam({ id: otherTeamId, personId: person.value.person.id, name: otherTeamId })).ok);
+    const tryBuyer = async (id: string, quantity: number, authorization = headers) => {
+      const params = { path: { teamId: id, offerId }, query: { paidCreditQuantity: quantity } };
+      const blocked = (await api.GET('/teams/{teamId}/offers/{offerId}/quote', { headers: authorization, params })).data;
+      assert.equal(blocked?.eligibility, 'blocked');
+      assert.ok(blocked?.developmentCredits);
+      const forbidden = await api.POST('/teams/{teamId}/orders', {
+        headers: authorization, params: { path: { teamId: id }, header: { 'Idempotency-Key': randomUUID() } },
+        body: { offerId, paidCreditQuantity: quantity, offerRevision: blocked.offerRevision, expectedPrice: blocked.price,
+          expectedCreditPeriodStart: blocked.developmentCredits.effectiveAt },
+      });
+      assert.equal(forbidden.response.status, 503);
+    };
+    await tryBuyer(otherTeamId, 50);
+    await tryBuyer(teamId, 51);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(checkoutPilot.endsAt) });
+    try {
+      await tryBuyer(teamId, 50, auth('credit-owner'));
+    } finally {
+      t.mock.timers.reset();
+    }
+    const plan = { id: 'priority-credits-v1', title: 'Priority credits', monthlyCredits: 51, amountMinor: 2550, currency: 'USD' } as const;
+    const older = {
+      id: randomUUID(), teamId, projectId, scope, status: 'scheduled' as const, startsAt: cycleStart, renews: true,
+      createdAt: new Date(Date.parse(checkoutPilot.startsAt) - 1).toISOString(),
+      next: { stripePriceId: price.id, plan, unitQuantity: 51 },
+      initialInvoice: { price: { stripePriceId: first.id, plan, unitQuantity: 51 } },
+    };
+    await app.ctx.store.recordDevelopmentSubscription(older);
+    const differentInvoice = await api.POST('/teams/{teamId}/orders', {
+      headers, params: { path: { teamId }, header: { 'Idempotency-Key': randomUUID() } },
+      body: { offerId, paidCreditQuantity: 50, offerRevision: quote.offerRevision, expectedPrice: quote.price,
+        expectedCreditPeriodStart: cycleStart },
+    });
+    assert.equal(differentInvoice.response.status, 409, 'an older invoice cannot inherit the pilot approval');
+    assert.equal(writes, 0, 'out-of-scope requests never create a Stripe subscription');
+    await app.ctx.store.recordDevelopmentSubscription({ ...older, status: 'canceled', renews: false });
+  }
 
   const key = randomUUID();
   const purchase = (expectedCreditPeriodStart = cycleStart, authorization = headers) => api.POST('/teams/{teamId}/orders', {
