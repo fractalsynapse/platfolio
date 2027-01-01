@@ -1,3 +1,4 @@
+import {acquisitionMail,acquisitionNotice,acquisitionMessage} from './acquisition-mail.ts';
 import {activeGrant,grantReceipt} from '../operations/agent-notices.ts';
 import {tagMail,tagMessage} from './tagged-mail.ts';
 import {buyerStatement,statementMessage,buyerMail,buyerNotice,buyerMessage} from './buyer-mail.ts';
@@ -17,6 +18,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...acquisitionMail,
   'team-backups':{
     scenario:'admin-backups',path:'/dashboard/teams/product-engineering/backups',
     destination:'dashboard-teams-product-engineering-backups-26e659aa',
@@ -59,6 +61,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (acquisitionNotice(event)) return acquisitionMessage(source,target,event,origin);
   if (event==='publication') {
     const {label,path,record}=studioMail.publication;
     const deployment=target.deployments.entries.find(d=>d.id==='field-notes-staging');

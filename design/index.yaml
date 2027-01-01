@@ -705,6 +705,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - deployment
       - server-spoke-owner-setup
       - invitations
       - app
@@ -744,6 +745,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -1067,6 +1069,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -1598,6 +1601,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -3423,6 +3427,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - deployment
       - workspace
       - team
       - app
@@ -3460,6 +3465,7 @@ workflows:
       - dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
       - dashboard-teams-product-engineering-connections-railway-038843e5
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-private-workspace-d07e59d2
       - dashboard-teams-product-engineering-d91ac6c7
@@ -3535,6 +3541,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -3630,6 +3637,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -3978,6 +3986,7 @@ workflows:
       - dashboard-teams-product-engineering-connections-registry-e5f6779f
       - dashboard-teams-product-engineering-connections-registry-create-key-c7ebc1f0
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
@@ -4132,6 +4141,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - deployment
       - team
       - app
       - team-marketplace
@@ -4182,6 +4192,7 @@ workflows:
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
       - dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-stopped-beb6d3b9
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-d91ac6c7
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
@@ -4735,6 +4746,7 @@ workflows:
       - public
       - record_policy
     pages:
+      - deployment
       - workspace
       - home
       - marketplace
@@ -4800,6 +4812,7 @@ workflows:
       - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
@@ -4919,6 +4932,7 @@ workflows:
       - team_member
       - record_policy
     pages:
+      - deployment
       - invitations
       - apps
       - app
@@ -5007,6 +5021,7 @@ workflows:
       - dashboard-teams-fractalsynapse-seller-sales-pf-1048-refunded-ed5ec8be
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-apps-workbench-9c521e1f
       - dashboard-teams-product-engineering-marketplace-b75ee433
@@ -5124,6 +5139,7 @@ workflows:
       - dashboard-teams-harbor-studio-orders-review-246bc622
       - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+      - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
       - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
       - dashboard-teams-product-engineering-marketplace-b75ee433
       - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
@@ -22946,6 +22962,7 @@ screens:
       - "Verify the applied release and image digest. Confirm the application, deployment source and target environment."
       - "PF-1048 applies the Field Notes 0.2.1 release, recipe and web image from receipt field-021. The Compose journey retains commit 381f7ac."
     actions:
+      - {"label":"Compare the covered update with running Field Notes staging","destination":"dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76","kind":"open","studioMail":"field-update","control":{"role":"link","name":"Compare the covered update with running Field Notes staging"}}
       - label: "Configuration"
         destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
         kind: open
@@ -26673,6 +26690,8 @@ screens:
     evidence:
       - "Existing receipt still opens the retained version. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Find the newly covered Field Notes release","destination":"dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-update-available-d4d835d0","kind":"open","studioMail":"field-covered","control":{"role":"link","name":"Find the newly covered Field Notes release"}}
+      - {"label":"Open the October coverage archive for PF-1048","destination":"dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad","kind":"open","studioMail":"field-ended","control":{"role":"link","name":"Open the October coverage archive for PF-1048"}}
       - label: Open PF-1048 from a signed-out browser
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-local-access-cf97e52b
         kind: open
@@ -26730,6 +26749,7 @@ screens:
     evidence:
       - "Find a covered update in the spoke. Confirm the team, release and applicable next action."
     actions:
+      - {"label":"Inspect both verified offline Field Notes images","destination":"dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de","kind":"open","studioMail":"field-pins","control":{"role":"link","name":"Inspect both verified offline Field Notes images"}}
       - label: "Open receipt"
         acquisition: retained
         destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df

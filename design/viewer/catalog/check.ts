@@ -1,3 +1,4 @@
+import {acquisitionMail,acquisitionNotice} from '../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice} from '../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice} from '../../fixtures/runtime/fleet-mail.ts';
 import {buyerNotice} from '../../fixtures/runtime/buyer-mail.ts';
@@ -2166,7 +2167,8 @@ function checkNotifications(id:string,s:Screen,action:NonNullable<Screen['action
   }
   if (action.studioMail!==undefined) {
     const {scenario,destination,label,path}=studioMail[action.studioMail];
-    assert.equal(id,action.studioMail==='team-backups'?'dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5':
+    assert.equal(id,acquisitionNotice(action.studioMail)?acquisitionMail[action.studioMail].source:
+      action.studioMail==='team-backups'?'dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5':
       action.studioMail==='removed-directory'?'studio-sandbox-removed-team-overview':
       (action.studioMail==='publisher-directory' || action.studioMail==='publication')?'dashboard-teams-product-engineering-publishing-d39e0da2':action.studioMail==='active-grant'?'dashboard-teams-product-engineering-settings-agent-access-af303852':action.studioMail==='treedx'?'dashboard-teams-fractalsynapse-c58a1a61':buyerNotice(action.studioMail)?'dashboard-teams-harbor-studio-orders-d523ff11':action.studioMail==='workbench'?'dashboard-teams-product-engineering-publishing-d39e0da2':domainNotice(action.studioMail)?domainSource:action.studioMail==='owner-invitation' || action.studioMail==='buyer-statement' || eligibilityNotice(action.studioMail) || sellerHistoryNotice(action.studioMail) || fleetNotice(action.studioMail) || launchNotice(action.studioMail) || billingNotice(action.studioMail) || supportNotice(action.studioMail) || reviewerNotice(action.studioMail)?'dashboard-ee4d911e':connectionNotice(action.studioMail)?connectionSource:packageNotice(action.studioMail)?packageContext(action.studioMail).source:action.studioMail==='preferences'?'dashboard-administration-identity-ready-a078f5d3':scenario.startsWith('admin-')?action.studioMail==='verified'?'dashboard-administration-recovery-9fed4866':'dashboard-administration-9a0e9874':
       scenario.startsWith('edition-')?'dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379':'dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d');

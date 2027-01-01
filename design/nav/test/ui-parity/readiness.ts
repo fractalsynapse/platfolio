@@ -1,3 +1,4 @@
+import {acquisitionMail,acquisitionNotice,acquisitionViews} from '../../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
 import {buyerNotice} from '../../../fixtures/runtime/buyer-mail.ts';
@@ -1535,7 +1536,7 @@ export function accepted(edge: Edge) {
     const evidence=kind==='checked'?result && 'relayEvidence' in result && result.relayEvidence:result?.destinationAudit;
     if (!contracts || !result || !evidence || edge.action.destination!==destination ||
         !(kind==='launch-placement' || kind==='launch-verified'?launchHistoryPair(kind,destination,evidence.matches):
-          isDeepStrictEqual(evidence.matches,kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
+          isDeepStrictEqual(evidence.matches,acquisitionNotice(kind)?acquisitionViews(kind):kind==='publication'?fieldSourceViews:kind==='treedx'?['publishing-tagged-compose','publishing-tagged-compose-blocked']:kind==='seller-not-connected'?onboardingViews:kind==='launch-connect'?expiredLaunchViews:kind==='access-overview'?overviewViews:
           kind==='domain-verified'?dnsStates('verified'):kind==='domain-needed'?dnsStates('needed'):[destination])) ||
         !('visited' in result) || !isDeepStrictEqual(result.visited,['web','design'].map(s=>s+':studio:'+kind))) return false;
     for (const lane of ['web','design'] as const) {
@@ -1560,6 +1561,16 @@ export function accepted(edge: Edge) {
             !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             trace.some(t=>!t.startsWith('GET ')) || !isDeepStrictEqual(trace.filter(t=>/ (listPublishingListings|getDeployment|listEnvironmentDeployments) /.test(t)),
             ['GET listPublishingListings 200  limit','GET getDeployment 200  ','GET listEnvironmentDeployments 200  limit'])) return false;
+        continue;
+      }
+      if (acquisitionNotice(kind)) {
+        if (!('acquisition' in side) || side.acquisition!==acquisitionMail[kind].record ||
+            side.path!==path || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
+            trace.some(t=>!t.startsWith('GET ')) ||
+            !isDeepStrictEqual(trace.filter(t=>/^GET (getReceipt|getRetainedRelease|getDeployment|listReceipts) /.test(t)),
+              [...(kind==='field-update'?['GET getDeployment 200  ','GET listReceipts 200  limit']:
+                  kind==='field-pins'?['GET listReceipts 200  limit']:['GET getReceipt 200  ','GET getRetainedRelease 200  ']),
+                'GET listReceipts 200  limit'])) return false;
         continue;
       }
       if (kind==='team-backups') {

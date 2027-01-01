@@ -574,7 +574,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const delivered=w===run.destination && screen.actions?.find(a=>a.studioMail && studioMail[a.studioMail].scenario===w.scenario);
   const active=delivered?delivered.destination:run.screen;
   if (ctx.request.method==='GET' && path+query===catalog.screens[active]?.url && !w.writes.size) {
-    const message=w.scenario==='admin-saved' || (delivered && !w.scenario.startsWith('store-') && w.scenario!=='access-consent')?undefined:entryOutcome(w);
+    const message=w.scenario==='admin-saved' || (delivered && !w.scenario.startsWith('store-') && w.scenario!=='access-consent' && w.scenario!=='edition-ended')?undefined:entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
   }
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.scenario.startsWith('store-') ? {...w.session,activeTeamId:w.store.teamId} : w.session } : {state:'anonymous'};

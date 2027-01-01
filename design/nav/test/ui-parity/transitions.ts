@@ -1,3 +1,4 @@
+import {acquisitionMail,acquisitionNotice,acquisitionViews} from '../../../fixtures/runtime/acquisition-mail.ts';
 import {launchNotice,launchMail,launchRecord} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail,fleetRecord} from '../../../fixtures/runtime/fleet-mail.ts';
 import {buyerNotice,buyerRecord,buyerMail} from '../../../fixtures/runtime/buyer-mail.ts';
@@ -1398,13 +1399,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
     const admin=kind==='checked' || kind==='verified' || kind==='local';
     const listing=scenario.startsWith('edition-');
     if (world?.scenario!==scenario || before.pathname!==prefix+'/fixtures/studio-mail/'+kind ||
-        !await page.getByText(kind==='workbench'?'Running application · product-engineering-workbench':(kind==='team-backups'||kind==='publication'||kind==='removed-directory'||kind==='publisher-directory'||kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
+        !await page.getByText(acquisitionNotice(kind)?acquisitionMail[kind].record:kind==='workbench'?'Running application · product-engineering-workbench':(kind==='team-backups'||kind==='publication'||kind==='removed-directory'||kind==='publisher-directory'||kind==='treedx'||kind==='buyer-statement'||kind==='active-grant')?studioMail[kind].record:buyerNotice(kind)?buyerRecord(kind):eligibilityNotice(kind)?eligibilityMail[kind].record:kind==='seller-not-connected'?'No offers or settlements':sellerHistoryNotice(kind)?ledger:fleetNotice(kind)?fleetRecord(world,kind)??'Missing fleet record':launchNotice(kind)?launchRecord(world,kind)??'Missing launch receipt':billingNotice(kind)?statement(kind).record:supportNotice(kind)?supportMail[kind].record:domainNotice(kind)?domainContext(kind).hostname+' · '+domainContext(kind).summary:kind==='owner-invitation'?'Initial access · studio.example':reviewerNotice(kind)?reviewerMail[kind].artifact:connectionNotice(kind)?connectionScope(kind).team+' · '+connectionScope(kind).status:packageNotice(kind)?'Saved installation record · '+packageContext(kind).team:kind==='preferences'?'Review account alerts before linking hub sign-in':admin?adminCaption[kind]:listing?kind+' · 0.2.3 · 0.2.1 · 0.2.0':initial?'Provisioning verified · No keys issued':'workbench/web · build-key · Pull only',{exact:true}).isVisible())
       throw Error('Wrong registry notification');
     const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
       page.getByRole('link',{name:label,exact:true}).click({timeout:3000})]);
     if (response?.status()!==200 || response.request().redirectedFrom() || response.request().method()!=='GET' ||
         page.url()!==(prefix?before.origin+prefix:world.installation.origin)+path ||
-        world.writes.size || (kind==='publication'?world.installation.id!=='studio':
+        world.writes.size || (acquisitionNotice(kind)?world.editions.teamId!=='product-engineering':kind==='publication'?world.installation.id!=='studio':
           kind==='team-backups'?world.installation.id!=='studio'||!world.owner:
           kind==='removed-directory'?world.installation.id!=='hub'||!world.owner:
           kind==='publisher-directory'?world.installation.id!=='studio'||world.editions.teamId!=='fractalsynapse':kind==='workbench'?world.installation.id!=='studio':kind==='active-grant'?world.installation.id!=='studio'||world.admin.keys.length!==0:kind==='treedx'?world.installation.id!=='hub'||world.editions.mode!=='hub-tagged'||world.editions.pullRefused:(kind==='buyer-statement' || buyerNotice(kind))?world.installation.id!=='hub' || world.commerce.teamId!=='harbor-studio':eligibilityNotice(kind)?world.installation.id!=='hub' || world.teams.length!==0:sellerHistoryNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:fleetNotice(kind)?world.installation.id!=='hub' || !fleetRecord(world,kind):launchNotice(kind)?world.installation.id!=='hub' || !launchRecord(world,kind):billingNotice(kind)?world.installation.id!=='hub' || world.commerce.mode!==kind:supportNotice(kind) ? world.installation.id!=='studio' || 'triage-'+world.triage.mode!==scenario : domainNotice(kind) ? world.installation.id!=='studio' || 'domains-'+world.domains.mode!==scenario : kind==='owner-invitation' ? world.owner?.setup.currentStep!=='verify_mail' : kind==='pairing'?world.installation.role!=='hub' || world.admin.pairing.state!=='pending' : reviewerNotice(kind) ? world.installation.role!=='hub' || world.editions.mode!==kind : connectionNotice(kind) ? world.installation.role!==(connectionScope(kind).hub?'hub':'spoke') : packageNotice(kind) ? world.store.teamId!==packageContext(kind).team :
@@ -1473,6 +1474,15 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         throw Error('Missing verified staging build for publication');
       return {status:'ambiguous destination',path,methods:[response.request().method()],requests:[response.status()],
         publicationCommit:deployment.applied.sourceCommit};
+    } else if (acquisitionNotice(kind)) {
+      const rows=world.editions.receipts;
+      if (!isDeepStrictEqual(rows.map(r=>r.id),[...(kind==='field-ended'?[]:['field-022']),'field-021','identity-130','workbench-040']))
+        throw Error('Unexpected receipt inventory');
+      for (const r of rows) {
+        const link=page.getByRole('link',{name:r.platformTitle+' '+r.version,exact:true});
+        if (!await link.isVisible() || await link.getAttribute('href')!==path+'/'+r.id) throw Error('Missing '+r.id);
+      }
+      return {status:'ambiguous destination',path,methods:['GET'],requests:[response.status()],acquisition:acquisitionMail[kind].record};
     } else if (kind==='team-backups') {
       const links=page.getByRole('link',{name:'View restore points',exact:true});
       if (!await page.getByRole('heading',{name:'Backup policy',exact:true}).isVisible() ||
@@ -5921,6 +5931,17 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
           !('files' in left) || !('files' in right) || !isDeepStrictEqual(left.files,right.files) ||
           left.files.length!==(action.uploadChoice==='defaults'?1:0)) throw Error('Unproven local upload '+JSON.stringify(destinationAudit));
       visited.push(source!,action.uploadChoice);
+      left.status=right.status='reached';
+      reached=true;
+    } else if (action.studioMail && acquisitionNotice(action.studioMail)) {
+      const event=action.studioMail;
+      const notice=acquisitionMail[event];
+      if (source!==notice.source || id!==notice.destination || world?.scenario!==notice.scenario ||
+          !isDeepStrictEqual(destinationAudit.matches,acquisitionViews(event)) ||
+          !isDeepStrictEqual(visited,['web:studio:'+event,'design:studio:'+event]) ||
+          !('acquisition' in left) || !('acquisition' in right) ||
+          left.acquisition!==notice.record || right.acquisition!==notice.record)
+        throw Error('Missing paired PF-1048 history');
       left.status=right.status='reached';
       reached=true;
     } else if (action.studioMail==='publication') {
