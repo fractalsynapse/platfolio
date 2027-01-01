@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Scope a priority-credit subscription pilot to one buyer team, quantity, and UTC window (#288).
+
 - Show monthly maintenance offer authoring in the live first-party Seller page when the Hub permits it (#288).
 
 - Return valid Server Fleet removal reviews for running apps acquired from a private registry (#288).
