@@ -503,7 +503,7 @@ async function runCase(
       original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
   const mode = journey ? 'journey' : !replay ? 'entry' : inputs ? 'inputs' : 'controls';
   const { origin, signedIn, role, notes, run, expectedOutcome, destination, prepared, beginInteraction } =
-    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice,!!action?.supportConsent || !!action?.requestWorkerCode);
+    await service.prepare(sessionScreen(id), s.scenario!, path, mode, action?.initialInbox,!!action?.dnsChoice,!!action?.supportConsent || !!action?.requestWorkerCode,action?.dockStep==='hub');
   if (replay) {
     record.notes.push(
       inputs

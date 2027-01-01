@@ -1,5 +1,6 @@
 // Source scenario, indexed intent, kind, outcome and accessible control name.
 export const dockSteps = {
+  hub:['Open Feedback','open','feedback','Feedback'],
   feedback:['My feedback','open','feedback-submit','My feedback'],
   'report-attachments':['Inspect screenshot','open','report-attachments','Download dns-check.png'],
   'report-upload-retry':['Retry upload','submit','report-sent','Send feedback'],

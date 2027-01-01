@@ -1044,7 +1044,7 @@ export function accepted(edge: Edge) {
     if (edge.action.label!==label || edge.action.kind!==kind || !('dock' in web) || !isDeepStrictEqual(web.dock,expected)) return false;
     if (!('dock' in web && 'dock' in design && web.dock && design.dock) ||
         web.dock.source!==edge.action.dockStep || web.dock.target!==catalog.screens[edge.action.destination]?.scenario ||
-        !isDeepStrictEqual(web.dock,design.dock) || web.path!==(['feedback','feedback-submit'].includes(edge.action.dockStep)?'/dashboard/teams/fractalsynapse':
+        !isDeepStrictEqual(web.dock,design.dock) || web.path!==(['hub','feedback','feedback-submit'].includes(edge.action.dockStep)?'/dashboard/teams/fractalsynapse':
           '/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains') || web.path!==design.path) return false;
   }
   if (edge.action.addressMail) {

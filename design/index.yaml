@@ -15911,6 +15911,11 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse
     actions:
+      - label: Open Feedback
+        destination: dashboard-teams-fractalsynapse-feedback-hub-9045b96c
+        kind: open
+        dockStep: hub
+        control: {role: button, name: Feedback}
       - label: "Inspect operation · Studio Sandbox · Production · uncertain"
         destination: dashboard-operations-studio-sandbox-launch-reconciling-e856558a
         kind: open

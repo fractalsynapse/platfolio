@@ -236,6 +236,7 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
       inbox?:import('../../../fixtures/entities/world.ts').InitialInbox,
       dnsAction=false,
       supportAction=false,
+      hubFeedback=false,
     ) {
       interaction = false;
       simulated = mode !== 'entry';
@@ -274,7 +275,8 @@ export async function lane(external?:{grant:ReporterGrant;hub?:string;intake?:st
       );
       const current = run;
       support =
-        (mode === 'journey' && /^(report-|feedback)/.test(scenario)) || ['domains-before','domains-details'].includes(scenario)
+        (mode === 'journey' && /^(report-|feedback)/.test(scenario)) || ['domains-before','domains-details'].includes(scenario) ||
+        (hubFeedback && scenario==='hub' && path==='/dashboard/teams/fractalsynapse' && id==='dashboard-teams-fractalsynapse-c58a1a61')
           ? (await import('./reach-feedback.ts')).reporterApi(run.state)
           : undefined;
       const notes: string[] = [];
