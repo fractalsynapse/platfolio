@@ -1,3 +1,4 @@
+import {buyerMail,buyerNotice,buyerMessage} from './buyer-mail.ts';
 import {eligibilityMail,eligibilityNotice,eligibilityMessage} from './eligibility-mail.ts';
 import {sellerHistory,sellerHistoryMessage,sellerHistoryNotice} from './seller-history.ts';
 import {fleetMail,fleetMessage,fleetNotice} from './fleet-mail.ts';
@@ -14,6 +15,7 @@ import {listingMail,listingMessage} from './listing-mail.ts';
 
 import {reviewerMail,reviewerNotice,reviewerMessage} from './reviewer-mail.ts';
 export const studioMail={
+  ...buyerMail,
   ...eligibilityMail,
   ...sellerHistory,
   ...fleetMail,
@@ -31,6 +33,7 @@ export const studioMail={
 ...registryMail,...listingMail,...adminMail};
 export type StudioMail=keyof typeof studioMail;
 export function studioMessage(source:World,target:World,event:StudioMail,origin:string) {
+  if (buyerNotice(event)) return buyerMessage(source,target,event,origin);
   if (eligibilityNotice(event)) return eligibilityMessage(source,target,event,origin);
   if (sellerHistoryNotice(event)) return sellerHistoryMessage(source,target,event,origin);
   if (fleetNotice(event)) return fleetMessage(source,target,event,origin);

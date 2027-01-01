@@ -1,5 +1,6 @@
 import {launchNotice,launchMail} from '../../../fixtures/runtime/launch-mail.ts';
 import {fleetNotice,fleetMail} from '../../../fixtures/runtime/fleet-mail.ts';
+import {buyerNotice} from '../../../fixtures/runtime/buyer-mail.ts';
 import {eligibilityNotice} from '../../../fixtures/runtime/eligibility-mail.ts';
 import {sellerHistoryNotice,ledger,onboardingViews} from '../../../fixtures/runtime/seller-history.ts';
 import {createHash} from 'node:crypto';
@@ -1491,6 +1492,13 @@ export function accepted(edge: Edge) {
         if (!('methods' in side) || !isDeepStrictEqual(side.methods,['GET']) || !isDeepStrictEqual(side.requests,[200]) ||
             side.path!==path || trace.some(t=>!t.startsWith('GET ')) ||
             !isDeepStrictEqual(trace.filter(t=>/Publishing/.test(t)),Array(2).fill('GET listPublishingListings 200  limit'))) return false;
+        continue;
+      }
+      if (buyerNotice(kind)) {
+        const calls=trace.filter(line=>!line.startsWith('GET ') || / (listOrders|quoteOffer) /.test(line));
+        if (!('methods' in side) || side.path!==path || !isDeepStrictEqual(side.methods,['GET']) ||
+            !isDeepStrictEqual(side.requests,[200]) ||
+            !isDeepStrictEqual(calls,['GET listOrders 200  ','GET listOrders 200  ','GET quoteOffer 200  '])) return false;
         continue;
       }
       if (eligibilityNotice(kind)) {

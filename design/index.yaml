@@ -21387,6 +21387,26 @@ screens:
     evidence:
       - "The list shows orders only for this team. Each status opens the matching order."
     actions:
+      - label: Inspect the one-time Workbench service price
+        destination: dashboard-teams-harbor-studio-orders-review-workbench-service-4debdba1
+        kind: open
+        studioMail: orders-review-workbench-service
+        control: {role: link, name: Inspect the one-time Workbench service price}
+      - label: Review monthly Field Notes pricing without starting checkout
+        destination: dashboard-teams-harbor-studio-orders-review-renewing-77e0f208
+        kind: open
+        studioMail: orders-review-renewing
+        control: {role: link, name: Review monthly Field Notes pricing without starting checkout}
+      - label: Review a 90-day extension for Field Notes
+        destination: dashboard-teams-harbor-studio-orders-renewal-f4c7231a
+        kind: open
+        studioMail: orders-renewal
+        control: {role: link, name: Review a 90-day extension for Field Notes}
+      - label: Inspect duplicate protection for the Field Notes 0.2.1 receipt
+        destination: dashboard-teams-harbor-studio-orders-already-acquired-171bfb70
+        kind: open
+        studioMail: orders-already-acquired
+        control: {role: link, name: Inspect duplicate protection for the Field Notes 0.2.1 receipt}
       - label: "Inspect the extended coverage term"
         destination: dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468
         kind: open
