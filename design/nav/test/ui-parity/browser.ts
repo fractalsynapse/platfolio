@@ -443,6 +443,8 @@ async function runCase(
         if (action?.standaloneIssuer) await p.context().addCookies([{
           url:new URL(address).origin,name:'local_issuer_session',value:'standalone',httpOnly:true,sameSite:'Strict',
         }]);
+        // Issuer redirects enter the same fixture day as direct dashboard captures.
+        if (action?.privateLogin) await p.clock.setFixedTime(new Date(timestamp));
         if (action?.loginFailure) await p.context().addCookies([{
           url:new URL(address).origin,name:'local_login_event',value:action.loginFailure,httpOnly:true,sameSite:'Strict',
         }]);
@@ -482,7 +484,8 @@ async function runCase(
         return record;
       }
       if (action) {
-        record.transition = await transition(pages[0]!, pages[1]!, prefix, action,undefined,undefined,owner?.run.state);
+        record.transition = await transition(pages[0]!, pages[1]!, prefix, action,undefined,undefined,owner?.run.state,
+          explain ? join(output, 'details', action.destination + '.entry.json') : undefined,id);
         if (owner) {
           const trace=await fetch(design+prefix+'/trace');
           if (!trace.ok) throw Error('Missing owner session trace');
