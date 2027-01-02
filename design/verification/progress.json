@@ -83,7 +83,7 @@
       "confirmed": 2178,
       "connected": 13,
       "evidence": "test-results/288/behavior-first/behavior.json",
-      "commit": "a79200fd91033ca32de6cdfbeb0db79f7d2581a2"
+      "commit": "5b648cade8d6a91c6871feb89f35575a29821e55"
     },
     {
       "phase": 7,
@@ -125,10 +125,47 @@
     },
     {
       "phase": 10,
-      "status": "integrated, full verification pending",
-      "tests": 152,
+      "status": "Engineering verified. Protected references pending explicit human review.",
+      "tests": 153,
       "localEvidence": "test-results/ui-parity",
-      "humanDecision": "pending"
+      "humanDecision": "pending",
+      "commit": "2a326ff35743b9ff78ecf3f5f098522d7fc3039b",
+      "captureRevision": "e728f9f065e1548e8c9f98f6ba63d6f2d8014413",
+      "reportRepair": "aad49768cda20bc1ba5ceb32a5d31cc68f28d603",
+      "captureSignature": "d554048ead2ed381e1665cea79ad9538efcf13bbf3a84f6a45a43d3b744e6493",
+      "run": "Fresh ui:verify completed browser capture. Reporting encountered supplemental probes without catalog references. Corrected the report, verified with --recorded on identical evidence and prepared the reference proposal. No interaction retries.",
+      "logs": "test-results/288/evidence/build-logs",
+      "behavior": {
+        "confirmed": 2222,
+        "recovered": 1142,
+        "regressed": 0,
+        "outstanding": 0,
+        "retained": 1080,
+        "connected": 52,
+        "actions": 2222,
+        "workflows": 52
+      },
+      "problems": {
+        "actions": 0,
+        "graphs": 0,
+        "missing": 0,
+        "accessibility": 0,
+        "responsive": 0,
+        "unclassified": 0,
+        "visual": 0,
+        "tree": 0,
+        "exceptions": 0
+      },
+      "displays": 6792,
+      "probes": 18,
+      "combinations": 6606,
+      "components": 6600,
+      "isolatedDecision": "passed",
+      "promoted": 0,
+      "images": 752,
+      "designTests": 195,
+      "designReplay": 6837,
+      "fullGate": "failed pending approval and subsequent fresh run"
     }
   ]
 }
