@@ -49,3 +49,20 @@ test('agent, stale and altered decisions fail closed in an isolated store',t=>{
   put(event);
   assert.throws(()=>history({...c,seal:hash('different')},dir),/Stale/);
 });
+
+import {matrix} from './matrix.mjs';
+import {entries} from '../nav/test/ui-parity/probes.ts';
+test('supplemental probes require six paired cells outside the protected inventory',()=>{
+  const ids=Object.keys(entries);
+  const table=matrix(ids,c.inventory.matrix);
+  for(const id of ids)for(const width of [1440,768,360])for(const theme of ['light','dark']){
+    if(id==='probe-feedback'&&width===360&&theme==='dark')continue;
+    table.visit(id,width,theme);
+  }
+  assert.throws(()=>table.complete());
+  assert(table.visit('probe-feedback',360,'dark'));
+  assert.throws(()=>table.visit('probe-feedback',360,'dark'));
+  assert.deepEqual(table.complete(),{protected:6792,probes:18});
+  assert.throws(()=>matrix(ids.slice(1),c.inventory.matrix));
+  assert.throws(()=>matrix(ids,{}).visit(ids[0],1440,'light'));
+});

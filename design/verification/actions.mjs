@@ -1,3 +1,4 @@
+import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -38,6 +39,9 @@ export function auditActions(dir){
     assert.equal(hash(archived),original.ten.inventory,'Historical evidence changed');
     assert.deepEqual(previous.actions,archived.actions);
   }
+  const repairs=JSON.parse(gunzipSync(readFileSync('design/verification/recoveries.json.gz')));
+  assert.equal(hash(repairs),'e6346557336010169442c758c5c3c9978f4726fa8d0d12be5e8ecbbbc2772051');
+  assert.deepEqual(Object.keys(repairs).sort(),Object.keys(previous.actions).filter(id=>previous.actions[id].outcome!=='confirmed').sort());
   const measured={},links={};
   for(const [screen,s] of Object.entries(catalog.screens)){
     assert(meta.ids.includes(screen),screen);
@@ -54,12 +58,11 @@ export function auditActions(dir){
       assert.equal(ok,outcome==='confirmed');
       if(ok)links[screen].push(row.action.destination);
       const errors=row.errors.join(' ');
-      const reason=ok?(previous.actions[id].outcome==='confirmed'?'retained':
-        initial.errors.length?'prior browser error, paired replay now passes':'prior outcome rejected, paired replay now proves the transition'):
+      const reason=ok?(repairs[id]?.reason??'retained'):
         /Unexpected link source|Unrecognized|initial|entry|source/i.test(errors)?'source recognition':
         /destination|proven change/.test(outcome)?'destination and state evidence':
         errors?'browser or fixture failure':'action-specific evidence';
-      measured[id]={outcome,source:screen,destination:row.action.destination,label:row.action.label,reason,
+      measured[id]={outcome,repair:repairs[id],source:screen,destination:row.action.destination,label:row.action.label,reason,
         previousErrors:initial.errors,errors:row.errors,web:row.result?.web?.status,design:row.result?.design?.status,
         artifact:'actions/'+screen+'.json#/'+index,evidence:hash(row)};
     }

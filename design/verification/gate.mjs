@@ -3,6 +3,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium} from '@playwright/test';
 import {digest,inputs} from '../viewer/server/signature.ts';
+import {matrix} from './matrix.mjs';
 import {componentCell} from '../nav/test/ui-parity/components.ts';
 import {hash,witness} from '../viewer/server/changes.ts';
 import {atomic,contract,history} from '../viewer/server/promotion.ts';
@@ -33,14 +34,17 @@ function verify(c,dir,totals){
   assert(!run.interrupted&&run.viewer&&run.signature===inputs(),'Incomplete or stale capture');
   const exceptions=[];
   assert.deepEqual(Object.keys(candidate).sort(),Object.keys(c.inventory.matrix).sort());
-  const seen=new Set();
+  const displays=matrix(run.ids,candidate);
   for(const id of run.ids){
     const screen=read('screens/'+id);
     assert.equal(screen.id,id);
     for(const r of screen.results.filter(r=>r.state==='entry'&&r.audit)){
       const k=id+'/'+r.width+'/'+r.theme,a=r.audit;
-      assert(!seen.has(k),'Duplicate '+k);
-      seen.add(k);
+      if(displays.visit(id,r.width,r.theme)){
+        assert.equal(r.changed,0,k);
+        assert.equal(a.layers,hash(loadCell(dir,k,a).fingerprints),k);
+        continue;
+      }
       const reasons=[];
       if(candidate[k].pixels!==a.pixels||candidate[k].semantics!==a.semantics)reasons.push('capture');
       if(hash(candidate[k])!==hash(c.inventory.matrix[k]))reasons.push('presentation');
@@ -50,7 +54,7 @@ function verify(c,dir,totals){
       if(reasons.length)exceptions.push({key:k,reasons});
     }
   }
-  assert.equal(seen.size,Object.keys(candidate).length);
+  const counts=displays.complete();
   const s=current.summary;
   const problems={actions:totals.actions-totals.confirmed,graphs:totals.workflows-totals.connected,
     missing:s.missing,accessibility:s.accessFindings,responsive:s.layoutFindings,unclassified:s.unclassified,
@@ -59,7 +63,7 @@ function verify(c,dir,totals){
   assert.equal(s.workflowsFullyConnected,totals.connected);
   const environment={browser:digest(readFileSync(chromium.executablePath())),platform:process.platform,
     architecture:process.arch,node:process.version,journeys:run.journeys};
-  return {problems,exceptions,environment,proof:{signature:run.signature,revision:report.revisions.head,
+  return {problems,exceptions,environment,...counts,proof:{signature:run.signature,revision:report.revisions.head,
     environment:hash(environment),seal:c.seal,behavior:sum('behavior'),report:sum('report')}};
 }
 async function main(command){
