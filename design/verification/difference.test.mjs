@@ -31,3 +31,10 @@ test('changing or omitting a cell cannot hide behind the component attribution',
   assert.throws(()=>exact(evidence,{}));
   assert.deepEqual(exact(evidence,{'screen/360/dark':{pixels:'new',semantics:'approved'}}),['screen/360/dark']);
 });
+
+import {representatives} from './groups.mjs';
+test('each distinct class gets one stable witness with the largest visible delta',()=>{
+ const rows=[{variant:'wide',key:'c',pixels:2},{variant:'compact',key:'a',pixels:0},{variant:'wide',key:'b',pixels:2}];
+ assert.deepEqual(representatives(rows),representatives([...rows].reverse()));
+ assert.deepEqual(representatives(rows).map(r=>[r.key,r.count]),[['a',1],['b',2]]);
+});

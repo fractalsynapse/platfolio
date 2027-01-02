@@ -1,0 +1,4321 @@
+{
+  "version": 1,
+  "original": "c5c3f36541cf8f0fd596035250f8ca53ca33e1a8",
+  "candidate": "954d3bdcffd6e0391392750824a53027cc6a207c",
+  "ledger": "f6367c7cad6cdbe65097809bde3743470df64780668838082feaca03b5d86e48",
+  "groups": [
+    {
+      "id": "copyright",
+      "title": "Footer copyright",
+      "component": "Public.footer",
+      "intent": "Add © 2027 without changing existing destinations",
+      "feedback": "fb-42f6db0bad9746f9a184c4538d60ff1b",
+      "files": [
+        "packages/ui/src/layouts/Public.astro"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 1101,
+      "workflows": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "3.1",
+        "3.2",
+        "3.3",
+        "3.4",
+        "3.5",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "4.5",
+        "4.6",
+        "5.1",
+        "5.2",
+        "5.3",
+        "5.4",
+        "5.5",
+        "5.6",
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "6.5",
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4",
+        "7.5",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 6606,
+      "representatives": [
+        {
+          "key": "404-0ae11177/1440/dark",
+          "variant": "63649b8e726ccefb05276e68408ebae117784269fb03b65a1570325bf2a7b611",
+          "count": 79
+        },
+        {
+          "key": "404-0ae11177/1440/light",
+          "variant": "29d66fa4b6a1d93eacca4c37fd42046c8518a6e8f450064b7589093a8d508cd2",
+          "count": 79
+        },
+        {
+          "key": "404-0ae11177/360/dark",
+          "variant": "fd9b6c85b1a8a4c5abec0efff797c9bf87424736d9bea04cc2a1630020bb68f6",
+          "count": 79
+        },
+        {
+          "key": "404-0ae11177/360/light",
+          "variant": "8d29a162ec0c2d56b70eda897eeb3292b8a11f3617565823aa71794340446d1e",
+          "count": 79
+        },
+        {
+          "key": "404-0ae11177/768/dark",
+          "variant": "d74110db2ab1c74045e2e532eeae12b0e59190bc11a246f4ebdc491b4317b661",
+          "count": 79
+        },
+        {
+          "key": "404-0ae11177/768/light",
+          "variant": "e9b41bca9fbfd5d9931207fc2f4b06b005a1111edff6ef3d0aaaaae1311506e4",
+          "count": 79
+        },
+        {
+          "key": "acquisitions-field-notes-023/1440/dark",
+          "variant": "8ec3468dea18db43324894d3dac60463eac5b4a6bbfe95a118ff228747e7d095",
+          "count": 959
+        },
+        {
+          "key": "acquisitions-field-notes-023/1440/light",
+          "variant": "1a57437c85ae11c35034433f6e3fc96f7abf1b2745b50c7a23f10052aec29d25",
+          "count": 959
+        },
+        {
+          "key": "acquisitions-field-notes-023/360/dark",
+          "variant": "e1a781e5e2b0c2a60a3ad3022ac00d940168f61baa4319ae6a819ccd44416642",
+          "count": 959
+        },
+        {
+          "key": "acquisitions-field-notes-023/360/light",
+          "variant": "6d6e1c42def73733a9f57b3aada5f438944b76c2e5fa67b519b3dd36cba6c2af",
+          "count": 959
+        },
+        {
+          "key": "acquisitions-field-notes-023/768/dark",
+          "variant": "b384eb0df644647733e9588e39bc0c0c5243305ceda4a9601bbc7df11acaff8a",
+          "count": 959
+        },
+        {
+          "key": "acquisitions-field-notes-023/768/light",
+          "variant": "f9a4e6b0273e96412a54241b813e75715024027e93b8a60638558fd8ed3007f7",
+          "count": 959
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/dark",
+          "variant": "a1e087ef87cda22020045d7599c2d8f9d650751f4fc5c91c9cd1846261dac0bc",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/light",
+          "variant": "6f2292a4c0e18146b0848ebd9f984eabed90e25d2d9895f8e9bc4790999e2198",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/dark",
+          "variant": "9dd231359fe47c0cb725ff5f23915559b3e50f87fd39f6bc69d8a39738ca16e5",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/light",
+          "variant": "3937b7b307a05cf6e10a3ad28f8120c14a36392e878047397e038693f57a5769",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/dark",
+          "variant": "d3ad8df3da295a84d8ef1e7f5af0f3f1deee5eb2bd79848002c24a26e8e87125",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/light",
+          "variant": "ee630988fb87494d9a4377569159c44ca2a8e78c34f022513ba14edbdc866ffa",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/light",
+          "variant": "7fba8537101b27a64e7e5448efa9316a80a50ded9046c8ba264a726442d6032d",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/1440/dark",
+          "variant": "9703bffd3672fc38c12a4016667647758ccea22c2b8dbdcca28b2f0f57598f2a",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/360/dark",
+          "variant": "32cb2e74f20daced762107729bd0a093ee9f93131d2fbd5ac36c9da7aa81d126",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/360/light",
+          "variant": "67a7ef3f09b5815b3cc0641ca34c089e501b88b447b8a167fe7b0b0d2434c340",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/768/dark",
+          "variant": "f045c7c19ab5450e5bfbe52837b03188a317daa0b8008b381dd019f210b37222",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/768/light",
+          "variant": "f17be01979c097c57cc4128f8924a072a6360014525a20f4790d257524208899",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/dark",
+          "variant": "283bc978a548157ac1130a3e09516a7b7fbc9472fb1ee2d8184911e468933e61",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/light",
+          "variant": "332c3cd118c33a00aea2e4efc099e82c2327b34a8ea162c9533c9d10baa26043",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/dark",
+          "variant": "c31dd0220059c3937f0e27717c743ddd0750d13349e1910134d9b6864e8c1dd6",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/light",
+          "variant": "408717f1889235c64128e8160297f629ad9543d97b1fefd0bee3aaac58102757",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/dark",
+          "variant": "5c176f0099aeb935e6894d43ee57f5d52134aecfb1c6b2afe083515ee7c9ffd4",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/light",
+          "variant": "58f50ec085ab06ec230d5ab240c006aa3d5e0e230868764c4aab05b427147e03",
+          "count": 11
+        },
+        {
+          "key": "docs-756dcfcd/1440/dark",
+          "variant": "c654a231c6b476c092ed8edc0705a56ca7e75bcef6aeee8497a134f00dedc1a5",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/1440/light",
+          "variant": "03b1ca68393d227fb8a821af9b5f09cdbd0f46024c55bd982ed77f95795ba4a7",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/360/dark",
+          "variant": "f6d8b40c9d871acea0ab936b3f3ef03c866c808a6f053d1d9f49b6057cf19d10",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/360/light",
+          "variant": "809fb73526f0cfc3283113eb1535651b2a564e7eaa3eae34507bec967f35993b",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/768/dark",
+          "variant": "d92ce0c485a04a10f54759f671efe5d6de2cbe0004bde40f78d889c3b3bc0c17",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/768/light",
+          "variant": "e01eb456aa164916381a62e4a97b9961741218a0dcdcf5894cc0e901020e9bde",
+          "count": 1
+        }
+      ],
+      "proof": "926e93ad15ce4144a8ce139beabd576845c8f2246dca654d832a66b4f486bed6",
+      "exceptions": []
+    },
+    {
+      "id": "teams",
+      "title": "Team logos",
+      "component": "DirectoryLogo",
+      "intent": "Replace initials with a team image or stable mark",
+      "feedback": "fb-ee3d720fa5d145209d5221e5d8e6d5f5",
+      "files": [
+        "packages/ui/src/components/DirectoryLogo.astro",
+        "packages/ui/src/views/Dashboard.astro"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 9,
+      "workflows": [
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.6",
+        "3.1",
+        "3.3",
+        "4.1",
+        "4.3",
+        "4.5",
+        "4.6",
+        "5.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "7.2",
+        "7.3",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 54,
+      "representatives": [
+        {
+          "key": "dashboard-ee4d911e/360/dark",
+          "variant": "51315307619578b1d77bba699857e9b1cf488ac5d045c19f2ef0c950acd57036",
+          "count": 9
+        },
+        {
+          "key": "dashboard-ee4d911e/360/light",
+          "variant": "6a0b7560c7d53ea5ac0d5dac7e88e768835df7f3dd7698325d03a19477068767",
+          "count": 9
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/1440/dark",
+          "variant": "eee18e8c2a33680e8b45a2b08f6b76cc30078c7d623c5c5916840cee0c3c6e01",
+          "count": 9
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/1440/light",
+          "variant": "9080dd36c0dd1fc754a39e9a5d44b9b6044f32f065a7ecfbb564f8b8a2d7e45f",
+          "count": 9
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/dark",
+          "variant": "7148c450c5f713d7185e17cf3df5237b446e41d14f17ae84c0284c15f11dfa23",
+          "count": 9
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/light",
+          "variant": "4ed35153d0a5e24e5820ff88de074f8f367f5f8268e58d76bdbe9558477058f3",
+          "count": 9
+        }
+      ],
+      "proof": "ca02870387941df048b6892106d4bb58f26c6fb5b597de4753ed5fa0a2ab0006",
+      "exceptions": []
+    },
+    {
+      "id": "workspaces",
+      "title": "Workspace logos and management",
+      "component": "WorkspaceLogoEditor",
+      "intent": "Default mark and owner controls, including dependent installer label placement",
+      "feedback": "fb-82937881ce7e4c5a8e59d7cbe405cdce",
+      "files": [
+        "packages/ui/src/components/DirectoryLogo.astro",
+        "packages/ui/src/regions/SpokeList.astro",
+        "packages/ui/src/regions/WorkspaceLogoEditor.astro",
+        "packages/ui/src/views/pages/SpokeView.astro",
+        "packages/ui/src/regions/save-workspace-logo.ts"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 26,
+      "workflows": [
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.6",
+        "3.1",
+        "3.3",
+        "4.1",
+        "4.3",
+        "4.5",
+        "4.6",
+        "5.1",
+        "7.2",
+        "7.3",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 156,
+      "representatives": [
+        {
+          "key": "dashboard-ee4d911e/1440/dark",
+          "variant": "4b247413482bbd15b5979d48feb42a4d911f1df1477b9a7431dd05d74390d09f",
+          "count": 9
+        },
+        {
+          "key": "dashboard-ee4d911e/1440/light",
+          "variant": "45e2e4d8e43c5f3222117909abbcb7ec96deac87a78699c99be7cdf79acb62c1",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-c58a1a61/360/dark",
+          "variant": "710ed7f7928246f14753694b39759587058d0103e9992ac2fc8bc41ee87c85d3",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-c58a1a61/360/light",
+          "variant": "13ce9e3d0c8dd26d81b4c2232f1f79d35accfca124a7d6f409dec156fad78ad3",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-c58a1a61/768/dark",
+          "variant": "db1a26c3110dbac32759b75cf8fcd14caabcecd67aa87529c280a1af52882c2f",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-c58a1a61/768/light",
+          "variant": "ef430c14116e6accf7bd0b4464bb327bfc25f64cc99bb409fce9b7829ae6c219",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/dark",
+          "variant": "7947529fe8363fc2d93d9792c12c8577f4556ec4896f2f56b2770540f2eb0e24",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/light",
+          "variant": "7896658b3031009511b15efdbe1d6c6cab6c0ea9613c6f45e9223c9a5039e82a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/dark",
+          "variant": "11f28eb30bcdabe3f2284c371f43e358122e490f51b2aaea320f527d7726ae8d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/light",
+          "variant": "640b8679244ce2fafe14c450799d93020d2a8a30093ab6dcbd34e6067be1d471",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/dark",
+          "variant": "1292f3015b7ace79fbcb70a8dd44be4e7668faf36c94e45183e23a5cae231bcc",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/light",
+          "variant": "59f463422e3bedc76959b3dea703e4049cd0192972a441129f9df795c5c31a9c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/1440/dark",
+          "variant": "dd4a41ba55b3e54e82bbd940839df32240549a613f8b78e616db9dfd4aa54c0b",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/1440/light",
+          "variant": "6297125ce92a0a64f0068b044c7277ddb1eeacd51ae99d6d49db5b4669cab30d",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/360/dark",
+          "variant": "8fa3bf676e9a42866c74834f0c3a122908bcfef001961c062de632dc9aaf6e16",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/360/light",
+          "variant": "9f36d78a56e9ee7954199acc794d086eb7ff59ef1bb89284a105d587aa42499f",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/768/dark",
+          "variant": "430436a0811da43aa3e63cbff73356489588c8e79580dad4fd9eb58782497de8",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-blocked-9e830b47/768/light",
+          "variant": "d2ac05e14fdcb3a17b2d29f73638fd0bdfb5a1524d0885c2d29c709e0e60323e",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4/360/dark",
+          "variant": "7397ad09f7151c797d9a262cd5503957577ab2ebc6b17d27106e18c7d6121870",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-active-b55828e4/360/light",
+          "variant": "98d5bcecd10a59786b866634467f8aded3d8633f78e82e083eb75d115577ab85",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/dark",
+          "variant": "07a07affbc7ae9d56a8493f8e638f9a028493ae72070d3649fa8aa3fd4cc5c1b",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/1440/light",
+          "variant": "4e69994af1927211a62063a197a445346f1c4c7365976268aea3f5059c47eb87",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/dark",
+          "variant": "47448db16386d89cae39b6e2bca733801ccbae514e78b024579ff319b7cb4506",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/360/light",
+          "variant": "10e3aac589a13cc42f24d05418391aecc9015e2e6934499e53f90e909ce9b666",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/dark",
+          "variant": "902051c85f20cca72a890666623dcdc6e784ff10d955b918a88a8e014649da14",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-removal-pending-4b20de95/768/light",
+          "variant": "83f685371673bb6c27da4bf119cf70dbb1a9965b7502ca2c9dbb4e0e6c411d08",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/1440/dark",
+          "variant": "f91833a5ef651aee5ef34b4b8d4cd8c24ad7695aa38ceb0019ba13d4fd4d7b1a",
+          "count": 8
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/1440/light",
+          "variant": "e2ee275a45872ddaa704b9406977ae20e4cc4369db6a6899d171986e09ca8395",
+          "count": 8
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/768/dark",
+          "variant": "a8a75f63677e3355f922d839d05481203405c10aa24c6e2c0c5002c185a5ab9a",
+          "count": 8
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-studio-sandbox-updated-8ddda053/768/light",
+          "variant": "fbc1d7b1ae8693a94cc2cff86a1acded718c2671b8af669f1fc1a17295b4909a",
+          "count": 8
+        },
+        {
+          "key": "studio-sandbox-verifying/1440/dark",
+          "variant": "70d8fe037abc93d7dca6ca9b8c2cf8f802eb1ec7735dcd6137bbc216812c6844",
+          "count": 3
+        },
+        {
+          "key": "studio-sandbox-verifying/1440/light",
+          "variant": "dd87023844d02346a4831635399a184768c1187dd00f93e33d8058d6edfeb10e",
+          "count": 3
+        },
+        {
+          "key": "studio-sandbox-verifying/360/dark",
+          "variant": "fde9dec1256effb923c8c22e573531506675c444d2f1ca8c8055269856a83548",
+          "count": 2
+        },
+        {
+          "key": "studio-sandbox-verifying/360/light",
+          "variant": "f696f4be448bd678c54d2ab9f0b08113f4d38317c2e40f99594e5a6b5bd13e73",
+          "count": 2
+        },
+        {
+          "key": "studio-sandbox-verifying/768/dark",
+          "variant": "1ca395b0f33064afaef1eef4b76021a1a66c9d7984f0da6118a3f3c14da931a6",
+          "count": 3
+        },
+        {
+          "key": "studio-sandbox-verifying/768/light",
+          "variant": "b221c211d242d8c328af6dd8c0fffde9b4e4fefc07e6c93296e3380958c9bf74",
+          "count": 3
+        }
+      ],
+      "proof": "32500fce969208b72e709a82db3dad214ca645418790a0d03c0b5706920bb6dd",
+      "exceptions": []
+    },
+    {
+      "id": "invitations",
+      "title": "Invitation presentation",
+      "component": "DashboardInvitation",
+      "intent": "Role, timestamps and review link with unchanged destination",
+      "feedback": "fb-c2ec1f54ecd34242ada46299605fcda9",
+      "files": [
+        "packages/ui/src/views/Dashboard.astro"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 9,
+      "workflows": [
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.6",
+        "3.1",
+        "3.3",
+        "4.1",
+        "4.3",
+        "4.5",
+        "4.6",
+        "5.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "7.2",
+        "7.3",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 54,
+      "representatives": [
+        {
+          "key": "dashboard-ee4d911e/1440/dark",
+          "variant": "d39c28957ca2e53af473ddd9d39b5ed212a8a5d84d064a0ec4d205729b06bf14",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/1440/light",
+          "variant": "67244d670867affff64f3390124c0b273e1a738cb6c1e3bd1ea33e5ce7223c13",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/360/dark",
+          "variant": "593dacd41796f8c4c99a5efb0f9544c53739847ea524ef28cf647924ef5acf64",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/360/light",
+          "variant": "7c9c7955a0581e3b4a9b4131a0cf1d6c18b9383515840102280ed86417b30ed8",
+          "count": 8
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/1440/dark",
+          "variant": "fefea013bb422e1a6560ecb1eee915ae4b3c745a179e3537342fd14bf89c5d03",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/1440/light",
+          "variant": "0805059498c767019919ecb24c1018176c38bdb801639d43fd98bf237ff0244c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/360/dark",
+          "variant": "03f0476055baf968b88915d0789b6f7c515d91256170e54cbd40c59ca888e28c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/360/light",
+          "variant": "3ec2df318334e31db378c10e86b97e2d38cbb56deb57211ab1e679e6a76861cc",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/768/dark",
+          "variant": "c7b623492827b8867c646e64e3b285300878ab385c8015a1a25d60b5a7978a5f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/768/light",
+          "variant": "e24324ae924acda1fbd5664bea4322bdc8864677a7ff644e69c4382d182d0819",
+          "count": 1
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/dark",
+          "variant": "8e3e9fea76f83ca44740cd28dae60eebeba3240700f60cb55eb9fb06b8d04f9a",
+          "count": 8
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/light",
+          "variant": "8323ac9b93cdaf11eb299475bf54cbee7b6ca3674c2d26297166e45a9badb723",
+          "count": 8
+        }
+      ],
+      "proof": "0cde98fbf28ab8b1cdef1b3ddc9ab78b4ff536d663689f74c0c71d47d304aac1",
+      "exceptions": []
+    },
+    {
+      "id": "join",
+      "title": "Joining instructions",
+      "component": "JoinTeam",
+      "intent": "Identify the address in a dedicated panel",
+      "feedback": "fb-6bdc535cbfde478d9248d0d54deb6978",
+      "files": [
+        "packages/ui/src/views/Dashboard.astro"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 1,
+      "workflows": [
+        "1.3",
+        "1.4"
+      ],
+      "combinations": 6,
+      "representatives": [
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/1440/dark",
+          "variant": "0ca9509fa4663a1908e3900150c70a2cb5e0f5a81ada648fe997f30c53994fc0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/1440/light",
+          "variant": "e75389b5d8b506ae21efe4f96491667a94b04e3d2846a0bf61afefd883c15571",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/360/dark",
+          "variant": "5a0a370cd4bc961baca1e179c8f0e55672abefed5260995f3dbb4668a6e8f988",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/360/light",
+          "variant": "310077707651f374af8dfe2ae77765df40eaa1734ded183743c81ae98115eef8",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/768/dark",
+          "variant": "795fd1b855b46ed695d54c56093e7417bf7f47b7915b4b10eb59e02c1840bd61",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/768/light",
+          "variant": "896a2f398c9e5fff3fd360ac30dddb993c340f9d54feb2905c88c31b38e135b5",
+          "count": 1
+        }
+      ],
+      "proof": "c4b452fdce3d83c787a9cbbf58acfa91ea26ea062df61ccf86d1eec351d2ca27",
+      "exceptions": []
+    },
+    {
+      "id": "marketplace",
+      "title": "Marketplace button",
+      "component": "Dashboard",
+      "intent": "Keep the destination and use a secondary button",
+      "feedback": "fb-2d00a470076e496db050a5281baeaf13",
+      "files": [
+        "packages/ui/src/views/Dashboard.astro"
+      ],
+      "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+      "screens": 1,
+      "workflows": [
+        "1.3",
+        "1.4"
+      ],
+      "combinations": 6,
+      "representatives": [
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/1440/dark",
+          "variant": "9f3dedab6a38007b3549032ae42d3186a32a0b40b1240c6fa066496818d8eac5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/1440/light",
+          "variant": "01944275dcafa86fcad305ac0d0600de88ad7d6040375a020db780990d481969",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/360/dark",
+          "variant": "fc0e1bad8804e5b1ca814ef54456db636aa67cdf7fefe8167c3dcc6df491c445",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/360/light",
+          "variant": "61219d96d30b1929d86eeebda62886b67d52ee9205d18063efedc85a95547889",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/768/dark",
+          "variant": "8a6a8415718266b1e1a3ed4329c7366fd474cf39d480efc3a93f882fb3837bae",
+          "count": 1
+        },
+        {
+          "key": "dashboard-first-sign-in-6b2cc83d/768/light",
+          "variant": "d35c6ad2c31ab4b40e57488d61bdf92c39cf13449a14ddc3ea3b229945e19b34",
+          "count": 1
+        }
+      ],
+      "proof": "034ce269601214da6a4884f03550156a49aaae459c35b329daf4fe00578671c8",
+      "exceptions": []
+    },
+    {
+      "id": "zone",
+      "title": "Time zone and localized timestamps",
+      "component": "Public.footer",
+      "intent": "Show local times and a preference without changing submission values",
+      "feedback": "fb-16f2d9b8d5ba43dcb30d6b13dae06c01",
+      "files": [
+        "packages/ui/src/layouts/Public.astro",
+        "packages/ui/src/styles/public.css",
+        "packages/ui/src/regions/local-time.ts",
+        "packages/ui/src/regions/ObservationTime.astro",
+        "packages/ui/src/components/account/ConnectionRows.astro",
+        "packages/ui/src/views/AgentAccess.astro",
+        "packages/ui/src/views/Development.astro",
+        "packages/ui/src/views/DevelopmentInvoices.astro",
+        "packages/ui/src/views/Order.astro",
+        "packages/ui/src/views/pages/DeploymentView.astro",
+        "packages/ui/src/views/pages/EnvironmentLifecycleView.astro",
+        "packages/ui/src/views/pages/RegistryView.astro",
+        "packages/ui/src/views/pages/RunnerView.astro"
+      ],
+      "revision": "954d3bdcffd6e0391392750824a53027cc6a207c",
+      "screens": 1101,
+      "workflows": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "3.1",
+        "3.2",
+        "3.3",
+        "3.4",
+        "3.5",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "4.5",
+        "4.6",
+        "5.1",
+        "5.2",
+        "5.3",
+        "5.4",
+        "5.5",
+        "5.6",
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "6.5",
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4",
+        "7.5",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 6606,
+      "representatives": [
+        {
+          "key": "acquisitions-field-notes-023/1440/dark",
+          "variant": "91c1cb1acb4614f64f528a56e5dbeefb3dd8dbc646bbfdeb04cf39f03c1c3852",
+          "count": 4
+        },
+        {
+          "key": "acquisitions-field-notes-023/1440/light",
+          "variant": "a1380ff48f28c76a5c746f464a5772849f249a127b4850bb285138fdca4b7f58",
+          "count": 4
+        },
+        {
+          "key": "acquisitions-field-notes-023/360/dark",
+          "variant": "ef3dc98cc3056a29a20471b683ba0176633f4a108ac1df6e5fde1f8612eb10d7",
+          "count": 4
+        },
+        {
+          "key": "acquisitions-field-notes-023/360/light",
+          "variant": "989b6ce13641a534ee1f006ed8dacdaf2b49400a1408b6936582a3d8ed9bb1a8",
+          "count": 4
+        },
+        {
+          "key": "acquisitions-field-notes-023/768/dark",
+          "variant": "7d62f1a573347fd1bc001cf0acd3900d1ac87fa97d6964f4dedace12a52d267b",
+          "count": 4
+        },
+        {
+          "key": "acquisitions-field-notes-023/768/light",
+          "variant": "2c3a88fe08830c64704d05391a35918432955aa0a6d2ec2b8654b4c736fe696b",
+          "count": 4
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/1440/dark",
+          "variant": "d6f23afcf589e7cae10daf980599e5c8e1e40df0ffb5cc454076d4d268d68078",
+          "count": 1
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/1440/light",
+          "variant": "bc7e641267367b642ae100feb7270644b578ba7f700135cfbb8e1c13e0415f08",
+          "count": 1
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/360/dark",
+          "variant": "25601bfdc42aa2cc4c6085df36b100c42b86e0b304a26ca49a2747585035cc43",
+          "count": 1
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/360/light",
+          "variant": "3bcc37daf8ee89e46ebddb66949902eeac12a51b33912dbb8809f87928494169",
+          "count": 1
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/768/dark",
+          "variant": "0b54140389b615a2330fbff89d9dfd66f32e7756053c255c1bb5c8568625814b",
+          "count": 1
+        },
+        {
+          "key": "app-removal-dedicated-project-verified/768/light",
+          "variant": "e541a71e234b3bec52e219a219775b5d58d8e7820ecd9a64497138571b4ad49c",
+          "count": 1
+        },
+        {
+          "key": "config-apps-with-identity/1440/dark",
+          "variant": "216f1b5f537f8ad4a29c96177b716bdb37917e34186174be92ae51188e68d9d3",
+          "count": 652
+        },
+        {
+          "key": "config-apps-with-identity/768/dark",
+          "variant": "c3712a960777a0a99801f121d5c72c8e784a49700817efb01caf48c40b8ab9cd",
+          "count": 652
+        },
+        {
+          "key": "config-apps-with-identity/768/light",
+          "variant": "48ac77ab8e774e2a9447a3ce0e34725d2fd34a81ed1e9405232941580e8533a1",
+          "count": 652
+        },
+        {
+          "key": "contributors-5725bafd/1440/dark",
+          "variant": "41bd26d95b8686df959b4707acf2c3dd8428257d30080a2c5670b072ca368bb5",
+          "count": 62
+        },
+        {
+          "key": "contributors-5725bafd/1440/light",
+          "variant": "7e440fdc345530a2b563667d1a3e0f78737b042f34acaf4211f77fc819262b43",
+          "count": 62
+        },
+        {
+          "key": "dashboard-account-password-250f4127/360/dark",
+          "variant": "05aba93c58b1cfd0d65ed3aab281a0cd84697738849e32db409b79c76a1255b9",
+          "count": 259
+        },
+        {
+          "key": "dashboard-account-password-250f4127/360/light",
+          "variant": "a37bdfe98d1df8a4ed6f95bee3bb30999939924acbb0f560ab50aa2b40daf0dc",
+          "count": 259
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/1440/dark",
+          "variant": "74e27c12ff9f65384dfc05186b3bf4af14124403326adf2f6f41a3b2c98fd69a",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/1440/light",
+          "variant": "24dd36306c4d82ab237883c9e3a04b93ed968a503e443ce845dcbcabe0b82a0d",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/360/dark",
+          "variant": "554735e48b454aa9e75eff66c70ac79d6d2316638280b6921190c6072fcf011b",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/360/light",
+          "variant": "2592a7d22c8ea05527be5eda57c073ced81de2b8389fa04cf5adb7f6e0716571",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/768/dark",
+          "variant": "f11c98d15b5c332265dd3487c5918bcd3a3ea2ff558a4e692a0dd16c7247d346",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-9a0e9874/768/light",
+          "variant": "51e18bea877efaf55fa34d64bbe928ddcdb256b4b4c36f9375f5a1c6a975242d",
+          "count": 10
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/1440/dark",
+          "variant": "acc72dc50b3e69c57401d193133043e4dba7cfde17349d42cc86c22270908c32",
+          "count": 6
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/1440/light",
+          "variant": "c96841f3bf151ae191c46cca8236c8b9632579513c34452b9410035d0049e18e",
+          "count": 6
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/360/dark",
+          "variant": "385cd3e91611fdca136e3fe0f0f2bc4eec617cd05e75a94042fb22c0ec7374d7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/360/light",
+          "variant": "cb27b137086741062bdfeb24136e49d4711ff66568b1d6087bd39b496416c0e4",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/768/dark",
+          "variant": "0ec68b003f4dafb95095012f52d6d717aaf0a21d120406a2761a1cae700d432c",
+          "count": 6
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-decision-history-fa1dcebb/768/light",
+          "variant": "82330a56ffc94b7301fc44b0c8f1543ecb8ba0391d4c9b6d7af5ae48ef0048a3",
+          "count": 6
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/1440/dark",
+          "variant": "b5dd4e5ed930c2603a052f45c7a8dff798a9b0cf59e3d7ca779834d92ae8c216",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/1440/light",
+          "variant": "c323fd921e2c22f4fb3795d51703b13ba0bb3807ef6af45945081dd0c49d3b03",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/360/dark",
+          "variant": "e4b605352f7e78b8fb6d18d60b2ea2fdcaa7e901da64f128997c49081e8f882f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/360/light",
+          "variant": "15a2c7a9087071f0225859a38768ee348cabde7cfc633651525ceb77badf42c3",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/768/dark",
+          "variant": "276c8f41ee25ba7c89b9a524967c9e1765ba4082d6fec8ba082a140c99686732",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-integration-reviews-store-pending-2462571f/768/light",
+          "variant": "318b432c377dfb37a7e505a746b0fd7d9919a152c679ad38c83b3e8feaa446b6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/1440/dark",
+          "variant": "6449675379d8c2e02b58b917ec798dc6f817e88bbc74b26110871167ba40137b",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/1440/light",
+          "variant": "b50ecf0df08b9d63d3507b6c01740b7d91e3977d2a57ee65b2a6ea9f3fdbd784",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/360/dark",
+          "variant": "2c132769473591a0b80cd09f5cb31a8a477ca7a11215f4f1e9ab663e08aa6b93",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/360/light",
+          "variant": "db1c4b2379b0a611e2d94c65305e14c4dd4243e8ac7f81f1e8a3b6f0f503b244",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/768/dark",
+          "variant": "378e32045a4796b690b249fec92bc33cc2f259328c50f0239722669d75d888cc",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-recovery-9fed4866/768/light",
+          "variant": "25a62a5a9aa6f94d6cca9d022fdaf566d5e66f4c08027a62abef82f9761778bb",
+          "count": 3
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/1440/dark",
+          "variant": "d981d3d258865ddd60b55219d03623253984205c3d3214b6e029b133e1666c67",
+          "count": 2
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/1440/light",
+          "variant": "7bda6060d67a9b7058721734a80f4df1364101e1cee91aade6b30249ce99dc93",
+          "count": 2
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/360/dark",
+          "variant": "82bed6709502b4cbfb32f78de536d0dec1be891d4ad9205befd161487884dc60",
+          "count": 2
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/360/light",
+          "variant": "af2b9b1fff23ba333be53f25c3ebc013ffc809897264a25b354f0a6d8ac53819",
+          "count": 2
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/768/dark",
+          "variant": "120e46905271f50713913df77bfd49ee33ae73e155fc47fe83071d85f80949a7",
+          "count": 2
+        },
+        {
+          "key": "dashboard-administration-workspace-updates-repository-ci-67fb1514/768/light",
+          "variant": "5713afa23d4804e8d963eb2ec81179def46b75e66dbc0ac1652492749e801165",
+          "count": 2
+        },
+        {
+          "key": "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/dark",
+          "variant": "808cdeeb751f9f23a83700ed783888c53e88c287b6d06eba410573b927d23f25",
+          "count": 1
+        },
+        {
+          "key": "dashboard-changes-restore-previous-workbench-staging-0b6d560e/360/light",
+          "variant": "147b651353a5f73a810e209fff6b8aa202c21a38e68beba7b621855538c224c6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-notifications-9cb0fcfc/360/dark",
+          "variant": "15fea6831f0d6a24ab7d34198d0e0adb3db843eb9835a43b98919e687129b92a",
+          "count": 2
+        },
+        {
+          "key": "dashboard-notifications-9cb0fcfc/360/light",
+          "variant": "a19bb652715306a8ef2cb22dd030722d69400ebd1452669ca93a670584d171ae",
+          "count": 2
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/1440/dark",
+          "variant": "ec9ed4f4cd5031ad977c9c4ca92a943f7855bc818841bc4fbf0ec4efabdb9f79",
+          "count": 13
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/1440/light",
+          "variant": "5a7df6dc672b1b81425108fed7f6d1d68c1553a6cfed42d27956dff145a3770a",
+          "count": 13
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/360/dark",
+          "variant": "ebb46429b07bafc684aa53a6fb5c51aa60376759ca801314a8b7fecb435321e5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/360/light",
+          "variant": "464601accda42601fb347a45e11efa54bf52bf892377ec0517450911a581517a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/768/dark",
+          "variant": "595e196a4ad01acc5d33f2da145ab464c1617474574694cdb78feac0b174be97",
+          "count": 13
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/768/light",
+          "variant": "738d2ba05d85d578b94644e8c3809eef2a7c2d36da3f4356a365a6f283e7d347",
+          "count": 13
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/1440/dark",
+          "variant": "7406e232cf590c0faa6d1e46e713d275f546e7df50395d33d3bc062d08110150",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/1440/light",
+          "variant": "68cbcb163a94eeb36e456488760feaed6090aa4da60edf1ae7cfbfce1590b4e5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/360/dark",
+          "variant": "148cd25ad4ee54696d66b09cb8486625f51dbbf5706b8546b1f7655d02c49196",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/360/light",
+          "variant": "59ec06c3cc55dc1b2062efe1f3848378c6f7498dd2f1b79268317e0582fa792b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/768/dark",
+          "variant": "705c911806f29c3994fd1ccd2ed16585b557eea4d2e1e12d5a013460e530a51d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-acquire-field-notes-022-52c500af/768/light",
+          "variant": "303d1044ccfcd0d38197178f04994a41c449865a3a579354b199f155dfe13a58",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/1440/dark",
+          "variant": "e3640f8d0b54c2794c08622dfd4b32afcc37b1e69c015378228684aef414fa02",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/1440/light",
+          "variant": "41b99ff01f96e3da0d426523a2b3a2faec35024d8a8a55efc8ee056ed932f1ee",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/360/dark",
+          "variant": "c640e5edc26787f1e2c923ec00afd9f6a8f126dcd8a9870afa06232b2271029a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/360/light",
+          "variant": "2cdccdde6da7a7e8de47440f85a70dc9458ba7b1926b5399c6d642ecf040ec18",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/768/dark",
+          "variant": "c70256c263b048047a4e6d17c401f20ce95078f07c07e21fe455058f88003740",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-build-studio-web-first-4f29a9a0/768/light",
+          "variant": "3c9ccac61c42fab829b9094efd48f9c28bdcba89940e2c0ff2710f2418a4a2a0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-checkpoint-workbench-staging-a044b5a1/360/dark",
+          "variant": "c624d3c2df673b46172b700ced7f3b765ab8c48d2afb6be1f5dbc680d656cbcd",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-checkpoint-workbench-staging-a044b5a1/360/light",
+          "variant": "5480fca6762883ac5d69468f8ffb608f2b038140cc1f27db14c7bcf687fe75de",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/1440/dark",
+          "variant": "9522c95a03d88961f2a8f52f769d5cbdb81b51535a9672c367a41d18c897ebe6",
+          "count": 9
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/1440/light",
+          "variant": "32de124e4946070916a8607759cf8b0e0a716b386073c0e97f3968bedd94e84f",
+          "count": 9
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/360/dark",
+          "variant": "3c0edc7ed3750fd0ef2ddff8aa700f7580293a49d910ae8d2ab5684ca2ccdef8",
+          "count": 7
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/360/light",
+          "variant": "abef24d37a4af10de5e5a122b9d2a50e855c7b4f64a9cfd442f4d2da8fc6ed3b",
+          "count": 7
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/768/dark",
+          "variant": "32b717f58660ced294dcdb1fad5d1384ac625650f52a802eb4f15820318be057",
+          "count": 9
+        },
+        {
+          "key": "dashboard-operations-deploy-studio-workbench-applying-146265c3/768/light",
+          "variant": "328201605ef32470262e24dab23a7ca38e9cfa25c7da9047c18869eb85d5dde4",
+          "count": 9
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-b641525e/1440/dark",
+          "variant": "6e7d325c2c84da90144b43e74a1d055e4bfb6f95897a55edb35cbf47699dde21",
+          "count": 5
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-b641525e/1440/light",
+          "variant": "823d0bbf6eba4cb97ca5ed18a88b7eda0591ad39cf9896692e36a94b938a9270",
+          "count": 5
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-b641525e/768/dark",
+          "variant": "c3ecad6ce997e2f405f8c7e59b2cfcdb8f68117f4b1d0959634d5ae1f29722ca",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-b641525e/768/light",
+          "variant": "dc294d9f2be5ac8e6caa2d5de654b2c06cff0f19b0658f673bae4fe95b14be24",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/1440/dark",
+          "variant": "c4f0445ce22208bf623d2f613dd22a6288ed17ab243204ff07dee69733bc9851",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/1440/light",
+          "variant": "77cb08ba63a53221681302eceb588fcc1fd5263d03f5dc6a2f6ba96abbea4351",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/360/dark",
+          "variant": "3ca9fe7845101429e771be0038710cea2129810c103be3dce19f6ded54ac8bda",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/360/light",
+          "variant": "9e46bfe1c8bbf12018403da7afb34ceded5ff94d8ba4fe17faaa4c28124118cc",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/768/dark",
+          "variant": "543f65d741c70a0408261d0d1c6ac2ae611eff1bce0597c3e59e07a5f0a7fa93",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/768/light",
+          "variant": "b55bf21950a0164d00d43f46044be7b6cb51e2e89ba826acc017cf7eb5cbb79d",
+          "count": 3
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-handover-verified-e069938b/360/dark",
+          "variant": "fb8cd949e8ae7d6d36e74c1363fdd3efb2a7c4ded8e434c7ee3c8345841fa628",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-handover-verified-e069938b/360/light",
+          "variant": "c6d9265fc7e6f88831de169560abb1fcd22c5192509bbc34ca406efd43200608",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-handover-verified-e069938b/768/dark",
+          "variant": "e36ebf08dee223d7fa46558908a8dfa1d99574df373e6b3dac87d12f3ff47dc2",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-handover-verified-e069938b/768/light",
+          "variant": "41247789d97c11a90f20241c14bab9c72c499847a615266ad1dd347ac0f8a68a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-promote-field-notes-022-cancelled-e6d978b7/360/dark",
+          "variant": "7883a33af9b3a75e9f335bf14277c86673339bc8541bec7482f35226b631c7df",
+          "count": 10
+        },
+        {
+          "key": "dashboard-operations-promote-field-notes-022-cancelled-e6d978b7/360/light",
+          "variant": "19c792896314bcdb02e70e6dafef51e4a81541601d7d5c25f1499becd6e6b595",
+          "count": 10
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/1440/dark",
+          "variant": "226501377ffe4bfe68a4c2c84419097d5e5324ec25c18cee496ea83c158e33b4",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/1440/light",
+          "variant": "9012e0f58370ebeb351c51757cd2e91aec651b4295f1b2229919649d3e1e7779",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/360/dark",
+          "variant": "c5e50a9bf8d25f81e83a28fda7aa82701e5558118bdc475a4618e06e8b4d848d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/360/light",
+          "variant": "b13cbd5a7640ef534dbe2994af94ef6be330a3d7f3b9c3f6de67faa6e3e2c26f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/768/dark",
+          "variant": "0b1b91e2a827544bcd606bc79a4b77de83e3a26c039c87d41083daea567671b5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-published-fb8becd1/768/light",
+          "variant": "a5f351b81e6c8062feb628587ccea72cdd04017d667e9a8a14ee6edb027ddcbc",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/1440/dark",
+          "variant": "7b5d6895920839dc9f69285f7218243c5042fefba9aa894fc907ecd56df31bda",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/1440/light",
+          "variant": "b9ad4245815660141addc51ed59d2019fa35d60c2c23f0d07f2ef0953b853957",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/360/dark",
+          "variant": "99e58795b0791004c9fa5fdb09a2d9098e55b295c7719c2330fa270a5c85db70",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/360/light",
+          "variant": "e121d9879ae07d9c2444a62f0beec489f3009537201c6fcb4a84c14a19152fd3",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/768/dark",
+          "variant": "0a8a6a6bcca021d31283aa9d3c43a0004a5557cfeb079dbdbb2b214e921f1698",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-publish-environment-proposal-reconciling-3f7f5402/768/light",
+          "variant": "9af12741fd9f711b60ed173bf3b6244ada55863c919e949d1f87bcb5618d5404",
+          "count": 2
+        },
+        {
+          "key": "dashboard-operations-redeploy-studio-web-staging-0f96e3ad/360/dark",
+          "variant": "06cdc8443a16686f52a2cc167a7d398bcfc24712c31086fafa1e11d5cdad05c9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-redeploy-studio-web-staging-0f96e3ad/360/light",
+          "variant": "9e77753a8b83cfb11cdae253ca6f221fe45eb21c267d87d931f0e676b594643b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/1440/dark",
+          "variant": "d5cd642f4eb85acaf85beaa76f8a56cbd6fc207ed6fea0696fca3d8566c9ecc9",
+          "count": 6
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/1440/light",
+          "variant": "555bb1083fa10ef9823876c25c5ca08b6b36b2f6bb1e6a5d888a0e9b9a77b089",
+          "count": 6
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/360/dark",
+          "variant": "65edf2bf5db2a164162f842ebf5743d4fad154e8bb49277fc33ba4a729f7dc15",
+          "count": 5
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/360/light",
+          "variant": "40c490cf73f0458630c633ecc8131d4fba5d57aef3a5233960c92a7613f41c31",
+          "count": 5
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/768/dark",
+          "variant": "0e2c126fe74bb109a61186090a84fd11ef67fc9516fc85a9df5640ce37ff328e",
+          "count": 6
+        },
+        {
+          "key": "dashboard-operations-resume-workbench-staging-verified-d18d1fca/768/light",
+          "variant": "3c806ecc55c17ee5c7ac9acdcabfc2b4cc16a01c5b8a8d797ab5f3c8fa2778fd",
+          "count": 6
+        },
+        {
+          "key": "dashboard-operations-revoke-workbench-app-user-verified-2a6f2347/360/dark",
+          "variant": "3c1dece8493d61017900f1f4ee9b0fb15fcb9c5c1eb6824370c3fd700a088148",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-revoke-workbench-app-user-verified-2a6f2347/360/light",
+          "variant": "8d769a2ef2ec4a00798a16d94791b1b5dd11ecd84278e81b044c29bcd56ea961",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/1440/dark",
+          "variant": "236317b8728e31e4b182263b8774b6284c04157b90c9ca8c0131518d07df1d65",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/1440/light",
+          "variant": "55fe0de61d45a4258162af22661be9e33f74e914c7058258c3bfb9746a0374c9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/360/dark",
+          "variant": "4a84f72c6e58caff628f47606411534f7fc45225ccdcc46c1de39b5dae127bc9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/360/light",
+          "variant": "d62be55089ee6c2d80e76523d01fc115932d7f299e37f50c5a877ce4a34cee59",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/768/dark",
+          "variant": "4551705fce43886114e4dfa5ab10114ee733f1d7c3de313f2ddf03370eb0d388",
+          "count": 1
+        },
+        {
+          "key": "dashboard-operations-verify-studio-backup-policy-601ef885/768/light",
+          "variant": "a8b3c124ecf9dd71e09de86c3eb0753b0f6be4296d4a19513e824d41a9dff813",
+          "count": 1
+        },
+        {
+          "key": "dashboard-search-current-team-8662d5a1/360/dark",
+          "variant": "b42e6e64bf00c36a002f420e5105cc4b9940fd816608d3b812eec4ac6999615c",
+          "count": 10
+        },
+        {
+          "key": "dashboard-search-current-team-8662d5a1/360/light",
+          "variant": "42aa8487662be35b6a5dd3d72986c6b3ae113d7de9e7ca098879e8b93cbf9693",
+          "count": 10
+        },
+        {
+          "key": "dashboard-setup-7a5facda/360/dark",
+          "variant": "09ccae2633e71b6a1cbb9bd840678c5bb59fa2512031ebd8eb0aa35c11b53a18",
+          "count": 341
+        },
+        {
+          "key": "dashboard-setup-7a5facda/360/light",
+          "variant": "fe15486d73e356e04c18be1e182a9220a5172e0719521614fd833b0dfdeac8c1",
+          "count": 341
+        },
+        {
+          "key": "dashboard-setup-marketplace-blocked-55eaf581/360/dark",
+          "variant": "7997a65a2b12194242f3dbd41708ca269b0cb87a22f4e326244c6b626bfb20c0",
+          "count": 52
+        },
+        {
+          "key": "dashboard-setup-marketplace-blocked-55eaf581/360/light",
+          "variant": "2c79c73e4d3c1d5324a4ac757c00ebc9d6cd2e948b78175d3d5ff3367ad60659",
+          "count": 52
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-activity-8b11f014/1440/dark",
+          "variant": "7ebcf6d69d42203b5dfa584850018b8c7e4dfe0962d444e5ecf5c04da07a1823",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-activity-8b11f014/1440/light",
+          "variant": "183c90506d7f2c61176b86402031aefb3d4a036eddbe3ebe0c0a98f0484643ed",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-activity-8b11f014/360/dark",
+          "variant": "ccab603d49317fc1c2a49c9d147f8595fbfbd6c6a9dc53a0aa042aa43a3ed1c5",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-activity-8b11f014/360/light",
+          "variant": "15c8e3950a06533023ac5e58920b7b0f34e148800e7a0bc6c335acfc2bbb050e",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/1440/dark",
+          "variant": "7c3d9a2374c6531a324788fe652dbf14c4d4ec58cb2e44ab47ac89e8d38054d5",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/1440/light",
+          "variant": "d8b512f05611245bd2a9dc0842999e6e7afa6e264133d4d5058ab3e75d961707",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/360/dark",
+          "variant": "60c87e1f7eb13e2dad5f5128cb00b45f7f1579b3c98b43f6d95cb419324ca63e",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/360/light",
+          "variant": "6245f31001a610652e9e8208d81d59f5ad0087d15ce9248c2cc3f2a84beedf9a",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/768/dark",
+          "variant": "a1d7936d92dde672e91ae801c9c9a08c6aec8c14b0625cc0286068a5d8bc9be9",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b/768/light",
+          "variant": "a4f153172671628adc49880ccc97606786cc185472f3e6ed12a8cd979ab72a26",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/1440/dark",
+          "variant": "c9e3a97edae49662816584fea0cb798690c3d60e4005352fca0978f5f726c987",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/1440/light",
+          "variant": "c881e41f9e658bf7b238751dbd6c1f8dec14b1149457a500f8ddabae604de4ad",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/360/dark",
+          "variant": "7fcb42c561b70dc607fa04475817849cd0db0623ed8f2c1d6b7ac6ebe24327f7",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/360/light",
+          "variant": "4d54e5d54907c8e12a77a64c2ffa020dbbee9243e90ba61af0639f019eb18385",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/768/dark",
+          "variant": "88988589467518d954ce4e5e1e9c12c43ce14e8338b0569ad7fb9a168f65159a",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233/768/light",
+          "variant": "08e89f41703514a18b268eea5205052682ff1809065cfb4128d349c615e9846d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/1440/dark",
+          "variant": "fdd44e643f23f90ec15804bd1ccf3efcb41f21f8057bdeb1c9dd7140c55dfcd6",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/1440/light",
+          "variant": "2b9df96cb8199776fddc9593cdac4a25fdfe7f00e8bffaadfa24fa5e1f589f45",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/360/dark",
+          "variant": "ded5990cea297885c2197598f0f2eae8c51e32688ccda08120ff26951ba6fe95",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/360/light",
+          "variant": "c65d300193d11bf15d9c3e1ec9422cf3ec0e72bad1643f85bcf6f97ead09785d",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/768/dark",
+          "variant": "08c341614ecf2f9332ff9ce58cffd717df76ff50f578480c34b73063a1d37a90",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72/768/light",
+          "variant": "817f227f1620f22464c272010290ed5d66b0b70cdef189b5cf768e61a5fe307a",
+          "count": 9
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-cc0fb4c6/360/dark",
+          "variant": "a04d8a2dc9130478ae5c12d205d5a84fc518ba8c50defceea4fe043d8660619b",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-cc0fb4c6/360/light",
+          "variant": "64b6590ff0e6aeec2bed6dd55cfea6c16bae75a1ad6c9843dbfe32f19d0ae97e",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-cc0fb4c6/768/dark",
+          "variant": "d82c51e6cd6526c694649643df64dd7db73ea14c360262cc3c4095206838fa70",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-cc0fb4c6/768/light",
+          "variant": "7366479266899ee834188b481ba87980f6b90e47b6774f8313bf270a50b91437",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-railway-ready-2e40a65f/360/dark",
+          "variant": "ef44a28cd3a620b945f086862229658bf4be13db80f42df26a290ff2ed7097c5",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-railway-ready-2e40a65f/360/light",
+          "variant": "0c24b2242d134e8041c8292680d53f2cb1afd8da5e362d7044910078e5ef20e7",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/1440/dark",
+          "variant": "85480b6c969d503a7040c8df9a058ec55ae85b4b7b1f76e8cf261fa47e478e2e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/1440/light",
+          "variant": "23de489fefafb75aff5b962354db5b5d8a353c6bbe0573bfd88e215772b8aa0d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/360/dark",
+          "variant": "fb95cc419c886d22de77ad7145e3bce53e986ed416b149c6a6fca45a39da7882",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/360/light",
+          "variant": "eaed8f29fcafe02806ef9e8b03c661dc0c0393d68d414053e02d20bccb25b52d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/768/dark",
+          "variant": "013ab7a29951b04e1bed2323acbcc2d0b61d5445d917f16ee93735289d9cd1fc",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-existing-connected-cae8fc4a/768/light",
+          "variant": "f108ae527984fb360aceb1addc606a083ad3bcd6f8a7d4613e4f0fa453ef7f9f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486/360/dark",
+          "variant": "2fb6d2029734d011ed3efe4902718ace7743edc71057df804b42e4dba5c1f69a",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486/360/light",
+          "variant": "60f55ed6800a23e610e3676c0fc684186e0189c389cb30ea3fd166c88ac189e0",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486/768/dark",
+          "variant": "ff982682e5a6e63be51c75ab0200ce3963b2679cf0d6f05f017f5008ed75e23a",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486/768/light",
+          "variant": "c3c0654ce77615dbe3e2609cac9d349802abbbac6a5bf1da6e1fe90bd7001c47",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/1440/dark",
+          "variant": "64e467010cec6db8246f95725fce029a7f476a5c3aedd1b5d1a4050d30346b0e",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/1440/light",
+          "variant": "9f3bfa079316cd6713114d437159e4bb09257060a3fadae9d49a0f33559dc4f3",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/360/dark",
+          "variant": "0d172b1a132e40cc3fa5ce9c50c9a29c21613f05116f84fcb9210653935db2dd",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/360/light",
+          "variant": "c820e75546d3cc9c2d6606c871d264eb0c5d40bc7af84a8c17494cff9409d510",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/768/dark",
+          "variant": "b211764aad295d74837d25714cc4fb754fcdd1bf71c2ac6d687330b146dab2c4",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d/768/light",
+          "variant": "4d2ed7fa5bef07caa74e0d95f5029f404ad6c70ae8fa3e40f5c460bebe0f0cec",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef/1440/dark",
+          "variant": "c720c3715d3f8b574e7d04c3d7731df4d8b1bcaa6ffeb08cc3b300d3259da0a5",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef/1440/light",
+          "variant": "721bbeb3a93c8b2cec6a817bcd08913802a73d98ca42ad399802f8e2186460d4",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb/360/dark",
+          "variant": "deeeba00d833afb51bd5050a8ec8de1cb3a62ca48add082343beb1b7d7452d8c",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-choose-plan-3c1d3dbb/360/light",
+          "variant": "1d02d6d47a4c0c387b01f13f2fc3169f8a2e548b1c7a62dbb1a647b6d6b8e5f6",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-contributor-020eba3b/1440/light",
+          "variant": "4820903669f4c997653a05a7f0a99058eb4f5fb322c9d9ef5ef260b35bbef537",
+          "count": 652
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5/1440/light",
+          "variant": "a2a01ab334ebfa80aab50469c533fced50c7bdcfe25bdfa4c268513d740e342b",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5/360/dark",
+          "variant": "9a99806f40378cea1e4b9d75e4501059bfe826b5a5a967907e91a4a236c21d59",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5/360/light",
+          "variant": "49618fece1d45cfcf30e5ef82d8c8515ab802c9e9c06c6f84c2ffd6031b521c8",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5/768/light",
+          "variant": "1f75ba8541a7a12da1988efff268a81c8dd85a545acd6709f8e0ed6fb63619f7",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa/1440/dark",
+          "variant": "d7504db2bc861f4e32942b86a3c20a09256bc634318b7ff5e8865fa085f7abc9",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa/768/dark",
+          "variant": "5a4a72543e438ed425614c4fd177762a87cdab664e529465d0979eb7a740bffc",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/1440/dark",
+          "variant": "07abc6f80cb4a584e0e10a04dbfb409be5cfcd2e5f4ec9d8910faad38fb50b48",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/1440/light",
+          "variant": "120e35964c57ef4dec7ca41d7e669c2b40b8aaad6c3225af85fedd1dbc912af5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/360/dark",
+          "variant": "2c8f514a7abd5daa4941031bfff81f3cb4aeaf9396a4e3ed1567019496c8f94d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/360/light",
+          "variant": "39bc2a50a79b0c1b20f5b14a7b60fd1db4fdffb92fa4b179057b580a189bb1a7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/768/dark",
+          "variant": "98820f39238a221f1d5a1f099f306d4a0aff061efc63474c4e19b47ec8ec63ca",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-development-invoices-3a4cccdb/768/light",
+          "variant": "de7a4fb231158f9ed27f2f6abf05d51ead271d687200526fb656101770d138b2",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/dark",
+          "variant": "fe235f99afa38769b051c22216fb56a4fae148375c33ce1439403cb301075148",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/light",
+          "variant": "68ba38e3e10c7e51c47da997c1b469408b7e172e2feec735e13b3343ab4345bb",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/dark",
+          "variant": "b4703004afc31919c9a0a96e9eeb393a28ecf2398761cc595a25aadf23da1226",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/light",
+          "variant": "7f1dc281313f89667c01ef0e651fb30303f1a207a845be9cdbd6699a379078c5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/dark",
+          "variant": "7361709773bfacb1717c33f82f57ebcf342441e74065a6294b0677b906310a87",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/light",
+          "variant": "50baebe22c18054a411cdd29689de33b5e648fb4a0449111b1348e1b36e0da83",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/light",
+          "variant": "f2cb19ae4920e11a83cee81eed86e2a314931f383307c89003cb8604df336697",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/360/dark",
+          "variant": "9f63dfc2a5a3f0e89e4195c7d0359df1264eb158f5d2690c27406b1d2414bbf6",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/768/dark",
+          "variant": "9cf8940868ccca104ba6cfe7feff26bdca0974b6fd3c8ec30ea305a5c1f2607a",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/1440/dark",
+          "variant": "6f75f9049ecc8ec1c16844f2194ea4e7b25837caa10225350d7c0e759d3df88e",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/1440/light",
+          "variant": "a1e8d23177ec1fc18f798aa2570dca1c9cfa71f4fee75fac5201e3f3be687114",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/360/dark",
+          "variant": "3790e4e5db31c9f3fff353b1d27fb35397ad2add7182955b4444e4ba8dff4965",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/360/light",
+          "variant": "f624d6cff7f62926608de913d427b1998c2db7ce3f29fffacaf406a2851552d9",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/768/dark",
+          "variant": "f19557aa09ec8fe19e7d7a32da894c482d2d11209539c1db33f2d44690874a05",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/768/light",
+          "variant": "84405055ee3f542ca0e410cefa07803f304915273c521b3c9fd842617dafa24d",
+          "count": 45
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/1440/dark",
+          "variant": "c46a2ac9d5d254879a6a49a062ef8fb7e68b7157129caadb066d935dd5458728",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/1440/light",
+          "variant": "81d84d7239645a5e8d9a9328128094e293f490f3fee57e8a9b2bf23c512aff6f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/360/dark",
+          "variant": "193d46d34daeebb7645af9664b87a6366cf085a357b957fba73f3729cd96331e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/360/light",
+          "variant": "bf8ab98036ea323ebdd687e798ffa622eee6ce67a729ef20697d9111fc4f8ce7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/768/dark",
+          "variant": "d87757931b56f1f841698da065f701bb51370a60abe19fceab7cc087b66b5631",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/768/light",
+          "variant": "6f2980478dc4cead251386f571467da4550d9cf6d4b64feddee8ef5136d57344",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/1440/dark",
+          "variant": "d1b02448a12d18037b531852b957d1cd53883434e8b284680a76a34028690f59",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/1440/light",
+          "variant": "cdc245eee8c9b14cfcdbcf70d2ce0a2cc70ca93ed38019dfc0b3ee92be13041d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/360/dark",
+          "variant": "f4087289bbefc6aeb16fc01534c1473790b8e2440b2248ef3ef38df9233b841c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/360/light",
+          "variant": "b1b15f46045c439cca70a2f912b01625a2bbd0e6200a3c8ca2445551f616aec6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/768/dark",
+          "variant": "85b372d0f8453aed2e62495bebf5061b27234bc6abd5e5a3a16cbb70f26aecc5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-submit-d04a5291/768/light",
+          "variant": "63596d8d8a62f62335c8f5d91fa168e2b310eb6a05468bf1a55f934be87ee37e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f/360/dark",
+          "variant": "179425bff50ba31550c8e3f74d7ee5018d0c3e467cdf4cd8886f075b7a11b6e5",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f/360/light",
+          "variant": "dc530baa856f21ce5cfc0cbd87a1132365b3e007403f9173080e9b303daf622d",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5/1440/dark",
+          "variant": "e315c257f5c0bfd1b16b939b54dd2907d8dfd23890f23dc466723eb10b70ba97",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5/1440/light",
+          "variant": "dccc018bd81ad3cc474c08fe29b94182d8d165728bdd5844655ec2cca1f10a21",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5/768/dark",
+          "variant": "b83c347326b984f208ff80900353219edb51e17d8ee60e2e5d7d3645d4d53b2e",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5/768/light",
+          "variant": "2bf44e103ec6d664a4d5393175d4ade49cd549492c79f4b227b23e1a8ce79dac",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/1440/dark",
+          "variant": "6d4d18216e04906fc61a3f816a434e33aa3d6cf9ab4868b3334a2966a5319ca6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/1440/light",
+          "variant": "58a3d57c88b76ecfef00e697e328f720eaa848eef1c454c99b703a10fe89528d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/360/dark",
+          "variant": "beffd299fbec2f6221c608ae0ee73169c071f0d2bdf6a7ce1d878e88786b9245",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/360/light",
+          "variant": "fe4108c819b8330abb5ca03e3f7249ea62442953744eb4f6d28d9834f13a321d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/768/dark",
+          "variant": "429f6ccfb56ec8604722b5f2787fe9431f88462076437453272dd7564e3bcebd",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2/768/light",
+          "variant": "35f8415c5b62b64016ed8c4bf8d493d4348f5070c7498315cd448cbb95d96614",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-attachment-25cee4ee/360/dark",
+          "variant": "963c07c45bd570e8ea50ed935c840e1bd48b62d17b0466480b7b3a654d1dbd04",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-attachment-25cee4ee/360/light",
+          "variant": "c49bdb6c1f1336f1c3c3259f36025d44fb8fde8f1912abc4d1b31cd5d7f69770",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6/1440/dark",
+          "variant": "ac61db25096cd6f39cc46da4a0b204dea6e40d5e73cb1a43afcfc5302a4dee48",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6/1440/light",
+          "variant": "13bbaa0e4a3fb59e4a4384d5d7719e24a3cfd928e72558bef1750750fac7490c",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6/768/dark",
+          "variant": "440d5169655a6a8121cd429edf960ba4a0e81bc5c0b9f83b992459d6c7281a6e",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6/768/light",
+          "variant": "27900cee5a81f12444f1cbba4652212fa08c3851bb0967cb0cf50304f1c2e668",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/1440/dark",
+          "variant": "30a7b49fc95b4e2d76db417097d5d052512ff6b5227ae96e0805838a16a7e789",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/1440/light",
+          "variant": "1a631c0fa51e515344ff3c3d542f2d7c3dc5b1a7cc848f65f1e5bc302be371eb",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/360/dark",
+          "variant": "a9fa906e406477f077af03d878c25d1a3b59bf2482441bd712faf41bc22a5ae8",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/360/light",
+          "variant": "9420a161d45b99148a77f5d469b00c7d0f743c6fc58d174e3a55310106133102",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/768/dark",
+          "variant": "00e2181b1d34af91d6016d9b07dc8c6e314e2961e16ab482a864250faf8594c7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16/768/light",
+          "variant": "a61115bccc94922068911d4dc46f7cdb1da5a9c138bca0922d9f521a1a33e104",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-coverage-ended-ee33b957/360/dark",
+          "variant": "431a3aec3ce84ec2efdfc017ca86e28300a4152abfa711e5a628b32ede2c033f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-coverage-ended-ee33b957/360/light",
+          "variant": "b94f2f52e532ef5d8b72fb78cdde6de8a422b22d88230137f64be8183564f83b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358/360/dark",
+          "variant": "83c2dd9c404ceb9500480c4d932b84ce78beea9759b1fb5bfa663f8f2aa95a18",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358/360/light",
+          "variant": "a3bcf87830b51e77beed9623bbe1b161e1bbb66a66ef816f29f268b0e6840067",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-refunded-0bf0d5d4/360/dark",
+          "variant": "2d32d9627155ab27b693f236709b74df5c30500fecce07218a9f643013bd0815",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1042-refunded-0bf0d5d4/360/light",
+          "variant": "e954dac72531e701f9fe84dc7ed1e167db3599c3f65aa66e19cd810fbcbef153",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/1440/dark",
+          "variant": "335eb08dd5cfd80a08e9495c00b3b17551d9d1268900f079dab074ad11b8f352",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/1440/light",
+          "variant": "aae3084071b76c08a685132b5666fbda5c84d225455f42e5269b82a83ea04b85",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/360/dark",
+          "variant": "28a7e61af312620dd85833694ca2d63581ad93b64f17de2aca04b3e80ac0b921",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/360/light",
+          "variant": "87a5873328b65d32d175e1e4e7df994ea590825f1a0973e69aad257484e1be23",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/768/dark",
+          "variant": "67ba666e5f4533a9f3a9ff8988bca16935c4482e84443ca4288b91efc6b5b175",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7/768/light",
+          "variant": "c89ecee8a7ccebe9b1f30b0f6c17abb31f4cecbd5d7949ed38683e5bfc470ab4",
+          "count": 6
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/1440/dark",
+          "variant": "0e7e4a879072b3b003be3a8ab2e708a9c14569a78af60c2c225929a66454fc4d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/1440/light",
+          "variant": "d8707d44ed519173c7cb8ebf882076c9bca10ce82372a6da4779d521be4f2dea",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/360/dark",
+          "variant": "6821cfb096ae585a54dbfcbec54a7e1fbc3149422658a14950a2eb289208439d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/360/light",
+          "variant": "07c24762ede0e9b7bba3c4e311188c91e83bbe9225a36cf0abdf0ee4cd0d6be3",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/768/dark",
+          "variant": "5f4477d0ee792e39c237c5a7c769bb38072c614ae9c45db7bd8e404f787243e5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015/768/light",
+          "variant": "05ab6b32ed716365a3d30ae32d2c45ab63ae8ac4773e865eab7a646f9795e76c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/1440/dark",
+          "variant": "85387fb16af759d536ab2776fb543230d7760406d7094fb8c41d37825c3e1468",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/1440/light",
+          "variant": "bf8241fcdb31b4d2c4c59ea6540c27f40b0ec41cdb7f0b975673305c6647b1d4",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/360/dark",
+          "variant": "6cf79e4a7cb2d7003c0128448eddbb6ec81ca28fe71910a0341759c5ad5d70a6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/360/light",
+          "variant": "f33b11d174ca8b7cea5decec32054a671e3fddfd7050493c1436fcaae486bb0e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/768/dark",
+          "variant": "a891d3d4fab837e1b157576907f395146d53a688d8945cfaa1365bf598121cab",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-orders-pf-1059-renewed-1b68a468/768/light",
+          "variant": "5936b21f2c0b60421be16d921ac1c5a650f7642ac29f2caf438b56afc8d541e9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/1440/dark",
+          "variant": "512b1b8f6c6b70a14fbfe9275bad05d988f22744d5234bc9642acef2610421a4",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/1440/light",
+          "variant": "c369aecd5b04b3d81d30934d662002e9449b4e6ae06f0913dc70bc23b8dc13c5",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/360/dark",
+          "variant": "f6b525f195308944e7bc76fe33711a6ff13581cfa496741aac57c53e9cefd7da",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/360/light",
+          "variant": "8ca359bed9447ba28ffff3932fcc612c159243f9ff3d008177a61f458cb10f24",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/768/dark",
+          "variant": "82ffe2bbd7281b9212768f1e242fe720e67edf9e618d5c83c7ec495d84235247",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812/768/light",
+          "variant": "43433d570faad1756d78f19ff32b8c5aabf401cb27fdef721b86e0fa5831cd8d",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/1440/dark",
+          "variant": "c1ee16578cc300328b9db037dacf43f7b13a59ed0e0a931e6bd759c929db6559",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/1440/light",
+          "variant": "00d2df52b1b9c8afb328e45703190c5a2be8ac448a59ecd654056f2a025f5dc2",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/360/dark",
+          "variant": "c211331dfceb5d6f5011ad8b02c1884f43d54c13bee5a66b37bf1a68bb720e17",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/360/light",
+          "variant": "e8092bac5c1c716a6e1a340c1d3c52c90c34ef2dc78e2a92914ac632830af6ee",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/768/dark",
+          "variant": "1c412c4c89cc2d1d00810fe5b5a3061932b4f5087ee78028fb4ba5bedfa9fae3",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/768/light",
+          "variant": "c6f36e45d39c3198970f2b27313935d10ced988ebaafcade7c0a30ee654e1777",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2/768/dark",
+          "variant": "d5a4739a40c23057b4001249ef7e5f451a8463060adfcee84e48345e1158ef44",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2/768/light",
+          "variant": "a5b305d81e51883cfd0b5bd4259d735a4875ded69f4faa37ec1ce8f4350bc4ca",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/1440/dark",
+          "variant": "238833602b7fb43c0fdfecd50ea83b7ce04bed98de0b3f3226f531b575c82e8e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/1440/light",
+          "variant": "13136d22890b728cf98b58eab54bf6de755d89f6de1fd3d156bf0702c1545c85",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/360/dark",
+          "variant": "90af8923f91817f5740be11afe9372bad27c0f4f6ba24d4f36f44f2adf1f54d7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/360/light",
+          "variant": "99295506800f9b30d454ad3716a4bfcc06684314f501ff9c132696bcf5db9f0d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/768/dark",
+          "variant": "22476538b3002474c198a88e00508b703dd838460d6b1b840edd00176024d4e5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8/768/light",
+          "variant": "ac5da7ed991779bcfa798cbd5f5ca0df535a0536e8626087a309c2e3c5900e87",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/1440/dark",
+          "variant": "a3abe34a730c871ce930e70bd0109f872aa2a49f4687945e99b51e02ba221721",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/1440/light",
+          "variant": "aa50d2fea1aae289a670847cd15b66b34843da52fe4a8d010f06848a2d5b4388",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/360/dark",
+          "variant": "a2961c6982a4b7a39a8ed41cdfaf763280afaa48d02667e3a2e79abe690989b9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/360/light",
+          "variant": "d68e0a0f708efb37f4e4c3c258a8f13b251385b97391e9bc7764a8e865c44748",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/768/dark",
+          "variant": "090216698ab128c35367ebe42a1992b23a8fb0e535c4083bd1e914621f6314d2",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8/768/light",
+          "variant": "446018fe6b8a9e7a4bdf04716644bd4e0b277294321f45c3bfcad135f4602e2c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4/360/dark",
+          "variant": "cafc01458ecb97e4596762bc5cd88e1d30b16aa6dfa64488e5d1424b6ea6f715",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4/360/light",
+          "variant": "62fafa32c8dfee61af0e3b23eee0ec290c142d77c07eae660d6afc195a47cac3",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/1440/dark",
+          "variant": "693be6ba3b4a0375b343c5070a506d810eb8273db53aab9139af9d24fa9b3dc2",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/1440/light",
+          "variant": "cf0eeb98a90bbe54c1b7d9460078f1f8f0d449d43ea4f88e38cea9c6b3610776",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/360/dark",
+          "variant": "07d024c890ef79f7dbe6e10426de69ad2aae22d4e530531cddda6d9225bd95b6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/360/light",
+          "variant": "cc1592c75da3eb846d714c56e4a35c13aea63a000365e93cd600187976561066",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/768/dark",
+          "variant": "8261ae70a3ac8ded6021314a4c830e86de733bc932864279ea5e649efafeaf6e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40/768/light",
+          "variant": "1f2a6a1f8fbacbfa1052a9cc95b0caf3e1c80b1215b48ad9339fbe0a2fddff0f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/1440/dark",
+          "variant": "2a9398f61185cd6ab2cf64857e3a54d75a46e2ff7ba0b8944aa1b202660b3f77",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/1440/light",
+          "variant": "2789599fd78852d80082359383e1eee67b53daee27fa4546816a80728cea71fb",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/360/dark",
+          "variant": "1c0ab00eb912a295c7bfe2a3709e8103beb820d9f00caf82e3e250d13fdb22a4",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/360/light",
+          "variant": "4d631eb51a2ed61aded18c9429528aa6fb3a0ebe21c7f9afe1de1c76d6181f1f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/768/dark",
+          "variant": "8c3797e740cc46c711d9934359c0b1bc8db7d786474acb1c510269e67bf17a99",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730/768/light",
+          "variant": "4c157ef2beb2a1cce33a081186956d5304e6ef0ee747fb5b145878b5e13ccdf7",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/1440/dark",
+          "variant": "b784f9003ad341941611a8f7e46f0b4a6fdaa63b7ced01f9a06374082f734285",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/1440/light",
+          "variant": "f08e3eb68a9cae8a3fd4b517b3c432f1e51f072c266a98d1f499c5b50037cee3",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/360/dark",
+          "variant": "97e7ebc58041469945f303abfc9bb02098e2cae441e000c002f4ea3a1049a567",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/360/light",
+          "variant": "6f2e5d64c341752dd76f022cff2a5ace8732f2f3ff7ba62c65bab9811918d63d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/768/dark",
+          "variant": "5f72c3c8cb8ab93e64a3b95a40cad6249ff7d839744ce712968ec1071b7d1030",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connect-review-68289b14/768/light",
+          "variant": "0387ee8fa5d3f681579eda066128f2062bbbe8807f91e224a22252b74eef3968",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connection-needed-a603d3c6/1440/dark",
+          "variant": "c6dc3cbdd714d07ee83e6f10e2e2900b0bb75fc3cb8cc136c1e53e4093afea6f",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-connection-needed-a603d3c6/1440/light",
+          "variant": "0af182d7c1e1548a77bd22802c7a3a14ac14a537c9af222d50c0d85a27658f8c",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/1440/dark",
+          "variant": "3fb663183b41e85df691e4ba237738c968685f316d6965f95b8f2babba4b491d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/1440/light",
+          "variant": "da88bba75ddd5c534749e6f446bb1dd9844e14f73ba06aef9d7760fd3eaaade6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/360/dark",
+          "variant": "e274631aca071ad795a94f4e69c3ce15f9bc2cbb0ca0a2bb15fe6a433b98fcd8",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/360/light",
+          "variant": "7b1d07d7767fa896cb8fd87695222ffcd8a8d567653f941c73ab791da6703eb6",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/768/dark",
+          "variant": "fb735b994f74e4fc1258ce0a9a1a4ecf98caa2475b59b3618fc7d1bfb80b3284",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012/768/light",
+          "variant": "7b08705e01cc52195a317408ac8be7fce8bb7a4f769ebd84e64fbf55a07ae6b6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86/360/dark",
+          "variant": "a3ab4081be8e571b621070334cfdd1ea95f6ab0cad6ff5ebd7a9404f54ea3d94",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86/360/light",
+          "variant": "84a564ed2c8a66118aad7df1ae12a3e4ba07f1564e7f7c64b15cf0861634fd14",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-app-header-verified-a6053b86/768/dark",
+          "variant": "d657fdd81b2c4090b788f0ee578609baee26b3f3bf031030be7727cc905e10ca",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/1440/dark",
+          "variant": "784cded29d382f624d7000554b072990e923846fe988b598d6b1d42fec638eb4",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/1440/light",
+          "variant": "1f7d96c95254c32e8b5001d38017aa7abe86b5cb53c60c6a180fe0224cff347c",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/360/dark",
+          "variant": "0e3189aa14e65596c7711644772c71265ab190747bae0b97278b07598ceb86c1",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/360/light",
+          "variant": "83d4a65d35229aff36f4af356d4db5ee280fcba7d9465cbeb9553340a0144b9a",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/768/dark",
+          "variant": "8467420c9ac55957a9cea39a1b35ec0697164badae6e1ef52786cb6f5a9c3b62",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788/768/light",
+          "variant": "6f3e8e82b3fe3a219f984ffbdcb23db3bcca5a45c2d09a0dc0ac53aa563ab8e6",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/1440/dark",
+          "variant": "a2877738d4096090db9668a3a9328bda25362e50171d92e39efbc5b65498fd7a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/1440/light",
+          "variant": "5905d41b4e457ccc7ce38025808ea18936cf02805314c493b29cbbf6e7bf134e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/360/dark",
+          "variant": "8211c21ce4e44c64ec70ca91f194e350a8b293e8d3350c8e09f2c0c6ed7c7fc9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/360/light",
+          "variant": "2a4424a705bf8cd8081dda475d227e353a667e4a5512c5c07aa6dc994129e982",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/768/dark",
+          "variant": "5c2c463937fb2d60e512760f8bcc652a76c5f2cd82a28a88bb7a8a078ea0bd51",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-88db17a-fda87f89/768/light",
+          "variant": "bc62e6c848deed1d505530b0ca0c95dbfe0ecd46e6686f5b462e43d1bbece7af",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/1440/dark",
+          "variant": "4219319433e4f8cfb75cf78940b314ead11110721121e1e6974003ccc30d07a0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/1440/light",
+          "variant": "5f7c4c38307b83b98d37572a1eee60b62b9aeb6bdfc513ae1dad27dc5f51192f",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/360/dark",
+          "variant": "f5021cc1098a5a29baec8db85b172235711fbf30a3cbb60f91f123814cc23e03",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/360/light",
+          "variant": "a90c9a1c71bd7e5770ef1b234967850dfc208f889b918e07178c2df8d16eb508",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/768/dark",
+          "variant": "2828a7336cdf0836793dd4158ccd30c90561907e72a55aac913534582edcef6b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-build-9c1f4c2-78f5c3aa/768/light",
+          "variant": "194767a1ee63a638d2309844452ba70cd7fd53c7a32b3092565f1c96dccfcdca",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/1440/dark",
+          "variant": "bd010464abdf2c9ce27d921305b2216977d5b6cd3717872e37d3dab2c929f808",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/1440/light",
+          "variant": "971d9fc17dc1af5e04b41d2cd153d3a678266167e62f8fafdb63668de34fc97b",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/360/dark",
+          "variant": "dbe1b4b911e89c33617ac6bc45a1d566e497379d7a7b4db57a3263ff47354d8d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/360/light",
+          "variant": "4747e8c3c8e4295c6565ad24c70ea371924e6257ca19c5e59bba7e3841b70b9b",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/768/dark",
+          "variant": "550a97215484694c3a54b1fce54e1c7876cb3834d9a1875dfa60fe57e6edf0ea",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02/768/light",
+          "variant": "484df267966744e63ebddbd760d52974d8498eac6e08c54b870649be13940e33",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/1440/dark",
+          "variant": "dfeb8c57a35fb0531954987f7c6793e7c8f33bb8e64c6e08d6bbdc2c9def7e72",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/1440/light",
+          "variant": "9eac8e3ece85332c24935224a42b73a7e760f0b4cc0e440c0e66bfc142c23c5b",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/360/dark",
+          "variant": "6cb1d40d71c473e9f7c5516b102af22de0e23e262f43c8bd400b0ffd31277dbd",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/360/light",
+          "variant": "2f19ace66066a62c2fa27b7554f4fd3878a80095b7d42f378f43d15ebe15215c",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/768/dark",
+          "variant": "efa6e82bea80feb4f57e07f9e07be04b18aaeadc3f44ecaa02d70a098e299ac2",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-first-deployment-1ccf4152/768/light",
+          "variant": "bfe6371ee2504ba9fb7ddcfc03d20dc46704d7ced5b90a04dd5569672864e79b",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/1440/dark",
+          "variant": "b4ce3869c5b8994833efcf8e3cb7e5d4e98ae7e4b2000c19a79f4c49a7751a58",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/1440/light",
+          "variant": "6f95a6004008a8e588a338fdad148fe893960dcb0789de621bc833770b1ece0b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/360/dark",
+          "variant": "de46ecd242ccd0ad05087156f960197e0100c8e1c852e9f2620467f1f619bbe8",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/360/light",
+          "variant": "4ae6ad888a485934ddabbf006f9514c06d9b6380f412c991ad32dabd7af7939c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/768/dark",
+          "variant": "7b3c2ea0197ea1fe9c7e39b3df685d47b04cd74743ca0eb493734626686062db",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9/768/light",
+          "variant": "eb6f7ec8189d628c813816140c67b4ebd5967cf0de5d993cf1379f1f13c2fb05",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/1440/dark",
+          "variant": "4e381a72f991a2b9e981dde798f74ed847e03ed50fc01bbfc489579ba7d6b9e4",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/1440/light",
+          "variant": "6992a34a0c80ca40f63f1af6f3afb30b465930e38c9d6053f472deb2e94399eb",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/360/dark",
+          "variant": "af5e11192a683342597f040fd1ef9d0ad90642fca8e85660149fcc670a3cbece",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/360/light",
+          "variant": "943f7c99f9dbc75f9ca8149d2d0d9760f9f423a03c92ffa437ce185465933526",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/768/dark",
+          "variant": "c9332d371ee3499af4d865c85f47a40c1bb941dfefd1ace87a86979ec2a81acd",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b/768/light",
+          "variant": "2f20bb09a27866fe1475af096ee68d8927a28486da7c80f32ff5747ce73f5338",
+          "count": 4
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-28da94bb/768/light",
+          "variant": "ac6d773ebb3b0d9a8e64095d4c3df43343997b2073852bc19d25d959ecce40bc",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/1440/dark",
+          "variant": "96183a0f0a36f174d22b2a302838b6baa45f3b01c6fe54ed4de9ae614c22c840",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/1440/light",
+          "variant": "c34e4e65566f497698a02b5042894e600a77382290678afea5b09fe1ebf4af35",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/360/dark",
+          "variant": "39a749dd8a6aa4eb9242beee00fa108e636971832db412779f48b15cff861c50",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/360/light",
+          "variant": "53d7cd44ff813c8a418aa3cd3681331e5bd536b96cd2ed542336ab7cbde227db",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/768/dark",
+          "variant": "cab5934cf5aad6809ea0f816ebb843641669c4555b315eb26848745e066bd734",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-deployments-first-deploy-0793dcc7/768/light",
+          "variant": "cb69d343c977b9789932ce484120fd0895be9de4fde0cb9da03354089b6f3a45",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a/360/dark",
+          "variant": "6b75e1c9979305ba19bb545aacd445e98fe8fe0baccbff6725ec444a9dfc72af",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a/360/light",
+          "variant": "76a41f19d256c0c19e858e99dc9be2371c169690b80fabeabb2478214b2daf39",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a/768/dark",
+          "variant": "815c9cb130f10ffdf48896f405bead54b1ed7faf4a452663260c7a657637a0a0",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-579a752a/768/light",
+          "variant": "cd2f04d77a20fb768b1d169d7307053079b86508aaa00f3b3565a4c1fa251a9c",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/1440/dark",
+          "variant": "2ae47bcd55b23ac302cd437f3ed94ac6dfec95a9de9b35d2e12dcc80a31c1350",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/1440/light",
+          "variant": "2add040742f9d67eaeffe07ded3b88bed295207cbb73b770e35574e60ffef236",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/360/dark",
+          "variant": "8f7b536dec08c5359060815395c4309878ed3e7e13132d703dc558de5bca7e16",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/360/light",
+          "variant": "f8e092adbc18c663d7da4efff18475441ce28bcf904e715933b7af3b8ae4d61e",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/768/dark",
+          "variant": "93dde96544c7613ae83207e08ae37449c64f192419a922a3e699567192d748bc",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30/768/light",
+          "variant": "8f09e6d3dce3dceeb8758aff58fac48c06716257740e81ddcb80416b819e698b",
+          "count": 10
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/1440/dark",
+          "variant": "da72ad05c35d801baf854a202f6582c3b7bd7d75176479cc645559cb31449b9b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/1440/light",
+          "variant": "c40ea034103079671412aacef9255b4e67610f103c3ab4da0ddbbf6f74d00653",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/360/dark",
+          "variant": "79ca46e24e01e8bfb5105681401b9b08a1a3bc39618b30c5dc956a729cdd58ec",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/360/light",
+          "variant": "9b21c87f52f3b01ce9fe6bae7d64f693b390ab21f05e262ca2b04dd32d7ce597",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/768/dark",
+          "variant": "fa4cb33dba60db02a6ea27bd27e94f697b5bee2e40dc0c53c8356fe414692fc6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9/768/light",
+          "variant": "e338d6cd4cdded41a34fceb0aa391068179b9c6f0726171a26fc1fa49b349674",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2/360/dark",
+          "variant": "ff6858afa8df7ee2da6c2cb0b4e2e6d67ff5a7dd9d9d6eb56b992714517f1230",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-deployments-29fe05b2/360/light",
+          "variant": "31f71ce3cda07a079a4fe30b4a7637ac22aa2017a123f87e37d2ebf64da1107e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/1440/dark",
+          "variant": "882caea0e56bf9d4e413798678046d318c101c100a0935d4f30457a49596c7f9",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/1440/light",
+          "variant": "c224a797d8a99ddf445664769fd66ca5d1ea7ad5398db212e530c50354f77480",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/360/dark",
+          "variant": "9e10bb96414e1257ddbe833cf9dbb7cbf52ba31671b702e1784a1c4ac18ddc32",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/360/light",
+          "variant": "118b0fd1cd9abbbc18d3a199124508b6ef4337b4cfffd41dff6ac0e3c56e84be",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/768/dark",
+          "variant": "de1ba017e4228d4f86f3afe66f71d917912f28a211114d6305f4d1d4510b05fb",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f/768/light",
+          "variant": "d4696bf4cdb4247e3d8848154333080b36059618be540fad8d79ed1f58d0fb72",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5/1440/dark",
+          "variant": "5622d040b4b26458efe5c224f1764bfaee5ce9b535a27728f21e8c36dc316a52",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5/1440/light",
+          "variant": "6a9b7ed56d37e6101a1883bf78e030e1262b33dd49556eed05773f0418e3d7f6",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5/768/dark",
+          "variant": "5a7d3b01dbe66d139fe949bf1b1162991f45e97c171e6d22fd326e341284bb27",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5/768/light",
+          "variant": "8d3f4a1f24c0bc456d945101bfae646cbcff65b0b5a033ab4feeb1a9b8f4be9d",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/dark",
+          "variant": "128acc3120867ee051d673754f598d98e09f7a77d33d3f616eba3ecfeec00d91",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/light",
+          "variant": "2bc7670ffa8f55c7a44347d4dd89808c267d601af9dae08c05e57ce943287698",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/dark",
+          "variant": "d116dc05f624bd5ff2a3bb0509e0e4852b35b999d3e31a73e7e900412d345506",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/light",
+          "variant": "648ac4e0c016f86baf010e38a12a8cc796e1b1505cd2b2dbecdb4f83a2595955",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/dark",
+          "variant": "94fdd652c4041402d7125bd844d08a5da9c9ae02126ceeca909b94dbd5a2089b",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/light",
+          "variant": "c02d99bfdb18bfc0cb899d4d836e70eff334b60537176ce1dd2e20510b83f632",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b/360/dark",
+          "variant": "65a0bee277833adde2caffd3a4e5e747010d572ec8ea83ba6f93e468b216e8f6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b/360/light",
+          "variant": "d6c69bae7951765209e95cea7f1552c03bfbd951bd58f89b873411d3505e978c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/1440/dark",
+          "variant": "5be473d507210aef677dbcd6fe875564cc22985536f141ba7b67b7003ef979d6",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/1440/light",
+          "variant": "561c8ae241d2a868cec7b40dfe44c8f9aaa5f5a290f073fb0af81922b2320858",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/360/dark",
+          "variant": "7987c691f69fa4efe43d07a5b196538f6d7e212e4cb8fdde9c4ef2c73c4d4761",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/360/light",
+          "variant": "4628b67a9ef3217f35145811fb98675a90afbb4b33fd2556ce219180acc41e97",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/768/dark",
+          "variant": "a1a23587cd01c43eb0f2190e80fde0c310e2b1c2f227c7a3ed91894da4f06574",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-resume-retained-1113927f/768/light",
+          "variant": "bb3b9debf60923e6154b51650378986654050353558a4490686b840b15e20166",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/1440/dark",
+          "variant": "becdecb2b0a36b83e9ed599e9370e77a0299bb707265e8791619f8f0262ff07e",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/1440/light",
+          "variant": "b56704f79a53beee01a1d2ac71d4657eac6efeb2f0e410bad0b696c1f1ae4ba6",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/360/dark",
+          "variant": "4b5869332a5b9709766cf096d24fb04cae9a4d02120ec364e76cad35d323d9f9",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/360/light",
+          "variant": "31380265a603914b4e8f81a9d15373daa04aed68e8d4dd24de9a3e09820eeb25",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/768/dark",
+          "variant": "5de761f372455017347fb411c2ca928e720c037bb9d4145e20a263edd898e26f",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb/768/light",
+          "variant": "2318afbea05ae35523bc8be66a2e270f50c59029b872160651a74947561c41fe",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/1440/dark",
+          "variant": "28f69577496bf0b3b83ea590549e9ba404753175bd517328bcf7b88afbe384b1",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/1440/light",
+          "variant": "9a27b7c91bf0c97578e2b32abfce8bc8707d0bcc35a33e7493f29b7cd8f351e0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/360/dark",
+          "variant": "e209728009b6e76ee05c1e94f777170146710a7423f6df50b4e13ef070b2271b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/360/light",
+          "variant": "780741ddcdaa78f6148448a57036f95a2ded3d44d88cf4c215c791e0a53b74be",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/768/dark",
+          "variant": "6203e3eae48cbed5eec6b045346e91cc5723d5409d10e0a4b0047b0d6e322d6c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-prepare-handover-3caeed77/768/light",
+          "variant": "4c83276fe4c6f99401b692023e2f635a0ebcc2a79403c26bd9b906789c7b93a0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/dark",
+          "variant": "a958ca5fbba790287e156879266423a3297db2e4dee30b17f267fce3c699b080",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e/768/light",
+          "variant": "03f2e5f241061c08183d1dc1bab896a7f45400817fd8447728a9eae0705ced3f",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/1440/dark",
+          "variant": "08e4b3485a8e27e7a93edfa3ed0957d5486fc29624e2355149e6692ab948bb9b",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/1440/light",
+          "variant": "25021e099c60f64219b600c8d356172cdcaa60e32de4ac5bf26b3ae52a8a88d0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/360/dark",
+          "variant": "42b7c33ff3b6b7703b20eecb23032a78d01ea2c7c546177f69881dc87b21427e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/360/light",
+          "variant": "bf75c8534958615d17a1ff794268759cb241a799c3e30dddd2b7c783db621171",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/768/dark",
+          "variant": "45b923d52bbbf87c17e65fc0e4a4b654f220fbc929d29bdd1d09ebc0d9aea270",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-backups-26e659aa/768/light",
+          "variant": "f8d051d77904c8784c3ab702d85a2bdf4057a0e3837bdf10373de9208ac3b884",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-connections-registry-e5f6779f/1440/dark",
+          "variant": "2ed1aaefec7f466be4f20b91fb74f21f737a66e6f0ad0c985817a7a3b5f0fde7",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-connections-registry-e5f6779f/1440/light",
+          "variant": "0ee2e13e67468186d72fe96e2983ef33f22dfa2cba34f9f60b39fd8ec4c8dd78",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/1440/dark",
+          "variant": "d1b4b9eacd1b45c4a79900f983aed7a60604572b92dd090ac2eee3011439c6b5",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/1440/light",
+          "variant": "6d7395497805498b28633623e44f9cc1998c4fbaa7395441a491fc7bbfea145a",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/360/dark",
+          "variant": "5f4fcd15e9f1ba352217815be97fe34ef09c7508f71eb76eabd2e8904452319e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/360/light",
+          "variant": "e6eb419264355864cb6c999f1163ee320ddad3fb32ede4b8a3d267728c8792fc",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/768/dark",
+          "variant": "562fa79c38debf3255eb46d1cc9f1daf9b8d4fd80181a33f918e85e3db455429",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-d91ac6c7/768/light",
+          "variant": "2c8966526a6dd57681061a3ea68869d523427de7ea7800deef8212fc1bb95785",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/1440/dark",
+          "variant": "d94039e7c7bbfabf165c0d90f540e43b9c8e5ee68312a9633cf44f498653de3d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/1440/light",
+          "variant": "e559fbbda620764cee1373f3d3ef5d6322d99267ae0376683c2721f068f2d617",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/768/dark",
+          "variant": "ab8f0ad9342a75a1591fd6ffa4df3a1b28f41e4c31a43c1e084b7e11c2992f16",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/768/light",
+          "variant": "4b46e6147575221e7f602cd27cebb3789062043217f8e8f0daa6a0eb3275c906",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-workbench-across-environments-58f9d12e/1440/dark",
+          "variant": "b4cd085746e593ec2eb3924f57bf809a1546c0d233e92d38207f3c43601b015b",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-workbench-across-environments-58f9d12e/1440/light",
+          "variant": "55d384af33d84b9ef4fecb441f18c34fc29390f421e1353c2654365d9f699bf4",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-workbench-across-environments-58f9d12e/768/dark",
+          "variant": "9782c5b41a389164a71a4fb2ef1e0b2ecf43cd8c2ca78fd1aa8233231ecc12e3",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-workbench-across-environments-58f9d12e/768/light",
+          "variant": "216d3cf7faa773fd0e529e1ce866fd43854a5dbe2b6cdb5c344aff34424376e5",
+          "count": 5
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/1440/dark",
+          "variant": "a5b47257fb822e43fe24435abcc183e1c34d38e42b6a55cf3145654293cde9bf",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/1440/light",
+          "variant": "d91901875cde3da496de42e5ba57501ca2ae544afe6d0eb38f431b363b911db0",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/360/dark",
+          "variant": "b3a34cdd7961e7554fcc75ecbef151a24ea4cfd195335105965d225b7276613d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/360/light",
+          "variant": "e84ad0bd499d0f23d6bbc772b168490dd0444cb2ade14d7684ecc094566fc9d8",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/768/dark",
+          "variant": "7e3bf892d0622930ec0c55c6242365749d0ed3844d0874c7f8dfb3e78f191b94",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b/768/light",
+          "variant": "94fdb45fa2e9d30d89bbd43d6da6e5c65aee1e5eb8bcaa79df25551cae5d608d",
+          "count": 2
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765/768/dark",
+          "variant": "d7373cf83a7aa9851fe91b9d3292be7b1a195b7f36fdee46c2393009da4be9ef",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765/768/light",
+          "variant": "de6460288e417a01506944b1bf268342f02c2f5f7e654881c1e23a72a023c975",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-af303852/1440/dark",
+          "variant": "69757ec7ea11701c8810bff63247ca701e4de9ffa0036dcb658dfa9c59ab92b1",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-af303852/1440/light",
+          "variant": "79b9c176ed7de360ca95c91528b7a8daeec2828095f04b78433b58b8d2b4ac91",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-af303852/768/dark",
+          "variant": "a57fc91f10059831ea768c1e0d6c359125717018208dc3af649e16069fda20be",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-af303852/768/light",
+          "variant": "c38e0d86267795c04490f54e75e0f49b2832f820b64340c68bf1fb7f3194a766",
+          "count": 7
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-deployment-assistant-d4766a4d/360/dark",
+          "variant": "dababcedf845a79a2e942e6fc9c5956a47bf87ba404921e5b72175fdaca74493",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-settings-agent-access-deployment-assistant-d4766a4d/360/light",
+          "variant": "6517fee13420e9486fb7da5e12039484bd51843e650f73ba6c07abe1bf7bfaed",
+          "count": 3
+        },
+        {
+          "key": "docs-756dcfcd/1440/dark",
+          "variant": "af70497b1f698b906d8741cab838ec6a2d8c68bfdf6879d0304e62adff2c53a1",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/1440/light",
+          "variant": "58e54e8f4e445ac761e2e3311b45237706b4383443021ab4a805cb2c51212322",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/360/dark",
+          "variant": "92112c9eb5e953a4548292a2b76d082ca24e0dbe67475eaf8210d3224f99404e",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/360/light",
+          "variant": "c7abb4cb10f7c324ee4a8328fef4b1cea3943dc93e47dcad86a94496127557cf",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/768/dark",
+          "variant": "3e7f18ce044da0db2d2911253d421e9f868a5527d7c914ef9c3ef4959dddfed8",
+          "count": 1
+        },
+        {
+          "key": "docs-756dcfcd/768/light",
+          "variant": "0441a1a48233fa5f21ada8b21c50c509922ba8a5ab062dbe7284ec4a9f0072bf",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/1440/dark",
+          "variant": "edb5e054cc6ac909645565046212de42c58a46e2dfca9a120f41372a3549cb86",
+          "count": 2
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/360/light",
+          "variant": "9494ab198c4e779791b0f68d6d329ab571beb9d54cc568d07a04f2ca10a16eed",
+          "count": 2
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/768/light",
+          "variant": "22bd97166ebec05ffd3763229c766d410a1011281b27fe7228db0d87a9b9b238",
+          "count": 2
+        },
+        {
+          "key": "failed-upload-operation/1440/dark",
+          "variant": "2bb5c8c7e7a06f5ec95e2576034ea2bb24b11a625e49969b32c5013f4e08c454",
+          "count": 1
+        },
+        {
+          "key": "failed-upload-operation/1440/light",
+          "variant": "f2d6b9a1f73595875afebe7d858388b6041f5e111e3788c077c3e6ea64ae3957",
+          "count": 1
+        },
+        {
+          "key": "failed-upload-operation/360/dark",
+          "variant": "aa09e4379ac43d4a8a1305c0ae2e513b5f6744e490ab05638aad4242bd7332cc",
+          "count": 1
+        },
+        {
+          "key": "failed-upload-operation/360/light",
+          "variant": "09bb26f2b2319acaf1341f14522ad048d9d37a51f4e08b3bebbbe5a436bc3233",
+          "count": 1
+        },
+        {
+          "key": "failed-upload-operation/768/dark",
+          "variant": "d40df54fa34ec174b027c8871a551a69be5655aa89d6b98905aa62bab99e0d1d",
+          "count": 1
+        },
+        {
+          "key": "failed-upload-operation/768/light",
+          "variant": "63fea5bfeeea49ab26fe4e29573ba2d3d3eb62dc77d5fdf879b28cfe354a18df",
+          "count": 1
+        },
+        {
+          "key": "feedback-connect-preview/360/dark",
+          "variant": "0ba832f7b34f586e584dcd5afe660f08547efb2d95c04f2c32e8be50c75efb08",
+          "count": 25
+        },
+        {
+          "key": "feedback-connect-preview/360/light",
+          "variant": "bf52faaa697ade60ed31db122344638e2d646835f01d66e8f858b247f3ed184a",
+          "count": 25
+        },
+        {
+          "key": "field-notes-optional-vault-verified/360/dark",
+          "variant": "75c294056eafbb50cd8384a353fc8f051ab79786491996018f862716280d2ce8",
+          "count": 1
+        },
+        {
+          "key": "field-notes-optional-vault-verified/360/light",
+          "variant": "6f6bc9163d5aa55f3a10d02c1f563f6323d1329710e9580753c5326b320b2bb9",
+          "count": 1
+        },
+        {
+          "key": "home-c14cecec/768/dark",
+          "variant": "bf630242ac3ad9f274216326c5ea2c99c4ee6cb1719db5d1576c09ac3838beed",
+          "count": 62
+        },
+        {
+          "key": "home-c14cecec/768/light",
+          "variant": "4789c89a1acddf94952456f0e6cfee409d6ba67bafb48e4d1391ede81af57ffc",
+          "count": 62
+        },
+        {
+          "key": "integrations-4c61ecc8/360/dark",
+          "variant": "1bdbb09e4ef2f33bed635799fededb8aae76eff3d3c01f9e16923cb955140f23",
+          "count": 34
+        },
+        {
+          "key": "integrations-4c61ecc8/360/light",
+          "variant": "1a348375da655485feb6c482ae2ad27fbd822a7220138e069081169c7e7975d7",
+          "count": 34
+        },
+        {
+          "key": "managed-app-progress/1440/dark",
+          "variant": "e8691d1643acc9a569454c5df98655330a67204aa937d116c43c1698c02c21c9",
+          "count": 1
+        },
+        {
+          "key": "managed-app-progress/1440/light",
+          "variant": "6dce2309ea0f1217bfed322ffca58a91a8cf46f4fdc81ed334f5d2fa0f386419",
+          "count": 1
+        },
+        {
+          "key": "managed-app-progress/360/dark",
+          "variant": "b1c9a0579c88ea4e315f16fda824c2d12fb371d580966cb6d414aa35a984ca4f",
+          "count": 1
+        },
+        {
+          "key": "managed-app-progress/360/light",
+          "variant": "bb7ef9f7cb533e4439e8fd65e54e502340dbb870717253672b24c95b9fb18025",
+          "count": 1
+        },
+        {
+          "key": "managed-app-progress/768/dark",
+          "variant": "37aabc807c1f94daec7f3a6817c815e0ca3578822e7c75cf79abd4a0f1320b10",
+          "count": 1
+        },
+        {
+          "key": "managed-app-progress/768/light",
+          "variant": "1e902384fbdc0d4a6288d48ef76f34b77b696743202497c1f94d080c55918355",
+          "count": 1
+        },
+        {
+          "key": "managed-app-provider-ready/1440/dark",
+          "variant": "5a62003f38e05310aec4dda601c41821cb005ced57e3124a7ce4e05cd5f4b6db",
+          "count": 3
+        },
+        {
+          "key": "managed-app-provider-ready/1440/light",
+          "variant": "00f9fad55805f29a9da775ff899d435aa24183b7ea48efc3025bdc77ad80772a",
+          "count": 3
+        },
+        {
+          "key": "managed-app-provider-ready/360/dark",
+          "variant": "b4a7d3a491b4255d124b7f7966ecd7824b6d0fdd3929a020ad2cac9b21ce56b5",
+          "count": 1
+        },
+        {
+          "key": "managed-app-provider-ready/360/light",
+          "variant": "f34df97e364279902878581866c79160db501623fc4c572fca7a63deb9e418e5",
+          "count": 1
+        },
+        {
+          "key": "managed-app-provider-ready/768/dark",
+          "variant": "e03791ad0afa20e61e3d6228283a3a53e91ca94b8e5315aab2f084837b9726eb",
+          "count": 3
+        },
+        {
+          "key": "managed-app-provider-ready/768/light",
+          "variant": "de3acfe7a2156c878eaa14bf86e92b762099a65bf11e3f0c78eecd2acfa758dc",
+          "count": 3
+        },
+        {
+          "key": "managed-app-ready/1440/dark",
+          "variant": "cf2142859cc9f1e03abb9ea19dee5c4c4beae51a008b5b17fcf26a177db77f79",
+          "count": 106
+        },
+        {
+          "key": "managed-app-ready/1440/light",
+          "variant": "3ff9fbacba72cdd789b746c69ded043428bdadfa16cce4fc29140079431100fd",
+          "count": 106
+        },
+        {
+          "key": "managed-app-removed/1440/dark",
+          "variant": "44f750d5a8a9553bf12893551b6b9e9a77cf697534577c8b66529eb159e3e6e2",
+          "count": 2
+        },
+        {
+          "key": "managed-app-removed/1440/light",
+          "variant": "7f03c2f108b9b75684d1198f8eb3fb3241b99696c03fd10d0412c7724cbb8437",
+          "count": 2
+        },
+        {
+          "key": "managed-app-removed/360/dark",
+          "variant": "9f24064fce67de3c90b1c4a3af2de23a4cb978522ef50a2892bd80468fd7bdea",
+          "count": 1
+        },
+        {
+          "key": "managed-app-removed/360/light",
+          "variant": "2fa5a805927cc4255df8cb4e57285e7156ccb438d5b8e17db63ac3ba257c2ee3",
+          "count": 1
+        },
+        {
+          "key": "managed-app-removed/768/dark",
+          "variant": "ff09538442e5c10014227253c866f2cedae778884d9510fa94a8c322ef1cee14",
+          "count": 2
+        },
+        {
+          "key": "managed-app-removed/768/light",
+          "variant": "d9f5aff6595fe59aaac8460974f476e4e6be74b6b0904ce19348676ac60844b2",
+          "count": 2
+        },
+        {
+          "key": "managed-app-resize-verified/360/dark",
+          "variant": "99999152d9c0b4517f059bc2629c2f0bffff6a0d1782c5805d495fff48af0f1c",
+          "count": 95
+        },
+        {
+          "key": "managed-app-resize-verified/360/light",
+          "variant": "2a711b6ff326e21f9b1dfc3334a93036fe9460fe1d77cc456db8f08e2c54dab1",
+          "count": 95
+        },
+        {
+          "key": "managed-app-resize-verified/768/dark",
+          "variant": "676e4060a54884526304ebc5bea77e828432a3b17af1da5ba1c2860b8347f980",
+          "count": 95
+        },
+        {
+          "key": "managed-app-resize-verified/768/light",
+          "variant": "5b80491d8bd10f377c6c9c7f4e2866cf97ec71db69871b7a5aba1a33ff203bc9",
+          "count": 95
+        },
+        {
+          "key": "managed-app-rotation-verified/360/dark",
+          "variant": "838b3474480b5a206c8e0c9e455e3b50127a6ea39633703480e59f7d618d079f",
+          "count": 2
+        },
+        {
+          "key": "managed-app-rotation-verified/360/light",
+          "variant": "d33f886f1c7903f1f3705e892fdc5f1f58cc048a6df5d82355d25f67133f6aa7",
+          "count": 2
+        },
+        {
+          "key": "managed-app-team-treedx-listing/1440/dark",
+          "variant": "534243f67d81730c6c22856f9b7975a88b93fec7b0b41f09e76b736bd5c79a68",
+          "count": 2
+        },
+        {
+          "key": "managed-app-team-treedx-listing/1440/light",
+          "variant": "4be12ade194f60d670939df3e0e5130348beca3bcca93da914b037a3b740c315",
+          "count": 2
+        },
+        {
+          "key": "managed-app-team-treedx-listing/360/dark",
+          "variant": "81c16686c129daf97e96356a7fc37ab964da28b16b10dfda55b9a8b519f43dc3",
+          "count": 1
+        },
+        {
+          "key": "managed-app-team-treedx-listing/360/light",
+          "variant": "de7f20a97257f4dd9a578028471beef054bda47098d90f6913928d226c1a07df",
+          "count": 1
+        },
+        {
+          "key": "managed-app-team-treedx-listing/768/dark",
+          "variant": "b3a8c68468a2d598dac44339d707762a3c2c04f46b9399f5999c42194603c465",
+          "count": 2
+        },
+        {
+          "key": "managed-app-team-treedx-listing/768/light",
+          "variant": "26bc874d1f773b3c7207bfd20f368294ac9d037f04b1eb5159be8b164065a33a",
+          "count": 2
+        },
+        {
+          "key": "managed-app-team-treeseed-listing/360/dark",
+          "variant": "a2e06b44f36f27aa44f0cdfe66ddc0bafd0b897137e849c4c931e333de663fe1",
+          "count": 1
+        },
+        {
+          "key": "managed-app-team-treeseed-listing/360/light",
+          "variant": "3a0ea066216735a1b87ddb48f79f021e554e84df7a661946566ba3cd3528a715",
+          "count": 1
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/360/dark",
+          "variant": "47a8bc1408580d21d5c13b9c425019542cb736624debd48377410c1d004807da",
+          "count": 3
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/360/light",
+          "variant": "7dffe81ebef8f2460b69e3c072b231da0dcedd04161ae250afcb5a40fe90e487",
+          "count": 3
+        },
+        {
+          "key": "promotion-verified/360/dark",
+          "variant": "18d1292a589c59bb143dd0a69b2b708801fe468fe0b1436741c83fac9b81f17e",
+          "count": 1
+        },
+        {
+          "key": "promotion-verified/360/light",
+          "variant": "9992021d26c61cbbd6d84d324a9ed0129f16710a37ddfe3522c385e91bc5e2c4",
+          "count": 1
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/1440/dark",
+          "variant": "95ee57b652d9f076c02633cece54699f4813bd9ddddd9b3528352eea66d9f710",
+          "count": 17
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/1440/light",
+          "variant": "4951988c783ed20b1932c43aed76250212c7c5ae58e7a46dc7cbd6f14eef4a87",
+          "count": 17
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/360/dark",
+          "variant": "1643d455c3f0cd1e0ce59aebb1e79615d2fe24d41b9846988af7dc0a83015fe3",
+          "count": 17
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/360/light",
+          "variant": "3596652d8277055912f0fb0b41334fd904c045cd20dd568e6cfd1b4344bf7c15",
+          "count": 17
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/768/dark",
+          "variant": "072f066a66e23815776dd3482519bd6ab109ecc23dcf57554fe37eb7920a140e",
+          "count": 17
+        },
+        {
+          "key": "proposals-guided-custom-domains-4fb34af6/768/light",
+          "variant": "8215d36be316f120976f2634836290a25a1db0456f0ef4656d29f9c671dc527b",
+          "count": 17
+        }
+      ],
+      "proof": "29c4a0d52127944ceca9efac7bc0155a595778da516ec3ab0bf42e1b342fba67",
+      "exceptions": []
+    },
+    {
+      "id": "width",
+      "title": "Invitation width",
+      "component": "DashboardInvitation",
+      "intent": "Align the list with the team section",
+      "feedback": "fb-6fa4b2c6b5144103adb7f5de89d4eb21",
+      "files": [
+        "packages/ui/src/views/Dashboard.astro"
+      ],
+      "revision": "954d3bdcffd6e0391392750824a53027cc6a207c",
+      "screens": 9,
+      "workflows": [
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.6",
+        "3.1",
+        "3.3",
+        "4.1",
+        "4.3",
+        "4.5",
+        "4.6",
+        "5.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "7.2",
+        "7.3",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 54,
+      "representatives": [
+        {
+          "key": "dashboard-ee4d911e/1440/dark",
+          "variant": "8010889da36849df90d9eecc1ede116fb384a192de9dbf4d3f5976e1b7a2bc87",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/1440/light",
+          "variant": "94641bb64111b26cefc607272b9c24a844e09e59ab582ad494bd0b82fd01c8cd",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/360/dark",
+          "variant": "ad3f52cea05a4b74a175b8ae956d0ab87a06acfb4e30d2a0ef0848615ff21515",
+          "count": 8
+        },
+        {
+          "key": "dashboard-ee4d911e/360/light",
+          "variant": "53474e4a8ac2472a5da4d32f7d58739dc4f3e518f251e949a37b785a16ce8173",
+          "count": 8
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/1440/dark",
+          "variant": "c99ed1b1c61415a6c39922171bad73086502dc6b7995d7e6da7c30414d98b780",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/1440/light",
+          "variant": "c16fd06a576d667b1fc247e6555f080683565c734f87998435495c04df5556e3",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/360/dark",
+          "variant": "22de3734d80c0e62c303db4d4ccde2fc5636cbe7a57eb16bab9ea095dfd01803",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/360/light",
+          "variant": "ad8f150fdfacdb4d58f09f34b347a21f78f37d7b2db8ada7c6c523acb7897d3c",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/768/dark",
+          "variant": "0b0ea65ef468791a1d4e89e3867d20e6b39fdcf846c72433c9686df7fd135116",
+          "count": 1
+        },
+        {
+          "key": "dashboard-invited-cc4c4a25/768/light",
+          "variant": "99ce4bd7e7f1ec5c52039400b9ebcdb0f514f1b292a56ad0571490da247efef0",
+          "count": 1
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/dark",
+          "variant": "06c0b94d20fc4051f9af92c3b2d50ed82072504b254eb29f45cb0206be30d8fd",
+          "count": 8
+        },
+        {
+          "key": "dashboard-private-workspace-d07e59d2/768/light",
+          "variant": "28e7271a15be1686366f8d6b72764d940ce83bf08e12a40f5988543b24aae7bb",
+          "count": 8
+        }
+      ],
+      "proof": "6e93f274190e5839e2b6bd9c9ae6044da82d1eb9861e094b95fe532ade7e2192",
+      "exceptions": []
+    },
+    {
+      "id": "divider",
+      "title": "Team menu divider",
+      "component": "LinkDisclosure",
+      "intent": "Separate Create team in both menus",
+      "feedback": "fb-84bef5e98f2f4774bc9edfb3611de692",
+      "files": [
+        "packages/ui/src/layouts/WorkspaceFrame.astro",
+        "packages/ui/src/regions/LinkDisclosure.astro",
+        "packages/ui/src/regions/MenuLinks.astro",
+        "packages/ui/src/styles/public.css"
+      ],
+      "revision": "954d3bdcffd6e0391392750824a53027cc6a207c",
+      "screens": 1010,
+      "workflows": [
+        "1.2",
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "3.1",
+        "3.2",
+        "3.3",
+        "3.4",
+        "3.5",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "4.5",
+        "4.6",
+        "5.1",
+        "5.2",
+        "5.3",
+        "5.4",
+        "5.5",
+        "5.6",
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "6.5",
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4",
+        "7.5",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 6060,
+      "representatives": [
+        {
+          "key": "acquisitions-field-notes-023/360/dark",
+          "variant": "67da2ca271638b481dd87ea8a7dd500256074bc51dff6e7ea9f44bf54a8827fa",
+          "count": 946
+        },
+        {
+          "key": "acquisitions-field-notes-023/360/light",
+          "variant": "f7639b7d7494eef7f96dc5a5b331c276c6fbdfab95a0a9e21da44f0235ca8409",
+          "count": 946
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/dark",
+          "variant": "0ba063008c3719431fd25a0c4cd100e86a5ba428936574563ed018dbf3161853",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/1440/light",
+          "variant": "11f5376ead4c6eae8446f3beddb84e5ebcd7a73b12e4dc97367950985a718f73",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/dark",
+          "variant": "3aef57abb9840a9efebe16a5ebb5f6d7a0612de62039a3a9c713b33620b9c98b",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/360/light",
+          "variant": "79c19166176630d38d8fd5aae34bba01f3a22e0262bad3cfb89aafdf0ef21e29",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/dark",
+          "variant": "5dfeedbdce3d2ff657ebe4672ceda6203ff2410fe728f18b4c2bb991be6e0b2b",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-hub-9045b96c/768/light",
+          "variant": "0a1dd1f34d68300e5582e5485b8a949aa9cba8acbdf2281de3ffd4ba0132eb99",
+          "count": 48
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/dark",
+          "variant": "9feb4e44adf873c01e9bb718985d0a2faee3aee040acbaed4c036ee44be71fcc",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/light",
+          "variant": "6957c1a863be4a3d305ceea26b2bdfec9081aa1e0e658234e96714073deea5d6",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/360/dark",
+          "variant": "32e8033fa436b0a09eb38c2c92df7ec69c6c382596824a0e72aa9478ae178a75",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/360/light",
+          "variant": "86ad330184d129ef2b5a69f083d51c6f5fa6476ef4dacb4f883576032024ac91",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/768/dark",
+          "variant": "386ffbbeb58cafe023903a3a071209c5221a421cde044f3be107f77545426de7",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/768/light",
+          "variant": "82e88336781300c0ff2dd895f948d23bef84d169c203754a857f125f8cbd197c",
+          "count": 3
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/dark",
+          "variant": "c26c7d47f524ad6d57e6d8c4bc4fb925ae26418a84b1f64390e838782ea7f999",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/light",
+          "variant": "f5f8293aaf175bcc5f59aa55827c2fbb32cfdf297b1ea8dbdd7f82265f905478",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/dark",
+          "variant": "aa4dabfd4fc7615144b16f6de01bae703ffd9e60b4e516bc6f6428048e61d4f1",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/light",
+          "variant": "4a6bd36d4921fa1c23ff057cf70683c6ef7f2c5713fcc8a6892abb75289ac289",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/dark",
+          "variant": "0ba9b7ead52bc2fcc59ae95a07589a3db034b230ce921511132ba2739eecbdb9",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/light",
+          "variant": "370f4251d7a23b344e0dd991c3d27c554bca453aa818aec27c9da1f9c5889d73",
+          "count": 11
+        },
+        {
+          "key": "dashboard-workspace-switcher-0ff5f0a5/1440/dark",
+          "variant": "735b139fdd177299eddcd8ebd2c7b70c8d479a0c6e3d3262a592e84d612cdad1",
+          "count": 946
+        },
+        {
+          "key": "dashboard-workspace-switcher-0ff5f0a5/1440/light",
+          "variant": "c42381350ce9df6ec113cf1515ed77d0982500a529cf8aa55d7f9dce0df1a0e1",
+          "count": 946
+        },
+        {
+          "key": "dashboard-workspace-switcher-0ff5f0a5/768/dark",
+          "variant": "2c6530dc404439d03a11dc45904c124f3911040bb55d6ad651f7f4a7318f9425",
+          "count": 946
+        },
+        {
+          "key": "dashboard-workspace-switcher-0ff5f0a5/768/light",
+          "variant": "dd9278c8167e48c654f3dc8f3041990d226f5a696e828ad5bcfb1b0b9e85745f",
+          "count": 946
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/1440/dark",
+          "variant": "e47a9b5c8340155c58e0b4c9f3f67c236b622aecf0bd47d42279c2e4336243ba",
+          "count": 2
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/1440/light",
+          "variant": "d91cd57e8c24fab9a929f43c28f45dfe3786ab0a9c24a487a6c034c284cfadc5",
+          "count": 2
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/360/dark",
+          "variant": "897a6e6ec17a1030327cf51be5ba521b0532d3c8430d3a5134a81d2bba6cadda",
+          "count": 2
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/360/light",
+          "variant": "b94d17d7d114343fb8fb58c75d39c8236abf36162d36bbb576bef155d9637fbd",
+          "count": 2
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/768/dark",
+          "variant": "ca6091b65516dfaad2222ee828e4ccbabe2e93e213499fe541164c9c8b53da17",
+          "count": 2
+        },
+        {
+          "key": "marketplace-starter-web-releases-0-1-0-deploy-f6c59171/768/light",
+          "variant": "2d0f777838c39d5d3642200eb8106ad4d0f2b96e2c75229d064ce6d092c38b5b",
+          "count": 2
+        }
+      ],
+      "proof": "c81fcdf4ad427ed18dafb623c22ef21dcbc21f727e537f61dad254330f40fede",
+      "exceptions": []
+    },
+    {
+      "id": "breadcrumbs",
+      "title": "Breadcrumb spacing",
+      "component": "Breadcrumb",
+      "intent": "Add space before the heading and check subsequent content movement",
+      "feedback": "fb-593c4efe21694742b0340de34ef87fa6",
+      "files": [
+        "packages/ui/src/styles/public.css"
+      ],
+      "revision": "954d3bdcffd6e0391392750824a53027cc6a207c",
+      "screens": 680,
+      "workflows": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4",
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4",
+        "2.5",
+        "2.6",
+        "3.1",
+        "3.2",
+        "3.3",
+        "3.4",
+        "3.5",
+        "4.1",
+        "4.2",
+        "4.3",
+        "4.4",
+        "4.5",
+        "4.6",
+        "5.1",
+        "5.2",
+        "5.3",
+        "5.4",
+        "5.5",
+        "5.6",
+        "6.1",
+        "6.2",
+        "6.3",
+        "6.4",
+        "6.5",
+        "7.1",
+        "7.2",
+        "7.3",
+        "7.4",
+        "7.5",
+        "7.6",
+        "8.1",
+        "8.2",
+        "8.3",
+        "8.4",
+        "8.5",
+        "8.6",
+        "9.1",
+        "9.2",
+        "9.3",
+        "9.4",
+        "9.5",
+        "10.1",
+        "10.2",
+        "10.3"
+      ],
+      "combinations": 4080,
+      "representatives": [
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/1440/dark",
+          "variant": "6c93743e18f1ac1c7cb4d1654cc85c7e26cd08b26eb568d1ebb658c89f267863",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/1440/light",
+          "variant": "1801cc4a063a76b1db97162d179dcb5d88761ed39385dbe2d3374214dee9a26b",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/360/dark",
+          "variant": "5b0aff9340dc674264a57f5db5276580a8c2056a0f7d1c32e7313e88873a0b5a",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/360/light",
+          "variant": "b589ca55547b18e5e285c97b18f575924b04f8372202ed3735cf325fda6ffe7f",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/768/dark",
+          "variant": "27cd3a1dfe87065bf979ff60b491a5e76170479d7a59c6802a6fff32f8d7e572",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-mcp-redeploy-studio-web-staging-stale-5f764871/768/light",
+          "variant": "d083eba1459549ad945b2276ea563c4364239fcce16ec8d40114c09376a5adfa",
+          "count": 4
+        },
+        {
+          "key": "dashboard-changes-promote-field-notes-022-pin-changed-81a11581/360/dark",
+          "variant": "8d9fa3e4053d964e1e974edcfcbf0d6b74d5b44b295c66b71976df65cff358af",
+          "count": 131
+        },
+        {
+          "key": "dashboard-changes-promote-field-notes-022-pin-changed-81a11581/360/light",
+          "variant": "b68a922d5213079ced60162be78be9a131e7d052ddcdbf4b575a35520e2e7f03",
+          "count": 131
+        },
+        {
+          "key": "dashboard-create-team-team-credits-draft-06a700bf/1440/dark",
+          "variant": "f8097ed8bab909ead55f9d54b9519a5da7fc8b8fe090a9c734a429c53efd930e",
+          "count": 8
+        },
+        {
+          "key": "dashboard-create-team-team-credits-draft-06a700bf/1440/light",
+          "variant": "ab4eb06cdb09fb31e1cb43a162c835b26db167f997ba186f1b410cc7b1d21282",
+          "count": 8
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/1440/dark",
+          "variant": "7a6723e1aaf7dfd9b7a7ba82439e0f6e73644d14898b64fa6cebd24e73d626dc",
+          "count": 4
+        },
+        {
+          "key": "dashboard-notifications-hub-a37fefb7/1440/light",
+          "variant": "62fd299119d7ce092f42dae4be7db75cf47c741d7cd73cc81922ae1e92578418",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-deploy-field-notes-authorized-84786c05/360/light",
+          "variant": "2eb0cced165a882bd5a38908642d131bd93bf99d121068b2ceda87c0cc878caa",
+          "count": 369
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/360/dark",
+          "variant": "005242f9a62657f94d6752e602a4518affddea34fa22235b5f76985f654ce1ec",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-cutover-checklist-42a4b847/360/light",
+          "variant": "35c7e6b6b7f9004c9ec174d6687955a3ce75859f97343e583ce9d25d89c15b27",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-destination-checklist-fa49e4d3/1440/dark",
+          "variant": "9f86be2998c7c48a1d1402b3f277809f05d37a2de061d584a1ec982c7c81842a",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-destination-checklist-fa49e4d3/1440/light",
+          "variant": "68f4e966f744987e7dfe24c5e47dda091854021b3755a93e9695745d58e7f4f9",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-destination-checklist-fa49e4d3/768/dark",
+          "variant": "ff5906685c06e190051c93b03fbeaf6fcff651fd93b4c1ca262677083d5ee2d0",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-export-workbench-staging-destination-checklist-fa49e4d3/768/light",
+          "variant": "f147e978449104e811234bea8b6bc34fcb22868edc7a768c6b5bae48398fb94e",
+          "count": 4
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/1440/dark",
+          "variant": "21daa82ad54e8c853c2ad1520d06d7191c2690405915d81ee043010c04630561",
+          "count": 75
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/1440/light",
+          "variant": "c3adbbc2b916cecee01ec248a16139c9091f7940d96d3ee48afb69a4eb481634",
+          "count": 75
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/360/dark",
+          "variant": "6a9af97182d014cbe7392a004cf5120fc6086c5bdc38ecd6c758cc01b90d8452",
+          "count": 75
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/360/light",
+          "variant": "b7924d2595e3accb7c8d4470e057e6b0c3bc7596ceddd2446de1f4cada2e341e",
+          "count": 75
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/768/dark",
+          "variant": "6839af3c8b93d2b7c4c034323f5dfc24c283c2ed28965bca4d874b1077a522d9",
+          "count": 75
+        },
+        {
+          "key": "dashboard-operations-mcp-redeploy-studio-web-staging-blocked-a039a13b/768/light",
+          "variant": "31b3ae2e6526782485d89a0287256201ee6c207316792015d8ba5e96be66c0c5",
+          "count": 75
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/dark",
+          "variant": "99edab8c9e0a71a52d5dca507ad77ba1c950c92e894a23cd96f1870e1952ee1e",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/1440/light",
+          "variant": "c49db1c937283612110968f6ed7e872dfb39b73a1712d5bd5cce71e07689ac54",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/360/dark",
+          "variant": "07a890d5bd732030afc4230934b8810fcf0eefb2991f52638a34ed896b7e3f91",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/360/light",
+          "variant": "759a7aeaea20c09f5fe46abbde861a6c1240eb98720b24975680b6aea306d3ae",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/768/dark",
+          "variant": "edd563416850800fb9f73d308d643d55f5e541c47684e05f446e5324de86ff06",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a/768/light",
+          "variant": "a03a2778cce93a973e6bc2f4cc50cc4892b091f908aaa678140a88a4f8ea5e16",
+          "count": 1
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/360/dark",
+          "variant": "af4c400e33052949d8fe365021114661de7bfe4354ba3e6dbde286cb8b7f0780",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f/360/light",
+          "variant": "b2c5f5f1147bd42f682e3b2a70da12a769a8b59c69e7c8b6b275b6c1e3fc629c",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/1440/dark",
+          "variant": "dcc04db5e8f656e651304843d163513310e93468af1f381f42b642a3f9599e42",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/1440/light",
+          "variant": "acad395375720bd5f262b855357e844c8ccf26077401000b95b3be40ee365024",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/768/dark",
+          "variant": "79a4cdc6c3d3225e1515011c1ac89a331e20fc38c9b20a2206fafef4ab88372d",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-fractalsynapse-feedback-spoke-retry-ba389b1b/768/light",
+          "variant": "04cf051a59fe941761251a0c2305d5dd7fbe264470e6262e48c0bfcff8ccfce0",
+          "count": 46
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/768/dark",
+          "variant": "e346db1a19211edb4afb6b56c382587cf405ad7e80aa9a3deb25cd4c42e5235b",
+          "count": 500
+        },
+        {
+          "key": "dashboard-teams-product-engineering-activity-006c7f5f/768/light",
+          "variant": "543ab39bf51074f18ca984ff5ade3f999be4af2087a2b181dddef2f56a78de78",
+          "count": 500
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/dark",
+          "variant": "149a8748050dec47e02e3662dbe84aff6b787e9efd480519c7cbe1af13201c79",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/1440/light",
+          "variant": "b5dd840268145a5de49f6b1c00565167ee0f89fabfd23f0fc794eb81fff77d57",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/dark",
+          "variant": "be4150b53efd46ec54fc939e1e25eabd7565d371a629db07aec3b44dd1c4b06f",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/360/light",
+          "variant": "9995187fb59e609d68855947df70dd72fe0589ffaef900ad4b397c2c52d6cbd3",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/dark",
+          "variant": "56e8dbfb0b9dd66f711e57e0144244f97f068b33c1c5ff4cdd09b77a1e35d984",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-first-time-invite-551b01c3/768/light",
+          "variant": "6cb0aacebd1541a4a674bf9efd09336e76a9d4c3fc8b896fc02cbcb8d832ecf3",
+          "count": 11
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/1440/dark",
+          "variant": "16762b3cf74a99751cd30b2339fdf8571435e694477bbeb0ee0bdb8e16819c1a",
+          "count": 488
+        },
+        {
+          "key": "dashboard-teams-product-engineering-deployments-4dbab43d/1440/light",
+          "variant": "243d43e22423aacf5d7aa6a9a5696783a74c183ffd11a5583d5dcf2cec741cbf",
+          "count": 488
+        },
+        {
+          "key": "dashboard-teams-product-engineering-publishing-field-notes-grant-ended-c41667de/360/dark",
+          "variant": "696582109bb743063aff2fe1400c55e7230b9a7a061f581f571e3dae15483041",
+          "count": 369
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/1440/dark",
+          "variant": "acff7c2a2fefb38301e30204f6fb79973732e9e811ecbaf821addf3405755b4f",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/1440/light",
+          "variant": "9bbc840399620bfb8d615f7e4aacb0acda764f98fc1e4020ad95e972f835d1fc",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/360/dark",
+          "variant": "6c750720496dcdc63c58492003e3edbcaafc65a1b616fa08ffd6eff0252e029e",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/360/light",
+          "variant": "3211c582729da4b1c7f52bc0658a178f351a503f87da6d7f3a7ac5197634ec22",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/768/dark",
+          "variant": "3368f50619aee8e112592d71e0cd39389ca953c2fdd514d1b460d564119961da",
+          "count": 1
+        },
+        {
+          "key": "embed-support-starter-web-submit-team-credits-draft-9bb12fc2/768/light",
+          "variant": "5df31c597793a8ccfa5f821308c100b4d169552a0cddf6137846396fe64acb74",
+          "count": 1
+        },
+        {
+          "key": "integrations-railway-a468fd86/1440/dark",
+          "variant": "a8c1d31c9124c2f6337728d7547bb3d6c705d7a9dd09b8d38c44b7f5be1d351f",
+          "count": 7
+        },
+        {
+          "key": "integrations-railway-a468fd86/1440/light",
+          "variant": "0b112b7bc3fa1f5be7875e2e85076c3695a88aa80740cf6ba441046581d896f3",
+          "count": 7
+        },
+        {
+          "key": "integrations-railway-a468fd86/360/dark",
+          "variant": "14dca968b4836b40da635d82b9cdab1e4f0225101896d0a1f41cc9d250f0b071",
+          "count": 7
+        },
+        {
+          "key": "integrations-railway-a468fd86/360/light",
+          "variant": "9fa5f03bc9f29b0b4f84077ef21570b4b81fbb4c7b8bc5e4de5361a5b1dfcee4",
+          "count": 7
+        },
+        {
+          "key": "integrations-railway-a468fd86/768/dark",
+          "variant": "09a8664861281c0769f1d5e10e2ed09f24f0f25489915d534d425285a82b7a37",
+          "count": 7
+        },
+        {
+          "key": "integrations-railway-a468fd86/768/light",
+          "variant": "5715d275a9d4fa898a32db4efa5e7523c359c041705f311c25d46e90cb07966a",
+          "count": 7
+        },
+        {
+          "key": "managed-app-team-treeseed-release/1440/dark",
+          "variant": "54a548b565dbd52b7a73da137d46dd3bdce290bde102827cece79f1026b02847",
+          "count": 4
+        },
+        {
+          "key": "managed-app-team-treeseed-release/1440/light",
+          "variant": "5450573dc89d02098da7f6337fa45be83f7d0774e32a40ba85993e3792c69420",
+          "count": 4
+        },
+        {
+          "key": "managed-app-team-treeseed-release/360/dark",
+          "variant": "9c690f582bbc34fff4cd5bddb86391c26d21ee5d7b555406b9298c75b50bf954",
+          "count": 4
+        },
+        {
+          "key": "managed-app-team-treeseed-release/360/light",
+          "variant": "6da8e68edfd779a7591fa525367241d731eedfdefdec02c390d9305d94d47d80",
+          "count": 4
+        },
+        {
+          "key": "managed-app-team-treeseed-release/768/dark",
+          "variant": "4fe5c8f9bdf76029a9934934c056978e6a0b06689bd1f11de566d1ae5c78413e",
+          "count": 4
+        },
+        {
+          "key": "managed-app-team-treeseed-release/768/light",
+          "variant": "2db2b7fc2165d9aac05f64bd1f5b61d4b918cbe3e8fa28a2757273c10491f44f",
+          "count": 4
+        },
+        {
+          "key": "managed-app-treeseed-listing/1440/dark",
+          "variant": "e3bc85f9d78dfcdec2a7ec7a3e26c52e6713e6d2add94fa32b388db96f5ce204",
+          "count": 25
+        },
+        {
+          "key": "managed-app-treeseed-listing/1440/light",
+          "variant": "112ce88d42509adbfae92f5a723be0f6be61b756024a425a779ca36d634ac895",
+          "count": 25
+        },
+        {
+          "key": "managed-app-treeseed-listing/360/dark",
+          "variant": "5a45c0d3144da65ffc74e71830e65c1e4559bcaefeadb7a9fa88caf1bfb49117",
+          "count": 25
+        },
+        {
+          "key": "managed-app-treeseed-listing/360/light",
+          "variant": "94d0e7c08505255a4fa11bba8e2a1c3055e9bb03e4122f971ff4b73b5efd5d33",
+          "count": 25
+        },
+        {
+          "key": "managed-app-treeseed-listing/768/dark",
+          "variant": "edd53d6face324312498de14e06f91c3ae9847feca5cf1ae56d4947036c088a3",
+          "count": 25
+        },
+        {
+          "key": "managed-app-treeseed-listing/768/light",
+          "variant": "00242377b5f81c989b263fc50652793ac78abc855a8ca33ceeb32eec4267dc1c",
+          "count": 25
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/1440/dark",
+          "variant": "4a38c884ea37d1b8d9033e2758ffce19edbb42436eda7d7805f81af9a673a452",
+          "count": 2
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/1440/light",
+          "variant": "0aeadad7db5a44ad20c8e5916912c7f3293a0e5674a3831971eea07da8e6fec2",
+          "count": 2
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/360/dark",
+          "variant": "186270b63e558db0c4bef59bb03a246d9799e8e4aa22977b03ef4cadc5b4f55b",
+          "count": 2
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/360/light",
+          "variant": "ee5c9c596b25fbd909fdc6d5de394173e8eb4eed1296397493e19d41aeea6c95",
+          "count": 2
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/768/dark",
+          "variant": "97fcbc2a90f6e1b9436340c155c2be1880a80209cf5f183a84b5bc506144552b",
+          "count": 2
+        },
+        {
+          "key": "marketplace-workbench-releases-0-4-0-deploy-7398223c/768/light",
+          "variant": "b2f2c14de6edec8b76d5e6fef8a78b493fa233dc3736c92e4d2d393846fcb948",
+          "count": 2
+        }
+      ],
+      "proof": "b32fe8fc97e63f1095daeae168de6c5744d28562fbb2f72a0300055e0c4ad535",
+      "exceptions": []
+    }
+  ],
+  "references": 6606,
+  "inventory": "cac2c02b4891bad5db57f43d529e467e6dea3e138ccd74061aa340decfd886af",
+  "id": "051fae174646e2460f4ea6e6f8a8cb0b409c92e9717b1dfed697f19de68c8b73"
+}

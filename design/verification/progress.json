@@ -42,6 +42,19 @@
         "attribute.mjs",
         "ledger.mjs",
         "difference.test.mjs"
+      ],
+      "commit": "b4600192ea94a013d1d57e57951f1e49761753ec"
+    },
+    {
+      "phase": 4,
+      "status": "verified",
+      "groups": 10,
+      "representatives": 752,
+      "images": "test-results/288/evidence/review",
+      "checks": [
+        "groups.mjs",
+        "artwork.mjs",
+        "difference.test.mjs"
       ]
     }
   ]
