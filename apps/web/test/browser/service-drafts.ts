@@ -86,6 +86,8 @@ export async function verifyServiceDraftInBrowser(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Open provided service', exact: true }).click();
   await expect(partner.getByText('Draft', { exact: true })).toBeVisible();
   await partner.getByRole('button', { name: 'Review publication', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Recorded plan', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'View operation', exact: true }).click();
   await expect(page).toHaveURL(operation);
   await page.getByRole('button', { name: 'Retry publication', exact: true }).click();
   await expect(page).toHaveURL(operation);
