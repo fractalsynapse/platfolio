@@ -1180,6 +1180,25 @@ export class PostgresStore implements Store {
     return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
   }
 
+  async readWorkspaceLogos(teamId: string, personId: string, ids: string[]) {
+    const { rows } = await this.pool.query<{ id: string; logo: string | null; revision: string }>(
+      `SELECT l.spoke_id AS id, l.logo, l.revision FROM ${this.q('workspace_logos')} l
+       JOIN ${this.q('team_members')} m ON m.team_id = l.team_id
+       WHERE l.team_id = $1 AND m.person_id = $2 AND l.spoke_id = ANY($3::text[])`, [teamId, personId, ids]);
+    return rows;
+  }
+  async writeWorkspaceLogo(teamId: string, personId: string, id: string, logo: string | null, expected: string, revision: string) {
+    const table = this.q('workspace_logos');
+    const result = await this.pool.query(
+      `INSERT INTO ${table} AS current_logo (team_id, spoke_id, logo, revision)
+       SELECT team_id, $3, $4, $6 FROM ${this.q('team_members')}
+       WHERE team_id = $1 AND person_id = $2 AND role = 'owner'
+         AND ($5 = '0' OR EXISTS (SELECT 1 FROM ${table} WHERE team_id = $1 AND spoke_id = $3))
+       ON CONFLICT (team_id, spoke_id) DO UPDATE SET logo = excluded.logo, revision = excluded.revision
+       WHERE current_logo.revision IN ($5, $6)`, [teamId, personId, id, logo, expected, revision]);
+    return result.rowCount === 1;
+  }
+
   async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     const { rows } = await this.pool.query<{ document: unknown }>(
       `SELECT j.document FROM ${this.q('team_members')} m

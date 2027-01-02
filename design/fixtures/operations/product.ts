@@ -1,3 +1,4 @@
+import { workspaceLogo } from '../../../packages/accounts/src/image.ts';
 import {acceptInvitation} from './accept-invitation.ts';
 import { receipt } from '../entities/receipt.ts';
 import { recordedDecision } from './decision-context.ts';
@@ -34,7 +35,7 @@ const routes = [...contract.operations.values()].map(op => ({
   ...op, pattern: new RegExp('^' + op.path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'),
 }));
 
-function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+async function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
   const appResult=appOperation(w,operation,path,body,query,request);
   if (appResult) return appResult;
   const service=serviceOperation(w,operation,path,body,query);
@@ -219,6 +220,24 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listDomains': case 'listSpokeDomains': case 'getHostingMappings':
     case 'planDomain': case 'planSpokeDomain': case 'probeDomain': case 'probeSpokeDomain':
       return domainOperation(w,operation,path,body);
+    case 'updateSpokeLogo': {
+      if (w.installation.role !== 'hub' || t?.id !== 'fractalsynapse') return missing;
+      if (t.role !== 'owner') return denied;
+      const site = w.spokes.find(item => item.id === path.spokeId);
+      if (!site || (w.change && approvedRemoval(w.change) && w.change.operation?.scope.spokeId === site.id)) return missing;
+      const expected = request.headers.get('If-Match');
+      const key = request.headers.get('Idempotency-Key');
+      if (!key || key.length < 16 || key.length > 160) return problem(400,'Missing save key.');
+      const logo = await workspaceLogo(body.logo!);
+      if (logo === undefined) return problem(422,'Choose a valid workspace image.');
+      const revision = createHash('sha256').update(JSON.stringify([site.id,expected,key,logo])).digest('hex');
+      if (expected !== '"' + (site.logoRevision ?? '0') + '"' && revision !== site.logoRevision)
+        return problem(412,'Reload the workspace.');
+      if (logo) site.logo = logo;
+      else delete site.logo;
+      site.logoRevision = revision;
+      return empty;
+    }
     case 'listSpokes': {
       if (t?.id!=='fractalsynapse') return page([]);
       // As in readTeamSpokeJournals, a verified removal leaves a direct
@@ -359,7 +378,7 @@ export async function dispatch(w: World, request: Request) {
     return allowed?new Response(file,{headers:{'Cache-Control':'no-store','Content-Type':'application/octet-stream',
       'Content-Disposition':'attachment; filename="'+file.name+'"'}}):new Response(null,{status:404});
   }
-  const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
+  const result = valid ? await handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
     : problem(400, 'Check the submitted values.');
   if (!result) return fail('Missing fixture for ' + operation);
   const { status, data } = result;

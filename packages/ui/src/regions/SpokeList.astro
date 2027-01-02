@@ -1,4 +1,5 @@
 ---
+import DirectoryLogo from '@platfolio/ui/components/DirectoryLogo.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 
 interface Entry {
@@ -13,7 +14,7 @@ const stateLabels: Partial<Record<components['schemas']['Spoke']['state'], strin
 ---
 <ul class="panel workspace-list spoke-list">
   {entries.map(({ team, spoke }) => <li>
-    <span class="workspace-glyph" aria-hidden="true">{spoke.name.slice(0, 2).toUpperCase()}</span>
+    <DirectoryLogo src={spoke.logo} />
     <div class="spoke-summary">
       <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/' + encodeURIComponent(spoke.id)}>{spoke.name}</a>
       <span class="muted">{showTeam ? team.displayName : stateLabels[spoke.state] ?? 'Launch in progress'}</span>

@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.57
+version: 0.1.58
 governance:
   state: versioned
   initialApproval:
@@ -767,7 +767,7 @@ routes:
     parent: team
     role: hub
     access: team_member
-    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, beginServerSpokeOwnerSetup, beginConnection, planSpokeChange, planServerSpokeChange ]
+    operations: [ getSpoke, updateSpokeLogo, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, beginServerSpokeOwnerSetup, beginConnection, planSpokeChange, planServerSpokeChange ]
     mutationAccess: team_owner
     description: Show the active package and release. For an update, list builds admitted for the team and
       carry the selected evidence to review. Resume an approved attempt using the original saved package.

@@ -54,6 +54,8 @@ export function world(scenario: Scenario, origin: string, initialInbox?: Initial
   const target = directory[joining ? 0 : 3]!;
   const invitations: Model['Invitation'][] = ['empty','newcomer','unavailable'].includes(scenario) ? [] : [
     { id: 'welcome', teamId: target.id, teamDisplayName: target.displayName, address: session.verifiedPrimaryEmail!,
+      invitedAt: scenario === 'expired' ? '2026-12-15T09:00:00Z' : '2026-12-24T16:30:00Z',
+      expiresAt: scenario === 'expired' ? '2026-12-22T09:00:00Z' : '2026-12-31T16:30:00Z',
       role: 'member', status: scenario === 'expired' ? 'expired' : 'pending', delivery: 'sent' },
   ];
   if (scenario==='invited') {

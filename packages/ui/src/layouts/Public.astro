@@ -82,7 +82,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
     <main data-region="page" data-review-id="public.page" data-review-component="Public.page" id="main" class="public-content" tabindex="-1"><slot /></main>
     {!Astro.slots.has('host') && <footer class="site-footer"  data-region="footer" data-review-id="public.footer" data-review-component="Public.footer">
       <div class="wrap">
-        <span>{workspace ? 'Platfolio' : 'Platfolio · Open source'}</span>
+        <span><small>© 2027</small> Platfolio{!workspace && ' · Open source'}</span>
         <nav aria-label="Footer">
           <a href="/docs">{workspace ? 'Documentation' : 'Docs'}</a>
           {!workspace && <a href="/docs/hosting-and-privacy">Privacy</a>}

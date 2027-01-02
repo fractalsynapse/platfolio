@@ -1,0 +1,23 @@
+---
+import {randomUUID} from 'node:crypto';
+import DirectoryLogo from '@platfolio/ui/components/DirectoryLogo.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+interface Props { spoke: components['schemas']['Spoke']; error?: string | undefined }
+const {spoke,error} = Astro.props;
+---
+<details class="workspace-block" open={!!error} data-review-component="WorkspaceLogoEditor">
+  <summary>Workspace logo</summary>
+  <form method="post" enctype="multipart/form-data" class="workspace-form">
+    <input type="hidden" name="key" value={randomUUID()} />
+    <input type="hidden" name="revision" value={spoke.logoRevision ?? '0'} />
+    <DirectoryLogo src={spoke.logo} />
+    <p class="muted">Choose an image for {spoke.name} in the workspace list. Upload a PNG, JPEG or WebP up to 1 MiB, or link an HTTPS image.</p>
+    {error && <p role="alert" class="workspace-error">{error}</p>}
+    <label>Upload logo<input type="file" name="upload" accept="image/png,image/jpeg,image/webp" /></label>
+    <label>Logo URL<input type="url" name="logo" placeholder="https://" maxlength="2048" /></label>
+    <div class="workspace-actions">
+      <button class="button primary" name="action" value="logo">Save logo</button>
+      {spoke.logo && <button class="button secondary" name="action" value="reset-logo" formnovalidate>Restore Platfolio logo</button>}
+    </div>
+  </form>
+</details>

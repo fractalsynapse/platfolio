@@ -66,3 +66,139 @@ history:
       - 10.1/dashboard-ee4d911e
       - 10.2/dashboard-ee4d911e
       - 10.3/dashboard-ee4d911e
+  - text: I think this should display more information in a better more polished
+      format than what we have currently.  Like we could display the Review
+      invitation as a button, display the invited and expiration times, the role
+      being invited as, etc...  The invitation display still needs to fir the
+      general same size though, as we currently have a lot of negative space.
+    expected: ""
+    category: component
+    priority: normal
+    blocking: true
+    scope: screen
+    target:
+      id: ""
+      component: Workspace.content
+      region: content
+      record: ""
+      role: li
+      name: ""
+      path: body:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>main:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>section:nth-of-type(2)>ul:nth-of-type(1)>li:nth-of-type(1)
+      frames: []
+      ancestors:
+        - workspace.content
+        - public.page
+    theme: light
+    viewport: auto
+    width: 870
+    at: 2027-01-02T04:49:25.768Z
+    by: agent
+    revision: c5c3f36541cf8f0fd596035250f8ca53ca33e1a8
+    status: in-progress
+    affected:
+      - 1.3/dashboard-ee4d911e
+      - 1.4/dashboard-ee4d911e
+      - 2.1/dashboard-ee4d911e
+      - 2.2/dashboard-ee4d911e
+      - 2.3/dashboard-ee4d911e
+      - 2.6/dashboard-ee4d911e
+      - 3.1/dashboard-ee4d911e
+      - 3.3/dashboard-ee4d911e
+      - 4.1/dashboard-ee4d911e
+      - 4.3/dashboard-ee4d911e
+      - 4.5/dashboard-ee4d911e
+      - 4.6/dashboard-ee4d911e
+      - 5.1/dashboard-ee4d911e
+      - 7.2/dashboard-ee4d911e
+      - 7.3/dashboard-ee4d911e
+      - 7.6/dashboard-ee4d911e
+      - 8.1/dashboard-ee4d911e
+      - 8.2/dashboard-ee4d911e
+      - 8.3/dashboard-ee4d911e
+      - 8.4/dashboard-ee4d911e
+      - 8.5/dashboard-ee4d911e
+      - 8.6/dashboard-ee4d911e
+      - 9.1/dashboard-ee4d911e
+      - 9.2/dashboard-ee4d911e
+      - 9.3/dashboard-ee4d911e
+      - 9.4/dashboard-ee4d911e
+      - 9.5/dashboard-ee4d911e
+      - 10.1/dashboard-ee4d911e
+      - 10.2/dashboard-ee4d911e
+      - 10.3/dashboard-ee4d911e
+  - text: I think this should display more information in a better more polished
+      format than what we have currently.  Like we could display the Review
+      invitation as a button, display the invited and expiration times, the role
+      being invited as, etc...  The invitation display still needs to fir the
+      general same size though, as we currently have a lot of negative space.
+    expected: ""
+    category: component
+    priority: normal
+    blocking: true
+    scope: screen
+    target:
+      id: ""
+      component: Workspace.content
+      region: content
+      record: ""
+      role: li
+      name: ""
+      path: body:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>main:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>section:nth-of-type(2)>ul:nth-of-type(1)>li:nth-of-type(1)
+      frames: []
+      ancestors:
+        - workspace.content
+        - public.page
+    theme: light
+    viewport: auto
+    width: 870
+    at: 2027-01-02T05:40:14.200Z
+    by: agent
+    revision: c5c3f36541cf8f0fd596035250f8ca53ca33e1a8
+    status: resolved
+    affected:
+      - 1.3/dashboard-ee4d911e
+      - 1.4/dashboard-ee4d911e
+      - 2.1/dashboard-ee4d911e
+      - 2.2/dashboard-ee4d911e
+      - 2.3/dashboard-ee4d911e
+      - 2.6/dashboard-ee4d911e
+      - 3.1/dashboard-ee4d911e
+      - 3.3/dashboard-ee4d911e
+      - 4.1/dashboard-ee4d911e
+      - 4.3/dashboard-ee4d911e
+      - 4.5/dashboard-ee4d911e
+      - 4.6/dashboard-ee4d911e
+      - 5.1/dashboard-ee4d911e
+      - 7.2/dashboard-ee4d911e
+      - 7.3/dashboard-ee4d911e
+      - 7.6/dashboard-ee4d911e
+      - 8.1/dashboard-ee4d911e
+      - 8.2/dashboard-ee4d911e
+      - 8.3/dashboard-ee4d911e
+      - 8.4/dashboard-ee4d911e
+      - 8.5/dashboard-ee4d911e
+      - 8.6/dashboard-ee4d911e
+      - 9.1/dashboard-ee4d911e
+      - 9.2/dashboard-ee4d911e
+      - 9.3/dashboard-ee4d911e
+      - 9.4/dashboard-ee4d911e
+      - 9.5/dashboard-ee4d911e
+      - 10.1/dashboard-ee4d911e
+      - 10.2/dashboard-ee4d911e
+      - 10.3/dashboard-ee4d911e
+    resolution:
+      summary: Compact invitation rows show the role, original invitation and expiry
+        timestamps in UTC and a Review invitation button. Verified invitation
+        navigation and the generated API contract.
+      files:
+        - packages/ui/src/views/Dashboard.astro
+        - packages/teams/src/invitations.ts
+        - design/openapi.yaml
+        - design/fixtures/entities/world.ts
+        - design/nav/test/branding.ts
+      verification:
+        - Playwright dashboardFeedback passed in the local viewer. Fresh pnpm
+          run ui:verify found 0 unresolved visual comparisons, 0 layout or
+          accessibility findings. Overall gate failed with 6606 reference
+          changes, 84 changed component cells and 1122 unconfirmed actions.
+          Protected references retained for human review.

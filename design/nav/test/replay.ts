@@ -1,3 +1,4 @@
+import { dashboardFeedback } from './branding.ts';
 import { execFileSync } from 'node:child_process';
 import { observeJourneys,journeyEvidence,workflowEvidence } from './evidence.ts';
 import { start } from './server.ts';
@@ -556,6 +557,11 @@ try {
     await page.locator('#next-screen').press('Enter');
     await expect(page.locator('#screen')).toHaveValue('dashboard-create-team-74a6dac9');
     runs.push({clicked:'keyboard controls, filtered selection, previous and next',widths:[1180,920,720,520,390],cssZoom:'200%'});
+    const branding = await context.newPage();
+    await branding.goto(origin+'/viewer');
+    await dashboardFeedback(branding);
+    await branding.close();
+    runs.push({clicked:'workspace logo link, upload, reload and reset, team image and invitation review'});
     const visits=await journeyEvidence(page);
     expect(visits.entries.some(item=>item.method==='link')).toBe(true);
     expect(visits.entries.some(item=>item.method==='submit')).toBe(true);

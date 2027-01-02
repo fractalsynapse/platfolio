@@ -395,6 +395,7 @@ workflows:
       - resolveTeam
       - getTeam
       - listSpokes
+      - updateSpokeLogo
       - listMembers
       - getMember
       - changeMemberRole

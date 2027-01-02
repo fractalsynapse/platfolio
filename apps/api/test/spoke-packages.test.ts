@@ -387,6 +387,32 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal(retired.response.status, 409);
     assert.match(retired.error?.title ?? '', /password has been retired/);
     assert.equal(retired.data, undefined);
+    const saveLogo = (logo: string | null, revision = '0', authorization = interactive, spokeId = operationId) =>
+      rest.PUT('/teams/{teamId}/spokes/{spokeId}/logo', {
+        headers: authorization, params: { path: { ...path, spokeId }, header: {
+          'Idempotency-Key': 'fixture-logo-update-' + revision, 'If-Match': '"' + revision + '"',
+        } }, body: { logo },
+      });
+    const directoryLogo = async () => (await rest.GET('/teams/{teamId}/spokes', {params:{path},headers})).data?.items[0];
+    const image = 'https://images.example.test/workspace.png';
+    assert.equal((await saveLogo(image,'0',headers)).response.status,403);
+    assert.equal((await saveLogo(image,'0',webIdentity(now,'outsider'))).response.status,404);
+    assert.equal((await saveLogo(image,'0',interactive,randomUUID())).response.status,404);
+    assert.equal((await saveLogo('http://example.test/logo')).response.status,422);
+    assert.equal((await saveLogo('data:image/png;base64,AAAA')).response.status,422);
+    assert.equal((await saveLogo(image)).response.status,204);
+    assert.equal((await saveLogo(image)).response.status,204);
+    const linked = await directoryLogo();
+    assert.equal(linked?.logo,image);
+    assert.ok(linked?.logoRevision);
+    assert.equal((await saveLogo(null)).response.status,412);
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    assert.equal((await saveLogo(png,linked.logoRevision)).response.status,204);
+    const uploaded = await rest.GET('/teams/{teamId}/spokes/{spokeId}', {params:{path:{...path,spokeId:operationId}},headers});
+    assert.match(uploaded.data?.logo ?? '',/^data:image\/webp;base64,/);
+    assert.ok(uploaded.data?.logoRevision);
+    assert.equal((await saveLogo(null,uploaded.data.logoRevision)).response.status,204);
+    assert.equal((await directoryLogo())?.logo,undefined);
     const ready = await rest.GET('/teams/{teamId}/spokes/{spokeId}', {
       headers: webIdentity(now), params: { path: { ...path, spokeId: operationId } },
     });
@@ -407,7 +433,12 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const toolResult = await mcp.callTool({ name: 'platfolio_get_spoke_package', arguments: { releaseId: release.id } });
     assert.deepEqual(toolResult.structuredContent, { ok: true, result: release });
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
-    assert.deepEqual(spokes.structuredContent, { ok: true, result: installed.data });
+    const resetRevision = ready.data?.logoRevision;
+    assert.ok(resetRevision && resetRevision !== uploaded.data.logoRevision);
+    const afterReset = { ...installed.data, items: installed.data.items.map(row =>
+      row.id === operationId ? {...row, logoRevision: resetRevision} : row) };
+    assert.deepEqual((await rest.GET('/teams/{teamId}/spokes', { params:{path}, headers })).data, afterReset);
+    assert.deepEqual(spokes.structuredContent, { ok: true, result: afterReset });
     const observed = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId } });
     assert.deepEqual(observed.structuredContent, { ok: true, result: final });
 

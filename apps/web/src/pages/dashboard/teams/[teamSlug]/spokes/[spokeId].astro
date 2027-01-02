@@ -1,4 +1,5 @@
 ---
+import { saveWorkspaceLogo } from '@platfolio/ui/regions/save-workspace-logo.ts';
 import SpokeView from '@platfolio/ui/views/pages/SpokeView.astro';
 import { createHash, randomBytes } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -92,7 +93,12 @@ const handoffKey = handoff?.ready && firstSignInActionKey(Astro.cookies, Astro.l
 const handoffResume = !form && handoff && handoffKey &&
   resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, handoffKey, handoff.action);
 let ownerHandoff: { setupUrl: string; ticket: string; verifier: string } | undefined;
-if (handoff && server?.origins && handoffKey && (handoffResume || formAction === handoff.action)) {
+let logoError: string | undefined;
+if (form && (formAction === 'logo' || formAction === 'reset-logo')) {
+  if (removal) return Astro.rewrite('/404');
+  logoError = await saveWorkspaceLogo(client, team.id, spoke.id, form);
+  if (!logoError) return redirect(Astro.url.pathname);
+} else if (handoff && server?.origins && handoffKey && (handoffResume || formAction === handoff.action)) {
   const verifierCookie = 'platfolio-' + handoff.action + '-verifier';
   const cookieOptions = { path: Astro.url.pathname, httpOnly: true, secure: true, sameSite: 'lax' as const, maxAge: 300 };
   const saved = Astro.cookies.get(verifierCookie)?.value;
@@ -214,6 +220,7 @@ if (handoff && server?.origins && handoffKey && (handoffResume || formAction ===
 const pageProps = {
   disclosure,
   spoke,
+  logoError,
   error,
   deploymentUrl,
   server,

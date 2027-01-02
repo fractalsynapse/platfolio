@@ -1,5 +1,6 @@
 ---
 import type { Model } from './model.ts';
+import WorkspaceLogoEditor from '@platfolio/ui/regions/WorkspaceLogoEditor.astro';
 import Public from '@platfolio/ui/layouts/PublicPage.astro';
 import WorkspaceCredential from '@platfolio/ui/views/WorkspaceCredential.astro';
 import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
@@ -18,6 +19,7 @@ interface Props {
         error?: undefined | string;
       };
   spoke: Model['Spoke'];
+  logoError: undefined | string;
   error: undefined | string;
   deploymentUrl: undefined | string;
   server: undefined | Model['ServerSpokePlacement'];
@@ -49,6 +51,7 @@ interface Props {
 const {
   disclosure,
   spoke,
+  logoError,
   error,
   deploymentUrl,
   server,
@@ -124,6 +127,7 @@ const {
       <input type="hidden" name="key" value={randomUUID()} /><button type="submit" name="action" value="rollback" class="button secondary">Review rollback</button>
     </form>}
   </section>
+  {owner && !removal && <WorkspaceLogoEditor {spoke} error={logoError} />}
 </Workspace> : <Workspace title={spoke.name} team={team} teams={teams}>
   <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
@@ -180,6 +184,7 @@ const {
       {removal?.link && <a href={removal.link.href}>{retired ? 'View verified removal' : 'Removal progress'}</a>}
     </div>
   </section>
+  {owner && !removal && <WorkspaceLogoEditor {spoke} error={logoError} />}
 </Workspace>}
 <style>
   .deployment-status { display: inline-block; background: var(--attention-bg); color: var(--attention); border-radius: 1rem; padding: .1rem .55rem; margin-inline-end: .4rem; }

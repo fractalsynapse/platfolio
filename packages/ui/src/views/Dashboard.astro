@@ -1,4 +1,5 @@
 ---
+import DirectoryLogo from '@platfolio/ui/components/DirectoryLogo.astro';
 import SpokeList from '@platfolio/ui/regions/SpokeList.astro';
 import RecentEnvironments from '@platfolio/ui/regions/RecentEnvironments.astro';
 import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
@@ -21,6 +22,9 @@ interface Props {
   recoveryNotice: ReturnType<typeof backupAttention>;
 }
 const { teams, loaded, email, pending, notificationCount, notifications, critical, recent, deploymentTeam, release, workspaces, incomplete, moreWorkspaces, dashboard, installationName, gatewayName, pairingTeams, pairingId, setup, recoveryNotice } = Astro.props;
+const formatTime = new Intl.DateTimeFormat('en-US', {
+  month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC',timeZoneName:'short',
+});
 const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
 ---
   <slot />
@@ -70,7 +74,7 @@ const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug
       <ul class="panel workspace-list">
         {teams.map((team) => (
           <li>
-            <span class="workspace-glyph" aria-hidden="true">{team.displayName.slice(0, 2).toUpperCase()}</span>
+            <DirectoryLogo teamId={team.id} src={team.profile.avatarUrl} />
             <div class="destination-copy">
               {dashboard.teamAction === 'button' ? <strong>{team.displayName}</strong> : <a href={teamPath(team.slug)}>{team.displayName}</a>}
               <span class="role">{team.role}</span>
@@ -95,12 +99,12 @@ const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug
         <p>{dashboard.empty}</p>
         <a href="/dashboard/create-team" class="button primary">Create team</a>
       </section>
-      <section class="workspace-block">
-        <h2>Joining an existing team?</h2>
-        <p>Ask a team owner to send an invitation to your account email.</p>
-        {email && <strong>{email}</strong>}
+      <section class="workspace-block panel join-team" aria-labelledby="join-team" data-review-component="JoinTeam">
+        <h2 id="join-team">Joining an existing team?</h2>
+        <p class="muted">Ask a team owner to send an invitation to your account email.</p>
+        {email && <div class="invite-address"><LineIcon name="email" /><strong>{email}</strong></div>}
       </section>
-      {dashboard.explore && <a href={dashboard.explore.href}>Explore marketplace <span aria-hidden="true">↗</span></a>}
+      {dashboard.explore && <a class="button secondary" href={dashboard.explore.href}>Explore marketplace <span aria-hidden="true">↗</span></a>}
     </>
   )}
   {pending.length > 0 && (
@@ -108,13 +112,27 @@ const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug
       <h2>Invitations</h2>
       <ul class="panel workspace-list">
         {pending.map((item) => (
-          <li><div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role}</span></div>
-            <a href={'/dashboard/invitations?invitationId=' + encodeURIComponent(item.id)}>Review invitation</a></li>
+          <li class="invitation-row" data-review-component="DashboardInvitation" data-review-record={item.id}>
+            <div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span class="role">{item.role}</span></div>
+            <div class="invitation-times muted">
+              {item.invitedAt && <span>Invited <time datetime={item.invitedAt}>{formatTime.format(new Date(item.invitedAt))}</time></span>}
+              {item.expiresAt && <span>Expires <time datetime={item.expiresAt}>{formatTime.format(new Date(item.expiresAt))}</time></span>}
+            </div>
+            <a class="button secondary compact" href={'/dashboard/invitations?invitationId=' + encodeURIComponent(item.id)}>Review invitation</a>
+          </li>
         ))}
       </ul>
     </section>
   )}
 <style>
+  .join-team { padding: 1.3rem; }
+  .join-team p { margin: 0; }
+  .invite-address { display: flex; gap: .55rem; align-items: center; margin-top: .85rem; padding: .65rem .8rem; border-radius: .5rem; background: var(--subtle); overflow-wrap: anywhere; }
+  .invite-address :global(svg) { flex: none; color: var(--muted); }
+  .invitation-row { flex-wrap: wrap; justify-content: space-between; overflow-wrap: anywhere; }
+  .invitation-row > div:first-child { flex: 1 1 14ch; }
+  .invitation-times { flex: 2 1 35ch; font-size: smaller; font-variant-numeric: tabular-nums; }
+  .invitation-times time { color: var(--ink); }
   .dashboard-heading { margin-top: 1.2rem; }
   .dashboard-scope { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; margin: 0; color: var(--muted); font-size: .875rem; }
   .dashboard-scope strong { color: var(--ink); }

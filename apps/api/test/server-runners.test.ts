@@ -362,6 +362,17 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal(spoke.data?.state, 'succeeded');
   assert.equal(spoke.data?.serverRunner?.firstSignIn, 'local_owner_setup');
   assert.deepEqual(spoke.data?.serverRunner?.origins, job.reviewed.origins);
+  const brandingPath = { ...path, spokeId: job.spokeId };
+  const branding = (actor: typeof owner) => rest.PUT('/teams/{teamId}/spokes/{spokeId}/logo', {
+    headers: actor, params: {path: brandingPath, header:{...header(),'If-Match':'"0"'}},
+    body:{logo:'https://images.example.test/server.webp'},
+  });
+  assert.equal((await branding(auth('outsider'))).response.status,404);
+  assert.equal((await branding(owner)).response.status,204);
+  const branded = await rest.GET('/teams/{teamId}/spokes/{spokeId}',{headers:owner,params:{path:brandingPath}});
+  assert.equal(branded.data?.logo,'https://images.example.test/server.webp');
+  assert.deepEqual(branded.data?.serverRunner,spoke.data.serverRunner);
+
   const state = serverRunnerState(runnerStore!, env.PLATFOLIO_INSTALLATION_ID, apiOrigin);
   async function reportSetup(changes: Partial<Model['ServerWorkspaceOwnerSetupObservation']> = {}, bindingRevision = 1) {
     await state.change(path.teamId, undefined, ({ managed }, now) => {

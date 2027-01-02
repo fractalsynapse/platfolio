@@ -15,7 +15,7 @@ type Result = { status: 200 | 201; body: InvitationView | components['schemas'][
 
 function project(invitation: Invitation, teamDisplayName?: string): InvitationView {
   return { id: invitation.id, teamId: invitation.teamId, address: invitation.email, role: invitation.role,
-    status: invitation.state, expiresAt: invitation.expiresAt,
+    status: invitation.state, invitedAt: invitation.createdAt, expiresAt: invitation.expiresAt,
     delivery: invitation.emailReceipt ? 'sent' : invitation.emailError ? 'failed' : 'queued',
     ...(teamDisplayName ? { teamDisplayName } : {}) };
 }

@@ -223,6 +223,7 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   assert.equal(first.response.status, 201);
   assert.equal(first.data?.id, retry.data?.id);
   assert.ok(first.data?.id);
+  assert.ok(first.data.invitedAt && first.data.expiresAt && Date.parse(first.data.invitedAt) < Date.parse(first.data.expiresAt));
   const invitationId = first.data.id;
   const replacementPath = { teamId, invitationId };
   const interactiveOwner = signToken(issuer, { scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
@@ -244,6 +245,8 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   const invitee = signToken(issuer, { subject: 'invitee', scope: 'platfolio.user', email: 'invitee@example.test', emailVerified: true });
   const inviteeHeaders = { Authorization: 'Bearer ' + invitee };
   const own = await rest.GET('/account/invitations', { headers: inviteeHeaders });
+  assert.ok(newInvite.data.invitedAt);
+  assert.equal(own.data?.items[0]?.invitedAt, newInvite.data.invitedAt);
   assert.deepEqual(own.data?.items.map(({ id, teamDisplayName }) => [id, teamDisplayName]), [[newInvite.data.id, 'Private Studio']]);
   assert.deepEqual((await rest.GET('/account/invitations', { headers: { Authorization: 'Bearer ' + outsider } })).data?.items, []);
   const accept = await rest.POST('/account/invitations/{invitationId}/acceptance', {

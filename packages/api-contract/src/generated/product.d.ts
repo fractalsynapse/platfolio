@@ -802,6 +802,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/spokes/{spokeId}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or reset a private workspace logo on the hub
+         * @description Only an interactive owner of the owning team can update an active workspace. Use the current quoted logo revision (initially "0"). Pass an HTTPS image URL, a base64 PNG, JPEG or WebP data URL up to 1 MiB decoded, or null to reset. The hub validates and re-encodes uploads. External URLs are displayed by the browser.
+         */
+        put: operations["updateSpokeLogo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/spoke-plans": {
         parameters: {
             query?: never;
@@ -6396,6 +6416,8 @@ export interface components {
         Invitation: {
             id: components["schemas"]["Id"];
             teamId: components["schemas"]["Id"];
+            /** @description Original invitation creation time preserved on resend. */
+            invitedAt?: components["schemas"]["Timestamp"];
             /** @description Display name of the inviting team, visible to an authorized owner or verified recipient. */
             teamDisplayName?: string;
             role: components["schemas"]["TeamRole"];
@@ -7996,6 +8018,9 @@ export interface components {
             }[];
         };
         Spoke: {
+            /** @description HTTPS image or normalized WebP data URL */
+            logo?: string;
+            logoRevision?: string;
             serverRunner?: components["schemas"]["ServerSpokePlacement"];
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
@@ -12524,6 +12549,44 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateSpokeLogo: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+                "If-Match": components["parameters"]["Revision"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                spokeId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    logo: null | string;
+                };
+            };
+        };
+        responses: {
+            /** @description Workspace logo saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

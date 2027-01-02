@@ -922,6 +922,23 @@ export class MemoryStore implements Store {
     return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
   }
 
+  private workspaceLogos = new Map<string, { id: string; logo: string | null; revision: string }>();
+  async readWorkspaceLogos(teamId: string, personId: string, ids: string[]) {
+    if (!this.members.has(teamId + '\u0000' + personId)) return [];
+    return ids.flatMap(id => {
+      const row = this.workspaceLogos.get(JSON.stringify([teamId, id]));
+      return row ? [{ ...row }] : [];
+    });
+  }
+  async writeWorkspaceLogo(teamId: string, personId: string, id: string, logo: string | null, expected: string, revision: string) {
+    if (this.members.get(teamId + '\u0000' + personId)?.role !== 'owner') return false;
+    const key = JSON.stringify([teamId, id]);
+    const current = this.workspaceLogos.get(key)?.revision ?? '0';
+    if (current !== expected && current !== revision) return false;
+    this.workspaceLogos.set(key, { id, logo, revision });
+    return true;
+  }
+
   async readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string) {
     if (!this.members.has(`${teamId}\u0000${personId}`)) return;
     return [...this.installationJournals.values()]

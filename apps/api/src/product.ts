@@ -99,7 +99,7 @@ import { bindOperatorReader } from './operator-reader.ts';
 import { bindPublicReader, marketplaceOrigin, publicReaders } from './public-operations.ts';
 import { bindTeamOperations } from './team-operations.ts';
 import { memberRoutes } from './team-members.ts';
-import { bindWorkspaceReaders } from './workspaces.ts';
+import { bindWorkspaceReaders, workspaceLogoRoute } from './workspaces.ts';
 import { bindWorkspaceConnections } from './workspace-connection.ts';
 import { bindWorkspaceReviews } from './workspace-reviews.ts';
 import { bindWorkspaceLaunch } from './workspace-launch.ts';
@@ -968,6 +968,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);
       if (sharedFleetReviews) mountRoutes([sharedFleetReviews.route], 4096);
       mountRoutes([...(serverRunners?.bridge ?? []), ...(managedServerRunners?.bridge ?? [])], 16384);
+      if (launchesWorkspaces) mountRoutes([workspaceLogoRoute(contract, context, siteOrigin, serverRunners?.spokes)], 1400000);
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),

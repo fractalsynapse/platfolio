@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.86
+  version: 0.1.87
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1914,6 +1914,48 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/spokes/{spokeId}/logo:
+    put:
+      operationId: updateSpokeLogo
+      summary: Set or reset a private workspace logo on the hub
+      description: >-
+        Only an interactive owner of the owning team can update an active workspace.
+        Use the current quoted logo revision (initially "0"). Pass an HTTPS image URL,
+        a base64 PNG, JPEG or WebP data URL up to 1 MiB decoded, or null to reset.
+        The hub validates and re-encodes uploads. External URLs are displayed by the browser.
+      tags: [ Spokes ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: owner, scope: team, capability: spokes:write, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: spokeId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+        - { $ref: "#/components/parameters/Revision" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ logo ]
+              properties:
+                logo:
+                  oneOf:
+                    - { type: "null" }
+                    - { type: string, minLength: 1, maxLength: 1398140 }
+      responses:
+        "204": { description: Workspace logo saved }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spoke-plans:
@@ -14856,6 +14898,7 @@ components:
       properties:
         id: { $ref: "#/components/schemas/Id" }
         teamId: { $ref: "#/components/schemas/Id" }
+        invitedAt: { $ref: "#/components/schemas/Timestamp", description: Original invitation creation time preserved on resend. }
         teamDisplayName:
           type: string
           minLength: 1
@@ -17347,6 +17390,8 @@ components:
       additionalProperties: false
       required: [ id, name, state, packageReleaseId ]
       properties:
+        logo: { type: string, maxLength: 1398140, description: HTTPS image or normalized WebP data URL }
+        logoRevision: { type: string, maxLength: 64 }
         serverRunner: { $ref: "#/components/schemas/ServerSpokePlacement" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"

@@ -1,0 +1,66 @@
+import {expect,type Page} from '@playwright/test';
+import {selectScreen} from './matrix.ts';
+
+// Exercise one review session. Both requests to the example URL are fulfilled
+// inside Chromium, so no test image or account data leaves the workstation.
+export async function dashboardFeedback(page:Page) {
+  const product = page.frameLocator('#product');
+  const image = 'https://logos.example.test/workspace.png';
+  const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  await page.route(image, route => route.fulfill({contentType:'image/png',body:buffer}));
+  await selectScreen(page,'dashboard-ee4d911e');
+  await expect(product.locator('.site-footer small')).toHaveText('© 2027');
+  const team = product.locator('li').filter({has:product.getByRole('link',{name:'Fractal Synapse',exact:true})});
+  await expect(team.locator('.directory-logo svg')).toBeVisible();
+  const invitation = product.locator('.invitation-row');
+  await expect(invitation.locator('strong')).toHaveText('Open Tools');
+  await expect(invitation.locator('.role')).toHaveText('member',{ignoreCase:true});
+  await expect(invitation.locator('time').first()).toHaveAttribute('datetime','2026-12-24T16:30:00Z');
+  await expect(invitation.locator('time').last()).toHaveAttribute('datetime','2026-12-31T16:30:00Z');
+  const review = invitation.getByRole('link',{name:'Review invitation'});
+  await expect(review).toHaveClass(/button/);
+  await expect(review).toHaveAttribute('href','/dashboard/invitations?invitationId=welcome');
+  const studio = product.locator('.spoke-list li').filter({hasText:'Fractal Studio'});
+  await expect(studio.locator('.platfolio-ring')).toBeVisible();
+  await studio.getByRole('link',{name:'Fractal Studio',exact:true}).click();
+  const editor = product.locator('[data-review-component=WorkspaceLogoEditor]');
+  const open = () => editor.locator('summary').click();
+  const save = () => editor.getByRole('button',{name:'Save logo'}).click();
+  await open();
+  await editor.getByLabel('Logo URL').fill(image);
+  await save();
+  await expect(editor.locator('img')).toHaveAttribute('src',image);
+  await open();
+  await editor.getByLabel('Upload logo').setInputFiles({name:'logo.png',mimeType:'image/png',buffer});
+  await save();
+  await expect(editor.locator('img')).toHaveAttribute('src',/^data:image\/webp;base64,/);
+  await page.reload();
+  await open();
+  await expect(editor.locator('img')).toBeVisible();
+  await product.getByRole('link',{name:'Platfolio home',exact:true}).click();
+  await expect(studio.locator('img')).toBeVisible();
+  await expect(product.locator('.spoke-list li').filter({hasText:'Studio Sandbox'}).locator('img')).toHaveCount(0);
+  await studio.getByRole('link',{name:'Fractal Studio',exact:true}).click();
+  await open();
+  await editor.getByRole('button',{name:'Restore Platfolio logo'}).click();
+  await expect(editor.locator('summary')).toBeVisible();
+  await expect(editor.locator('img')).toHaveCount(0);
+  await selectScreen(page,'dashboard-teams-fractalsynapse-settings-8535eb85');
+  await product.getByLabel('Logo URL').fill(image);
+  await product.getByRole('button',{name:'Save team settings'}).click();
+  await expect(product.getByLabel('Logo URL')).toHaveAttribute('value',image);
+  await product.getByRole('link',{name:'Platfolio home',exact:true}).click();
+  await expect(team.locator('.directory-logo img')).toHaveAttribute('src',image);
+  await expect(team.locator('.directory-logo img')).toBeVisible();
+  await review.click();
+  await expect(product.getByRole('heading',{name:'Invitations',exact:true})).toBeVisible();
+  await expect(product.getByRole('button',{name:'Accept invitation'}).first()).toBeVisible();
+  await selectScreen(page,'dashboard-first-sign-in-6b2cc83d');
+  const join = product.getByRole('region',{name:'Joining an existing team?'});
+  await expect(join).toHaveClass(/panel/);
+  await expect(join.locator('.invite-address strong')).toHaveText(/^[^@ ]+@[^@ ]+$/);
+  const explore = product.getByRole('link',{name:'Explore marketplace'});
+  await expect(explore).toHaveClass(/button secondary/);
+  await explore.click();
+  await expect(product.locator('main')).toContainText(/marketplace/i);
+}

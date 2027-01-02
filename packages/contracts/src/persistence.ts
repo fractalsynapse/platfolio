@@ -578,6 +578,8 @@ export interface Store {
   readonly workerProcessingReports: import('./worker-processing.ts').WorkerProcessingReports;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
+  readWorkspaceLogos(teamId: string, personId: string, ids: string[]): Promise<{ id: string; logo: string | null; revision: string }[]>;
+  writeWorkspaceLogo(teamId: string, personId: string, id: string, logo: string | null, expected: string, revision: string): Promise<boolean>;
   readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   managedUpdateJournal(id: string): Promise<InstallationJournal | undefined>;

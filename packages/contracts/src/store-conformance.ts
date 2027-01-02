@@ -189,6 +189,18 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     const hidden = await store.saveInstallationJournal(unpublished);
     const records = await store.readTeamSpokeJournals(team.id, member.id);
     const count = (await store.readTeamSpokeJournals(team.id, owner.id))?.length;
+    const image = 'https://images.example.test/team.webp';
+    const brand = (person: string, logo: string | null, expected: string, revision: string) =>
+      store.writeWorkspaceLogo(team.id, person, current.id, logo, expected, revision);
+    if (await brand(member.id, image, '0', '1') || await brand(outsider.id, image, '0', '1') ||
+        !await brand(owner.id, image, '0', '1') || !await brand(owner.id, image, '0', '1') ||
+        await brand(owner.id, null, '0', '2') ||
+        (await store.readWorkspaceLogos(team.id, member.id, [current.id]))[0]?.logo !== image ||
+        (await store.readWorkspaceLogos(team.id, outsider.id, [current.id])).length ||
+        (await store.readWorkspaceLogos(team.id, owner.id, [unpublished.id])).length ||
+        !await brand(owner.id, null, '1', '2') ||
+        (await store.readWorkspaceLogos(team.id, owner.id, [current.id]))[0]?.logo !== null)
+      return { status: 'fail', detail: 'workspace logo ownership, isolation, revision or reset failed' };
     const foreign = await store.readTeamSpokeJournals(team.id, outsider.id);
     return saved && hidden && empty?.length === 0 && count === 1 && records?.length === 1 && records[0]?.id === current.id && !foreign
       ? { status: 'pass', detail: 'shared team scope hides foreign and unpublished records' }
