@@ -23,6 +23,5 @@ export interface ProjectCreditFunding {
   nextAmountMinor?: number;
   submit?: { key: string; offerRevision: number; effectiveAt: string; currency: string; amountMinor: number; subscriptionRevision?: number };
   checkoutPaused?: boolean;
-  paymentAction?: string;
   renewal?: boolean;
 }

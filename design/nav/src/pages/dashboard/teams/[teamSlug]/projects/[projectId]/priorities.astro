@@ -38,10 +38,10 @@ const revision = initial?.response.headers.get('ETag');
 if (!initial?.data || !revision) return sessionUnavailable();
 const ballot = initial.data;
 const fundingPost = Astro.request.method === 'POST' && Astro.url.searchParams.get('funding') === 'review';
-const billing = Astro.locals.pageInputs ? undefined : await projectCreditFunding(scope, ballot.budget, base, Astro.request);
+const billing = await projectCreditFunding(scope, ballot.budget, base, Astro.request);
 if (billing?.response) return billing.response;
 if (billing?.status) Astro.response.status = billing.status;
-const funding = Astro.locals.pageInputs?.projectCreditFunding ?? billing?.funding;
+const funding = billing?.funding;
 let failure = billing?.failure;
 if (Astro.request.method === 'POST' && !fundingPost) {
   const values = await Astro.request.formData().catch(() => null);

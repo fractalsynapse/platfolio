@@ -33,15 +33,24 @@ export async function projectCreditFunding({ team, client }: TeamScope, budget: 
   const href = (funding: Funding['step'], keepQuantity = false) => base + '?' + new URLSearchParams({
     funding, ...(keepQuantity && valid ? { quantity: String(quantity) } : {}),
   });
-  let step: Funding['step'] = selected === 'quantity' || selected === 'review' || selected === 'pending' || selected === 'paid'
-    ? selected : 'overview';
+  let step: Funding['step'] = selected === 'quantity' || selected === 'review' || selected === 'expired' || selected === 'pending' || selected === 'paid'
+    ? selected : selected === 'paused' ? 'review' : 'overview';
   if (step === 'review' && !valid) step = 'quantity';
+  if (step === 'review' && selected === 'review' && request.method === 'GET' &&
+      result.data.checkoutPaused && quantity !== 0 && !outstanding) {
+    return { response: redirect(base + '?' + new URLSearchParams({ funding: 'paused', quantity: String(quantity) })) };
+  }
   if (outstanding && (step === 'quantity' || step === 'review')) step = 'pending';
   if (step === 'paid' && !subscription?.currentCreditTerms) step = 'pending';
-  if (step === 'pending' && subscription?.currentCreditTerms && !outstanding) step = 'paid';
+  if (step === 'pending' && subscription?.currentCreditTerms && !outstanding) return { response: redirect(href('paid')) };
   if (step === 'pending' && !subscription) step = 'overview';
 
   const offerId = 'development-' + projectId;
+  const loadQuote = async () => quantity !== undefined && quantity > 0
+    ? (await client.GET('/teams/{teamId}/offers/{offerId}/quote', {
+      params: { path: { ...path, offerId }, query: { paidCreditQuantity: quantity } },
+    }).catch(() => null))?.data : undefined;
+  let refreshed: Model['OfferPreview'] | undefined;
   let status: number | undefined;
   let failure: string | undefined;
   if (request.method === 'POST' && selected === 'review') {
@@ -68,8 +77,13 @@ export async function projectCreditFunding({ team, client }: TeamScope, budget: 
         return { response: redirect(checkout ?? href('pending')) };
       }
       status = started?.response.status ?? 503;
-      failure = started?.error?.detail ?? 'Platfolio couldn’t start payment. Check the project’s subscription before trying again.';
-      if (status === 409 && !outstanding) step = 'expired';
+      failure = started?.error?.detail ?? started?.error?.title ?? 'Platfolio couldn’t start payment. Check the project’s subscription before trying again.';
+      if (status === 409 && !outstanding) {
+        refreshed = await loadQuote();
+        if (refreshed?.developmentCredits && refreshed.developmentCredits.effectiveAt !== effectiveAt) {
+          return { response: redirect(href('expired', true)) };
+        }
+      }
     } else if (action === 'renew' && renewal && subscription && !outstanding && step === 'review') {
       const expectedRevision = Number(form?.get('subscriptionRevision'));
       const terms = { effectiveAt, expectedRevision };
@@ -89,10 +103,7 @@ export async function projectCreditFunding({ team, client }: TeamScope, budget: 
     }
   }
 
-  const quote = step === 'review' && quantity !== undefined && quantity > 0
-    ? (await client.GET('/teams/{teamId}/offers/{offerId}/quote', {
-      params: { path: { ...path, offerId }, query: { paidCreditQuantity: quantity } },
-    }).catch(() => null))?.data : undefined;
+  const quote = step === 'review' ? refreshed ?? await loadQuote() : undefined;
   const terms = quote?.developmentCredits;
   const expires = !renewal && terms?.initialPayment ? terms.initialPayment.periodEndsAt : budget.endsAt;
   const renews = renewal ? subscription?.renewsAt : terms?.initialPayment?.nextRenewalAt;

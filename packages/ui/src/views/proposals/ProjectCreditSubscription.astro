@@ -4,7 +4,7 @@ type Props = ProjectCreditFunding & { step: Exclude<ProjectCreditFunding['step']
 
 const {
   projectName, teamName, step, quantity, maxQuantity, amountMinor, unitAmountMinor, creditMonth,
-  expiresOn, renewsOn, base, invoiceRef, invoiceHref, paymentAction, checkoutPaused, renewal, submit,
+  expiresOn, renewsOn, base, invoiceRef, invoiceHref, checkoutPaused, renewal, submit,
   failure, blocked, ending, nextAmountMinor,
 } = Astro.props;
 const price = (minor: number) => new Intl.NumberFormat('en-US', {
@@ -65,7 +65,7 @@ const paidCredits = quantity === 1 ? '1 credit' : quantity + ' credits';
             <input type="hidden" name="currency" value={submit.currency} />
             <input type="hidden" name="subscriptionRevision" value={submit.subscriptionRevision} />
           </>}
-          <button class="button primary" type="submit">{renewal ? 'Review renewal change' : 'Continue to Stripe'}</button>
+          <button class="button primary" type="submit">{renewal ? 'Review renewal change' : 'Create invoice'}</button>
         </form>}
     </div>
   </>}
@@ -86,14 +86,10 @@ const paidCredits = quantity === 1 ? '1 credit' : quantity + ' credits';
       </dl>
       <p>The {paidCredits} will be available after payment is verified.</p>
     </>}
-    {!paymentAction && <div class="purchase-actions">
+    <div class="purchase-actions">
       {invoiceHref && <a class="button primary" href={invoiceHref} target="_blank" rel="noopener noreferrer">Pay invoice on Stripe</a>}
       <a class="button secondary" href={href('pending')}>Check payment status</a>
-    </div>}
-    {paymentAction && <form method="post" action={paymentAction}>
-      <input type="hidden" name="fundingAction" value="confirm" />
-      <button class="button primary" type="submit">Pay invoice on Stripe</button>
-    </form>}
+    </div>
   </>}
 
   {step === 'paid' && <>

@@ -84,6 +84,7 @@ const {
           : <a class="button secondary" href={link({ funding: 'quantity' })}>
             {funding.renewal ? 'Manage subscription' : 'Subscribe to priority credits'}
           </a>}
+        <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development?view=projects'}>Project subscriptions</a>
       </> : <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development'}>Manage priority credits</a>}
       {saved && <p role="status">Team ballot saved.</p>}
       {failure && <p class="workspace-error" role="alert">{failure}</p>}

@@ -33,7 +33,7 @@ export async function projectCreditSubscription(page: Page, go: (id: string) => 
   await link('Edit quantity').click();
   await quantity.fill('25');
   await button('Review subscription').click();
-  await button('Continue to Stripe').click();
+  await button('Create invoice').click();
   await expect(heading('Invoice awaiting payment')).toBeVisible();
   await expect(panel).toContainText('INV-1302');
   await expect(panel.locator('dd').last()).toHaveText('0');
@@ -41,33 +41,37 @@ export async function projectCreditSubscription(page: Page, go: (id: string) => 
   await expect(budget).toContainText('100 free · 0 paid');
   await link('View unpaid invoice').click();
   await expect(panel).toContainText('INV-1302');
-  await button('Pay invoice on Stripe').click();
+  await link('Pay invoice on Stripe').click();
+  await button('Simulate payment').click();
   await expect(heading('Payment verified')).toBeVisible();
   await expect(panel).toContainText('25 credits added');
   await link('Back to project priorities').click();
   await expect(budget).toContainText('100 free · 25 paid');
 
-  const world = await frame();
-  const first = world!.url();
-  const second = first.replace('/projects/platfolio/', '/projects/shared-identity/');
-  expect(second).not.toEqual(first);
-  await world!.goto(second);
+  await link('Project subscriptions').click();
+  await expect(heading('Project subscriptions')).toBeVisible();
+  await link('Shared Identity priorities').click();
   await expect(budget).toContainText('100 free · 0 paid');
   await link('Subscribe to priority credits').click();
+  await expect(heading('Choose monthly credits')).toBeVisible();
   await quantity.fill('7');
+  await expect(quantity).toHaveValue('7');
   await button('Review subscription').click();
+  await (await frame())!.waitForURL(url => url.searchParams.get('funding') === 'review' && url.searchParams.get('quantity') === '7');
   await expect(panel).toContainText('Shared Identity');
   await expect(panel).toContainText('$3.50 USD');
-  await button('Continue to Stripe').click();
+  await button('Create invoice').click();
   await expect(panel).toContainText('INV-1303');
-  await button('Pay invoice on Stripe').click();
+  await link('Pay invoice on Stripe').click();
+  await button('Simulate payment').click();
   await expect(panel).toContainText('7 credits added');
   const paid = await frame();
   await paid!.goto(paid!.url());
   await expect(panel).toContainText('7 credits added');
   await link('Back to project priorities').click();
   await expect(budget).toContainText('100 free · 7 paid');
-  await (await frame())!.goto(first);
+  await link('Project subscriptions').click();
+  await link('Platfolio priorities').click();
   await expect(budget).toContainText('100 free · 25 paid');
 
   await link('Manage subscription').click();
@@ -75,12 +79,21 @@ export async function projectCreditSubscription(page: Page, go: (id: string) => 
   await button('Review renewal').click();
   await expect(panel).toContainText('Renewal will stop');
   await button('Review renewal change').click();
+  await expect(heading('Review development renewal')).toBeVisible();
+  await button('Approve renewal change').click();
+  await link('Return to priorities').click();
   await expect(budget).toContainText('Next renewal · 0 paid credits');
   await expect(budget).toContainText('100 free · 25 paid');
 
-  await go('project-credits-before-expiry');
+  await go('project-credits-review');
+  const source = new URL((await frame())!.url());
+  const run = source.pathname.split('/dashboard/')[0]!;
+  const changed = await page.request.post(source.origin + run + '/events/project-credit-review', {
+    headers: { origin: source.origin }, data: 'expire',
+  });
+  expect(changed.status()).toBe(204);
   await expect(panel).toContainText('25 credits for January 2027');
-  await button('Continue to Stripe').click();
+  await button('Create invoice').click();
   await expect(panel).toContainText('Your 25 credits are still selected');
   await expect(heading('Invoice awaiting payment')).toHaveCount(0);
   await link('Review current month').click();
@@ -88,7 +101,7 @@ export async function projectCreditSubscription(page: Page, go: (id: string) => 
   await expect(panel).toContainText('$12.50 USD');
   await go('project-credits-paused');
   await expect(panel).toContainText('Checkout is paused for this project');
-  await expect(button('Continue to Stripe')).toHaveCount(0);
+  await expect(button('Create invoice')).toHaveCount(0);
 }
 
 export async function projectCreditSubscriptionLayouts(browser: Browser, origin: string, output: string) {
@@ -113,7 +126,7 @@ export async function projectCreditSubscriptionLayouts(browser: Browser, origin:
               theme: doc.documentElement.dataset.theme,
               width: doc.documentElement.clientWidth,
               overflow: doc.documentElement.scrollWidth - doc.documentElement.clientWidth,
-              ready: Boolean(doc.querySelector('[aria-label="Project credit subscription"], [aria-label="Team budget"]')),
+              ready: Boolean(doc.querySelector('[aria-label="Project credit subscription"], [aria-label="Team budget"], [aria-label="Project subscriptions"]')),
             };
           }, screen), { message: screen + ' ' + mode + ' ' + theme }).toEqual({ theme, width, overflow: 0, ready: true });
           if (screen === 'project-credits-review' || screen === 'project-credits-priorities') {

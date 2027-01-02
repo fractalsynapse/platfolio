@@ -11,10 +11,11 @@ import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
 import { priorityOperation } from './priorities.ts';
+import { projectCreditOperation } from './project-credit-subscription.ts';
 import { handover } from './projections.ts';
 import { createHash } from 'node:crypto';
 import { domainOperation } from './domains.ts';
-import { commerceOperation } from './commerce.ts';
+import { commerceOperation, settle } from './commerce.ts';
 import { recoveryOperation } from './recovery.ts';
 import { fleetOperation } from './fleet.ts';
 import { supportOperation } from './support.ts';
@@ -49,6 +50,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (packages) return packages;
   const connection = connectionOperation(w,operation,path,body,query,request);
   if (connection) return connection;
+  const projectCredits = projectCreditOperation(w,operation,path,body,query);
+  if (projectCredits) return projectCredits;
   const trade = commerceOperation(w,operation,path,body,query);
   if (trade) return trade;
   const fleet = fleetOperation(w,operation,path,body);
@@ -93,7 +96,11 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       // A checkpoint restore cannot swap Railway volumes before authorization.
       const swap=plan.action==='restore' && plan.id==='restore-previous-workbench-staging' &&
         plan.evidence?.some(e=>e.link?.rel==='restore-point' && e.link?.href.endsWith('?point=previous'));
-      return ok(job ?? transition(change, immediate ? 'succeeded' : swap ? 'waiting' : 'queued'),202);
+      const projectRenewal = w.scenario.startsWith('priorities-credit-subscription') &&
+        plan.action === 'review_development_renewal' && plan.id.startsWith('project-renewal-');
+      const result = job ?? transition(change, immediate || projectRenewal ? 'succeeded' : swap ? 'waiting' : 'queued');
+      if (projectRenewal) settle(w);
+      return ok(result,202);
     }
     if (operation === 'confirmRailwayAppProjectRemoval') {
       const project = job?.railwayAppRemoval?.project;

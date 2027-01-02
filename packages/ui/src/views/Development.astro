@@ -9,6 +9,7 @@ interface Props {
   team: Model['Team'];
   projectId: string;
   priorityHref: string;
+  projectDirectory?: boolean;
   quantity: number;
   valid: boolean;
   budget: Model['Credits'] | undefined;
@@ -17,10 +18,10 @@ interface Props {
   contributor: Model['ContributorWrite'] | undefined;
   error: string | undefined;
 }
-const { team, projectId, priorityHref, quantity, valid, budget, subscriptions, quote, contributor, error } = Astro.props;
+const { team, projectId, priorityHref, projectDirectory, quantity, valid, budget, subscriptions, quote, contributor, error } = Astro.props;
 const subscription = subscriptions?.items.find(row => row.projectId === projectId);
 const terms = quote?.developmentCredits;
-const projects = subscriptions?.eligibleProjectIds;
+const projects = subscriptions?.eligibleProjectIds ?? (projectDirectory ? (budget ? [projectId] : []) : undefined);
 const teamBase = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const canStart = Boolean(budget && subscriptions && (!subscription || subscription.status === 'ended' ||
   (subscription.status === 'pending' && subscription.revision === undefined && !subscription.outstandingInvoice)));
@@ -37,7 +38,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
         return <li>
           <h3>{creditProjectName(id)}</h3>
           <div class="workspace-actions">
-            <a href={teamBase + '/projects/' + encodeURIComponent(id) + '/priorities'}>Open priorities</a>
+            <a href={teamBase + '/projects/' + encodeURIComponent(id) + '/priorities?funding=overview'}>{creditProjectName(id)} priorities</a>
             {current && <a href={teamBase + '/development?' + new URLSearchParams({ projectId: id, invoice: 'all' })}>View invoices</a>}
           </div>
           {current && <p>{current.capacity} paid credits this month · {labels[current.status]}</p>}
@@ -108,7 +109,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
       </form>}
     </> : <p role="status">This quote is unavailable.</p>)}
   </section>}
-  {contributor && <section id="contributor" class="workspace-block panel">
+  {!projectDirectory && contributor && <section id="contributor" class="workspace-block panel">
     <h2>Contributor profile</h2>
     <p>{contributor.listed ? 'Public recognition enabled' : 'Private'}</p>
     <p>Publish a team profile when its paid credits qualify for a public tier.</p>

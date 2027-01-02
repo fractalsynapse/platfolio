@@ -80,6 +80,10 @@ const [budget, subscriptions, quote, contributor] = await Promise.all([
 ]);
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
 const invoiceId = Astro.url.searchParams.get('invoice');
+const projectDirectory = Astro.url.searchParams.get('view') === 'projects';
+if (!invoiceId && !projectDirectory && !valid && Astro.request.method === 'GET' && subscriptions?.data?.eligibleProjectIds) {
+  return redirect(creditPath + '?view=projects');
+}
 const subscription = subscriptions?.data?.items.find(row => row.projectId === projectId);
 const invoices = invoiceId && subscription ? (await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
   params: { path: { teamId: team.id, orderId: subscription.id } },
@@ -90,6 +94,6 @@ const history = invoices && budget?.data && (selected || invoiceId === 'all')
     ...(Astro.url.searchParams.has('projectId') ? { projectId } : {}) } }
   : undefined;
 if (invoiceId && !history) return Astro.rewrite('/404');
-const view = Astro.locals.pageInputs?.development ?? history ?? { teams: teams, subscriptions: { team, projectId, priorityHref, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
+const view = Astro.locals.pageInputs?.development ?? history ?? { teams: teams, subscriptions: { team, projectId, priorityHref, projectDirectory, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
 ---
 <DevelopmentPage {...view} />

@@ -227,7 +227,7 @@ routes:
       or an immutable public revision. Save the chosen team’s reviewed shortlist and credit changes together.
     projectPriorityCreditSubscription:
       query: [ funding, quantity ]
-      states: [ overview, quantity, review, expired, pending, paid ]
+      states: [ overview, quantity, review, paused, expired, pending, paid ]
       operations: [ getTeamCredits, listSubscriptions, quoteOffer, startCheckout, listOrderInvoices, reconcileOrder, planSubscription, createContinuation ]
       description: Enter and manage a subscription from the displayed project’s budget. The path
         project and resolved payer team identify the subscription and stay bound through review,
@@ -848,7 +848,7 @@ routes:
     parent: team
     role: hub
     access: team_owner
-    query: [ projectId, invoice, due, quantity ]
+    query: [ projectId, invoice, due, quantity, view ]
     description: List the team's eligible project programs and link to each project's Priorities and
       invoices. Keep existing billing addresses and invoice links valid. Signup, quantity review and
       renewal originate on the chosen project's Priorities page.

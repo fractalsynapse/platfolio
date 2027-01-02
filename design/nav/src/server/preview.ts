@@ -13,6 +13,10 @@ export function bridge(prefix: string, scenario: Scenario, start: string, replac
     }
     const local = (value: string) => {
       const url = new URL(value, location.href);
+      if (url.origin === 'https://invoice.stripe.com' && state.startsWith('priorities-credit-subscription')) {
+        const project = /^\/i\/fixture-project-credits-(platfolio|shared-identity)$/.exec(url.pathname)?.[1];
+        if (project) return base + '/payments/project-credits/' + project;
+      }
       if (url.origin !== location.origin) return base + '/handoff';
       if (url.pathname.startsWith('/preview/')) return url.href;
       // Simulate the sign-in continuation only when following the storefront CTA.
