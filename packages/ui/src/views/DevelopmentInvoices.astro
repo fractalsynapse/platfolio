@@ -10,14 +10,18 @@ interface Props {
   selected?:Model['OrderInvoice'] | undefined;
   budget:Model['Credits'];
   base:string;
+  projectId?:string;
 }
-const {team,invoices,selected,budget,base}=Astro.props;
+const {team,invoices,selected,budget,base,projectId}=Astro.props;
+const invoiceUrl = (invoice: string, due = false) => base + '?' + new URLSearchParams({
+  ...(projectId ? { projectId } : {}), invoice, ...(due ? { due: '1' } : {}),
+});
 const status={paid:'Paid',open:'Payment due',refunded:'Refunded'} as Record<string,string>;
 const date=(value:string)=>new Date(value).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'medium'});
 const current=selected && selected.periodStartsAt===budget.startsAt && selected.periodEndsAt===budget.endsAt;
 ---
 <nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href={base}>Priority credits</a> / <a href={base+'?invoice=all'}>Development invoices</a>
+  <a href={base}>Priority credits</a> / <a href={invoiceUrl('all')}>Development invoices</a>
 </nav>
 <WorkspaceHeading title={selected?'Invoice '+selected.id:'Development invoices'} description={team.displayName}/>
 <div class="receipt"><div>
@@ -39,12 +43,12 @@ const current=selected && selected.periodStartsAt===budget.startsAt && selected.
       <div><dt>Status</dt><dd>{status[selected.state] ?? selected.state}</dd></div>
       <div><dt>Team credits</dt><dd>{selected.creditFunding==='reconciliation_required'?'Needs reconciliation':selected.state==='refunded'?'Withdrawn for this period':selected.state==='open'?'No credits granted':'Granted for this period'}</dd></div>
     </WorkspaceFacts>
-    <a href={base+'?invoice=all'}>All invoices</a>
+    <a href={invoiceUrl('all')}>All invoices</a>
   </section>
 </> : <section class="workspace-block panel">
   <h2>Billing history</h2>
   <ul>{invoices.map(row=><li>
-    <a href={base+'?invoice='+encodeURIComponent(row.id)+(row.state==='open'?'&due=1':'')}>Invoice {row.id}</a>
+    <a href={invoiceUrl(row.id, row.state === 'open')}>Invoice {row.id}</a>
     <p>{row.periodStartsAt && date(row.periodStartsAt)} · {status[row.state] ?? row.state} · {orderPrice(row.amount)}</p>
   </li>)}</ul>
 </section>}

@@ -599,6 +599,16 @@ candidate. Keep the approved sandbox seller in `PLATFOLIO_STRIPE_CONNECT_PILOT`
 in the protected staging hub environment so the deploy and the payout listener
 use the same account while checkout is paused.
 
+The Marketplace checkout policy can enable more than one project. Keep the
+primary proposal project and its original cutover in `priorityCredits`. Set
+`priorityCredits.additionalProjects` to an array of objects with `projectId`
+and `cutoverMonth` for the other eligible projects. An enabled project keeps
+its own Stripe prices, subscription, and credit ledger. A scoped checkout pilot
+authorizes only its primary project. Keep the staging configuration in the
+protected `staging-hub` environment and use the same hub-only dispatch to
+verify a second program. Keep both project entries to retain invoice and
+renewal access. Pause new checkout independently of signed payment processing.
+
 For a staging spoke update that uses the already approved Server fleet, add
 `-f publish-workspace=true` to the same dispatch. The workflow signs and
 publishes the matching Server workspace installer. Open the rehearsal spoke in

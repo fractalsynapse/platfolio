@@ -8,14 +8,15 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
 import { compactProposal, filterPublicProposals, type publicProposalReaders } from './public-proposals.ts';
 
-export function bindTeamPriority(contract: ProductContract, context: KernelContext, projectId: string | undefined,
+export function bindTeamPriority(contract: ProductContract, context: KernelContext, projectIds: ReadonlySet<string>,
   proposals: ReturnType<typeof publicProposalReaders>['read'],
-  sandboxClock?: { teamId: string; read: () => Promise<Date | undefined> }) {
+  sandboxClock?: { teamId: string; projectId: string; read: () => Promise<Date | undefined> }) {
   async function scope(personId: string, path: Groups['path']) {
-    if (!projectId || path.projectId !== projectId) return;
+    const projectId = String(path.projectId);
+    if (!projectIds.has(projectId)) return;
     const teamId = String(path.teamId);
     let simulated: Date | undefined;
-    if (teamId === sandboxClock?.teamId) {
+    if (teamId === sandboxClock?.teamId && projectId === sandboxClock.projectId) {
       const membership = await context.store.getTeamMember(teamId, personId);
       if (!membership.ok || membership.value.role !== 'owner') return;
       simulated = await sandboxClock.read();
@@ -27,7 +28,7 @@ export function bindTeamPriority(contract: ProductContract, context: KernelConte
     const address = await scope(personId, path);
     if (!address) return;
     const state = await context.store.readTeamPriority(address);
-    if (state) return { ...state, at: new Date(address.now) };
+    if (state) return { ...state, projectId: address.projectId, at: new Date(address.now) };
   }
 
   return {
@@ -44,14 +45,14 @@ export function bindTeamPriority(contract: ProductContract, context: KernelConte
         const state = await inspect(personId, path);
         if (!state) return { status: 404 };
         const { cursor, limit = 30, view = 'all', ...filters } = query;
-        const rows = (await proposals(state.at)).map(row => ({ ...row, topic: row.topic ?? 'general', topicLabel: row.topicLabel ?? 'General' }));
+        const rows = (await proposals(state.at, state.projectId)).map(row => ({ ...row, topic: row.topic ?? 'general', topicLabel: row.topicLabel ?? 'General' }));
         const topics = Array.from(new Map(rows.map(row => [row.topic, { id: row.topic, label: row.topicLabel }])).values())
           .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)).slice(0, 100);
         const shortlist = new Set(state.shortlisted);
         const matches = filterPublicProposals(view === 'shortlisted' ? rows.filter(row => shortlist.has(row.id)) : rows, filters);
         const { periodId, revision } = state.ballot.budget;
         const page = paginateById(matches, Number(limit), cursor as string | undefined, ['team-priority',
-          path.teamId, projectId, view, periodId, revision, Object.entries(filters).sort()]);
+          path.teamId, state.projectId, view, periodId, revision, Object.entries(filters).sort()]);
         const direct = new Map(state.ballot.allocations.map(({ proposalId, credits }) => [proposalId, credits]));
         const converted = new Map((state.convertedAllocations ?? []).map(({ proposalId, credits }) => [proposalId, credits]));
         return { status: 200, body: {

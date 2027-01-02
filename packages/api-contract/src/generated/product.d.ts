@@ -10379,6 +10379,10 @@ export interface components {
         SubscriptionPage: {
             items: components["schemas"]["Subscription"][];
             nextCursor?: components["schemas"]["Cursor"];
+            /** @description New checkout is paused. Returned for a project-scoped read. */
+            checkoutPaused?: boolean;
+            /** @description Enabled credit programs available to the paying team. Returned for a team-wide read. */
+            eligibleProjectIds?: components["schemas"]["Id"][];
         };
         SettlementPage: {
             items: components["schemas"]["Settlement"][];
@@ -20251,6 +20255,8 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Limit billing information to this eligible project. Omit to list all the team's subscriptions. */
+                projectId?: components["schemas"]["Id"];
             };
             header?: never;
             path: {

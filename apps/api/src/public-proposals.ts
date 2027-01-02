@@ -78,16 +78,18 @@ export function filterPublicProposals(items: Proposal[], query: Groups['query'])
 
 export function publicProposalReaders(
   store: Pick<KernelContext['store'], 'listTeamProposalRanking' | 'listLatestPublicProposalEditions' | 'listPublicProposalEditions'>, projectId: string | undefined, now = () => new Date(),
+  extraProjects: readonly string[] = [],
 ) {
-  async function read(at = now()) {
-    if (!projectId) return [];
+  const projects = new Set([...(projectId ? [projectId] : []), ...extraProjects]);
+  async function read(at = now(), project = projectId) {
+    if (!project || !projects.has(project)) return [];
     const { cycleStart } = developmentCycle(at);
     const [ranked, editions] = await Promise.all([
-      store.listTeamProposalRanking(projectId, cycleStart), store.listLatestPublicProposalEditions(projectId),
+      store.listTeamProposalRanking(project, cycleStart), store.listLatestPublicProposalEditions(project),
     ]);
     const latest = new Map(editions.map(({ proposalId, edition }) => [proposalId, edition]));
     const items = ranked.map(row => {
-      const projected = publicProposal(projectId, row, cycleStart, at.toISOString());
+      const projected = publicProposal(project, row, cycleStart, at.toISOString());
       const edition = latest.get(row.id);
       return edition ? withEdition(projected, edition) : projected;
     });
@@ -99,29 +101,34 @@ export function publicProposalReaders(
     return items;
   }
 
+  async function across(project?: string) {
+    if (project) return read(now(), project);
+    return (await Promise.all([...projects].map(id => read(now(), id)))).flat();
+  }
+
   return {
     read,
     operations: {
       async listProposals({ query }: Groups) {
         const { cursor, limit = 30, ...filters } = query;
-        const matches = filterPublicProposals(await read(), filters);
+        const matches = filterPublicProposals(await across(typeof filters.projectId === 'string' ? filters.projectId : undefined), filters);
         return paginateById(matches.map(compactProposal), Number(limit), cursor as string | undefined,
           ['public-proposals', Object.entries(filters).sort()]);
       },
       async getProposal({ path, query }: Groups) {
-        if (!projectId) return;
-        const proposal = (await read()).find(row => row.id === path.proposalId);
+        const proposal = (await across()).find(row => row.id === path.proposalId);
         if (!proposal || !query.revisionId || query.revisionId === proposal.currentEditionId) return proposal;
-        const editions = await store.listPublicProposalEditions(projectId, proposal.id);
+        const editions = await store.listPublicProposalEditions(proposal.projectId, proposal.id);
         const edition = editions.find(row => row.id === query.revisionId);
         if (edition && editions[0]) return withEdition(proposal, editions[0], edition);
       },
       async listProposalRevisions({ path, query }: Groups) {
-        if (!projectId || !(await read()).some(row => row.id === path.proposalId)) return;
+        const proposal = (await across()).find(row => row.id === path.proposalId);
+        if (!proposal) return;
         const { cursor, limit = 30 } = query;
-        const revisions = await store.listPublicProposalEditions(projectId, String(path.proposalId));
+        const revisions = await store.listPublicProposalEditions(proposal.projectId, proposal.id);
         return paginateById(revisions.map(editionMetadata), Number(limit), cursor as string | undefined,
-          ['proposal-editions', projectId, path.proposalId]);
+          ['proposal-editions', proposal.projectId, path.proposalId]);
       },
     },
   };

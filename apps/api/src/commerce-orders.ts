@@ -45,7 +45,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 }
 
 type Schemas = components['schemas'];
-type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'canQuoteQuantity' | 'immediateFunding'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
+export type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'canQuoteQuantity' | 'immediateFunding'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
 type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile' | 'canStartQuote'>;
 
 function checkoutRequestId(teamId: string, key: string) {
@@ -54,7 +54,7 @@ function checkoutRequestId(teamId: string, key: string) {
 }
 
 export function bindCommerceOrders(contract: ProductContract, context: KernelContext, checkout?: CheckoutCommands, paused = true,
-  development?: CreditCheckout, privateRelease?: (teamId: string, quote: MarketplaceOfferRevision) => Promise<MarketplaceCatalogPublication | undefined>) {
+  creditProjects: readonly CreditCheckout[] = [], privateRelease?: (teamId: string, quote: MarketplaceOfferRevision) => Promise<MarketplaceCatalogPublication | undefined>) {
   const owner = async (teamId: string, personId: string) => {
     const membership = await context.store.getTeamMember(teamId, personId);
     return membership.ok && membership.value.role === 'owner';
@@ -79,9 +79,12 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       target, releaseId: release.id };
   };
 
-  const creditOfferId = development && 'development-' + development.projectId;
-  function creditQuote(quantity: number, at: Date, firstPurchase = false): Schemas['DevelopmentCreditQuote'] | undefined {
-    if (!development?.canQuoteQuantity(quantity)) return;
+  const creditOfferId = (projectId: string) => 'development-' + projectId;
+  const creditByProject = new Map(creditProjects.map(billing => [billing.projectId, billing]));
+  const creditByOffer = new Map(creditProjects.map(billing => [creditOfferId(billing.projectId), billing]));
+  const creditScope = creditProjects[0]?.scope;
+  function creditQuote(development: CreditCheckout, quantity: number, at: Date, firstPurchase = false): Schemas['DevelopmentCreditQuote'] | undefined {
+    if (!development.canQuoteQuantity(quantity)) return;
     const { cycleStart, cycleEnd } = developmentCycle(at);
     const monthlyPrice = { amountMinor: 50 * quantity, currency: 'usd' };
     const immediate = firstPurchase && development.immediateFunding;
@@ -92,12 +95,13 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
   }
 
   async function scopedSubscription(teamId: string, id: string) {
-    if (!development) return;
-    const record = await context.store.findDevelopmentSubscription(id, development.scope);
-    if (record?.teamId === teamId && record.projectId === development.projectId) return record;
+    if (!creditScope) return;
+    const record = await context.store.findDevelopmentSubscription(id, creditScope);
+    if (record?.teamId === teamId && creditByProject.get(record.projectId)?.scope === record.scope) return record;
   }
 
   async function projectInvoice(record: NonNullable<Awaited<ReturnType<typeof scopedSubscription>>>, invoice: DevelopmentPeriod): Promise<Schemas['OrderInvoice']> {
+    const development = creditByProject.get(record.projectId);
     const at = await development?.testClockTime(record).catch(() => undefined) ?? new Date();
     const recovery = at.getTime() < Date.parse(invoice.cycleEnd)
       ? await development?.recoverInvoice(record, invoice).catch(() => undefined) : undefined;
@@ -111,9 +115,9 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
   }
 
   async function developmentOrder(teamId: string, orderId: string): Promise<Schemas['Order'] | undefined> {
-    if (!development || !creditOfferId) return;
     const record = await scopedSubscription(teamId, orderId);
-    if (!record?.next.unitQuantity) return;
+    const development = record && creditByProject.get(record.projectId);
+    if (!record?.next.unitQuantity || !development) return;
     const at = await development.testClockTime(record) ?? new Date();
     const cycle = developmentCycle(at);
     const invoice = await context.store.getDevelopmentPeriod(teamId, record.projectId, cycle.cycleStart);
@@ -122,7 +126,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       : paid ? 'fulfilled' : record.status === 'checkout' && (record.sessionRef || record.initialInvoice?.invoiceRef) ? 'checkout_open'
         : record.status === 'past-due' ? 'failed' : record.status === 'canceled' ? 'expired' : 'pending';
     const price = { amountMinor: record.next.plan.amountMinor, currency: 'usd' };
-    return { id: record.id, teamId, offerId: creditOfferId, offerRevision: 1, price, state,
+    return { id: record.id, teamId, offerId: creditOfferId(record.projectId), offerRevision: 1, price, state,
       ...(paid ? { creditCycleId: cycle.cycleStart.slice(0, 7) } : {}),
       developmentCredits: { paidCreditQuantity: record.next.unitQuantity, unitAmountMinor: 50,
         monthlyPrice: price, effectiveAt: record.startsAt },
@@ -140,13 +144,14 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
     bindOperatorReader(contract, context, 'quoteOffer', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
       if (!await owner(teamId, personId)) return { status: 404 };
-      if (creditOfferId && path.offerId === creditOfferId && development) {
+      const development = creditByOffer.get(String(path.offerId));
+      if (development) {
         const at = new Date();
-        const quote = typeof query.paidCreditQuantity === 'number' && creditQuote(query.paidCreditQuantity, at, true);
+        const quote = typeof query.paidCreditQuantity === 'number' && creditQuote(development, query.paidCreditQuantity, at, true);
         if (!quote) return { status: 400 };
         const admitted = await context.store.readTeamPriority({ projectId: development.projectId, teamId, personId, now: at.toISOString() });
         if (!admitted) return { status: 404 };
-        return { status: 200, body: { offerId: creditOfferId, offerRevision: 1, teamId, price: quote.monthlyPrice,
+        return { status: 200, body: { offerId: creditOfferId(development.projectId), offerRevision: 1, teamId, price: quote.monthlyPrice,
           eligibility: paused || !development.canStart(teamId, quote.paidCreditQuantity, at) ? 'blocked' : 'eligible', developmentCredits: quote } };
       }
       if (query.paidCreditQuantity !== undefined) return { status: 400 };
@@ -190,33 +195,49 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
     }),
     bindOperatorReader(contract, context, 'listSubscriptions', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
-      if (!development || !await owner(teamId, personId)) return { status: 404 };
-      const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
-      if (!record || record.scope !== development.scope) return { status: 200, body: { items: [] } };
-      const at = await development.testClockTime(record) ?? new Date();
-      const cycle = developmentCycle(at);
-      const current = await context.store.getDevelopmentPeriod(teamId, development.projectId, cycle.cycleStart);
-      const active = current?.subscriptionId === record.id && current.payment === 'paid' && !current.late;
-      const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
-        : !record.renews ? 'ending' : active || record.status === 'active' ? 'active' : 'pending';
-      const renewal = record.next.unitQuantity ? await development.renewalTerms(record).catch(() => undefined) : undefined;
-      const nextCreditTerms = record.renews && record.next.unitQuantity ? creditQuote(record.next.unitQuantity, at) : undefined;
-      const view: Schemas['Subscription'] = {
-        id: record.id, projectId: record.projectId, status,
-        capacity: active ? current.netPaidCredits ?? current.price.plan.monthlyCredits : 0,
-        nextCapacity: record.renews ? record.next.plan.monthlyCredits : 0,
-        ...(current?.subscriptionId === record.id && current.payment === 'unpaid' ? { outstandingInvoice: await projectInvoice(record, current) } : {}),
-        ...(active ? { cycleId: cycle.cycleStart.slice(0, 7) } : {}),
-        ...(renewal ? { renewsAt: renewal.effectiveAt, revision: record.renewalRevision ?? 0 } :
-          record.renews ? { renewsAt: cycle.cycleEnd } : {}),
-        ...(nextCreditTerms ? { nextCreditTerms: { ...nextCreditTerms, effectiveAt: renewal?.effectiveAt ?? nextCreditTerms.effectiveAt } } : {}),
-        ...(active && current.price.unitQuantity ? { currentCreditTerms: {
-          paidCreditQuantity: current.price.unitQuantity, unitAmountMinor: 50,
-          monthlyPrice: { amountMinor: current.price.plan.amountMinor, currency: 'usd' }, effectiveAt: current.cycleStart,
-        } } : {}),
-      };
-      return { status: 200, body: paginateById([view], Number(query.limit ?? 30),
-        typeof query.cursor === 'string' ? query.cursor : undefined, ['subscriptions', teamId]) };
+      if (!creditProjects.length || !await owner(teamId, personId)) return { status: 404 };
+      const projectId = typeof query.projectId === 'string' ? query.projectId : undefined;
+      const requested = projectId ? creditByProject.get(projectId) : undefined;
+      if (projectId && (!requested || !requested.canQuoteQuantity(1))) return { status: 404 };
+      if (requested && !await context.store.readTeamPriority({ projectId: requested.projectId, teamId, personId,
+        now: new Date().toISOString() })) return { status: 404 };
+      const eligibleProjectIds = requested ? undefined : (await Promise.all(creditProjects.map(async project => {
+        if (!project.canQuoteQuantity(1)) return;
+        if (await context.store.readTeamPriority({ teamId, personId, projectId: project.projectId, now: new Date().toISOString() })) {
+          return project.projectId;
+        }
+      }))).filter(id => id !== undefined);
+      const views = await Promise.all((requested ? [requested] : creditProjects).map(async development => {
+        const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
+        if (!record || record.scope !== development.scope) return;
+        const at = await development.testClockTime(record) ?? new Date();
+        const cycle = developmentCycle(at);
+        const current = await context.store.getDevelopmentPeriod(teamId, development.projectId, cycle.cycleStart);
+        const active = current?.subscriptionId === record.id && current.payment === 'paid' && !current.late;
+        const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
+          : !record.renews ? 'ending' : active || record.status === 'active' ? 'active' : 'pending';
+        const renewal = record.next.unitQuantity ? await development.renewalTerms(record).catch(() => undefined) : undefined;
+        const nextCreditTerms = record.renews && record.next.unitQuantity ? creditQuote(development, record.next.unitQuantity, at) : undefined;
+        const view: Schemas['Subscription'] = {
+          id: record.id, projectId: record.projectId, status,
+          capacity: active ? current.netPaidCredits ?? current.price.plan.monthlyCredits : 0,
+          nextCapacity: record.renews ? record.next.plan.monthlyCredits : 0,
+          ...(current?.subscriptionId === record.id && current.payment === 'unpaid' ? { outstandingInvoice: await projectInvoice(record, current) } : {}),
+          ...(active ? { cycleId: cycle.cycleStart.slice(0, 7) } : {}),
+          ...(renewal ? { renewsAt: renewal.effectiveAt, revision: record.renewalRevision ?? 0 } :
+            record.renews ? { renewsAt: cycle.cycleEnd } : {}),
+          ...(nextCreditTerms ? { nextCreditTerms: { ...nextCreditTerms, effectiveAt: renewal?.effectiveAt ?? nextCreditTerms.effectiveAt } } : {}),
+          ...(active && current.price.unitQuantity ? { currentCreditTerms: {
+            paidCreditQuantity: current.price.unitQuantity, unitAmountMinor: 50,
+            monthlyPrice: { amountMinor: current.price.plan.amountMinor, currency: 'usd' }, effectiveAt: current.cycleStart,
+          } } : {}),
+        };
+        return view;
+      }));
+      const page = paginateById(views.filter(view => view !== undefined), Number(query.limit ?? 30),
+        typeof query.cursor === 'string' ? query.cursor : undefined,
+        requested ? ['subscriptions', teamId, requested.projectId] : ['subscriptions', teamId]);
+      return { status: 200, body: { ...page, ...(requested ? { checkoutPaused: paused } : { eligibleProjectIds: eligibleProjectIds ?? [] }) } };
     }),
     bindOperatorReader(contract, context, 'listOrders', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
@@ -241,8 +262,9 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const input = body as Schemas['OrderStart'];
       if (input.paidCreditQuantity !== undefined || input.expectedCreditPeriodStart !== undefined) {
         const quantity = input.paidCreditQuantity;
-        if (!development || !quantity || input.offerId !== creditOfferId || input.initialReleaseId || input.renewOrderId) return { status: 422 };
-        const quote = creditQuote(quantity, new Date(), true);
+        const development = creditByOffer.get(input.offerId);
+        if (!development || !quantity || input.initialReleaseId || input.renewOrderId) return { status: 422 };
+        const quote = creditQuote(development, quantity, new Date(), true);
         if (!quote || input.offerRevision !== 1 || quote.monthlyPrice.amountMinor !== input.expectedPrice.amountMinor ||
             quote.monthlyPrice.currency !== input.expectedPrice.currency || quote.effectiveAt !== input.expectedCreditPeriodStart) {
           return { status: 409, reason: 'Review the current credit quantity, price and effective period.' };

@@ -66,6 +66,7 @@ import { catalog } from '../../viewer/catalog/index.ts';
 import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
 import {linkFunding} from '../../fixtures/operations/credits.ts';
 import { bridge } from './server/preview.ts';
+import { projectCreditSubscription } from '../../fixtures/operations/project-credit-subscription.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
   const { pathname, search: query, origin } = ctx.url;
@@ -567,8 +568,12 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   // Keep the public address across internal route rewrites for active links
   // and sign-in continuations. Never expose internal handler names to users.
   ctx.locals.productUrl = new URL(url);
+  const projectCredit = await projectCreditSubscription(w, url, ctx.request, authenticated);
+  if (projectCredit && 'redirect' in projectCredit) return ctx.redirect(base + projectCredit.redirect, 303);
+  if (projectCredit && 'status' in projectCredit) return new Response(null, {status:projectCredit.status});
   ctx.locals.pageInputs = {
     supportAuthorization: '/support-authorization',
+    ...(projectCredit?.view ? {projectCreditFunding: projectCredit.view} : {}),
     ...(w.mode==='unsupported' || w.mode==='unavailable' ? {captureIssue:w.mode} : {}),
   };
   // Read a delivered result only within its authenticated, scoped notification session.

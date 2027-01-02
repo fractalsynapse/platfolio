@@ -15,6 +15,7 @@ import { triage } from './triage.ts';
 import { access } from './access.ts';
 import { reports } from './reports.ts';
 import { priorities } from './priorities.ts';
+import { projectCreditSubscription, projectCreditSubscriptionLayouts } from './project-credit-subscription.ts';
 import { identity } from './identity.ts';
 import { commerce } from './commerce.ts';
 import { decisions } from './decisions.ts';
@@ -35,6 +36,7 @@ async function serve() {
   if (!process.argv.includes('--no-build')) execFileSync('pnpm',['--filter','@platfolio/design','run','build'],{stdio:'inherit'});
   return start('design/nav/dist/server/entry.mjs',undefined,'/viewer');
 }
+const projectCreditsOnly = process.argv.includes('--workflow=9.3-credits');
 const server=await serve();
 const {origin}=server;
 const runs: object[] = [];
@@ -65,6 +67,11 @@ try {
     const go = (id:string) => selectScreen(page,id);
     await page.goto(origin + '/viewer');
     await expect(product.getByRole('heading',{level:1})).toContainText('Bring your apps',{timeout:20000});
+    if (projectCreditsOnly) {
+      await projectCreditSubscription(page,go);
+      const variants = await projectCreditSubscriptionLayouts(browser,origin,output+'project-credits');
+      runs.push({clicked:'Project subscription lifecycle',variants});
+    } else {
     const controls = page.locator('#review-controls');
     await expect(controls).toBeVisible();
     await expect(controls.locator('#open, #reset, [href="/reference"]')).toHaveCount(0);
@@ -224,6 +231,7 @@ try {
     await reports(page,go);
     runs.push({clicked:'failed send and retry, dock report and confirmed team reservation'});
     await priorities(page,go);
+    await projectCreditSubscription(page,go);
     runs.push({clicked:'stale ballot, read-only personal history, owner handoff, team reallocation and persisted balance'});
     await commerce(page,go);
     runs.push({clicked:'invoice history, payment recovery and credit reconciliation, fulfillment, cancellation and refund'});
@@ -574,14 +582,15 @@ try {
         await writeFile(output+'/workflows.md',workflowEvidence(visits,runs));
       }
     }
+    }
     if(errors.size) throw new Error([...errors].join('\n'));
   } catch (error) {
     errors.add(String(error));
     throw error;
   } finally { await browser.close(); }
 } finally {
-  await mkdir(output,{recursive:true});
-  await writeFile(output+(process.argv.includes('--journey')?'/journey.json':'/replay.json'),JSON.stringify({runs,errors:[...errors]},null,2));
+  await mkdir(projectCreditsOnly?output+'project-credits':output,{recursive:true});
+  await writeFile(output+(projectCreditsOnly?'/project-credits/replay.json':process.argv.includes('--journey')?'/journey.json':'/replay.json'),JSON.stringify({runs,errors:[...errors]},null,2));
   await server.stop();
 }
 console.log(runs.length+' replay checks passed.');

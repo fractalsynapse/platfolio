@@ -40,6 +40,7 @@ export interface PageInputs {
   choice?: ComponentProps<typeof import('@platfolio/ui/views/AppDomains.astro').default>['choice'];
   work?: ComponentProps<typeof import('@platfolio/ui/views/pages/AppsView.astro').default>['work'];
   allocation?: ComponentProps<typeof import('@platfolio/ui/views/Proposal.astro').default>['allocation'];
+  projectCreditFunding?: ComponentProps<typeof import('@platfolio/ui/views/pages/PrioritiesView.astro').default>['funding'];
   checkoutPaused?: boolean;
   captureIssue?: 'unsupported' | 'unavailable';
   supportAuthorization?: string;

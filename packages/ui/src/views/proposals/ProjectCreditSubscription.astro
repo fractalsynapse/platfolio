@@ -1,0 +1,125 @@
+---
+import type { ProjectCreditFunding } from './project-credit-funding.ts';
+type Props = ProjectCreditFunding & { step: Exclude<ProjectCreditFunding['step'], 'overview'> };
+
+const {
+  projectName, teamName, step, quantity, maxQuantity, amountMinor, unitAmountMinor, creditMonth,
+  expiresOn, renewsOn, base, invoiceRef, invoiceHref, paymentAction, checkoutPaused, renewal, submit,
+  failure, blocked, ending, nextAmountMinor,
+} = Astro.props;
+const price = (minor: number) => new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'USD',
+}).format(minor / 100);
+const href = (funding: string) => base + '?' + new URLSearchParams({
+  funding, ...(quantity !== undefined && (funding === 'quantity' || funding === 'review')
+    ? { quantity: String(quantity) } : {}),
+});
+const paidCredits = quantity === 1 ? '1 credit' : quantity + ' credits';
+---
+
+<nav aria-label="Breadcrumb" class="breadcrumbs">
+  <a href={href('overview')}>{projectName} priorities</a>
+  <span aria-current="page">Priority credit subscription</span>
+</nav>
+<section class="panel panel-body purchase-panel" aria-label="Project credit subscription">
+  <dl class="purchase-scope">
+    <div><dt>Project</dt><dd>{projectName}</dd></div>
+    <div><dt>Paying team</dt><dd>{teamName}</dd></div>
+  </dl>
+
+  {failure && <p role="alert">{failure}</p>}
+  {step === 'quantity' && <>
+    <h2>{renewal ? 'Choose credits for the next renewal' : 'Choose monthly credits'}</h2>
+    <p>{price(unitAmountMinor)} USD per credit per month.</p>
+    <form class="workspace-form" method="get" action={base}>
+      <input type="hidden" name="funding" value="review" />
+      <label for="project-paid-credit-quantity">Monthly paid credits</label>
+      <input id="project-paid-credit-quantity" name="quantity" type="number" min={renewal && !ending ? 0 : 1}
+        max={maxQuantity} step="1" value={quantity} required />
+      {renewal && !ending && <p>Enter 0 to stop renewal. Your paid credits stay available through {expiresOn}.</p>}
+      <button class="button primary" type="submit">{renewal ? 'Review renewal' : 'Review subscription'}</button>
+    </form>
+  </>}
+
+  {step === 'review' && <>
+    <h2>{renewal ? 'Review next renewal' : 'Review subscription'}</h2>
+    <dl class="purchase-terms">
+      <div><dt>Monthly paid credits</dt><dd>{quantity}</dd></div>
+      <div><dt>Price per credit</dt><dd>{price(unitAmountMinor)} USD</dd></div>
+      <div><dt>Due today</dt><dd>{price(renewal ? 0 : amountMinor)} USD</dd></div>
+      {!renewal && <div><dt>Credits funded</dt><dd>{paidCredits} for {creditMonth}</dd></div>}
+      <div><dt>Current credits expire</dt><dd>{expiresOn}</dd></div>
+      <div><dt>Next renewal</dt><dd>{quantity === 0 ? 'Renewal will stop' : price(amountMinor) + ' USD on ' + renewsOn}</dd></div>
+    </dl>
+    <div class="purchase-actions">
+      <a class="button secondary" href={href('quantity')}>Edit quantity</a>
+      {checkoutPaused && quantity !== 0 ? <p role="status">Checkout is paused for this project.</p>
+        : blocked ? <p role="status">This quantity is unavailable for checkout.</p>
+        : <form method="post" action={href('review')}>
+          <input type="hidden" name="fundingAction" value={renewal ? 'renew' : 'issue'} />
+          {submit && <>
+            <input type="hidden" name="key" value={submit.key} />
+            <input type="hidden" name="offerRevision" value={submit.offerRevision} />
+            <input type="hidden" name="effectiveAt" value={submit.effectiveAt} />
+            <input type="hidden" name="amount" value={submit.amountMinor} />
+            <input type="hidden" name="currency" value={submit.currency} />
+            <input type="hidden" name="subscriptionRevision" value={submit.subscriptionRevision} />
+          </>}
+          <button class="button primary" type="submit">{renewal ? 'Review renewal change' : 'Continue to Stripe'}</button>
+        </form>}
+    </div>
+  </>}
+
+  {step === 'expired' && <>
+    <h2>Review updated terms</h2>
+    <p role="alert">The credit period changed while you were reviewing. Your {paidCredits} are still selected.</p>
+    <a class="button primary" href={href('review')}>Review current month</a>
+  </>}
+
+  {step === 'pending' && <>
+    <h2>{invoiceRef ? 'Invoice awaiting payment' : 'Payment verification pending'}</h2>
+    {invoiceRef && <>
+      <dl class="purchase-terms">
+        <div><dt>Invoice</dt><dd>{invoiceRef}</dd></div>
+        <div><dt>Amount due</dt><dd>{price(amountMinor)} USD</dd></div>
+        <div><dt>Credits added</dt><dd>0</dd></div>
+      </dl>
+      <p>The {paidCredits} will be available after payment is verified.</p>
+    </>}
+    {!paymentAction && <div class="purchase-actions">
+      {invoiceHref && <a class="button primary" href={invoiceHref} target="_blank" rel="noopener noreferrer">Pay invoice on Stripe</a>}
+      <a class="button secondary" href={href('pending')}>Check payment status</a>
+    </div>}
+    {paymentAction && <form method="post" action={paymentAction}>
+      <input type="hidden" name="fundingAction" value="confirm" />
+      <button class="button primary" type="submit">Pay invoice on Stripe</button>
+    </form>}
+  </>}
+
+  {step === 'paid' && <>
+    <h2>Payment verified</h2>
+    <p>{paidCredits} added for {creditMonth}.</p>
+    <dl class="purchase-terms">
+      {invoiceRef && <div><dt>Invoice</dt><dd>{invoiceRef}</dd></div>}
+      <div><dt>Amount paid</dt><dd>{price(amountMinor)} USD</dd></div>
+      <div><dt>Next renewal</dt><dd>{ending ? 'Renewal stopped' : price(nextAmountMinor ?? amountMinor) + ' USD on ' + renewsOn}</dd></div>
+    </dl>
+    <a class="button primary" href={href('overview')}>Back to project priorities</a>
+  </>}
+</section>
+
+<style>
+  .breadcrumbs, .purchase-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .breadcrumbs { margin-block-end: 1rem; }
+  .breadcrumbs > span::before { content: "/"; margin-inline-end: .75rem; }
+  .purchase-panel { max-inline-size: 44rem; }
+  .purchase-scope, .purchase-terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1.5rem; }
+  .purchase-scope { margin-block: 0 1rem; }
+  .purchase-scope dt, .purchase-terms dt { color: var(--muted); }
+  .purchase-scope dd, .purchase-terms dd { margin: .25rem 0 0; font-weight: 600; }
+  .purchase-panel input[type=number] { max-inline-size: 9rem; }
+  @media (max-width: 480px) {
+    .purchase-actions, .purchase-actions form, .purchase-actions .button { width: 100%; }
+    .purchase-scope, .purchase-terms { gap: .75rem 1rem; }
+  }
+</style>

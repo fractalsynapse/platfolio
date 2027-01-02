@@ -5627,10 +5627,10 @@ workflows:
     anchor: 93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition
     guide: workflows.md#subscribe-to-development-allocate-credits-and-publish-contributor-recognition
     installation: hub
-    objective: Choose monthly team capacity, check earned credits and manage public recognition.
-    start: The owner has selected a project, a team and a billing cycle.
+    objective: Subscribe from a project’s Priorities page, choose monthly credits for that project, and verify the team’s funded balance.
+    start: Harbor Studio’s owner opens the Platfolio project’s Priorities page.
     recovery:
-      - Recover a failed invoice and compare the resulting credit ledger before publishing recognition.
+      - Review refreshed terms after the UTC period changes. Recover the same unpaid project invoice without another order.
     actors:
       - team_owner
       - public
@@ -5650,8 +5650,23 @@ workflows:
       - notifications
       - team
       - workspace
-    entry: dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
+    entry: project-credits-priorities
     screens:
+      - project-credits-priorities
+      - project-credits-quantity
+      - project-credits-edit-quantity
+      - project-credits-review
+      - project-credits-before-expiry
+      - project-credits-expired
+      - project-credits-paused
+      - project-credits-pending
+      - project-credits-paid
+      - project-credits-second-priorities
+      - project-credits-second-quantity
+      - project-credits-second-edit-quantity
+      - project-credits-second-review
+      - project-credits-second-pending
+      - project-credits-second-paid
       - dashboard-teams-fractalsynapse-development-change-capacity-8c3dd3db
       - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
       - dashboard-teams-fractalsynapse-development-changed-6f7f4c4f
@@ -5741,7 +5756,7 @@ workflows:
       - getContributorPreference
     tools:
       - platfolio_list_contributors
-    acceptance: One eligible team gets 100 free credits per project and UTC month. A verified $25 first payment funds 50 extra credits in the same open month, yielding 150 before spending. Contributor recognition uses net paid units and confirmed opt-in.
+    acceptance: From each Priorities page the owner reviews their own quantity in the exact team and project. Verified invoices grant credits once to the correct project and month. An unpaid invoice adds zero credits and a stale review requires new approval.
     handoffs:
       - dashboard-changes-change-development-capacity-4e79f756
       - fractal-credit-review-50
@@ -21984,6 +21999,269 @@ screens:
       compact-light: dashboard/teams/harbor-studio/orders/review/compact-light.webp
       desktop-dark: dashboard/teams/harbor-studio/orders/review/dark.webp
       desktop-light: dashboard/teams/harbor-studio/orders/review/light.webp
+  project-credits-priorities:
+    page: team-proposal-priorities
+    title: Subscribe from project priorities
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=overview"
+    state: priorities
+    evidence:
+      - The project and team are visible before selecting a subscription.
+    actions:
+      - label: Subscribe to priority credits
+        destination: project-credits-quantity
+        kind: open
+        control: {role: link, name: "Subscribe to priority credits"}
+  project-credits-quantity:
+    page: team-proposal-priorities
+    title: Choose monthly credits
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=quantity"
+    state: quantity
+    evidence:
+      - The paying owner enters their own whole monthly credit quantity at $0.50 per credit.
+    actions:
+      - label: Review subscription
+        destination: project-credits-review
+        kind: submit
+        control: {role: button, name: "Review subscription"}
+  project-credits-edit-quantity:
+    page: team-proposal-priorities
+    title: Edit the monthly quantity
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=quantity&quantity=25"
+    state: edit-quantity
+    evidence:
+      - The previous selection is filled in and can be changed before authorizing payment.
+    actions:
+      - label: Review subscription
+        destination: project-credits-review
+        kind: submit
+        control: {role: button, name: "Review subscription"}
+  project-credits-review:
+    page: team-proposal-priorities
+    title: Review project subscription
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=review&quantity=25"
+    state: review
+    evidence:
+      - The review binds Harbor Studio, Platfolio, 25 credits, the January period, and $12.50 USD now and at renewal.
+    actions:
+      - label: Edit quantity
+        destination: project-credits-quantity
+        kind: open
+        control: {role: link, name: "Edit quantity"}
+      - label: Continue to Stripe
+        destination: project-credits-pending
+        kind: submit
+        control: {role: button, name: "Continue to Stripe"}
+  project-credits-before-expiry:
+    page: team-proposal-priorities
+    title: Review before the credit month changes
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-period-change
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=review&quantity=25&view=period-change"
+    state: before-expiry
+    evidence:
+      - The January review will expire at confirmation before an invoice can be created.
+    actions:
+      - label: Continue to Stripe
+        destination: project-credits-expired
+        kind: submit
+        control: {role: button, name: "Continue to Stripe"}
+  project-credits-expired:
+    page: team-proposal-priorities
+    title: Review a changed credit period
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-stale
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=expired&quantity=25"
+    state: expired
+    evidence:
+      - A stale review keeps the selected 25 credits and requires current terms before payment.
+    actions:
+      - label: Review current month
+        destination: project-credits-review
+        kind: open
+        control: {role: link, name: "Review current month"}
+  project-credits-paused:
+    page: team-proposal-priorities
+    title: Checkout paused
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-paused
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=review&quantity=25&view=paused"
+    state: paused
+    evidence:
+      - The reviewed price stays visible and the pause blocks payment.
+    actions:
+      - label: Edit quantity
+        destination: project-credits-edit-quantity
+        kind: open
+        control: {role: link, name: "Edit quantity"}
+  project-credits-pending:
+    page: team-proposal-priorities
+    title: Recover the project invoice
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-pending
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=pending"
+    state: pending
+    evidence:
+      - The exact invoice is payable through Stripe and adds zero credits before verification.
+    actions:
+      - label: Pay invoice on Stripe
+        destination: project-credits-paid
+        kind: submit
+        control: {role: button, name: "Pay invoice on Stripe"}
+  project-credits-paid:
+    page: team-proposal-priorities
+    title: Project payment verified
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-paid
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?funding=paid"
+    state: paid
+    evidence:
+      - The paid receipt grants 25 credits to the Platfolio project for January exactly once.
+    actions:
+      - label: Back to project priorities
+        destination: project-credits-priorities
+        kind: open
+        control: {role: link, name: "Back to project priorities"}
+  project-credits-second-priorities:
+    page: team-proposal-priorities
+    title: Shared Identity project priorities
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=overview"
+    state: second-priorities
+    evidence:
+      - Shared Identity has its own budget and subscription.
+    actions:
+      - label: Subscribe to priority credits
+        destination: project-credits-second-quantity
+        kind: open
+        control: {role: link, name: "Subscribe to priority credits"}
+  project-credits-second-quantity:
+    page: team-proposal-priorities
+    title: Choose credits for Shared Identity
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=quantity"
+    state: second-quantity
+    evidence:
+      - Harbor Studio chooses an independent quantity for Shared Identity.
+    actions:
+      - label: Review subscription
+        destination: project-credits-second-review
+        kind: submit
+        control: {role: button, name: "Review subscription"}
+  project-credits-second-edit-quantity:
+    page: team-proposal-priorities
+    title: Edit the Shared Identity quantity
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=quantity&quantity=7"
+    state: second-edit-quantity
+    evidence:
+      - The previous selection is filled in and can be changed before authorizing payment.
+    actions:
+      - label: Review subscription
+        destination: project-credits-second-review
+        kind: submit
+        control: {role: button, name: "Review subscription"}
+  project-credits-second-review:
+    page: team-proposal-priorities
+    title: Review the Shared Identity subscription
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=review&quantity=7"
+    state: second-review
+    evidence:
+      - The Shared Identity quote shows seven credits for $3.50 USD with the same paying team.
+    actions:
+      - label: Edit quantity
+        destination: project-credits-second-quantity
+        kind: open
+        control: {role: link, name: "Edit quantity"}
+      - label: Continue to Stripe
+        destination: project-credits-second-pending
+        kind: submit
+        control: {role: button, name: "Continue to Stripe"}
+  project-credits-second-pending:
+    page: team-proposal-priorities
+    title: Recover the Shared Identity invoice
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-second-pending
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=pending"
+    state: second-pending
+    evidence:
+      - The Shared Identity invoice is separate from the Platfolio invoice.
+    actions:
+      - label: Pay invoice on Stripe
+        destination: project-credits-second-paid
+        kind: submit
+        control: {role: button, name: "Pay invoice on Stripe"}
+  project-credits-second-paid:
+    page: team-proposal-priorities
+    title: Shared Identity payment verified
+    review: draft
+    proposed: true
+    references: {}
+    implementation: interactive
+    scenario: priorities-credit-subscription-second-paid
+    url: "/dashboard/teams/harbor-studio/projects/shared-identity/priorities?funding=paid"
+    state: second-paid
+    evidence:
+      - Seven verified credits are granted to Shared Identity for January.
+    actions:
+      - label: Back to project priorities
+        destination: project-credits-second-priorities
+        kind: open
+        control: {role: link, name: "Back to project priorities"}
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-archive-20f0e598:
     page: team-proposal-priorities
     title: Browse delivered proposals

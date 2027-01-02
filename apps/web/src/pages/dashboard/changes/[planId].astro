@@ -51,7 +51,8 @@ if (managed && Astro.request.method === 'GET') {
 const releasePublication = plan.action === 'publish_release' && plan.publication;
 const developmentRenewal = plan.action === 'review_development_renewal';
 const coverageRenewal = plan.action === 'review_coverage_renewal';
-const renewalBack = coverageRenewal ? plan.evidence?.find(({ link }) => link?.rel === 'order')?.link?.href : undefined;
+const renewalBack = plan.evidence?.find(({ link }) =>
+  link?.rel === (coverageRenewal ? 'order' : 'development'))?.link?.href;
 const renewalPath = renewalBack ? new URL(renewalBack).pathname : teamPath + '/development';
 const supportDecision = plan.action.startsWith('review_proposal_') && plan.proposalDecision;
 const connectedSellerDecision = plan.action.startsWith('review_seller_');
