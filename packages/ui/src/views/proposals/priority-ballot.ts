@@ -5,6 +5,13 @@ type Entry = { shortlisted?: boolean; credits?: number };
 type Draft = { revision: string; entries: Record<string, Entry> };
 
 export function mountPriorityBallot(view: HTMLElement) {
+  // Keep filter links and workspace switches identical to a direct visit.
+  view.querySelector<HTMLFormElement>('form.priority-filters')?.addEventListener('formdata', ({ formData }) => {
+    for (const key of ['q', 'topic', 'state', 'changedSince']) {
+      if (formData.get(key) === '') formData.delete(key);
+    }
+    if (formData.get('sort') === 'priority') formData.delete('sort');
+  });
   const ballot = JSON.parse(view.dataset.ballot!) as Ballot;
   const revision = view.dataset.revision!;
   const key = 'platfolio.priority-draft.' + view.dataset.scope;

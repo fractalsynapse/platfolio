@@ -46,6 +46,7 @@ td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-s
 </style>
 <header><h1>Platfolio · UI parity</h1><div id="overview"></div><small id="revision"></small></header>
 <main>
+<section id="readiness" hidden aria-label="Viewer readiness"></section>
 <section id="review" aria-label="Review outcomes"></section>
 <nav id="tabs"></nav>
 <form id="filters">
@@ -56,6 +57,7 @@ td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-s
 <input id="query" type="search" aria-label="Search" placeholder="Search screen, filename, property or text">
 <button type="reset">Clear filters</button>
 </form>
+<p id="workflow-evidence" hidden></p>
 <p id="note"></p>
 <div class="row"><strong id="count" aria-live="polite"></strong> ·
 <a href="fixture-review.csv">Declared tasks CSV</a> · <a href="screens.csv">Screens CSV</a> · <a href="comparisons.csv">Comparisons CSV</a> · <a href="source.csv">Source CSV</a> · <a href="report.json">JSON</a></div>
@@ -72,6 +74,13 @@ const el=id=>document.getElementById(id);
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const mark=(value,good)=>'<mark class="'+(good?'good':'')+'">'+esc(value)+'</mark>';
 const {screens,pairs,findings,summary}=data;
+const viewer=data.viewer;
+if(viewer){
+  const v=viewer.summary;
+  el('readiness').hidden=false;
+  el('readiness').innerHTML='<p>'+mark(viewer.ok?'Viewer ready':'Viewer checks incomplete',viewer.ok)+' '+v.passed+' / '+v.actions+' actions · '+v.workflowsWithAllActions+' / '+v.workflows+' workflows with all actions · '+v.layoutFindings+' layout findings · '+v.accessFindings+' accessibility findings · Regression check — '+esc(v.regressions)+' · <a href="readiness.md">Evidence</a> · <a href="actions.csv">Actions CSV</a> · <a href="readiness.json">JSON</a></p>';
+}
+const pending=s=>viewer?.screens[s.id] && viewer.screens[s.id].passed!==viewer.screens[s.id].actions.length;
 const added=new Set(data.debt.added);
 const byId=new Map(screens.map(s=>[s.id,s]));
 const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[]),...(s.journey?.results??[])].map(v=>[v.label,v])));
@@ -106,7 +115,7 @@ function choose(name){
   el('tabs').innerHTML=tabs.map(t=>'<button aria-pressed="'+(t===name)+'" data-tab="'+t+'">'+t+'</button>').join('');
   el('note').textContent=hints[tabs.indexOf(tab)];
   el('rule').innerHTML='<option value="">All outcomes</option>';
-  options('rule',tab==='Screens'?['Has differences','Declared tasks','Additional cases','Initial matches','Verified fixtures','Needs resolution','Pixel difference',...distinct(screens.map(s=>'Verdict · '+s.assessment.verdict)),...distinct(screens.filter(s=>s.policy).map(s=>'Task · '+s.policy.journey)),...distinct(screens.map(s=>'Rendering · '+s.parity)),...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
+  options('rule',tab==='Screens'?[...(viewer?['Unconfirmed actions','Layout or accessibility','Disconnected in index','No confirmed path']:[]),'Has differences','Declared tasks','Additional cases','Initial matches','Verified fixtures','Needs resolution','Pixel difference',...distinct(screens.map(s=>'Verdict · '+s.assessment.verdict)),...distinct(screens.filter(s=>s.policy).map(s=>'Task · '+s.policy.journey)),...distinct(screens.map(s=>'Rendering · '+s.parity)),...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
     tab==='Handlers'?distinct(pairs.map(p=>p.mode)):tab==='Source'?['New','error','review',...distinct(findings.map(f=>f.rule))]:[]);
   render();
 }
@@ -117,7 +126,11 @@ function screen(s){
   const task=s.policy;
   const repeat=s.repeats?'<p>Entry repeats · '+s.repeats.map((r,i)=>'<a href="repeat-'+(i+1)+'/screens/'+esc(s.id)+'.json">'+esc(r.status)+'</a>').join(' · ')+'</p>':'';
   const remaining=s.journey&&s.remaining?'<p>Remaining difference · '+esc(s.remaining.field)+' · <code>'+esc(s.remaining.path)+'</code></p><table><tr><th>Web</th><th>Design</th></tr><tr><td>'+esc(s.remaining.web)+'</td><td>'+esc(s.remaining.design)+'</td></tr></table>':'';
-  const review=repeat+remaining+'<div class="audit"><b>'+esc(s.assessment.explanation)+'</b>'+
+  const proof=viewer?.screens[s.id];
+  const actions=proof?'<p><a href="actions/'+esc(s.id)+'.json">Action evidence</a> · '+proof.passed+' / '+proof.actions.length+' confirmed · '+proof.issues+' layout or accessibility observations</p>'+proof.actions.map(e=>'<p>'+esc(e.action.label)+' → '+esc(e.action.destination)+' · '+esc(e.errors[0]??[e.result?.web.status,e.result?.design.status].join(' / '))+'</p>').join(''):'';
+  const observations=distinct(s.variants.flatMap(v=>v.audit?['design','web'].flatMap(side=>v.audit[side].problems.map(issue=>side+' · '+v.width+' '+v.theme+' · '+issue)):[]));
+  const problems=observations.length?'<pre>'+esc(observations.join('\n'))+'</pre>':'';
+  const review=actions+problems+repeat+remaining+'<div class="audit"><b>'+esc(s.assessment.explanation)+'</b>'+
     (s.resultTeam?'<p>Saved result · '+esc(s.resultTeam)+' · '+esc(s.resultSteps?.join(' → ') || 'No return evidence')+'</p><p>The originating transaction is a fixture. This check verifies authenticated readback.</p>':'')+
     (task?'<p>Declared task · '+esc(task.journey+' in '+task.region+' · '+task.reason)+(task.exception?' · '+esc(task.exception):'')+'</p>':'')+
     (s.journey?'<p>Journey evidence · '+esc(s.journey.steps?.join(' → '))+'</p><p>'+esc(s.journey.notes.join(' · '))+'</p><pre>'+esc(s.journey.errors.join(' · '))+'</pre>':'')+'</div>';
@@ -143,7 +156,12 @@ function source(f){
 function render(more=false){
   limit=more?limit+40:40;
   const [flow,page,component,rule,q]=['flow','page','component','rule','query'].map(name=>el(name).value);
+  const proof=viewer?.workflows[flow];
+  const detail=el('workflow-evidence');
+  detail.hidden=!proof;
+  if(proof)detail.textContent=proof.passed+' / '+proof.actions+' actions confirmed · '+proof.recovered+' / '+proof.recovery+' recovery actions · '+proof.disconnected.length+' screens disconnected in the index · '+proof.unreachable.length+' screens without a confirmed path from entry';
   const match=text=>text.toLowerCase().includes(q.trim().toLowerCase());
+  const disconnected=new Set(viewer?Object.entries(viewer.workflows).filter(([id])=>!flow||flow===id).flatMap(([,w])=>rule==='Disconnected in index'?w.disconnected:w.unreachable):[]);
   const subset=screens.filter(s=>(!flow||s.workflows.includes(flow))&&(!page||page===s.page)&&(!component||s.deps?.includes(component)));
   const ids=new Set(subset.map(s=>s.id));
   const handlers=pairs.filter(p=>(!page&&!flow||p.screens.some(id=>ids.has(id)))&&(!component||p.deps.includes(component)));
@@ -151,7 +169,7 @@ function render(more=false){
   const relevant=file=>!page&&!flow&&!component||files.has(file);
   let list,format;
   if(tab==='Screens'){
-    list=subset.filter(s=>(!rule||rule==='Declared tasks'&&!s.probe&&s.policy||rule==='Additional cases'&&!s.probe&&!s.policy&&s.assessment.disposition==='resolve'||rule==='Initial matches'&&!s.probe&&s.assessment.disposition==='entry'||rule==='Needs resolution'&&s.assessment.disposition==='resolve'||rule==='Verified fixtures'&&!s.probe&&s.assessment.disposition==='fixture'||rule==='Verdict · '+s.assessment.verdict||rule==='Task · '+s.policy?.journey||rule==='Rendering · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&!s.probe&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
+    list=subset.filter(s=>(!rule||['Disconnected in index','No confirmed path'].includes(rule)&&disconnected.has(s.id)||rule==='Unconfirmed actions'&&pending(s)||rule==='Layout or accessibility'&&viewer?.screens[s.id]?.issues||rule==='Declared tasks'&&!s.probe&&s.policy||rule==='Additional cases'&&!s.probe&&!s.policy&&s.assessment.disposition==='resolve'||rule==='Initial matches'&&!s.probe&&s.assessment.disposition==='entry'||rule==='Needs resolution'&&s.assessment.disposition==='resolve'||rule==='Verified fixtures'&&!s.probe&&s.assessment.disposition==='fixture'||rule==='Verdict · '+s.assessment.verdict||rule==='Task · '+s.policy?.journey||rule==='Rendering · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&!s.probe&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
       match([s.id,s.title,s.url,s.scenario,s.web,s.design,s.policy?.reason,s.policy?.exception,s.assessment.verdict,s.assessment.explanation,...(s.journey?.errors??[]),...s.fields,...s.notes,...(s.replay?.notes??[]),...s.errors].join(' ')));
     format=screen;
   }else if(tab==='Page files'){
@@ -210,6 +228,9 @@ el('review').onclick=e=>{
 choose(summary.browser?'Screens':'Source');
 if(summary.browser&&location.hash==='#differences')review('Has differences');
 if(summary.browser&&location.hash==='#declared')review('Declared tasks');
+if(viewer&&location.hash==='#actions')review('Unconfirmed actions');
+if(viewer&&location.hash==='#unreachable')review('No confirmed path');
+if(viewer&&location.hash==='#access')review('Layout or accessibility');
 if(summary.browser&&location.hash==='#resolve')review('Needs resolution');
 const verdict=location.hash.match(/^#verdict-([a-z-]+)$/)?.[1];
 if(summary.browser&&verdict&&Object.hasOwn(summary.assessment,verdict))review('Verdict · '+verdict);

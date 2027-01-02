@@ -20,13 +20,13 @@ function record(service:string, hostname:string, phase:Phase):Domain {
     evidence:[{observedAt:time,freshness:'current',source:'provider',result:ready?'verified':phase==='failed'?'failed':'pending'}]};
 }
 export function domains(scenario:string) {
-  const mode=scenario.replace(/^domains-/,'');
+  const mode=scenario.replace(/^domains-(secondary-)?/,'');
   const workspace=mode.startsWith('workspace-');
   const hostname=workspace?'studio.example.test':mode==='starter'?'starter.studio.example':'preview.studio.example';
   const phase=mode.endsWith('issuing')?'issuing':mode.endsWith('failed') || mode==='wrong-zone'?'failed':
     ['workspace-manual','workspace-records','records','delegation','manual','provider-review','review','authorize','needed'].includes(mode)?'pending':'ready';
   const items:Domain[]=['add','workspace-add','railway','missing'].includes(mode)?[]:[record(workspace?'site':'web',hostname,phase)];
-  return {mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed'?'Secondary DNS':'Cloudflare',
+  return {history:[] as string[],observation:undefined as string|undefined,mode,items,workspace,hostname,service:workspace?'site':'web',provider:mode==='changed' || scenario.startsWith('domains-secondary-')?'Secondary DNS':'Cloudflare',
     pending:undefined as undefined|{digest:string;complete:()=>void}};
 }
 export function settleDomain(w:World) {
@@ -40,6 +40,20 @@ export function advance(row:Domain) {
   if (row.endpoint!=='verified' && row.dns!=='failed') {
     Object.assign(row,record(row.service,row.hostname,row.dns==='verified'?'ready':'issuing'));
   }
+}
+// App checks read provider observations. Workspace checks issue their own
+// probe and must never consume this app-only event.
+export function observeAppDomain(w:World,phase:string) {
+  const d=w.domains;
+  const row=d.items[0];
+  if (d.workspace || d.items.length!==1 || !row || row.hostname!=='preview.studio.example' ||
+      row.service!=='web' || !['domains-manual','domains-records','domains-issuing'].includes(w.scenario) || row.endpoint!=='pending' ||
+      !w.teams.some(t=>t.id==='product-engineering' && t.role==='owner')) return false;
+  if (phase==='issuing' ? !['manual','records'].includes(d.mode) || row.dns!=='pending' :
+      phase!=='ready' || d.mode!=='issuing' || row.dns!=='verified' || row.https!=='pending') return false;
+  advance(row);
+  d.mode=phase==='issuing'?'issuing':'reachable';
+  return true;
 }
 export function domainOperation(w:World,operation:string,path:Record<string,string>,body:Record<string,string>) {
   const d=w.domains;
@@ -75,6 +89,8 @@ export function domainOperation(w:World,operation:string,path:Record<string,stri
     const row=items.find(r=>r.id===body.domainId);
     if (!row) return missing;
     advance(row);
+    if (workspace && row.endpoint==='verified' && row.identityVerified && row.https==='ready')
+      w.spokes.find(s=>s.id===spokeId)!.site='https://'+row.hostname;
     const id='verify-dns-'+w.revision;
     const job:Model['Operation']={id,scope,action:workspace?'probe_workspace_domain':'probe_app_domain',createdAt:time,
       state:'succeeded',cancellable:false,retryable:false,evidence:row.evidence!,blockers:[],

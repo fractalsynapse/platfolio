@@ -32,7 +32,7 @@ const adminLinks = [
 ];
 ---
 {state === 'authenticated' && (
-  <details class="account-menu" data-dismiss-menu>
+  <details data-review-id="account.menu" data-review-component="AccountMenu" class="account-menu" data-dismiss-menu>
     <summary aria-label="Account menu" title="Account menu">
       {avatar ? <img src={avatar} alt="" width="30" height="30" referrerpolicy="no-referrer" />
         : <span aria-hidden="true">{account?.name.slice(0, 2).toUpperCase() ?? 'A'}</span>}
@@ -41,7 +41,7 @@ const adminLinks = [
       <strong>{name}</strong>
       {!setup && <MenuLinks label="Account settings" links={settings} />}
       {admin && <MenuLinks label="Installation" links={adminLinks} />}
-      <form method="post" action="/sign-out"><button type="submit">Sign out</button></form>
+      <form method="post" action="/sign-out"><button type="submit" data-review-id="account.sign-out">Sign out</button></form>
     </div>
   </details>
 )}

@@ -1,10 +1,18 @@
-import type { Page } from '@playwright/test';
+import { islandScopes } from './island-scope.ts';
+import type { Frame, Page } from '@playwright/test';
+
+let scopeTable: ReturnType<typeof islandScopes> | undefined;
 
 // Capture semantic and visual information separately. Never collect submitted values,
 // hidden inputs, script bodies, session keys, generated classes or Astro's serialized props.
-export async function inspect(page: Page, prefix: string) {
+export async function inspect(page: Page | Frame, prefix: string) {
+  // ThemeControl enables its choices in a React effect, after Astro removes
+  // the SSR marker. Wait for every instance, including the closed header menu.
+  // A permanently disabled choice must fail even when both apps are stuck.
+  await page.locator('details.theme-control button:disabled').first()
+    .waitFor({state:'detached',timeout:5000});
   const regions = await page.evaluate(
-    ({ prefix }) => {
+    async ({ prefix, scopes }) => {
       const normalize = (value: string) =>
         (document.body.classList.contains('platfolio-auth') ? value
           .replace(/(\btab_id=)[\w-]+/g,'$1fixture')
@@ -14,6 +22,40 @@ export async function inspect(page: Page, prefix: string) {
           .replaceAll(prefix || '\u0000', '')
           .replace(/\s+/g, ' ')
           .trim();
+      // Compare the shape delivered to hydrated components. Discard payload
+      // values and even property names before evidence leaves the browser.
+      function shape(input: unknown): string {
+        if (input === null) return 'null';
+        if (Array.isArray(input)) return '[' + [...new Set(input.map(shape))].sort().join(',') + ']';
+        if (typeof input !== 'object') return typeof input;
+        return (
+          '{' +
+          Object.entries(input)
+            .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))
+            .map(([key, value]) => JSON.stringify(key) + ':' + shape(value))
+            .join(',') +
+          '}'
+        );
+      }
+      const schema = new Map<Element, string>();
+      await Promise.all(
+        [...document.querySelectorAll('astro-island[props]')].map(async (island) => {
+          const props = JSON.parse(island.getAttribute('props')!);
+          const keys = Object.keys(props).filter(key => key.startsWith('data-astro-cid-'));
+          if (keys.length > 1) throw Error('Ambiguous Astro scope on island');
+          for (const key of keys) {
+            const stable = scopes[key];
+            if (!stable) throw Error('Unregistered Astro island scope ' + key);
+            if (stable !== key) {
+              props[stable] = props[key];
+              delete props[key];
+            }
+          }
+          const bytes = new TextEncoder().encode(shape(props));
+          const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+          schema.set(island, Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join(''));
+        }),
+      );
       const nodes: Record<
         string,
         { structure: string; text: string; controls: string; style: string; box: string; assets: string }
@@ -104,6 +146,7 @@ export async function inspect(page: Page, prefix: string) {
         const attrs = structural
           .filter((k) => node.hasAttribute(k))
           .map((k) => k + '=' + normalize(node.getAttribute(k)!));
+        if (schema.has(node)) attrs.push('input-schema=' + schema.get(node));
         if (node instanceof HTMLSelectElement) attrs.push('selected=' + node.selectedIndex);
         if (node instanceof HTMLInputElement && ['radio', 'checkbox'].includes(node.type))
           attrs.push('checked=' + node.checked);
@@ -145,7 +188,7 @@ export async function inspect(page: Page, prefix: string) {
         title: normalize(document.title),
       };
     },
-    { prefix },
+    { prefix, scopes: await (scopeTable ??= islandScopes()) },
   );
   const aria = (await page.locator('body').ariaSnapshot())
     .replaceAll(page.url().split('/').slice(0, 3).join('/'), '')

@@ -21,9 +21,9 @@ export const identityStudies = {
   retry: { path: '/sign-in' },
   github: { path: '/sign-in' },
   linked: { path: '/identity/action-result', next: '/integrations' },
-  private: { path: '/sign-in' },
-  provider: { path: '/sign-in' },
-  hub: { path: '/sign-in', hub: true },
+  private: { path: '/sign-in', next: '/dashboard' },
+  provider: { path: '/sign-in', next: '/dashboard' },
+  hub: { path: '/sign-in', next: '/dashboard', hub: true },
 } as const;
 
 export interface Example {
@@ -55,4 +55,24 @@ export const contexts = {
 };
 export function formContext(path: keyof typeof initialIdentity, step: string) {
   return identityExample(step, path) ? step : initialIdentity[path];
+}
+
+export type LoginFailure='credentials-rejected'|'session-expired'|'access-denied';
+// The issuer can fail before or after an unsuccessful attempt to resume a
+// release. Only the latter has a continuation to carry through recovery.
+export function loginFailure(step:string,event?:string) {
+  if (step!=='login' && step!=='invalid') return;
+  const resume=step==='invalid';
+  if (event==='credentials-rejected' && !resume) return identityStudies.invalid.path+'?step=invalid';
+  if (event==='session-expired') return identityStudies.timeout.path+(resume?'?step=timeout':'');
+  if (event==='access-denied') return identityStudies.error.path+(resume?'?step=error':'');
+}
+
+// A standalone realm has no client task to resume. Only default contexts
+// have a standalone address. Preserve errors, receipts and provider returns.
+export function standaloneAddress(path:string,search:string) {
+  if (!Object.hasOwn(initialIdentity,path)) return;
+  const step=initialIdentity[path as keyof typeof initialIdentity];
+  if (['register','recovery','verify','update','updated'].includes(step) && search==='?step='+step)
+    return path;
 }

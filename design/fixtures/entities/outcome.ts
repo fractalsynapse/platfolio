@@ -58,11 +58,13 @@ export function entryOutcome(w:World): string | undefined {
       break;
     }
     case 'service-bound': {
+      if (services.observation==='verified') break;
       const binding=services.bindings.find(item=>item.state==='ready');
       if (binding?.credentialPresence?.destination) return outcomes.binding(binding.credentialPresence.destination);
       break;
     }
     case 'service-requested': {
+      if (services.observation==='pending') break;
       const request=services.requests.find(item=>item.state==='requested');
       const service=services.catalog.find(item=>item.id===request?.serviceId);
       if (service) return outcomes.request(service.name);

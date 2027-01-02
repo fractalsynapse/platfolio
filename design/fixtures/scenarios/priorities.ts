@@ -1,5 +1,13 @@
 const voter={world:'hub'} as const;
 export const priorityScenarios={
+  'priorities-credit-subscription':voter,
+  'priorities-credit-subscription-stale':voter,
+  'priorities-credit-subscription-period-change':voter,
+  'priorities-credit-subscription-pending':voter,
+  'priorities-credit-subscription-paid':voter,
+  'priorities-credit-subscription-paused':voter,
+  'priorities-credit-subscription-second-pending':voter,
+  'priorities-credit-subscription-second-paid':voter,
   'priorities-directory':voter,
   'priorities-archive':voter,
   'priorities-active':voter,

@@ -5,6 +5,7 @@ interface Props {
 }
 const { article } = Astro.props;
 ---
+<a href="/docs">Help and documentation</a>
 <p class="article-summary">{article.summary}</p>
 {article.sections.map(({title,body,steps,note,links},i)=><section>
   <h2 id={'section-'+i}>{title}</h2>

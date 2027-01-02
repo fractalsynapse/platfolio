@@ -14,6 +14,7 @@ export const triageScenarios={
   'triage-draft':desk,
   'triage-distinct':desk,
   'triage-expired':desk,
+  'triage-reconnected':desk,
   'triage-authorize':desk,
   'triage-status':desk,
   'triage-configure':desk,

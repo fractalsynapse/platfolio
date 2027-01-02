@@ -13,6 +13,7 @@ export function priorities(scenario:string, budget:Model['Credits']) {
   const merged=['merged','merge-result','combined'].includes(mode);
   const north=mode==='northstar';
   const allocations=new Map<string,number>();
+  if (scenario==='report-review-paid') allocations.set(alerts,100);
   if (!fresh) {
     allocations.set(guided,saved?7:merged?9:north?2:5);
     allocations.set(alerts,saved?2:north?1:4);

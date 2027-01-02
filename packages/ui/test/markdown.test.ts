@@ -8,3 +8,9 @@ test('publisher Markdown stays inside the page heading hierarchy and escapes raw
   assert.doesNotMatch(html, /<script|href="javascript:/i);
   assert.match(html, /&lt;script&gt;/);
 });
+
+test('documents respect their parent heading even when authors skip ranks', () => {
+  const content = '## First\n\n#### Nested\n\n## Second';
+  assert.deepEqual(renderMarkdown(content, 2).match(/<\/?h\d/g), ['<h2', '</h2', '<h3', '</h3', '<h2', '</h2']);
+  assert.deepEqual(renderMarkdown(content).match(/<\/?h\d/g), ['<h3', '</h3', '<h4', '</h4', '<h3', '</h3']);
+});

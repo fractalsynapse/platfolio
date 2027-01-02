@@ -1,4 +1,6 @@
-import type { World } from '../entities/world.ts';
+import {isDeepStrictEqual} from 'node:util';
+import {workbenchPin,history} from '../entities/deployments.ts';
+import { changedProductionPin, type World } from '../entities/world.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { changeFor } from './lifecycle.ts';
 import { denied, missing, ok, problem } from './response.ts';
@@ -25,6 +27,24 @@ export function checkpoints(installation:Model['Installation'],scenario:string) 
   save('latest',pin('0.3.9','9'),'2026-12-25T14:41:00Z');
   if (scenario.startsWith('checkpoint-')) save('checkpoint-workbench-staging',pin('0.3.9','9'),time,scenario==='checkpoint-verifying');
   return {jobs,points,save};
+}
+
+// The provider's later environment snapshot reports the stopped workload.
+// Keep the signed operation and both storage observations in the job history.
+export function refreshStoppedSummary(w:World) {
+  const change=w.change;
+  const job=change?.operation;
+  if (w.scenario!=='stop-verified' || !change || !job || job.state!=='succeeded' ||
+      job.action!=='stop_keep_data' || job.scope.teamId!==teamId || job.scope.appId!==appId ||
+      job.scope.environment!=='staging' || job.scope.installationId!==w.installation.id ||
+      change.approval?.digest!==change.plan.digest || change.environment.state!=='stopped' ||
+      !isDeepStrictEqual(change.environment.applied,workbenchPin()) ||
+      !isDeepStrictEqual(change.environment.evidence,job.evidence) ||
+      !job.evidence.some(e=>e.link?.rel==='retained-lifecycle' && e.reference==='87f6a3fc-e332-4dd4-a094-128482dcf067') ||
+      !job.evidence.some(e=>e.link?.rel==='retained-volume' && e.reference==='PostgreSQL · workbench-staging')) return false;
+  change.environment.evidence=[{source:'provider',observedAt:'2026-12-26T15:30:00Z',
+    result:'verified',freshness:'current',reference:'Staging workloads stopped'}];
+  return true;
 }
 
 export function advanceCheckpoint(w:World,id:string) {
@@ -56,16 +76,29 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
   if (!pin) return missing;
   if (operation==='requestCheckpoint') {
     if (!workbench || current.state==='stopped') return missing;
-    return ok(save('checkpoint-'+w.revision,pin,time,true),202);
+    const initial='checkpoint-workbench-staging';
+    const id=w.backups.jobs.has(initial)?'checkpoint-'+w.revision:initial;
+    return ok(save(id,pin,time,true),202);
   }
   if (body.expectedAppliedDigest!==pin.digest) return problem(409,'The applied release changed. Review the current environment.');
   const action=operation==='planAppHandover'?'handover_app':body.action;
   const key=action==='rollback_images'?'rollback':action==='stop_keep_data'?'stop-workloads':action==='resume'?'resume-workloads':
     action==='restore'?'restore':action==='handover_app'?'handover':action==='promote_release'?'promotion':action==='redeploy'?'cold-redeploy':undefined;
   if (!key) return;
-  const change=changeFor(key,w.installation,time)!;
+  const firstPull=key==='cold-redeploy' && w.change?.plan.action==='redeploy'?w.change:undefined;
+  if (firstPull && (firstPull.plan.id!=='redeploy-studio-web-staging' || firstPull.operation?.state!=='succeeded' ||
+      firstPull.operation.id!==firstPull.plan.id || firstPull.approval?.digest!==firstPull.plan.digest ||
+      firstPull.environment.applied?.digest!==pin.digest || w.pastPromotions.has(firstPull.plan.id) ||
+      w.deployments.entries.some(e=>e.id===firstPull.plan.id)))
+    return problem(409,'Inspect the current deployment before requesting another pull.');
+  const change=changeFor(firstPull?'repeat-pull':key==='cold-redeploy' && w.studioImageMissing?'cold-redeploy-blocked':key,w.installation,time)!;
   const plan=change.plan;
   if (plan.scope.appId!==path.appId || plan.scope.environment!==path.environment) return missing;
+  if (firstPull) {
+    if (!isDeepStrictEqual(plan.scope,firstPull.plan.scope)) return missing;
+    w.pastPromotions.set(firstPull.plan.id,firstPull);
+    w.deployments.entries.unshift(history([],firstPull,teamId)[0]!);
+  }
   plan.expected=pin;
   if (action==='rollback_images') {
     const row=w.deployments.entries.find(d=>d.scope.appId===path.appId && d.scope.environment===path.environment && d.id===body.previousDeploymentId);
@@ -80,8 +113,44 @@ export function recoveryOperation(w:World,operation:string,path:Record<string,st
     plan.handover={recipientId:body.recipientId!,destination:body.destination!,
       source:{kind:'release',platformId:'workbench',releaseId:pin.releaseId!,version:pin.releaseId!},
       images:[{service:'web',digest:pin.digest}],...(previous && {restorePointId:previous.id,cutoff:previous.capturedAt})};
-  } else if (action!=='promote_release') plan.proposed=pin;
+  } else if (action==='promote_release') {
+    const stage=w.deployments.entries.find(d=>d.scope.installationId===w.installation.id &&
+      d.scope.teamId===teamId && d.scope.appId===path.appId && d.scope.environment==='staging' &&
+      d.id===body.stagingDeploymentId);
+    const applied=w.deployments.environments.get(path.appId!)?.find(e=>e.name==='staging')?.applied;
+    if (!stage || stage.state!=='succeeded' || !stage.applied || stage.applied.kind!=='release' ||
+        !stage.evidence.some(e=>e.source==='application' && e.result==='verified' && e.freshness==='current') ||
+        stage.applied.digest!==applied?.digest || stage.applied.digest!==plan.proposed?.digest ||
+        stage.applied.digest===pin.digest) return missing;
+    plan.proposed=structuredClone(stage.applied);
+    const previous=w.change;
+    if (previous) {
+      if (previous.plan.action!=='promote_release' || previous.plan.scope.appId!==path.appId ||
+          (!previous.plan.blockers.length && previous.operation?.state!=='cancelled'))
+        return problem(409,'Review the pending promotion first.');
+      w.pastPromotions.set(previous.plan.id,previous);
+      plan.id+='-review-'+(w.pastPromotions.size+1);
+      plan.digest='sha256:'+String(w.pastPromotions.size).padStart(64,'0');
+    }
+    if (w.promotionRace) {
+      plan.blockers=changeFor('promotion-stale',w.installation,time)!.plan.blockers;
+      current.applied=current.desired=changedProductionPin();
+      w.promotionRace=false;
+    }
+  } else plan.proposed=pin;
   change.environment=structuredClone(current);
   w.change=change;
   return ok(plan,201);
+}
+
+export function loseStudioImage(w:World) {
+  const app='product-engineering-studio-web';
+  const applied=w.deployments.environments.get(app)?.find(e=>e.name==='staging')?.applied;
+  const row=w.deployments.entries.find(e=>e.id==='786bb67b-d5fd-4cce-ab06-129924ff26dd');
+  if (w.scenario!=='source-applied' || w.installation.role!=='spoke' || w.change || w.studioImageMissing ||
+      w.teams.find(t=>t.id===teamId)?.role!=='owner' || row?.scope.appId!==app || row.scope.environment!=='staging' ||
+      row.state!=='succeeded' || !isDeepStrictEqual(row.applied,applied) || applied?.sourceCommit!=='9c1f4c2' ||
+      applied.digest!=='sha256:'+'a'.repeat(64) || applied.images?.[0]?.digest!==applied.digest) return false;
+  w.studioImageMissing=true;
+  return true;
 }

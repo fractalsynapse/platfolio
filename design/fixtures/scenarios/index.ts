@@ -37,10 +37,10 @@ export const scenarios = {
   contributors: {world:'public'}, 'credit-tiers': {world:'public'},
   public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},
   hub: {world:'hub'}, invited: {world:'invitee'}, newcomer: {world:'newcomer'},
-  'spoke-inbox': {world:'spoke'}, switcher: {world:'hub'}, active: {world:'hub'}, spoke: {world:'spoke'},
+  'spoke-inbox': {world:'spoke'}, switcher: {world:'hub'}, active: {world:'hub'}, 'team-after-removal': {world:'hub'}, spoke: {world:'spoke'},
   'review-role': {world:'hub'}, member: {world:'member'}, review: {world:'invitee'},
   expired: {world:'invitee'}, unavailable: {world:'invitee'}, empty: {world:'hub'},
-  'continue-to-app': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
+  'continue-to-app': {world:'spoke-invitee'}, 'joined-workbench': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
   search: {world:'hub', query:''},
   'search-current-team': {world:'spoke', query:'Workbench', scope:'team'},
   'search-installation': {world:'spoke', query:'Workbench', scope:'installation'},
@@ -53,5 +53,5 @@ export type Scenario = keyof typeof scenarios;
 
 /** Match the installed integration gateway on both sides of a review. */
 export function integrationMarketplace(scenario: Scenario) {
-  return /^(edition-(package|review)|store-hub)-/.test(scenario);
+  return /^(?:(edition-(package|review)|store-hub)-|store-public-((github|railway)-public|github-official)$)/.test(scenario);
 }

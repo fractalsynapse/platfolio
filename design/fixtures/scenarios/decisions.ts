@@ -395,7 +395,7 @@ export const decisionScenarios = {
   'job-update-studio-sandbox-from-spoke': example('update-studio-sandbox-from-spoke', 'applying'),
   'job-update-studio-sandbox-from-spoke-complete': example('update-studio-sandbox-from-spoke', 'succeeded', "The installed version and local access match the original request."),
   'job-update-studio-sandbox-from-spoke-reauthorize': example('update-studio-sandbox-from-spoke', 'waiting', "The managing hub needs Railway consent for the saved project."),
-  'job-update-studio-sandbox-from-spoke-verify-local': example('update-studio-sandbox-from-spoke', 'waiting', "The provider verified the package. Confirm local owner sign-in."),
+  'job-update-studio-sandbox-from-spoke-verify-local': example('update-studio-sandbox-from-spoke', 'verifying', "The provider verified the package. Confirm local owner sign-in."),
   'job-update-studio-sandbox-verify-local': example('update-studio-sandbox', 'waiting', "The site and API are ready. Confirm access with the local owner account."),
   'job-verify-dns-proposal-release': example('verify-dns-proposal-release', 'verifying'),
   'job-verify-dns-proposal-release-confirmed': example('verify-dns-proposal-release', 'succeeded', "The production release includes the accepted change. Delivery can now be recorded."),
@@ -428,10 +428,21 @@ const progressActions = new Set([
   'build_source', 'disable_hub_sign_in', 'enable_hub_sign_in', 'enroll_marketplace',
   'prepare_images', 'retain_release', 'unlock_vault', 'verify_mail',
 ]);
-export function gatewayDecision(scenario: string) {
+export function gatewayDecision(scenario: string, currentAction?: string) {
+  // A removal can start on the installed workspace, before a review scenario exists.
+  if (currentAction==='remove_private_workspace' ||
+      scenario==='app-access' && currentAction==='change_enrollment' ||
+      scenario==='commerce-seller-sales-pf-1048' && currentAction==='review_seller_refund') return true;
   // These records are created by the same fixture commands as form submissions.
   // Keep the dedicated review for disconnect and backup requests with no matching
   // gateway review. The progress routes can render the recorded checkpoint.
+  // Harbor's review is also a direct catalog entry. Impact analysis and
+  // gateway preparation resolve it before the current action is available.
+  if (['commerce-development-fractal-review-50','commerce-development-fractal-review-100',
+      'commerce-development-harbor-review-50','commerce-development-scheduled-review'].includes(scenario)) return true;
+  if (scenario==='commerce-development-credits-resume') return true;
+  if (currentAction==='review_development_renewal' &&
+      scenario.startsWith('commerce-development')) return true;
   if (scenario.startsWith('launch-')) return true;
   if (scenario.startsWith('store-')) return scenario !== 'store-spoke-cloudflare-disconnect';
   if (['service-rollback', 'service-rolled-back', 'service-restore', 'service-restored',

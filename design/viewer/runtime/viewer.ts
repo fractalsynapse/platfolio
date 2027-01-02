@@ -1,3 +1,4 @@
+import {mountReview} from './dock.ts';
 import type { Catalog } from '../catalog/index.ts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -121,6 +122,7 @@ function appearance() {
   localStorage.setItem('starlight-theme',theme.value);
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
   fitPreview();
+  review?.inspect();
   const root=frame.contentDocument?.documentElement;
   if (root) root.dataset.theme=theme.value;
 }
@@ -169,15 +171,49 @@ function navigate(initial = false) {
   currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
   if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
   pendingSelection = currentUrl;
+  review?.loading();
   frame.src = currentUrl;
 }
 // Record the product location before its images, fonts and islands finish loading.
 // A refresh as soon as the next heading appears must restore the new destination.
+window.addEventListener('preview-location',event=>{
+  if ((event as CustomEvent).detail===frame.contentDocument) syncLocation();
+});
 window.addEventListener('message', event=>{
   if (event.source!==frame.contentWindow || event.origin!==location.origin) return;
-  if (event.data==='preview-ready' || event.data==='preview-location') syncLocation();
+  if (event.data==='preview-ready') syncLocation();
 });
 frame.addEventListener('load',syncLocation);
+// Let only a real click in the active preview open these local documents.
+// The preview sandbox continues to block arbitrary popups. Inspectors cancel
+// clicks during capture, so listen during bubbling after link rewriting.
+function reviewWindows(product:Document,session:string) {
+  const seen=new WeakSet<Document>();
+  function watch(doc:Document|null) {
+    if (!doc || seen.has(doc)) return;
+    seen.add(doc);
+    doc.addEventListener('click',event=>{
+      if (!event.isTrusted || event.defaultPrevented || event.ctrlKey || base!==session ||
+          product!==frame.contentDocument || !doc.defaultView || event.target===null) return;
+      const link=(event.target as Element).closest?.('a');
+      if (!link || link.target!=='_blank' || link.origin!==location.origin || link.search || link.hash) return;
+      const dock=product.querySelector<HTMLIFrameElement>('iframe[data-dock-app="feedback"]');
+      const support=doc===product && link.pathname===session+'/support-authorization';
+      const funding=doc===dock?.contentDocument && link.pathname.startsWith(session+'/priority-credits/feedback/') &&
+        /^[a-z0-9-]+$/.test(link.pathname.slice((session+'/priority-credits/feedback/').length));
+      if (!support && !funding) return;
+      event.preventDefault();
+      window.open(link.href,'_blank','noopener,noreferrer');
+    });
+  }
+  watch(product);
+  const selector='iframe[data-dock-app="feedback"]';
+  product.addEventListener('load',event=>{
+    const node=event.target as HTMLIFrameElement|null;
+    if (node?.matches?.(selector)) watch(node.contentDocument);
+  },true);
+  watch(product.querySelector<HTMLIFrameElement>(selector)?.contentDocument??null);
+}
 let synced:Document|undefined;
 function syncLocation() {
   // A late iframe load must never replace a newer selection before hashchange runs.
@@ -190,9 +226,19 @@ function syncLocation() {
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
   if (!win.document.documentElement || synced===win.document) return;
-  // For a destination without an indexed title wait for the document title.
-  if (win.document.readyState==='loading' && !all.some(k=>screens[k]!.url===win.location.pathname.slice(base.length)+win.location.search)) return;
+  // Dynamic plan IDs don't have a catalog title. Save their exact URL now,
+  // and let preview-ready fill in the title once the document is parsed.
+  if (win.document.readyState==='loading' && !all.some(k=>screens[k]!.url===win.location.pathname.slice(base.length)+win.location.search)) {
+    const url=win.location.pathname+win.location.search;
+    if (url!==currentUrl) {
+      history.replaceState({screen:active,url},'',hash(active,journey));
+      currentUrl=url;
+      selectedHash=location.hash;
+    }
+    return;
+  }
   synced=win.document;
+  reviewWindows(synced,base);
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;
   // Selecting a screen already set the controls. Respect manual expansion while it loaded.
@@ -200,6 +246,7 @@ function syncLocation() {
     lastScroll = 0;
     expanded(false);
   }
+  const selected = url === pendingSelection && url===base+screens[active]?.url && base.endsWith('/'+active);
   pendingSelection = '';
   const product = url.slice(base.length);
   const candidates = all.filter(k=>screens[k]!.url===product);
@@ -215,6 +262,7 @@ function syncLocation() {
     el('reference-details').textContent = win.location.pathname.slice(base.length);
     el('reference-state').textContent = win.document.title;
   }
+  review?.show({screen:active,workflow:journey},selected?[active]:candidates);
   if (url !== currentUrl) {
     currentUrl = url;
     history.replaceState({ screen: active, url },'',hash(active,journey));
@@ -246,4 +294,5 @@ window.addEventListener('storage', event=>{
 });
 window.addEventListener('hashchange',()=>navigate());
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
+const review=params.has('capture') ? undefined : mountReview(catalog,frame,theme,viewport,go,hash,()=>{selectedHash=location.hash});
 navigate(true);

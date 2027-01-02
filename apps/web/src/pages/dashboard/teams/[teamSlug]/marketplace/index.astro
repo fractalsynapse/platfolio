@@ -1,4 +1,5 @@
 ---
+import { teamPlatformHref } from '@platfolio/ui/components/catalog.ts';
 import TeamMarketplaceView from '@platfolio/ui/views/pages/TeamMarketplaceView.astro';
 import { teamIntegrations } from '../../../../../server/integrations.ts';
 import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
@@ -30,10 +31,7 @@ const catalogQuery = new URLSearchParams(platformView);
 if (kind) catalogQuery.set('kind', kind);
 const catalog = base + (catalogQuery.size ? '?' + catalogQuery : '');
 function listingHref(listing: string, release?: string) {
-  const query = new URLSearchParams(catalogQuery);
-  query.set('listing', listing);
-  if (release) query.set('release', release);
-  return base + '?' + query;
+  return teamPlatformHref(teamPath, listing, release, catalogQuery);
 }
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const [list, listing, releases, detail, coverage] = integration ? [] : await Promise.all([

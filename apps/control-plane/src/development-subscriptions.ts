@@ -45,7 +45,7 @@ export async function reconcileDevelopmentEvent(store: BillingStore, provider: S
   const target = await provider.resolve(event);
   if (!target) return true;
   const initial = await store.findDevelopmentSubscription(target.id, provider.scope);
-  if (!initial || initial.projectId !== provider.config.projectId) return true;
+  if (!initial || !provider.acceptsProject(initial.projectId)) return true;
   return await store.withMarketplacePaymentExecution(billingLock(initial.teamId, initial.projectId), async () => {
     const record = await store.findDevelopmentSubscription(initial.id, provider.scope);
     if (!record) return true;
@@ -114,7 +114,8 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
   const canStart = (teamId: string, paidCreditQuantity?: number, at = now()) => {
     if (policy?.paused || policy?.firstPartyRelease || policy?.coveragePilot || policy?.connectPilot) return false;
     if (checkoutPilot) {
-      return provider?.immediateFunding === true && teamId === checkoutPilot.buyerTeamId &&
+      return provider?.immediateFunding === true && provider.config.projectId === policy?.catalog?.priorityCredits?.projectId &&
+        teamId === checkoutPilot.buyerTeamId &&
         paidCreditQuantity === checkoutPilot.paidCreditQuantity && withinSubscriptionCheckoutWindow(checkoutPilot, at);
     }
     const pilot = provider?.immediateFunding ? undefined : provider?.config.pilot;

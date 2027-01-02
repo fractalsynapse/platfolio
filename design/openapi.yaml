@@ -18,6 +18,33 @@ x-design:
   governanceRef: sitemap.yaml#/governance
   sitemap: sitemap.yaml
   mcp: mcp.yaml
+  projectPriorityCreditSubscriptions:
+    route: sitemap.yaml#/routes/team-proposal-priorities/projectPriorityCreditSubscription
+    scope:
+      buyer: Current owner of the resolved hub team
+      target: Exact eligible project in the Priorities route
+      identity: One current subscription per buyer team and project, with retained historical records
+    operations:
+      getTeamCredits: Read only the requested team and project budget.
+      listSubscriptions:
+        query:
+          name: projectId
+          in: query
+          required: false
+          schema: { $ref: "#/components/schemas/Id" }
+        result: With a filter, return only rows for that authorized project. An omitted filter retains
+          the team-wide list. Keep each Subscription.projectId in the result and paginate after filtering.
+      quoteOffer: Resolve the project’s registered credit offer from its stable offer ID. Quote the
+        buyer’s whole paidCreditQuantity, offer revision, price and current UTC credit month.
+      startCheckout: Recheck ownership and project eligibility and bind the exact project offer,
+        quantity, revision, price and expectedCreditPeriodStart. Reject stale terms with 409.
+        An exact retry returns the original invoice. A different project cannot reuse the same order.
+      listOrderInvoices: Return invoices from the resolved team’s exact project subscription or order.
+      reconcileOrder: Apply only signed or provider-verified payment for the same project, team and month.
+        A paid invoice grants credits once. A customer return does not confirm payment.
+      planSubscription: Review the displayed project subscription by its stable ID and revision.
+        Capacity changes and renewal cancellation affect only that subscription.
+    compatibility: Keep existing operation IDs, request types, invoice links and team-level reads.
   platformRecipeExtensions:
     x-platfolio.dependencies:
       type: array
@@ -10533,6 +10560,10 @@ paths:
           schema: { $ref: "#/components/schemas/Id" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - name: projectId
+          in: query
+          description: Limit billing information to this eligible project. Omit to list all the team's subscriptions.
+          schema: { $ref: "#/components/schemas/Id" }
       responses:
         "200":
           description: Result
@@ -21648,6 +21679,15 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/Subscription" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+        checkoutPaused:
+          type: boolean
+          description: New checkout is paused. Returned for a project-scoped read.
+        eligibleProjectIds:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: Enabled credit programs available to the paying team. Returned for a team-wide read.
+          items: { $ref: "#/components/schemas/Id" }
     SettlementPage:
       type: object
       additionalProperties: false

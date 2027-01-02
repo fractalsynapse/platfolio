@@ -1,5 +1,5 @@
 ---
-import { decisionRecord } from '../../../server/decision.ts';
+import { decisionRecord, matchesSubmittedPlan } from '../../../server/decision.ts';
 import ChangeReviewPage from '@platfolio/ui/views/pages/ChangeReviewPage.astro';
 import { confirmRunnerAction } from '../../../../../../integrations/server/web/runner-sign-in.ts';
 import { connectionChangeName } from '../../../features/account/connections.ts';
@@ -34,6 +34,7 @@ const workspacePlacement = placement?.subject.kind === 'workspace' ? placement :
 const runnerBase = teamPath + '/connections/server-runners';
 const terms = new Map(rollout?.targets.flatMap(({ acmeAuthority }) =>
   acmeAuthority ? [[acmeAuthority.agreementDigest, acmeAuthority.agreement] as const] : []));
+let recordedOperationId: string | undefined;
 const managed = plan.workspaceUpdate;
 const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
 const managedBack = managedHub && plan.evidence?.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
@@ -41,13 +42,17 @@ if (managed && Astro.request.method === 'GET') {
   if (managedHub && !managed.reconnectRailway && managedBack) return redirect(managedBack);
   if (!managedHub) {
     const progress = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
-    if (progress?.data?.workspaceUpdate) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+    if (progress?.data?.workspaceUpdate) {
+      if (!matchesSubmittedPlan(plan, progress.data)) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+      recordedOperationId = progress.data.id;
+    }
   }
 }
 const releasePublication = plan.action === 'publish_release' && plan.publication;
 const developmentRenewal = plan.action === 'review_development_renewal';
 const coverageRenewal = plan.action === 'review_coverage_renewal';
-const renewalBack = coverageRenewal ? plan.evidence?.find(({ link }) => link?.rel === 'order')?.link?.href : undefined;
+const renewalBack = plan.evidence?.find(({ link }) =>
+  link?.rel === (coverageRenewal ? 'order' : 'development'))?.link?.href;
 const renewalPath = renewalBack ? new URL(renewalBack).pathname : teamPath + '/development';
 const supportDecision = plan.action.startsWith('review_proposal_') && plan.proposalDecision;
 const connectedSellerDecision = plan.action.startsWith('review_seller_');
@@ -92,9 +97,17 @@ const binding = successor || plan.action === 'bind_service' || plan.action === '
 const dependencyChange = binding || retiring;
 const revokingBinding = plan.action === 'revoke_service_binding';
 const system = dependencyChange ? await client.GET('/system').catch(() => null) : undefined;
-if ((publication || releasePublication || dependencyChange || appAccessChange || sellerDecision || developmentRenewal || coverageRenewal || supportDecision || connectedSellerDecision) && Astro.request.method === 'GET') {
+const launch = plan.action === 'launch_private_workspace';
+const update = plan.action === 'update_private_workspace';
+const submittedReview = !managed && !plan.decision &&
+  (handover || launch || update || removingSpoke || plan.action === 'deploy' || redeploy || imageUpdate);
+if ((submittedReview || publication || releasePublication || dependencyChange || appAccessChange || sellerDecision || developmentRenewal || coverageRenewal || supportDecision || connectedSellerDecision) && Astro.request.method === 'GET') {
   const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
-  if (operation?.data?.action === plan.action) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+  const job = operation?.data;
+  if (job?.action === plan.action) {
+    if (!matchesSubmittedPlan(plan, job)) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+    recordedOperationId = job.id;
+  }
 }
 const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (handover || plan.action === 'deploy' || redeploy || configuring || imageUpdate || lifecycle) && plan.scope.appId && plan.scope.environment
@@ -107,8 +120,6 @@ const app = appScopedReview && appId ? await client.GET('/teams/{teamId}/apps/{a
 if (appScopedReview && app?.response.status === 404) return Astro.rewrite('/404');
 if (appScopedReview && !app?.data) return sessionUnavailable();
 const starter = plan.action === 'prepare_starter';
-const launch = plan.action === 'launch_private_workspace';
-const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
@@ -307,6 +318,8 @@ const linked = plan.decision?.operationId ? await client.GET('/operations/{opera
 }).catch(()=>null) : undefined;
 const decision = decisionRecord(plan, linked?.data, team, teams ?? [team], false, error);
 if (plan.decision && (!decision || (plan.decision.operationId && !linked?.data))) return sessionUnavailable();
-const view = Astro.locals.pageInputs?.review ?? (decision ? {decision} : { review: pageProps });
+const view = recordedOperationId
+  ? { recorded: { plan, team, teams: teams ?? [team], operationId: recordedOperationId } }
+  : Astro.locals.pageInputs?.review ?? (decision ? {decision} : { review: pageProps });
 ---
 <ChangeReviewPage {...view} />

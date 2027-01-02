@@ -117,6 +117,12 @@ Live checkout defaults to paused. An open pilot requires a restricted live key a
 
 ### One-team priority-credit pilot
 
+The project subscription design starts from the project’s Priorities page. The team
+chooses a quantity for that project. The checkout pilot policy is an operational launch
+guard for an attended sale with an exact buyer, quantity and window. Keep it out of
+ordinary pricing, project selection and subscription management.
+
+
 Configure a marketplace policy with `priorityCredits.checkoutPilot` to restrict new payments to
 one distinct buyer team and one exact credit quantity. Keep the existing project and program
 cutover. Set `buyerTeamId`, `paidCreditQuantity`, and an attended window with `startsAt` and

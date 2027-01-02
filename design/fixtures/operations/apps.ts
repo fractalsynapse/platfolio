@@ -1,4 +1,5 @@
-import {workerPublicKey} from './railway-review.ts';
+import {researchDeployment,treeDxDeployment} from '../managed/states.ts';
+import {validAppSecret,workerPublicKey} from './railway-review.ts';
 import {providerTask} from './providers.ts';
 import {createHash} from 'node:crypto';
 import type {Model} from '../../nav/src/server/contracts.ts';
@@ -45,8 +46,20 @@ export function appConfiguration(mode:string,app:Model['App'],environment:string
 }
 export function appRecords(scenario:string) {
   const mode=scenario.slice(4);
-  return {mode,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
+  return {mode,sourceMail:undefined as string|undefined,notice:undefined as import('./configuration-notice.ts').SettingNotice|undefined,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
 }
+export function expireImportGrant(w:World) {
+  const account=w.access.byTeam.get(teamId)?.find(c=>c.id==='github');
+  if (w.scenario!=='app-choose' || w.installation.id!=='studio' || w.installation.role!=='spoke' ||
+      w.session.installationId!==w.installation.id || w.session.subjectId!=='adrian' ||
+      !w.teams.some(t=>t.id===teamId && t.role==='owner') || account?.status!=='verified' ||
+      !account.allowedResources?.includes(repo) || w.writes.size) return false;
+  account.status='expired';
+  return true;
+}
+
+import {repository as workbenchRepo} from './workbench-build.ts';
+
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
   const {mode}=w.appRecords;
@@ -63,7 +76,9 @@ export function startApps(w:World) {
   }
   const connections=w.access.byTeam.get(teamId)!;
   const github=connections.find(c=>c.id==='github')!;
-  github.allowedResources=[repo];
+  const savedBuild=['expired','reuse','reconnected'].includes(mode);
+  github.allowedResources=[savedBuild?workbenchRepo:repo];
+  if (mode==='expired' && github.evidence) github.evidence.result='failed';
   github.githubOrganization={id:100,login:'platfolio-fixtures',repositoryCreation:true};
   if (mode==='github-required'||mode==='expired') github.status='expired';
   if (mode==='railway') connections.find(c=>c.id==='railway')!.status='expired';
@@ -138,13 +153,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     if (key==='product-engineering-field-notes/staging' && (mode==='applied' || mode.startsWith('optional-vault-'))) {
       const pin=w.deployments.environments.get(app.id)?.find(row=>row.name===name)?.applied;
       if (pin?.releaseId==='0.2.2') {
-        record.definition.releaseId=pin.releaseId;
-        const field='EXCHANGE_SECRET';
-        const saved=mode.startsWith('optional-vault-');
-        record.definition.services.find(row=>row.name==='web')!.inputs.push(field);
-        record.hosting.mappings!.services.find(row=>row.service==='web')!.inputs.push({input:field,name:field,source:'secret'});
-        for (const secret of record.config.secrets) secret.restartRequired=false;
-        record.config.secrets.push({name:field,status:saved?'set':'missing',destination:'Railway · web',restartRequired:saved});
+        includeAppliedSecret(record,mode.startsWith('optional-vault-'));
       }
     }
     if (w.enrollment && key==='product-engineering-workbench/staging') {
@@ -175,7 +184,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     }
     case 'getConfiguration': {
       const grant=providerTask(w);
-      if (!grant || !w.change || team.role!=='owner' || app.slug!=='studio-web' || name!=='staging') return ok(config);
+      if (!grant || !w.change || team.role!=='owner' || app.slug!==(grant.task==='server'?'starter-worker':'studio-web') || name!=='staging') return ok(config);
       const [reason,requirement]=grant.changes;
       const status=grant.phase==='needed'?'needed':grant.phase==='blocked'&&!w.change.approval?'blocked':
         grant.phase==='authorize'?'pending':'verified';
@@ -189,7 +198,8 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     case 'placeSecret': {
       const secret=config.secrets.find(r=>r.name===path.name);
       if (!secret) return missing;
-      if (body.value!=='example-app-secret') return denied;
+      if (!validAppSecret(w,{teamId:team.id,appId:app.id,environment:name,name:secret.name,
+        requestKey:request.headers.get('Idempotency-Key')??''},body.value??'')) return denied;
       secret.status='set';
       secret.restartRequired=true;
       return empty;
@@ -209,7 +219,11 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
         const conflict=problem(409,'Invitation already exists');
         return {...conflict,data:{...conflict.data,detail:'This person already has access or a pending invitation.'}};
       }
-      const guest:Model['AppAccessGrant']={id:'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
+      const jordan=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
+        body.address==='jordan@example.test' && !grants.some(g=>g.id==='jordan');
+      const firstGuest=w.scenario==='app-invite' && app.id==='product-engineering-workbench' && name==='staging' &&
+        body.address==='guest@studio.example' && body.role==='member' && !grants.some(g=>g.id==='guest');
+      const guest:Model['AppAccessGrant']={id:jordan?'jordan':firstGuest?'guest':'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
       grants.unshift(guest);
       return ok(guest,201);
     }
@@ -225,9 +239,40 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   if (action==='redeploy' && body.expectedAppliedDigest && body.expectedAppliedDigest!==environment?.applied?.digest) {
     return problem(409,'The applied release changed. Review the new pin.');
   }
-  const id=restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
+  // Only the scoped initial request may create the plan shown by direct entry.
+  const mapping=hosting.mappings;
+  const storage=mapping?.dependencies?.find(dep=>dep.id==='storage');
+  const install=w.scenario==='managed' && !w.change && op==='planEnvironmentChange' &&
+    action==='deploy' && administrator===researchDeployment.administrator &&
+    app.slug==='research-library' && name==='production' && !environment?.applied &&
+    definition.releaseId==='treeseed-0.1.0' && mapping?.connectionId==='railway' &&
+    storage?.mode==='shared' && storage.serviceRequestId==='treedx' &&
+    w.services.bindings.some(row=>row.id==='treedx' && row.state==='ready' && row.consumer.appId===app.id);
+  const provider=w.scenario==='managed' && !w.change && op==='planEnvironmentChange' &&
+    action==='deploy' && app.id==='product-engineering-treedx' && name==='production' &&
+    definition.releaseId==='treedx-0.3.0' && mapping?.connectionId==='railway' && !administrator;
+  const maintenanceReview=w.scenario==='managed' && name==='production' && op==='planEnvironmentChange' &&
+    action==='redeploy' && environment?.applied && body.expectedAppliedDigest===environment.applied.digest
+    ? app.slug==='team-keycloak' && body.service==='keycloak' && Number(body.memoryMiB)===1536 &&
+      body.previousDeploymentId && !body.renewDependencyId ? 'managed-resize'
+    : app.slug==='research-library' && body.renewDependencyId==='storage' && !body.service ? 'managed-renew'
+    : undefined : undefined;
+  // Subsequent reviews must not overwrite an existing approval.
+  const firstReview=w.scenario==='managed' && app.slug==='research-library' && name==='production' &&
+    op==='planAppAccessChange' && grant?.id==='alex' && grant.status==='active' &&
+    (action==='recover_app_account' || action==='revoke_app_grant')
+      ? action==='recover_app_account'?'managed-recover':'managed-remove' : maintenanceReview;
+  const enrollment=w.scenario==='app-access' && app.id===teamId+'-workbench' && name==='staging' &&
+    op==='planAppAccessChange' && action==='change_enrollment' && body.mode==='public';
+  if (enrollment && (access.mode!=='invite_only' || access.enrollment!=='verified' ||
+      !body.defaultRole || !access.roles.includes(body.defaultRole) || w.change)) return denied;
+  const id=provider?treeDxDeployment.id:install ? researchDeployment.id : firstReview && w.change?.plan.id!==firstReview ? firstReview : restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
   const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
-    record:{target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
+    record:provider?{target:'TreeDX · Production',submit:treeDxDeployment.change,
+      proof:'TreeDX · Production verified',changes:[treeDxDeployment.change,treeDxDeployment.hosting]}
+    :install ? {target:'Research Library · Production',submit:researchDeployment.change,
+      proof:'Research Library · Production verified',changes:[researchDeployment.change,researchDeployment.hosting]}
+    : {target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
       changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
         op==='planAppAccessChange'?'Restrict this change to this application and environment.':'Verify the health check and retain the existing data.']},
     complete:()=>{
@@ -244,6 +289,11 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
         if (action==='redeploy') for (const secret of config.secrets) secret.restartRequired=false;
       }
     }});
+  if (enrollment) {
+    const changes=[access.mode,'public',body.defaultRole!,'workbench-staging'];
+    change.plan.changes=changes;
+    change.plan.digest=digest(JSON.stringify([id,scope,action,changes]));
+  }
   if (environment) change.environment=environment;
   if (action==='redeploy' && body.service && body.memoryMiB) {
     const memoryMiB = Number(body.memoryMiB);
@@ -256,11 +306,20 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     records.reviewRecipient = action==='recover_app_account' ? grant?.address : administrator;
     if (administrator) change.plan.firstAdministratorRequested=true;
   }
-  if (w.scenario==='managed' && action==='deploy')
+  if (!install && !provider && w.scenario==='managed' && action==='deploy')
     change.plan.changes[0]=[definition.releaseId,app.displayName,hosting.mappings?.connectionId,
       ...(hosting.mappings?.dependencies??[]).map(dep=>dep.serviceRequestId??dep.id)].filter(Boolean).join(' · ');
   if (action==='redeploy' && environment?.applied) change.plan.expected=environment.applied;
   w.change=change;
   if (op==='requestBuild') return ok(recordDecision(change,change.decision!,'applying'),202);
   return ok(change.plan,201);
+}
+
+export function includeAppliedSecret(record:ReturnType<typeof appConfiguration>,saved:boolean) {
+  record.definition.releaseId='0.2.2';
+  const field='EXCHANGE_SECRET';
+  record.definition.services.find(row=>row.name==='web')!.inputs.push(field);
+  record.hosting.mappings!.services.find(row=>row.service==='web')!.inputs.push({input:field,name:field,source:'secret'});
+  for (const secret of record.config.secrets) secret.restartRequired=false;
+  record.config.secrets.push({name:field,status:saved?'set':'missing',destination:'Railway · web',restartRequired:saved});
 }

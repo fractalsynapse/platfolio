@@ -16,7 +16,7 @@
                         <div class="${properties.kcFormGroupClass!}">
                             <label for="username" class="${properties.kcLabelClass!}"><#if !realm.loginWithEmailAllowed>${msg("username")}<#elseif !realm.registrationEmailAsUsername>${msg("usernameOrEmail")}<#else>${msg("email")}</#if></label>
 
-                            <input tabindex="2" id="username" class="${properties.kcInputClass!}" name="username" value="${(login.username!'')}"  type="text"
+                            <input id="username" class="${properties.kcInputClass!}" name="username" value="${(login.username!'')}"  type="text"
                                    autofocus autocomplete="${(enableWebAuthnConditionalUI?has_content)?then('username webauthn', 'username')}"
                                    aria-invalid="<#if messagesPerField.existsError('username','password')>true</#if>"
                                    dir="ltr"
@@ -35,11 +35,11 @@
                         <label for="password" class="${properties.kcLabelClass!}">${msg("password")}</label>
 
                         <div class="${properties.kcInputGroup!}" dir="ltr">
-                            <input tabindex="3" id="password" class="${properties.kcInputClass!}" name="password" type="password" autocomplete="current-password"
+                            <input id="password" class="${properties.kcInputClass!}" name="password" type="password" autocomplete="current-password"
                                    aria-invalid="<#if messagesPerField.existsError('username','password')>true</#if>"
                             />
                             <button class="${properties.kcFormPasswordVisibilityButtonClass!}" type="button" aria-label="${msg("showPassword")}"
-                                    aria-controls="password" data-password-toggle tabindex="4"
+                                    aria-controls="password" data-password-toggle
                                     data-icon-show="${properties.kcFormPasswordVisibilityIconShow!}" data-icon-hide="${properties.kcFormPasswordVisibilityIconHide!}"
                                     data-label-show="${msg('showPassword')}" data-label-hide="${msg('hidePassword')}">
                                 <i class="${properties.kcFormPasswordVisibilityIconShow!}" aria-hidden="true"></i>
@@ -58,17 +58,17 @@
                         <#if realm.rememberMe && !usernameHidden??>
                             <div class="checkbox">
                                 <label>
-                                    <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
+                                    <input id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
                                 </label>
                             </div>
                         </#if>
-                        <a tabindex="6" id="kc-forgot-password"
+                        <a id="kc-forgot-password"
                            href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
                     </div>
 
                     <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
                         <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
-                        <input tabindex="7" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
+                        <input class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
                     </div>
                 </form>
                 <#if !isHub>
@@ -86,7 +86,7 @@
                 <#if showRegistration>
                     <p id="kc-registration-container">
                         <span>${msg("platfolioNewAccount")}</span>
-                        <a tabindex="8" id="kc-register" href="<#if realm.registrationAllowed>${url.registrationUrl}<#else>#kc-registration-help</#if>">${msg("doRegister")}</a>
+                        <a id="kc-register" href="<#if realm.registrationAllowed>${url.registrationUrl}<#else>#kc-registration-help</#if>">${msg("doRegister")}</a>
                     </p>
                     <#if !realm.registrationAllowed>
                         <section id="kc-registration-help" class="platfolio-auth-notice platfolio-auth-help" tabindex="-1" aria-labelledby="kc-registration-title">

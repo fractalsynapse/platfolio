@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { world } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { enroll } from '../../fixtures/operations/enrollment.ts';
-import { startProvider } from '../../fixtures/operations/providers.ts';
+import { observeGrant, startProvider } from '../../fixtures/operations/providers.ts';
 import { tick, transition } from '../../fixtures/operations/lifecycle.ts';
 import { createProductClient } from '../src/server/contracts.ts';
 
@@ -94,4 +94,76 @@ test('catalog and app reads bind declared MCP arguments to the same scoped recor
   assert.equal((await invokeTool(privateApp,'platfolio_get_app',{...request,other:1})).status,400);
   assert.equal(privateApp.toolTraces[0]?.operation,'getApp');
   assert.equal(privateApp.traces[0]?.operation,'getApp');
+});
+
+test('only a matching scoped resource advances a pending Railway grant, without approving it',()=>{
+  const {state}=app('provider-railway-needed');
+  startProvider(state);
+  const link=state.access.byTeam.get(path.teamId)!.find(c=>c.id==='railway')!;
+  const resource=link.evidence!.reference!;
+  assert.equal(observeGrant(state,'server',resource),false);
+  assert.equal(observeGrant(state,'railway','other'),false);
+  assert.equal(state.providerPhase,undefined);
+  assert.equal(observeGrant(state,'railway',resource),true);
+  assert.equal(state.providerPhase,'authorize');
+  assert.equal(link.status,'pending');
+  assert.deepEqual(link.allowedResources,[]);
+  assert.equal(observeGrant(state,'railway',resource),true);
+  assert.equal(state.providerPhase,'review');
+  assert.equal(link.status,'verified');
+  assert.deepEqual(link.allowedResources,[resource]);
+  assert.equal(observeGrant(state,'railway',resource),false);
+  assert.equal(state.change?.approval,undefined);
+  assert.equal(state.change?.operation,undefined);
+});
+
+test('an observed resource must match a verified operation, owner and grant exactly once',async()=>{
+  const {observeResource,providerTask}=await import('../../fixtures/operations/providers.ts');
+  for (const task of ['signin','railway','server','oidc'] as const) {
+    const state=world(`provider-${task}-verified`,origin);
+    startProvider(state);
+    const current=providerTask(state)!;
+    const owner=state.teams.find(team=>team.id==='product-engineering')!;
+    const connection=state.access.byTeam.get(owner.id)!.find(c=>c.id===current.provider)!;
+    const plan=structuredClone(state.change!.plan);
+    const job=state.change!.operation!;
+    assert.equal(observeResource(state,task==='signin'?'railway':'signin'),false);
+    owner.role='member';
+    assert.equal(observeResource(state,task),false);
+    owner.role='owner';
+    connection.allowedResources=[];
+    assert.equal(observeResource(state,task),false);
+    connection.allowedResources=[current.resource];
+    assert.equal(observeResource(state,task),true);
+    assert.equal(observeResource(state,task),false);
+    assert.equal(job.evidence.find(e=>e.source==='application')!.reference,current.proof+' '+current.resource);
+    assert.deepEqual(state.change!.plan,plan);
+    assert.equal(state.change!.operation,job);
+  }
+});
+
+test('Workbench mail requires the actual staging policy or a delivered invite for the exact user',async()=>{
+  const {workbenchMessage}=await import('../../fixtures/operations/enrollment.ts');
+  const closed=app('app-access');
+  await closed.read('staging');
+  assert.equal(workbenchMessage(closed.state,'registration','').status,409);
+  assert.ok(workbenchMessage(closed.state,'denied','').ok);
+  assert.equal(enroll(closed.state,'login'),'denied');
+  assert.deepEqual(await closed.read('staging'),[]);
+  const invite=app('app-invite');
+  await invite.read('staging');
+  const message=()=>workbenchMessage(invite.state,'invitation','');
+  assert.equal(message().status,409);
+  const grants=invite.state.appRecords.settings.get(path.appId+'/staging')!.grants;
+  const grant={id:'guest-1',address:'guest@studio.example',role:'member',status:'pending',delivery:'sent'} as const;
+  grants.push(grant);
+  assert.equal(message().status,409);
+  grants[0]={...grant,address:'reviewer@example.test'};
+  assert.ok(message().ok);
+  assert.equal(message().status,409);
+  assert.equal(grants[0].status,'pending');
+  const open=app('app-public');
+  await open.read('staging');
+  assert.ok(workbenchMessage(open.state,'registration','').ok);
+  assert.deepEqual(await open.read('staging'),[]);
 });

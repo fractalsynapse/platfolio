@@ -47,5 +47,6 @@ export const reviewRoutes = [
   "reference.astro",
   "report-host.astro",
   "support-authorization.astro",
+  "viewer-reviews.ts",
   "viewer.astro"
 ];

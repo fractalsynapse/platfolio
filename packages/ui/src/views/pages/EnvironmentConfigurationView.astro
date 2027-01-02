@@ -316,6 +316,8 @@ const {
       <a class="button secondary" href={Astro.url.pathname + (owner && acquired ? '?setup=target' : '?hosting=edit#hosting-settings')}>
         {owner && acquired ? 'Configure deployment' : owner ? 'Edit hosting settings' : 'View hosting settings'}
       </a>
+      {owner && acquired && app.kind === 'shared_service' && resizeDeployment && resizeServices.length > 0 &&
+        <a class="button secondary" href={Astro.url.pathname + '?hosting=edit'}>Edit hosting settings</a>}
       {applied && <a class="button secondary" href={environmentPath + '/deployments/' + encodeURIComponent(applied.reference!)}>View applied deployment</a>}
     </div>
   </section>}

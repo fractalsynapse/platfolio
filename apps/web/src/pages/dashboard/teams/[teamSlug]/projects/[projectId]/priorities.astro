@@ -4,6 +4,7 @@ import { trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
+import { projectCreditFunding } from '../../../../../../server/project-credit-funding.ts';
 
 const projectId = Astro.params.projectId;
 if (Astro.locals.gateway.role !== 'hub' || !projectId) return Astro.rewrite('/404');
@@ -36,8 +37,13 @@ if (initial?.response.status === 404) return Astro.rewrite('/404');
 const revision = initial?.response.headers.get('ETag');
 if (!initial?.data || !revision) return sessionUnavailable();
 const ballot = initial.data;
-let failure: string | undefined;
-if (Astro.request.method === 'POST') {
+const fundingPost = Astro.request.method === 'POST' && Astro.url.searchParams.get('funding') === 'review';
+const billing = await projectCreditFunding(scope, ballot.budget, base, Astro.request);
+if (billing?.response) return billing.response;
+if (billing?.status) Astro.response.status = billing.status;
+const funding = billing?.funding;
+let failure = billing?.failure;
+if (Astro.request.method === 'POST' && !fundingPost) {
   const values = await Astro.request.formData().catch(() => null);
   const input = values?.get('ballot');
   const match = values?.get('revision');
@@ -67,6 +73,10 @@ const [directory, shortlist, detail] = await Promise.all([
   } }).catch(() => null) : null,
 ]);
 if (detail?.response.status === 404 || (detail?.data && detail.data.projectId !== projectId)) return Astro.rewrite('/404');
+const editionCursor = Astro.url.searchParams.get('editionCursor');
+const editions = detail?.data ? await client.GET('/proposals/{proposalId}/revisions', { params: {
+  path: { proposalId: detail.data.id }, ...(editionCursor ? { query: { cursor: editionCursor } } : {}),
+} }).catch(() => null) : null;
 const saved = Astro.url.searchParams.get('saved') === '1';
 const budget = ballot.budget;
 
@@ -82,6 +92,7 @@ const pageProps = {
   shortlist,
   link,
   detail,
+  editions,
   base,
   q,
   directory,
@@ -92,4 +103,4 @@ const pageProps = {
   votable,
 } as const;
 ---
-<PrioritiesView {...pageProps} />
+<PrioritiesView {...pageProps} {...(funding ? { funding } : {})} />

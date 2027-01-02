@@ -15,9 +15,6 @@ export const templates = {
 } as const;
 const destinations: Record<string, string> = {
   '/sign-in': '/dashboard',
-  '/identity/register': '/identity/verify-email',
-  '/identity/forgot-password': '/identity/update-password',
-  '/identity/update-password': '/identity/action-result',
   '/identity/verify-email': '/identity/verify-email',
 };
 const assets = new Map([
@@ -55,7 +52,7 @@ export function identityPage(
   continuation?: string,
   appEntry?: string,
 ) {
-  const example = identityExample(step, path);
+  const example = identityExample(formContext(path, step), path);
   const file = !step && spoke && !link && path === '/sign-in' ? 'private' : formContext(path, step);
   const next = continuation ?? example?.next ?? destinations[path] ?? '/sign-in';
   const target = base + (link ? '/identity/link/complete' : next);
@@ -69,21 +66,25 @@ export function identityPage(
   let html = readDesign('fixtures/identity/' + file + '.html')
     .replace(
       '<head>',
-      `<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`,
+      `<head><script>
+      // Install before any stylesheets or form fields. A slow asset can
+      // block the trailing script while a parsed input is already usable.
+      document.addEventListener('beforeinput', event => event.preventDefault(), true);
+      document.addEventListener('submit', event => event.preventDefault(), true);
+      document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`,
     )
     .replace(
       '</body>',
       `<script>
       // This document cannot submit or store credentials. Activate the intended
       // transition with sample values, even when a real form requires input.
-      document.addEventListener('beforeinput', event => event.preventDefault());
       for (const form of document.forms) form.noValidate = true;
       document.addEventListener('submit', e=>{ e.preventDefault();
         ${submit};
       });
       const destinations = {
-        'reset-credentials': '/identity/forgot-password',
-        registration: '/identity/register',
+        'reset-credentials': '/identity/forgot-password?step=recovery',
+        registration: '/identity/register?step=register',
         authenticate: '/sign-in', restart: '/sign-in'
       };
       document.addEventListener('click',event=>{

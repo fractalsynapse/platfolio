@@ -16,7 +16,7 @@ import { bindCommerceSeller } from './commerce-seller.ts';
 import { bindCommerceOrders } from './commerce-orders.ts';
 import { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
 import { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
-import { stripeDevelopment } from '../../control-plane/src/stripe-development.ts';
+import { stripeDevelopment, type StripeDevelopment } from '../../control-plane/src/stripe-development.ts';
 import { stripeCheckout, stripeConnection } from '../../control-plane/src/stripe-checkout.ts';
 import { stripeCatalog } from '../../control-plane/src/stripe-catalog.ts';
 import { stripeConnect } from '../../control-plane/src/stripe-connect.ts';
@@ -705,14 +705,18 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
       const stripe = hostsMarketplace ? config.stripeCheckout : undefined;
       const sandboxStripe = stripe?.mode === 'sandbox' ? stripe : undefined;
+      const creditCatalog = stripe?.checkout?.catalog?.priorityCredits;
+      const additionalPrograms = creditCatalog?.additionalProjects ?? [];
       const development = stripe?.development ? stripeDevelopment(stripe, fetchKeys) : undefined;
-      const creditCheckout = development ? {
+      const creditProviders = development && stripe ? [development, ...additionalPrograms.map(project =>
+        stripeDevelopment({ ...stripe, development: { projectId: project.projectId, prices: [] } }, fetchKeys))] : [];
+      const creditCheckout = creditProviders.map((development: StripeDevelopment) => ({
         ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
           ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
         async () => ({ ok: false, response: { status: 404, body: {} } })),
         projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
         testClockTime: development.testClockTime,
-      } : undefined;
+      }));
       const supportDrafts = config.support?.role === 'private'
         ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
       const connect = sandboxStripe ? stripeConnect(sandboxStripe, fetchKeys) : undefined;
@@ -731,10 +735,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           }
         }
       }
-      if (development?.immediateFunding) {
+      for (const billing of creditProviders.filter(provider => provider.immediateFunding)) {
         try {
-          const unit = await development.unitPrice();
-          if (unit) await development.initialPrice(unit);
+          const unit = await billing.unitPrice();
+          if (unit) await billing.initialPrice(unit);
         } catch {
           context.logger.warn('The first-party Stripe catalog could not reconcile priority credit prices.');
         }
@@ -744,7 +748,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           ...(syncCatalog ? { syncCatalog } : {}) }
         : undefined;
       const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
-      const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
+      const commerceRenewals = creditCheckout.length || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
@@ -833,13 +837,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const developmentPilot = development?.config.pilot;
       const database = context.store.config;
-      const creditCatalog = stripe?.checkout?.catalog?.priorityCredits;
       if (creditCatalog) {
         if (proposalProject !== creditCatalog.projectId || !database.connectionString) {
           throw new Error('Priority credits require the enabled hub proposal project and persistent storage.');
         }
-        await enablePriorityCreditProgram(database.connectionString, database.schema, creditCatalog.projectId,
-          creditCatalog.cutoverMonth + '-01T00:00:00Z');
+        for (const program of [creditCatalog, ...additionalPrograms]) {
+          await enablePriorityCreditProgram(database.connectionString, database.schema, program.projectId,
+            program.cutoverMonth + '-01T00:00:00Z');
+        }
       }
       if (previewSpec && development && developmentPilot && proposalProject === development.config.projectId && database.connectionString) {
         await enrollStagingPriorityTeam(database.connectionString, database.schema, proposalProject,
@@ -847,7 +852,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Could not enroll the reviewed staging priority-credit team.');
         });
       }
-      const proposals = publicProposalReaders(context.store, proposalProject);
+      const additionalProjectIds = additionalPrograms.map(program => program.projectId);
+      const priorityProjects = new Set([...(proposalProject ? [proposalProject] : []), ...additionalProjectIds]);
+      const proposals = publicProposalReaders(context.store, proposalProject, undefined, additionalProjectIds);
       const contributors = bindContributorRecognition(contract, context, config.support);
       const seller = bindCommerceSeller(contract, context, connect);
       const commerceProvider = stripe ? stripeCheckout(stripe, fetchKeys) : undefined;
@@ -865,14 +872,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const supportTriage = bindSupportTriage(contract, context, config.support);
       const priorityClockTeam = development?.config.testClockTeamId;
       const priorityClock = development && priorityClockTeam && proposalProject === development.config.projectId ? {
-        teamId: priorityClockTeam,
+        teamId: priorityClockTeam, projectId: development.config.projectId,
         async read() {
           const record = await context.store.getDevelopmentSubscription(priorityClockTeam, development.config.projectId);
           if (record) return development.testClockTime(record);
         },
       } : undefined;
       const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys, priorityClock);
-      const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read, priorityClock);
+      const teamPriority = bindTeamPriority(contract, context, priorityProjects, proposals.read, priorityClock);
       Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {
         publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();

@@ -42,6 +42,8 @@
 .catalog-next { margin-top: 1rem; }
 .listing-head { background: var(--subtle); border-bottom: 1px solid var(--line); padding-top: 1rem; }
 .breadcrumbs { display: flex; gap: .4rem; color: var(--muted); font-size: .875rem; }
+/* Keep breadcrumb hit targets above the oversized release title's line box. */
+.listing-head .breadcrumbs > a { z-index: 1; }
 .listing-intro { display: grid; grid-template-columns: 9.35rem minmax(0, 1fr) auto; gap: 1.5rem; align-items: center; padding-block: 1.25rem 1rem; }
 .listing-intro .catalog-cover { width: 100%; aspect-ratio: 1.16; border-radius: var(--panel-radius); }
 .listing-intro h1 { font-size: clamp(2.45rem, 5.15vw, 4.4rem); letter-spacing: -.06em; margin-block: .35rem; }

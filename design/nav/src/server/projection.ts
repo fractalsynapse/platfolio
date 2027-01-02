@@ -1,17 +1,15 @@
+import {submitChoice} from '../../../fixtures/operations/dns-choice.ts';
 import { productClient } from '../../../fixtures/operations/product.ts';
 import { proposalInputs } from './proposal.ts';
 import type { APIContext } from 'astro';
 import type { PageInputs } from '../../../../apps/web/src/server/page-inputs.d.ts';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { gatewayDecision } from '../../../fixtures/scenarios/decisions.ts';
-import { providerPath } from '../../../fixtures/operations/providers.ts';
+import { observeGrant, grantPath } from '../../../fixtures/operations/providers.ts';
 import { agentInputs } from './agents.ts';
 import { invoiceInputs } from './billing.ts';
 import { decisionPage } from './decision.ts';
-import { grantInputs } from './grant.ts';
 import { inspectionPage } from './inspection.ts';
-import { selectionInputs } from './integration-destination.ts';
-import { providerInputs } from './provider.ts';
 
 // A proposed state supplies data to the same route. Never replace the
 // product page with an alternate review document to display these inputs.
@@ -60,26 +58,20 @@ export async function projection(
         'authorize',
       ].includes(dns.mode);
     if (enabled && ctx.request.method === 'POST') {
-      const form = await ctx.request.clone().formData();
-      const next = String(form.get('dns'));
-      if (['review', 'manual', 'delegation', 'verified', 'switch', 'return'].includes(next)) {
-        if (form.has('provider'))
-          dns.provider = form.get('provider') === 'Secondary DNS' ? 'Secondary DNS' : 'Cloudflare';
-        dns.mode = next;
-        if (next === 'verified')
-          for (const row of dns.items) {
-            row.dns = 'verified';
-            row.https = 'ready';
-            row.endpoint = 'verified';
-            Object.assign(row, { records: row.records.map((record) => ({ ...record, status: 'verified' })) });
-          }
-        return ctx.redirect(path, 303);
+      const form = new URLSearchParams(await ctx.request.clone().text());
+      if (form.has('dns')) {
+        if (ctx.request.headers.get('origin')!==new URL(ctx.request.url).origin) return new Response(null,{status:403});
+        return submitChoice(w,path,form) ? ctx.redirect(path,303) : new Response(null,{status:409});
       }
     }
     if (enabled) return { choice: { mode: dns.mode, hostname: dns.hostname, provider: dns.provider } };
   }
   const pinned = w.change?.plan.action === 'redeploy' && w.change.plan.expected;
-  if (w.scenario !== 'managed' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario)) {
+  // A receipt POST already returns a complete linked operation and plan.
+  // Let the normal gateway read them once and build the decision record.
+  const receiptJob=w.change?.plan.action==='retain_release' && w.change.decision && 'record' in w.change.decision;
+  const replacementJob=w.scenario==='service-replace' && w.change?.plan.action==='replace';
+  if (!receiptJob && !replacementJob && w.scenario !== 'managed' && w.change?.plan.action!=='bind' && w.change?.decision && !pinned && !w.change.plan.publication?.taggedCompose && !gatewayDecision(w.scenario,w.change?.plan.action)) {
     const id = w.change.plan.id;
     const progress = path === '/dashboard/operations/' + id;
     if (progress || path === '/dashboard/changes/' + id) {
@@ -91,11 +83,6 @@ export async function projection(
           : { review: { decision } };
     }
   }
-  if (path.startsWith('/integrations/') && query.has('choose') && w.scenario.startsWith('store-')) {
-    query.set('id', path.split('/')[2]!);
-    const integration = await selectionInputs(entry);
-    return integration instanceof Response ? integration : { integration };
-  }
   if (
     path === '/dashboard/teams/fractalsynapse/development' &&
     query.has('invoice') &&
@@ -105,11 +92,13 @@ export async function projection(
     const development = await invoiceInputs(entry);
     return development instanceof Response ? development : { development };
   }
-  if (path === '/dashboard/teams/product-engineering/settings' && query.has('agent')) {
+  // The fallback key form uses the shared owner and expiry checks against the local client.
+  // The separate key-issued entry still needs its one-time preview initialization.
+  if (path === '/dashboard/teams/product-engineering/settings' && query.has('agent') && query.get('agent')!=='issue') {
     const settings = await agentInputs(entry);
     return settings instanceof Response ? settings : { settings };
   }
-  if (path.startsWith('/dashboard/administration') && query.has('inspect') && w.owner) {
+  if (path.startsWith('/dashboard/administration') && query.has('inspect') && w.owner && !w.admin.observation) {
     const inspection = await inspectionPage(entry);
     return inspection instanceof Response
       ? inspection
@@ -117,14 +106,9 @@ export async function projection(
         ? { recovery: { inspection } }
         : { administration: { inspection } };
   }
-  if (path === providerPath && query.has('grant') && w.scenario.startsWith('provider-')) {
-    const configuration = await grantInputs(entry);
-    return configuration instanceof Response ? configuration : { configuration };
-  }
-  const provider = /^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
-  if (provider && query.has('step')) {
-    query.set('team', provider[1]!);
-    const connection = await providerInputs(entry);
-    return connection instanceof Response ? connection : { connection };
+  if (path===grantPath(query.get('grant')) && ctx.request.method==='POST' && query.has('grant') && w.scenario.startsWith('provider-')) {
+    const form=await ctx.request.clone().formData().catch(()=>null);
+    const resource=form?.get('resource');
+    if (typeof resource==='string') observeGrant(w,query.get('grant'),resource);
   }
 }

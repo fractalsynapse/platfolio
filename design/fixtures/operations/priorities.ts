@@ -2,11 +2,14 @@ import type { Model } from '../../nav/src/server/contracts.ts';
 import { alerts, duplicate, guided } from '../entities/priorities.ts';
 import type { World } from '../entities/world.ts';
 import { ok, problem, denied, missing } from './response.ts';
+import { projectSubscriptionBudget } from './project-credit-subscription.ts';
 
 export function priorityOperation(w:World,operation:string,path:Record<string,string>,query:URLSearchParams,
   input:unknown,request:Request) {
   const {proposals,shortlist,allocations,editions}=w.priorities;
-  const {budget,teamId}=w.commerce;
+  const { teamId }=w.commerce;
+  const reviewBudget=projectSubscriptionBudget(w,path.projectId ?? '');
+  const budget=reviewBudget ?? w.commerce.budget;
   const byId=(id:string)=>proposals.find(p=>p.id===id);
   if (operation==='getProposal' || operation==='listProposalRevisions') {
     const selected=byId(path.proposalId!);
@@ -22,6 +25,10 @@ export function priorityOperation(w:World,operation:string,path:Record<string,st
   if (!publicList) {
     if (path.projectId!==budget.projectId || path.teamId!==teamId || w.installation.role!=='hub') return missing;
     if (!w.teams.some(t=>t.id===teamId && t.role==='owner')) return denied;
+  }
+  if (reviewBudget?.projectId === 'shared-identity') {
+    if (operation === 'getTeamBallot') return ok({budget,shortlistedCount:0,allocations:[]});
+    if (operation === 'listTeamPriorityProposals') return ok({items:[],matchingCount:0,projectCount:0,topics:[]});
   }
   if (publicList || operation==='listTeamPriorityProposals') {
     const matches=proposals.filter(p=>

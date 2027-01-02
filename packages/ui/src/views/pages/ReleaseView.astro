@@ -46,3 +46,21 @@ const { listing, release, offers, owners, versions, checkoutPaused } = Astro.pro
     </aside>
   </div>
 </ListingLayout>
+
+<script>
+  const evidence = document.querySelector<HTMLDetailsElement>('details.release-verification');
+  evidence?.addEventListener('toggle', () => {
+    const url = new URL(location.href);
+    if (evidence.open) url.searchParams.set('verification', '1');
+    else url.searchParams.delete('verification');
+    if (url.href === location.href) return;
+    history.replaceState(history.state, '', url);
+    // Retain the product-relative sign-in destination supplied by the gateway.
+    const login = document.querySelector<HTMLAnchorElement>('[data-region="header"] a[href^="/sign-in?next="]');
+    const next = login && new URL(login.href).searchParams.get('next');
+    if (login && next?.startsWith('/marketplace/')) {
+      const path = next.split('?')[0]!;
+      if (url.pathname.endsWith(path)) login.href = '/sign-in?next=' + encodeURIComponent(path + url.search);
+    }
+  });
+</script>

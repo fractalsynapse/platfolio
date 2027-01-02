@@ -1,8 +1,10 @@
+import {current} from '../../../fixtures/runtime/session.ts';
 import { timestamp, type World } from '../../../fixtures/entities/world.ts';
 import type { Model } from './contracts.ts';
 
 const missing = () => new Response('Unavailable in this review session', {status:404});
 export async function feedback(request: Request, state: World) {
+  if (state.scenario==='connect-feedback') return externalSession(request);
   const path = new URL(request.url);
   if (path.pathname === '/feedback-handoff') return Response.json({ code: 'x'.repeat(43) });
   if (path.searchParams.has('upload')) {
@@ -29,9 +31,9 @@ export async function feedback(request: Request, state: World) {
       const credits=payload?.credits;
       if (!report || !Number.isInteger(credits) || credits<0 || credits>100 ||
         !['received','clarification_needed','under_review'].includes(report.status)) return missing();
-      const key='review-'+state.intents.size;
+      const key=id==='pf-1047' && !state.intents.has('review-dns')?'review-dns':'review-'+state.intents.size;
       state.intents.set(key,{id:key,reportId:id,credits,confirmed:false,stale:state.mode==='changed'});
-      return Response.json({href:state.installation.origin+'/priority-credits/feedback/'+key});
+      return Response.json({href:state.fundingOrigin+'/priority-credits/feedback/'+key});
     }
     case 'submit': {
       if (state.interrupted) {
@@ -40,10 +42,12 @@ export async function feedback(request: Request, state: World) {
       }
       const attachments = (payload.attachmentIds ?? []).map((key:string)=>state.attachments.get(key)?.metadata);
       if (attachments.some((file:unknown)=>!file) || !payload.message) return missing();
-      const entry: Model['Feedback'] = {id,kind:payload.kind,context:payload.context,message:payload.message,
+      const firstReceipt=state.scenario==='report-sent' && !state.reports.has('pf-1047');
+      const recordId=firstReceipt?'pf-1047':id;
+      const entry: Model['Feedback'] = {id:recordId,kind:payload.kind,context:payload.context,message:payload.message,
         attachments,status:'received',createdAt:timestamp};
-      state.reports.set(id,entry);
-      return Response.json({id});
+      state.reports.set(recordId,entry);
+      return Response.json({id:recordId});
     }
     case 'list': return Response.json({items:[...state.reports.values()]});
     case 'detail': return report ? Response.json(report) : missing();
@@ -62,4 +66,11 @@ export async function feedback(request: Request, state: World) {
     }
     default: return new Response('Unsupported feedback action', {status:501});
   }
+}
+
+async function externalSession(request:Request) {
+  const input=await request.json();
+  const auth=request.headers.get('authorization');
+  const result=input.action==='session' && current().reporterGrant?.redeem({...input,handoff:auth?.slice(7)},auth);
+  return result?Response.json(result):new Response(null,{status:403});
 }

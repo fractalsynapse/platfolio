@@ -25,11 +25,13 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
   const live = config.mode === 'live';
   const scope = `stripe:${config.mode}:${config.account}`;
   const creditProgram = config.development;
+  const acceptsProject = (projectId: string) => creditProgram.projectId === projectId ||
+    Boolean(catalog?.additionalProjects?.some(project => project.projectId === projectId));
   const configuredUnit = creditProgram.prices.find(price => price.unitQuantity === 1);
   const unitPrice = async (): Promise<DevelopmentPrice | undefined> => {
     if (!catalog) return configuredUnit;
     await verifyAccount();
-    const stripePriceId = await stripePriorityCreditPrice(call, live, catalog.projectId);
+    const stripePriceId = await stripePriorityCreditPrice(call, live, creditProgram.projectId);
     return { stripePriceId, unitQuantity: 1, plan: {
       id: 'priority-credits-v1', title: 'Priority credits', amountMinor: 50, monthlyCredits: 1, currency: 'USD',
     } };
@@ -38,7 +40,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
   const initialPrice = async (price: DevelopmentPrice): Promise<DevelopmentPrice | undefined> => {
     if (!catalog || price.unitQuantity === undefined) return;
     await verifyAccount();
-    const stripePriceId = await stripePriorityCreditPrice(call, live, catalog.projectId, false);
+    const stripePriceId = await stripePriorityCreditPrice(call, live, creditProgram.projectId, false);
     return { ...price, stripePriceId, plan: { ...price.plan, id: 'priority-credits-first-invoice-v1' } };
   };
 
@@ -341,7 +343,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     return link && link.origin === 'https://invoice.stripe.com' && !link.username && !link.password ? link.href : undefined;
   }
 
-  return { scope, config: creditProgram, unitPrice, hasUnitPrice: Boolean(catalog || configuredUnit), start, startInvoice, initialPrice, immediateFunding: Boolean(catalog), change, resolve, retrieveSubscription, invoicePayment, testClockTime, recoverInvoice, renewalTerms };
+  return { scope, config: creditProgram, acceptsProject, unitPrice, hasUnitPrice: Boolean(catalog || configuredUnit), start, startInvoice, initialPrice, immediateFunding: Boolean(catalog), change, resolve, retrieveSubscription, invoicePayment, testClockTime, recoverInvoice, renewalTerms };
 }
 
 export function developmentInvoiceLine(invoice: NonNullable<NonNullable<Awaited<ReturnType<StripeDevelopment['resolve']>>>['invoice']>, subscription: DevelopmentSubscription) {

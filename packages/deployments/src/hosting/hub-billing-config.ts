@@ -50,13 +50,20 @@ export function withinSubscriptionCheckoutWindow(window: Pick<z.infer<typeof pri
   return at.getTime() >= Date.parse(window.startsAt) && at.getTime() < Date.parse(window.endsAt);
 }
 
+const projectCreditProgram = z.strictObject({
+  projectId: DevelopmentBillingConfigSchema.shape.projectId,
+  cutoverMonth: z.string().regex(/^20[0-9]{2}-(0[1-9]|1[0-2])$/),
+});
+
 export const CatalogCheckoutSchema = z.strictObject({
   kind: z.literal('marketplace'), sellerTeamId: checkoutTeamId,
-  priorityCredits: z.strictObject({
-    projectId: DevelopmentBillingConfigSchema.shape.projectId,
-    cutoverMonth: z.string().regex(/^20[0-9]{2}-(0[1-9]|1[0-2])$/),
+  priorityCredits: projectCreditProgram.extend({
     checkoutPilot: priorityCreditCheckoutPilot.optional(),
-  }).optional(),
+    additionalProjects: z.array(projectCreditProgram).max(19).optional(),
+  }).refine(program => {
+    const ids = [program.projectId, ...(program.additionalProjects ?? []).map(project => project.projectId)];
+    return ids.length === new Set(ids).size;
+  }, 'Configure each priority-credit project once.').optional(),
 }).refine(
   ({ sellerTeamId, priorityCredits }) => !priorityCredits?.checkoutPilot || priorityCredits.checkoutPilot.buyerTeamId !== sellerTeamId,
   'Choose a buyer team separate from the configured publisher.',

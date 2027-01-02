@@ -11,8 +11,6 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
     start: string,
     initial: { query?: string; scope?: string },
   ) {
-    if (state==='managed-public' && start.endsWith('?verification=1') && location.pathname+location.search===base+start)
-      document.addEventListener('DOMContentLoaded',()=>document.querySelector<HTMLDetailsElement>('details.release-verification')?.setAttribute('open',''));
     if (state.startsWith('priorities-') && location.pathname + location.search === base + start) {
       const observer = new MutationObserver(() => {
         const ballot = document.querySelector<HTMLElement>('[data-priority-workspace]');
@@ -108,9 +106,15 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
         const pins = document.querySelector<HTMLDetailsElement>('main details:has(summary):not(:has(a))');
         if (pins) pins.open = true;
       }
-      if (state === 'admin-menu') {
+      // Administration links back to the current address. Following that
+      // link must dismiss the account menu just as it does on the gateway.
+      if (state === 'admin-menu' && location.pathname + location.search === base + start) {
         const menu = document.querySelector<HTMLDetailsElement>('details.account-menu');
-        if (menu) menu.open = true;
+        const opened = 'platfolio.admin-menu.' + base;
+        if (menu && !sessionStorage.getItem(opened)) {
+          menu.open = true;
+          sessionStorage.setItem(opened,'1');
+        }
       }
       if (['admin-relay', 'admin-hub-mail', 'admin-relay-status'].includes(state)) {
         document.getElementById('mail')?.scrollIntoView();
@@ -218,7 +222,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       if (state.startsWith('edition-') && !document.querySelector('main [role=alert]')) {
         const mode = state.slice(8);
         const values: Record<string, string> = {};
-        if (mode.startsWith('package-') && mode !== 'package-submit') {
+        if (mode.startsWith('package-') && mode !== 'package-submit' && mode !== 'package-empty') {
           Object.assign(values, {
             package: mode === 'package-rejected' ? '@platfolio/github' : '@northline/zone-tools',
             version: '1.2.0',
@@ -283,10 +287,6 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
       }
       if (state.startsWith('store-')) {
         const mode = state.split('-').slice(3).join('-');
-        if (['managed', 'masked', 'inherited', 'active', 'disabled'].includes(mode)) {
-          const controls = document.querySelector<HTMLDetailsElement>('main .workspace-list details');
-          if (controls) controls.open = true;
-        }
         if (['enable', 'validated', 'imported', 'sdk', 'blocked-package'].includes(mode)) {
           const platform = document.querySelector<HTMLSelectElement>('main select[name=platformId]');
           if (platform) platform.value = 'product-engineering-workbench';
@@ -307,9 +307,8 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
         const ballot = document.querySelector<HTMLElement>('[data-priority-workspace]');
         const details = ballot?.querySelector('details');
         if (state === 'priorities-edit') {
-          const field = document.querySelector<HTMLInputElement>('input[name=guided-custom-domains]');
+          const field = document.querySelector<HTMLAnchorElement>('main a[href$="/projects/platfolio/priorities"]');
           if (field) {
-            field.value = '7';
             // Focus scrolls the site frame. Wait for its final geometry before
             // scrolling and leave a reviewer who has already moved focus alone.
             window.addEventListener('load', async () => {
@@ -383,7 +382,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             'worker-ok',
             'general',
             'acknowledged',
-          ].includes(mode)
+          ].includes(mode) && !(mode === 'expired' && document.querySelector('main a[href="/support-authorization"],main button[value=disconnect]'))
         ) {
           // The compact section menu is also a disclosure. Open the task inside the content panel.
           const section = document.querySelector<HTMLDetailsElement>(
@@ -402,7 +401,7 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
             kind: 'substantive',
             message: 'We reproduced the missing status and are checking the refresh.',
           });
-        if (['decision', 'risks'].includes(mode))
+        if (['decision', 'risks'].includes(mode) && !document.querySelector('main input[name=pullRequest]'))
           Object.assign(draft, {
             decision: 'accepted',
             rationale: 'The verified status must survive navigation.',

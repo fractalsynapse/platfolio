@@ -21,5 +21,6 @@ export const launchScenarios={
   'launch-removing':{world:'hub'},
   'launch-resume':{world:'hub'},
   'launch-retired':{world:'hub'},
+  'launch-previous-review':{world:'hub'},
   'launch-current':{world:'hub'},
 } as const;

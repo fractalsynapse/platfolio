@@ -44,10 +44,7 @@ export function invalidPolicy(s: Screen) {
     Object.keys(p).some((k) => !['region', 'journey', 'reason', 'exception'].includes(k))
   )
     return 'Expected a named parity journey, region and reason';
-  const expected =
-    p.journey === 'disclosure' && s.scenario === 'managed-public'
-      ? 'page'
-      : regions[p.journey as keyof typeof regions];
+  const expected = regions[p.journey as keyof typeof regions];
   const allowed: Record<string, string> = {
     mail: 'synthetic-password',
     account: 'synthetic-password',
@@ -237,16 +234,7 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       await action('Open workspace selector', root.locator('details.link-disclosure summary').first());
       break;
     case 'disclosure':
-      await action(
-        'Expand details',
-        root
-          .locator(
-            scenario === 'managed-public'
-              ? 'details.release-verification > summary'
-              : 'details:has(summary):not(:has(a)) > summary',
-          )
-          .first(),
-      );
+      await action('Expand details', root.locator('details:has(summary):not(:has(a)) > summary').first());
       break;
     case 'feedback':
       await feedbackTask(page, scenario, steps);
@@ -407,11 +395,9 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       break;
     case 'allocation':
       await page.evaluate(async () => { await document.fonts.ready; });
-      await root.locator('input[name=guided-custom-domains]').focus();
-      await page.keyboard.press('Control+a');
-      await page.keyboard.type('7');
+      await root.getByRole('link',{name:'Team priorities',exact:true}).focus();
       keepFocus = true;
-      steps.push('Edit proposed allocation');
+      steps.push('Focus the authorized team allocation editor link');
       break;
     case 'shortlist':
       if (scenario === 'priorities-collapsed')

@@ -17,8 +17,20 @@ export async function priorities(page:Page,go:(key:string)=>Promise<void>) {
   await go('dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-first-use-77d6ddfa');
   await expect(budget).toContainText('150 credits available');
   await go('proposals-guided-custom-domains-personal-review-a1f1fe8a');
-  await frame.getByRole('button',{name:'Save vote'}).click();
-  await expect(frame.locator('main')).toContainText('0 personal credit available');
+  await expect(frame.locator('main form[method=post]')).toHaveCount(0);
+  await expect(frame.locator('main')).toContainText('Personal ballots are closed');
   await frame.getByRole('link',{name:'Team priorities'}).click();
+  await expect(budget).toContainText('141 credits available');
+  const first = frame.locator('details [data-credits="guided-custom-domains"]');
+  const second = frame.locator('details [data-credits="dns-alert"]');
+  await expect(first).toHaveValue('5');
+  await expect(second).toHaveValue('4');
+  await first.fill('7');
+  await second.fill('2');
+  await save.click();
+  await expect(budget).toContainText('Team ballot saved');
+  await page.reload();
+  await expect(first).toHaveValue('7');
+  await expect(second).toHaveValue('2');
   await expect(budget).toContainText('141 credits available');
 }

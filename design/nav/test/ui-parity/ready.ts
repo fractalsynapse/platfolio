@@ -83,8 +83,8 @@ export async function feedbackReady(page: Page, scenario: string) {
 
 export async function settledInputs(page: Page, scenario: string) {
   if (scenario === 'priorities-edit') {
-    const allocation = page.locator('input[name=guided-custom-domains]');
-    await expect(allocation).toHaveValue('7');
+    const allocation = page.getByRole('link',{name:'Team priorities',exact:true});
+    await expect(allocation).toHaveAttribute('href','/dashboard/teams/harbor-studio/projects/platfolio/priorities');
     await expect(allocation).toBeFocused();
     await expect(allocation).toBeInViewport();
   }
@@ -127,4 +127,23 @@ export async function submittedState(product: Page | FrameLocator, scenario: str
   if (['store-spoke-npm-validated', 'store-spoke-npm-imported'].includes(scenario)) {
     await expect(product.getByText('Package verified', { exact: true }), id).toBeVisible();
   }
+}
+
+// Starlight uses independent IntersectionObservers for the desktop and mobile
+// outlines. Neither the load event nor island hydration implies they have run.
+export async function launchGuideReady(page: Page) {
+  await Promise.all(['starlight-toc', 'mobile-starlight-toc'].map(tag =>
+    page.locator(tag+' a[href="#_top"][aria-current="true"]').waitFor({state:'attached', timeout:5000})
+  ));
+  const label = await page.locator('mobile-starlight-toc .display-current').innerText();
+  if (label.trim() !== 'Overview') throw Error('Launch guide did not open on Overview');
+}
+
+export async function settleLayout(p:Page) {
+  await p.evaluate(async () => {
+    document.documentElement.getBoundingClientRect();
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await document.fonts.ready;
+  });
 }

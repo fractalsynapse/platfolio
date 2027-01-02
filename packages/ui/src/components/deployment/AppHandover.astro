@@ -9,6 +9,7 @@ import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 
 interface Props {
   record: components['schemas']['AppHandover'];
+  revision?: string;
   appName: string;
   environment: string;
   apps: string;
@@ -26,7 +27,7 @@ const reference = details.images.length === 1 ? details.images[0]?.sourceReferen
 const version = details.source.kind === 'release' ? details.source.version : 'Recorded source';
 const heading = appName + ' handover';
 ---
-<nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / <a href={app}>{appName}</a> /
+<nav data-handover-revision={Astro.props.revision} class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / <a href={app}>{appName}</a> /
   <a href={environmentPage}>{environment}</a> / <a href={lifecycle}>Lifecycle</a> /
   <span aria-current="page">Handover</span></nav>
 <WorkspaceHeading title={heading} description={appName + ' · ' + environment + ' → ' + details.destination}>
