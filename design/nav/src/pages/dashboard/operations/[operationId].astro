@@ -61,6 +61,7 @@ const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
 const developmentRenewal = operation.action === 'review_development_renewal';
 const developmentBack = operation.evidence.find(({ link }) => link?.rel === 'development')?.link?.href;
+const developmentPath = developmentBack ? new URL(developmentBack).pathname : undefined;
 const sellerDecision = operation.action === 'marketplace_listing_visibility' || operation.action === 'marketplace_buyer_coverage';
 const sellerHeading = operation.action === 'marketplace_listing_visibility' ? 'Listing visibility verified' : 'Buyer coverage verified';
 const sellerBack = operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link?.href;
@@ -425,7 +426,7 @@ const pageProps = {
   reviewed,
   canRetry,
   developmentRenewal,
-  developmentReturn: developmentBack ? new URL(developmentBack).pathname : base + '/development',
+  developmentReturn: developmentPath?.startsWith(base + '/projects/') ? developmentPath : base + '/development',
   sellerDecision,
   sellerBack,
   sellerHeading,

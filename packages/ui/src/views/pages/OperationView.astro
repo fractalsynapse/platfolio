@@ -354,7 +354,7 @@ const {
 : developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={developmentReturn}>
   <WorkspaceHeading title="Development renewal verified" />
   <p>Stripe confirmed the reviewed renewal settings.</p>
-  <a class="button secondary" href={developmentReturn}>Return to priorities</a>
+  <a class="button secondary" href={developmentReturn}>{developmentReturn === base + '/development' ? 'Return to development subscriptions' : 'Return to priorities'}</a>
   <OperationPlanLink {operation} />
 </Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={ready ? sellerHeading : working ? 'Checking listing change' : 'Listing change needs attention'} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
