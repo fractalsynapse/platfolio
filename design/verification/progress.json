@@ -69,7 +69,20 @@
         "return-contracts.mjs",
         "design:check",
         "ui:test"
-      ]
+      ],
+      "commit": "fc3a4c2295839257a7a2218be15174ca40b3c189"
+    },
+    {
+      "phase": 6,
+      "status": "reconciled",
+      "original": 1142,
+      "recovered": 1098,
+      "retained": 1080,
+      "regressed": 0,
+      "outstanding": 44,
+      "confirmed": 2178,
+      "connected": 13,
+      "evidence": "test-results/288/behavior-first/behavior.json"
     }
   ]
 }

@@ -38,3 +38,13 @@ test('each distinct class gets one stable witness with the largest visible delta
  assert.deepEqual(representatives(rows),representatives([...rows].reverse()));
  assert.deepEqual(representatives(rows).map(r=>[r.key,r.count]),[['a',1],['b',2]]);
 });
+
+import {compareActions} from './actions.mjs';
+test('an action cannot disappear, regress or recover on a different identity',()=>{
+ const a={x:{outcome:'confirmed'},y:{outcome:'blocked'}};
+ assert.throws(()=>compareActions(a,{x:a.x}));
+ assert.throws(()=>compareActions(a,{x:a.x,z:a.y}));
+ const {coverage}=compareActions(a,{x:a.y,y:a.x});
+ assert.equal(coverage.regressed,1);
+ assert.equal(coverage.recovered,1);
+});
