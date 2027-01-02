@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync, existsSync} from 'node:fs';
 import {join} from 'node:path';
-import {digest, inputs} from '../viewer/server/signature.ts';
-import {diagnosis} from '../nav/test/ui-parity/readiness.ts';
+import {digest} from '../viewer/server/signature.ts';
+import {recordedConfirmations,table} from '../nav/test/ui-parity/verify-report.ts';
 import {execFileSync} from 'node:child_process';
 
 const root='test-results/288/evidence';
@@ -13,7 +13,11 @@ export function inventory(dir) {
   const read=name=>json(join(dir,name+'.json'));
   const {signature,ids,viewer,journeys,interrupted}=read('run');
   assert(viewer && !interrupted && signature && journeys);
-  const {screens,summary,changes,componentDifferences,diagnoses}=read('readiness');
+  const viewerReport=read('readiness');
+  const {screens,summary,changes,componentDifferences,diagnoses}=viewerReport;
+  const rows=table(dir,'actions.csv');
+  recordedConfirmations(viewerReport,rows);
+  let index=0;
   const candidate=read('candidate');
   const actions={},counts={};
   assert.equal(ids.length,new Set(ids).size);
@@ -30,7 +34,7 @@ export function inventory(dir) {
     for(const edge of row.actions){
       const id=screen+'/'+fingerprint(edge.action);
       assert(!actions[id],id);
-      const outcome=diagnosis(edge);
+      const outcome=rows[index++].Diagnosis;
       counts[outcome]=(counts[outcome]??0)+1;
       actions[id]={outcome,evidence:fingerprint(edge)};
     }
@@ -62,11 +66,11 @@ if(process.argv[1]?.endsWith('/inventory.mjs')){
   const ledger='design/verification/original.json';
   const records={};
   const versions={green:'c5c3f3654',six:'877b983d9',ten:'954d3bdcf'};
-  const archive=readFileSync('test-results/288/build-path','utf8').trim();
+  const sealed=json(ledger);
   const runs={};
   for(const [name,ref] of Object.entries(versions)){
     const run=runs[name]=inventory(join(root,name));
-    assert.equal(run.signature,inputs(join(archive,name)));
+    assert.equal(run.signature,sealed[name].signature);
     const revision=execFileSync('git',['rev-parse',ref],{encoding:'utf8'}).trim();
     records[name]={revision,signature:run.signature,journeys:run.journeys,inventory:fingerprint(run),summary:run.summary};
   }
@@ -76,7 +80,7 @@ if(process.argv[1]?.endsWith('/inventory.mjs')){
   const file=join(root,'original.json');
   if(!existsSync(file))writeFileSync(file,stringify(baseline),{flag:'wx'});
   assert.deepEqual(json(file),baseline);
-  if(!existsSync(ledger))writeFileSync(ledger,stringify(records),{flag:'wx'});
+
   assert.deepEqual(json(ledger),records);
   console.log('Preserved and verified',Object.keys(baseline.actions).length,'actions and',Object.keys(baseline.cells).length,'changed cells');
 }

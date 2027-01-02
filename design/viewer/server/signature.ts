@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 export const digest = (s: Buffer | string) => createHash('sha256').update(s).digest('hex');
 export function inputs(base = '.') {
@@ -18,6 +18,7 @@ export function inputs(base = '.') {
     'pnpm-lock.yaml',
     'apps/identity/Dockerfile',
     'design/nav/pages.mjs',
+    ...['behavior','returns'].map(name=>'design/verification/'+name+'.json').filter(path=>existsSync(join(base,path))),
     'design/ui-approved.json',
     'design/ui-components.json',
     'design/nav/test/server.ts',

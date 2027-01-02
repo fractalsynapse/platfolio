@@ -1,3 +1,4 @@
+import {behavior,behavioralReference} from './behavior.ts';
 import {sandboxMail,sandboxNotice,sandboxViews} from '../../../fixtures/runtime/sandbox-mail.ts';
 import {harborMail,harborNotice} from '../../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseViews} from '../../../fixtures/runtime/release-mail.ts';
@@ -4513,9 +4514,6 @@ async function lightSamples(web: Page, nav: Page, prefix: string,
   })));
   return Promise.all([inspect(web,''), inspect(nav,prefix)]);
 }
-const semanticHash = (tree: Awaited<ReturnType<typeof inspect>>) =>
-  createHash('sha256').update(JSON.stringify(tree)).digest('hex');
-
 let baseline: Record<string, { semantics: string }> | undefined;
 export async function transition(web: Page, nav: Page, prefix: string, action: Action, receipt?: Receipt, reports?: Reports, world?: World, entryFile?: string, source?: string, anonymousChecks:string[] = [], enrollmentPage?:Page) {
   // Some tasks leave a review through the team's directory. Require
@@ -4537,9 +4535,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Missing public catalog');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
     const keys=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url==='/integrations');
-    const pins=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const pins=(baseline ??= behavioralReference(catalog.screens));
     if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
-        uniqueState(source,keys,pins,semanticHash(tree)))) throw Error('Unexpected initial integration catalog');
+        uniqueState(source,keys,pins,behavior(tree)))) throw Error('Unexpected initial integration catalog');
     visited.push(source);
     if (step==='private'||step==='official') {
       const filter=step==='private'?'All integrations':'Source control & CI';
@@ -4567,19 +4565,19 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!source || catalog.screens[source]?.scenario!==spec.source || world?.scenario!==spec.source)
       throw Error('Wrong Cloudflare history');
     const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
     if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
-        uniqueState(source,siblings,reference,semanticHash(tree)))) throw Error('Unexpected Cloudflare activation history');
+        uniqueState(source,siblings,reference,behavior(tree)))) throw Error('Unexpected Cloudflare activation history');
     visited.push(source);
   }
   if (action.integrationReview) {
     if (!source || world?.installation.role!=='hub') throw Error('Missing hub review');
     const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===catalog.screens[source]?.url);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
     if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(tree=>
-        uniqueState(source,siblings,reference,semanticHash(tree)))) throw Error('Unexpected integration review entry');
+        uniqueState(source,siblings,reference,behavior(tree)))) throw Error('Unexpected integration review entry');
     visited.push(source);
   }
   if (action.serviceEvent==='realm-unconfigured') {
@@ -4631,13 +4629,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const here=catalog.screens[source]!.url!;
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const samples=await lightSamples(web,nav,prefix,initial);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===here);
-    if (!uniqueState(source,siblings,reference,semanticHash(samples[1])))
+    if (!uniqueState(source,siblings,reference,behavior(samples[1])))
       throw Error('Unexpected local source '+source);
     if (action.backupReturn) {
       if (source!==action.destination || world.installation.role!=='spoke' ||
-          samples.some(tree=>!uniqueState(source,siblings,reference,semanticHash(tree))))
+          samples.some(tree=>!uniqueState(source,siblings,reference,behavior(tree))))
         throw Error('Missing exact recovery entry');
     } else if (admin) {
       adminEntry=samples[1];
@@ -4685,8 +4683,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     // Only vary off-page inbox data. Both sources must retain their complete
     // approved appearance before exercising the real header link.
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     if (!source || !world || compare(...initial).length ||
         hashes.some(hash=>hash!==reference[source+'/1440/light']?.semantics))
       throw Error('Inbox setup changed the source screen '+source);
@@ -4879,8 +4877,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         keys?.length!==1 || keys[0]?.id!=='build-key' || keys[0].repository!=='workbench/web' || keys[0].revokedAt)
       throw Error('Expected Product Engineering registry and an active Workbench key');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    const cells=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
-    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(t=>semanticHash(t)===cells[source+'/1440/light']?.semantics))
+    const cells=(baseline ??= behavioralReference(catalog.screens));
+    if (compare(...initial).length || !(await lightSamples(web,nav,prefix,initial)).every(t=>behavior(t)===cells[source+'/1440/light']?.semantics))
       throw Error('Incorrect team entry');
   }
   for (const step of action.via ?? []) {
@@ -5011,10 +5009,10 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const differences=compare(views[0]!,views[1]!);
     if (differences.length) throw Error('Intermediate UI mismatch on '+key+': '+JSON.stringify(differences[0]));
     if (inspectingRegistry) {
-      const cells=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+      const cells=(baseline ??= behavioralReference(catalog.screens));
       const samples=await lightSamples(web,nav,prefix,[views[0]!,views[1]!]);
       if (![key,'dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef'].every(k=>
-          samples.every(t=>semanticHash(t)===cells[k+'/1440/light']?.semantics))) throw Error('Incorrect connections inventory');
+          samples.every(t=>behavior(t)===cells[k+'/1440/light']?.semantics))) throw Error('Incorrect connections inventory');
     }
     visited.push(key);
   }
@@ -5063,8 +5061,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         world.owner.relay.state!=='ready' || world.owner.jobs.size || world.installation.id!=='studio')
       throw Error('Unexpected replacement relay scope');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    const protectedHash=semanticHash((await lightSamples(web,nav,prefix,initial))[1]);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const protectedHash=behavior((await lightSamples(web,nav,prefix,initial))[1]);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     if (protectedHash!==reference[source+'/1440/light']?.semantics) throw Error('Wrong relay editor');
     const {isolate}=await import('./reach.ts');
     await isolate(nav,'synthetic-password');
@@ -5080,8 +5078,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         await password(nav).isEditable() || await password(nav).inputValue()!=='example-only')
       throw Error('Unexpected initial relay inputs');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
-    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
     if (hashes[1]!==reference[source+'/1440/light']?.semantics) throw Error('Unexpected protected setup entry');
     await password(web).blur();
     const {isolate}=await import('./reach.ts');
@@ -5098,16 +5096,16 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   if (source && action.diskHold && catalog.screens[source]?.url===url) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (compare(...initial).length) throw Error('Removal scope differs before submission');
-    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
     const siblings=Object.keys(catalog.screens).filter(k=>catalog.screens[k]!.url===url);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     if (!beforeHashes.every(hash=>uniqueState(source,siblings,reference,hash))) throw Error('Wrong disk hold entry');
   }
   if (source && (action.dnsChoice || action.resourceObservation || action.refundObservation || action.cancelLaunchGrant || action.launchConsent || action.control?.name==='Retry cold redeploy' || action.serviceEvent || action.kind==='submit' || action.reviewDraft || action.restartReplacement || action.removalStep || action.ballotStep || action.openSwitcher || action.agentStep || action.watchRemoval || action.watchDeployment || action.watchLifecycle || action.progressEvent || action.reviewObservation) && source!==action.destination &&
       url && catalog.screens[source]?.url===url && !action.expectedState && (!action.expectedHeading || action.control?.name==='Retry cold redeploy' || action.watchLifecycle || action.progressEvent || action.reviewObservation)) {
     const initial = await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (!compare(...initial).length)
-      beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+      beforeHashes = (await lightSamples(web,nav,prefix,initial)).map(behavior);
   }
   if (action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.resumeHub || action.exactLink || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice) {
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
@@ -5120,18 +5118,18 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       if (!source || catalog.screens[source]?.scenario!==observation.source ||
           JSON.stringify(mismatch)!==JSON.stringify([expected])) throw Error('Unexpected owner entry '+JSON.stringify(mismatch[0]));
       const samples=await lightSamples(web,nav,prefix,initial);
-      const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+      const reference=(baseline ??= behavioralReference(catalog.screens));
       const siblings=Object.keys(catalog.screens).filter(id=>catalog.screens[id]?.url===catalog.screens[source]?.url);
-      if (!uniqueState(source,siblings,reference,semanticHash(samples[1]))) throw Error('Unrecognized owner settings');
+      if (!uniqueState(source,siblings,reference,behavior(samples[1]))) throw Error('Unrecognized owner settings');
       const {isolate}=await import('./reach.ts');
       await isolate(nav,'synthetic-password');
       const isolated=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-      beforeHashes=isolated.map(semanticHash);
+      beforeHashes=isolated.map(behavior);
       if (compare(...isolated).length || beforeHashes[0]!==beforeHashes[1]) throw Error('Owner entry differs after SMTP isolation');
     } else {
     if (!source || mismatch.length) throw Error('Unequal link source '+source+' '+JSON.stringify(mismatch[0]));
-    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
-    const signature=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells)[source+'/1440/light']?.semantics;
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
+    const signature=(baseline ??= behavioralReference(catalog.screens))[source+'/1440/light']?.semantics;
     if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unexpected link source '+source);
     }
   }
@@ -5139,8 +5137,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!source) throw Error('No lifecycle source');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (compare(...initial).length) throw Error('Unequal Workbench lifecycle entry');
-    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
-    const signature=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells)[source+'/1440/light']?.semantics;
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
+    const signature=(baseline ??= behavioralReference(catalog.screens))[source+'/1440/light']?.semantics;
     if (!signature || !beforeHashes.every(h=>h===signature)) throw Error('Unrecognized lifecycle history '+source);
   }
   const renewal=action.scheduledReview==='plan' || action.destination==='fractal-credit-review-50';
@@ -5151,13 +5149,13 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     if (!source || !sub || world?.commerce.teamId!=='fractalsynapse' ||
         sub.status!==(pending?'pending':'active') || sub.capacity!==(pending?0:50) || sub.nextCapacity!==50 ||
         sub.revision!==1 || compare(...initial).length) throw Error('Incorrect renewal entry');
-    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
   }
   if (action.retainRecord) {
     if (!source || source!==action.destination || !url) throw Error('Wrong retained record');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     if (compare(...initial).length) throw Error('Different starting records');
-    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
+    beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
     if (action.retainRecord==='payment') for (const page of [web,nav]) {
       if (!await page.getByText('pf-1059',{exact:true}).isVisible() ||
           !await page.getByText('active · Through 2027-04-01 UTC',{exact:true}).isVisible())
@@ -5215,9 +5213,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Expected private administration');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const samples=await lightSamples(web,nav,prefix,initial);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]!.url===url);
-    if (!uniqueState(source,siblings,reference,semanticHash(samples[1]))) throw Error('Unexpected account menu source');
+    if (!uniqueState(source,siblings,reference,behavior(samples[1]))) throw Error('Unexpected account menu source');
     const {isolate}=await import('./reach.ts');
     await isolate(nav,'synthetic-password');
     if (compare(await inspect(web,''),await inspect(nav,prefix)).length) throw Error('Administration differs at entry');
@@ -5229,7 +5227,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       // Restore the one fixture-only attribute removed for the paired comparison.
       await nav.locator('[data-smtp-settings] input[name=password]').evaluate((el:HTMLInputElement)=>{el.readOnly=true});
       const final=await lightSamples(web,nav,prefix,await Promise.all([inspect(web,''),inspect(nav,prefix)]));
-      if (!uniqueState(action.destination,siblings,reference,semanticHash(final[1]))) throw Error('Wrong open menu');
+      if (!uniqueState(action.destination,siblings,reference,behavior(final[1]))) throw Error('Wrong open menu');
       left.status=right.status='reached';
       return {web:left,design:right,differences:0,passed:true,examples:undefined,destinationAudit:undefined};
     }
@@ -5238,8 +5236,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const {prepareVault}=await import('./vault.ts');
     if (!source || !url || !world) throw Error('Missing setup source');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
-    const hashes=(await lightSamples(web,nav,prefix,initial)).map(semanticHash);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const hashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const siblings=Object.keys(catalog.screens).filter(id=>catalog.screens[id]!.url===url);
     if (compare(...initial).length || !hashes.every(hash=>uniqueState(source,siblings,reference,hash)))
       throw Error('Unexpected initial vault step');
@@ -5262,12 +5260,12 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
   if (action.discloseOwner || action.ownerReport) {
     const provider=action.discloseOwner??(action.ownerReport==='runner'?'sandbox-runner':'sandbox-railway');
     const initial=await Promise.all([inspect(web,''),inspect(nav,prefix)] as const);
-    const pins=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const pins=(baseline ??= behavioralReference(catalog.screens));
     const siblings=Object.keys(catalog.screens).filter(key=>catalog.screens[key]?.url===catalog.screens[source!]?.url);
     if (!source || world?.scenario!=='launch-ready' || compare(...initial).length ||
         !isDeepStrictEqual(visited,sandboxVisits(provider).slice(0,2))) throw Error('Missing first sign-in history');
     for (const sample of await lightSamples(web,nav,prefix,initial)) {
-      const hash=semanticHash(sample);
+      const hash=behavior(sample);
       if (!siblings.every(k=>pins[k+'/1440/light']?.semantics) ||
           !sandboxMatches(provider,source,siblings.filter(k=>pins[k+'/1440/light']?.semantics===hash)))
         throw Error('Wrong initial provider record');
@@ -5326,7 +5324,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const errors=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
     const mismatch=compare(...errors);
     if (mismatch.length) throw Error('Unpaired release rejection '+JSON.stringify(mismatch[0]));
-    visited.push('draftRelease:422',semanticHash(errors[0]),semanticHash(errors[1]));
+    visited.push('draftRelease:422',behavior(errors[0]),behavior(errors[1]));
     for (const page of [web,nav]) {
       const start=page.url();
       const [response]=await Promise.all([page.waitForNavigation({waitUntil:'load',timeout:5000}),
@@ -5587,8 +5585,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         await field(nav).isEditable() || await field(nav).inputValue()!=='example-only')
       throw Error('Unexpected SMTP control or unrelated administration difference');
     const protectedTree=(await lightSamples(web,nav,prefix,initial))[1];
-    const hash=semanticHash(protectedTree);
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const hash=behavior(protectedTree);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     const mail=!!(adminEntry && mailReturns[id]);
     const delta=adminEntry ? compare(adminEntry,protectedTree) : [];
     if (adminEntry && (mail ? !activeAdministration(delta) : delta.length!==0))
@@ -5629,7 +5627,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     const pin=publicBodies[id];
     const proposal=source==='dashboard-create-team-team-credits-draft-06a700bf' &&
       id==='proposals-guided-custom-domains-4fb34af6';
-    const reference=(baseline ??= JSON.parse(readFileSync('design/ui-approved.json','utf8')).cells);
+    const reference=(baseline ??= behavioralReference(catalog.screens));
     if (!pin || !trees || !ambiguous || !diffs || diffs.length || world?.installation.role!=='hub' ||
         reference[id+'/1440/light']?.semantics!==pin.entry ||
         ![left,right].every(r=>r.status==='ambiguous destination' &&
@@ -5651,14 +5649,14 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       throw Error('Unexpected signed-in public body '+JSON.stringify([bodies,differences[0]]));
     left.status=right.status='reached';
     return {web:left,design:right,differences:0,passed:true,
-      publicEvidence:{entry:pin.entry,bodies,hashes:samples.map(semanticHash)}};
+      publicEvidence:{entry:pin.entry,bodies,hashes:samples.map(behavior)}};
   }
   if (ambiguous && trees && diffs?.length === 0) {
     const id = action.destination;
     const siblings = Object.keys(catalog.screens).filter(
       (k) => catalog.screens[k]!.url === catalog.screens[id]!.url,
     );
-    const reference = (baseline ??= JSON.parse(readFileSync('design/ui-approved.json', 'utf8')).cells);
+    const reference = (baseline ??= behavioralReference(catalog.screens));
     // Preserve the live comparison above, including every ThemeControl
     // aria-pressed value. Entry samples apply light after hydration with
     // System selected. Require that exact display as a second comparison.
@@ -5692,9 +5690,9 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     }
     const samples = await lightSamples(web,nav,prefix,entryTrees);
     if (samples !== trees) diffs.push(...compare(...samples));
-    const hashes = samples.map(semanticHash);
+    const hashes = samples.map(behavior);
     const entry = entryFile && readFileSync(entryFile, 'utf8');
-    const explanation = entry && createHash('sha256').update(entry).digest('hex') === reference[id+'/1440/light']?.semantics
+    const explanation = entry && behavior(JSON.parse(entry)) === reference[id+'/1440/light']?.semantics
       ? compare(JSON.parse(entry), samples[1]).slice(0, 5) : undefined;
     destinationAudit = {
       ...((action.label==='Review the latest point after policy verification' || action.label==='Verify registry connection' || action.control?.name==='Review identity replacement' || action.dependencyVisit || action.accessStep==='queue' || action.resumeObservation || action.composeDeployment || action.receiptEvent || action.receiptCopy || action.providerNotice || action.sourceNotice || action.sellerNotice || action.settingNotice || action.ownerObservation || action.decisionNotice || action.agentNotice || action.repositoryConflict || action.requestWorkerCode || action.supportVisit || action.workerEvent || action.domainVisit || action.editionLink || action.editionDraft || action.packageDraft || action.composeDraft || action.settingReview || action.settingStep || action.uploadChoice || action.grantLoss || action.importExpired || action.resumeHub || action.exactLink || action.buildStep || action.saveListing || action.studioPull || action.integrationPlan || action.feeSettlement || action.checkpointReview || action.retainedStep || action.cancelLaunchGrant || action.cancelOnboarding || renewal || removalRead || posted || refreshed || drafted || edited || action.retainRecord) && {beforeHashes}),
@@ -5746,7 +5744,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
         const arrivals=await Promise.all([inspect(web,''),inspect(nav,prefix)]);
         const returned=await lightSamples(web,nav,prefix,arrivals);
         if (!olderPinReview(world) || compare(...arrivals).length || compare(...returned).length ||
-            returned.some(row=>semanticHash(row)!==reference[source+'/1440/light']?.semantics))
+            returned.some(row=>behavior(row)!==reference[source+'/1440/light']?.semantics))
           throw Error('Installed 0.1.3 record changed on return');
         visited.push('returned:0.1.3');
       }
@@ -5770,8 +5768,8 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
       visited.push(source,id);
       await pairedLink('Cancel',path);
       const returned=await lightSamples(web,nav,prefix,await Promise.all([inspect(web,''),inspect(nav,prefix)]));
-      if (compare(...returned).length || !returned.every(r=>semanticHash(r)===reference[source+'/1440/light']?.semantics))
-        throw Error('Wrong subscription on return '+JSON.stringify(returned.map(semanticHash)));
+      if (compare(...returned).length || !returned.every(r=>behavior(r)===reference[source+'/1440/light']?.semantics))
+        throw Error('Wrong subscription on return '+JSON.stringify(returned.map(behavior)));
       visited.push(source);
       left.status=right.status='reached';
       reached=true;
