@@ -21,8 +21,8 @@ export function proposal(base:string){
   return {data,inventory,index,dir};
 }
 
-export function witness(base:string,query:URLSearchParams){
-  const {data,inventory,index}=proposal(base);
+export function witness(base:string,query:URLSearchParams,source=proposal(base)){
+  const {data,inventory,index}=source;
   const group=data.groups.find(g=>g.id===query.get('change'));
   const rep=group?.representatives.find(r=>r.variant===query.get('variant'));
   if(!group||!rep||!/^\w+$/.test(group.id)||!/^[a-f0-9]{64}$/.test(rep.variant))throw Error('Unknown representative');

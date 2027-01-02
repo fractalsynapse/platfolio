@@ -150,7 +150,49 @@ export function changes(parent:HTMLElement,session:{nonce:string;reviewer:string
       jump(row,feedback,group.title+' · '+detail.keys.find(k=>k.startsWith(row.screen+'/'))+'\n');
     };
     root.append(picker,button('Open screen',()=>visit(false)),button('Request changes',()=>visit(true)));
-    // decision controls
+    const exclusion=view.id+id+rep.variant+'.exclude';
+    const skip=el('input');skip.type='checkbox';skip.checked=saved(exclusion)==='yes';
+    const label=el('label','Leave this variant pending ');
+    label.prepend(skip);
+    skip.onchange=()=>save(exclusion,skip.checked?'yes':'no');
+    const accept=button('Accept shared change',()=>{
+      const inspected=observed();
+      const remaining=reps.filter(r=>!approved(group,r.variant));
+      const options=remaining.filter(r=>saved(view.id+id+r.variant+'.exclude')!=='yes');
+      const dialog=el('dialog');
+      dialog.className='change-confirmation';
+      dialog.ariaLabel='Confirm shared change';
+      const scope=el('select');
+      scope.ariaLabel='Approval scope';
+      scope.add(new Option('All included variants','all'));
+      scope.add(new Option('Inspected variants','inspected'));
+      scope.add(new Option('This variant only','one'));
+      const selected=()=>options.filter(r=>scope.value==='all'||(scope.value==='one'?rep===r:inspected.includes(r.variant)));
+      const summary=el('p');
+      const name=el('input');name.ariaLabel='Confirm Git display name';
+      const error=el('p');error.role='alert';
+      const confirm=button('Confirm approval',()=>{
+        confirm.disabled=true;
+        void load<View>('',session.nonce,{group:id,selected:selected().map(r=>r.variant),inspected,
+          reviewer:name.value,version:view.version,confirmed:true}).then(()=>{
+          dialog.close();go(id,rep.variant);
+        }).catch(e=>{error.textContent=String(e);update()});
+      });
+      const update=()=>{
+        const subset=selected();
+        const unseen=subset.filter(r=>!inspected.includes(r.variant)).length;
+        const count=subset.reduce((sum,r)=>sum+r.count,0);
+        summary.textContent=subset.length+' variants · '+count+' combinations · '+(remaining.length-subset.length)+' variants excluded · '+unseen+' still need both Before and After. Overlapping changes stay protected until all are approved.';
+        confirm.disabled=!view.ready||!subset.length||!!unseen||!session.reviewer||name.value!==session.reviewer;
+      };
+      scope.onchange=update;name.oninput=update;update();
+      dialog.append(el('h2',group.title),el('p',view.verification),scope,summary,
+        el('p','Type your Git display name to approve as '+session.reviewer),name,error,
+        button('Cancel',()=>dialog.close()),confirm);
+      dialog.onclose=()=>dialog.remove();
+      root.append(dialog);dialog.showModal();
+    });
+    if(!approved(group,rep.variant))root.append(label,accept);
   }
   void render().catch(fail);
 }

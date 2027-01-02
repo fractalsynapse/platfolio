@@ -1,4 +1,5 @@
-import {proposal,witness} from '../../../viewer/server/changes.ts';
+import {approve,overview} from '../../../viewer/server/promotion.ts';
+import {witness} from '../../../viewer/server/changes.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,8 +36,7 @@ export const ALL: APIRoute = async ({ request, url }) => {
   try {
     if (request.method === 'GET' && url.searchParams.has('changes')) {
       if(url.searchParams.has('variant'))return json(witness(root,url.searchParams));
-      const {data}=proposal(root);
-      return json({...data,approved:[],ready:false,verification:'Pending full verification'});
+      return json(overview(root,temp));
     }
     if (request.method === 'GET') return snapshot();
     if (
@@ -47,6 +47,11 @@ export const ALL: APIRoute = async ({ request, url }) => {
     )
       return json({ error: 'Invalid viewer request' }, 403);
     const raw = await request.text();
+    if(url.searchParams.has('changes')){
+      if(raw.length>100000)return json({error:'Decision is too large'},413);
+      approve(root,JSON.parse(raw).decision,reviewer(),temp);
+      return json(overview(root,temp));
+    }
     if (raw.length > 48000) return json({ error: 'Review is too large' }, 413);
     const { version, action, prepare: screen } = JSON.parse(raw);
     if (typeof screen === 'string') return json({ signature: await prepare(screen) });

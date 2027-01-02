@@ -108,7 +108,19 @@
         "review-browser.ts --changes"
       ],
       "representatives": 752,
-      "groups": 10
+      "groups": 10,
+      "commit": "47510aeb32afe3b7bd3a7fdf6495416ebeb98f53"
+    },
+    {
+      "phase": 9,
+      "status": "promotion safeguards verified in isolation",
+      "decisions": 0,
+      "promoted": 0,
+      "checks": [
+        "promotion.test.mjs",
+        "review-browser.ts --changes",
+        "seal.mjs"
+      ]
     }
   ]
 }

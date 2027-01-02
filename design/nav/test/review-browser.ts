@@ -70,6 +70,13 @@ try {
       }
       await dock.getByRole('button',{name:'Inspect component'}).click();
       await expect(dock.locator('.change-images.zoom')).toBeVisible();
+      await dock.getByLabel('Leave this variant pending').check();
+      await dock.getByRole('button',{name:'Accept shared change'}).click();
+      const approval=page.getByRole('dialog',{name:'Confirm shared change'});
+      await approval.getByLabel('Approval scope').selectOption('one');
+      await expect(approval).toContainText('0 variants · 0 combinations');
+      await expect(approval.getByRole('button',{name:'Confirm approval'})).toBeDisabled();
+      await approval.getByRole('button',{name:'Cancel'}).click();
       const original=page.url();
       await page.setViewportSize({width:390,height:820});
       await dock.getByRole('button',{name:'Next representative'}).press('Enter');

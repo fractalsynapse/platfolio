@@ -70,3 +70,8 @@
 .change-images.zoom img {width:auto; max-width:none}
 .change-images.zoom {flex-direction:column}
 .change-images.zoom figure {flex:auto; max-height:32dvh}
+
+.change-confirmation {width:min(26rem,95vw);color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.change-confirmation::backdrop {background:#0c192c66}
+.change-confirmation > * {margin-block:6px}
+.change-confirmation button:disabled {opacity:.6}

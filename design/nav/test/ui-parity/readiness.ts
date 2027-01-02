@@ -1,3 +1,4 @@
+import {referenceOverlay} from '../../../viewer/server/promotion.ts';
 import {sandboxMail,sandboxNotice,sandboxViews} from '../../../fixtures/runtime/sandbox-mail.ts';
 import {harborMail,harborNotice,harborViews} from '../../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice,releaseViews} from '../../../fixtures/runtime/release-mail.ts';
@@ -3000,6 +3001,13 @@ export function readiness(output: string, a: Audit) {
   const expected = Object.fromEntries(
     Object.entries(pinned.cells).map(([key, n]) => [key, pinned.profiles[n]!]),
   );
+  if(approved && existsSync('design/reviews/changes/decisions.json')){
+    const overlay=referenceOverlay('.');
+    for(const [k,{components:states,...cell}] of Object.entries(overlay.cells)){
+      baseline.cells[k]=cell;
+      expected[k]=states;
+    }
+  }
   const componentDifferences = compareComponents(expected, components);
   const changes = baseline ? regression(baseline.cells, candidate) : null;
   const failures: Record<string, number> = {};
