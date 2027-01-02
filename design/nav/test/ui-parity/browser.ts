@@ -1,3 +1,4 @@
+import {captureLayers} from './layers.ts';
 import {sandboxMail,sandboxNotice} from '../../../fixtures/runtime/sandbox-mail.ts';
 import {harborNotice} from '../../../fixtures/runtime/harbor-mail.ts';
 import {releaseMail,releaseNotice} from '../../../fixtures/runtime/release-mail.ts';
@@ -210,6 +211,7 @@ async function sample(
   const audit =
     !control && !journey && !replay && state === 'entry'
       ? {
+          layers: await captureLayers(nav,b,right!,output,label),
           web: await quality(web),
           design: await quality(nav),
           pixels: createHash('sha256').update(right!).digest('hex'),

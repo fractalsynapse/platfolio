@@ -283,6 +283,7 @@ async function main() {
       writeFileSync(join(output, 'report.json'), JSON.stringify({ revision, status: 'incomplete', ids }));
       for (const dir of [
         'screens',
+        'layers',
         'actions',
         'candidate.json',
         'actions.csv',

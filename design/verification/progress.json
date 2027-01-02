@@ -3,6 +3,31 @@
   "original": "design/verification/original.json",
   "localEvidence": "test-results/288/evidence",
   "phases": [
-    {"phase":1,"status":"verified","captured":["green","six","ten"],"actions":1142,"references":6606,"components":6600,"environment":"Historical manifests have input signatures and journey hashes but no independent browser build attestation. Require exact reconstruction before attribution."}
+    {
+      "phase": 1,
+      "status": "verified",
+      "captured": [
+        "green",
+        "six",
+        "ten"
+      ],
+      "actions": 1142,
+      "references": 6606,
+      "components": 6600,
+      "environment": "Historical manifests have input signatures and journey hashes but no independent browser build attestation. Require exact reconstruction before attribution.",
+      "commit": "5f01b92301cea823661508485d8cc3a85e988ad1"
+    },
+    {
+      "phase": 2,
+      "status": "protected matrix reconstructed",
+      "cells": 6792,
+      "layers": "8759e003d87daf6644f3fac88efe54aad32a934fbd35923b48be5092f6b8cfeb",
+      "checks": [
+        "design:check",
+        "layers.test.ts",
+        "reconstruct.mjs",
+        "layers.ts"
+      ]
+    }
   ]
 }
