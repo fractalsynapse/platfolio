@@ -25,7 +25,7 @@ const { policy, team, teams, base, error, choices, runner, statuses, teamPath } 
     <WorkspaceFacts>
       <div><dt>Desired policy</dt><dd>{policy.desired.mode === 'dns_01' ? 'Marketplace DNS-01' : 'Existing certificate'} · {policy.source === 'team_default' ? 'Team default' : 'Runner override'}</dd></div>
       <div><dt>Applied policy</dt><dd>{policy.applied?.mode === 'dns_01' ? 'Marketplace DNS-01' : policy.applied ? 'Existing certificate' : 'Awaiting verification'}</dd></div>
-      {policy.observed && <div><dt>Observed certificate</dt><dd>{policy.observed.state.replaceAll('_', ' ')}{policy.observed.validUntil && ' · Expires ' + new Date(policy.observed.validUntil).toLocaleDateString()}</dd></div>}
+      {policy.observed && <div><dt>Observed certificate</dt><dd>{policy.observed.state.replaceAll('_', ' ')}{policy.observed.validUntil && <> · Expires <time datetime={policy.observed.validUntil}>{policy.observed.validUntil.slice(0,10)}</time></>}</dd></div>}
     </WorkspaceFacts>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <form method="post" class="workspace-form">

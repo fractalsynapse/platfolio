@@ -2,7 +2,7 @@
 interface Props {
   label: string;
   accessibleLabel?: string;
-  destinations: { name: string; href: string }[];
+  destinations: { name: string; href: string; separate?: boolean }[];
   current?: string | undefined;
   variant?: 'picker' | 'tab' | 'header';
 }
@@ -14,7 +14,7 @@ const active = variant === 'tab' && destinations.some(({ href }) => href === cur
     <span>{label}</span><span aria-hidden="true">⌄</span>
   </summary>
   <div class="menu-panel">
-    {destinations.map(({ name, href }) => <a {href} aria-current={href === current ? 'page' : undefined}>{name}</a>)}
+    {destinations.map(({ name, href, separate }) => <a {href} class:list={{ separate }} aria-current={href === current ? 'page' : undefined}>{name}</a>)}
   </div>
 </details>
 

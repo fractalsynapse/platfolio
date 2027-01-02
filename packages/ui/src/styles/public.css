@@ -97,3 +97,8 @@ button, summary { cursor: pointer; }
 .help-links li { border-top: 1px solid var(--line); padding: .55rem 0; }
 .help-links a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-weight: 600; text-decoration: none; }
 .help-links a:hover, .help-links a[aria-current='page'] { text-decoration: underline; }
+
+.menu-panel a + a.separate { margin-block-start: .35rem; border-block-start: 1px solid var(--line); border-start-start-radius: 0; border-start-end-radius: 0; padding-block-start: .85rem; }
+nav[aria-label="Breadcrumb"] { margin-block-end: 1rem; }
+.footer-zone:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; min-width: 0; }
+.footer-zone select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius); padding: .45rem; width: 15rem; max-width: 100%; }

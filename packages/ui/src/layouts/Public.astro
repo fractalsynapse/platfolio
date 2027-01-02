@@ -50,6 +50,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
     </script>
   </head>
   <body class:list={[workspace && 'site-workspace', dockSource && 'has-feedback-dock']}>
+    <script>import "../regions/local-time";</script>
     <div class="site-region" data-feedback-host><div class="site-frame">
     <a class="skip-link" href="#main">Skip to content</a>
     {Astro.slots.has('host') ? <slot name="host" /> : <header class="site-header" data-region="header" data-review-id="public.header" data-review-component="Public.header">
@@ -83,6 +84,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
     {!Astro.slots.has('host') && <footer class="site-footer"  data-region="footer" data-review-id="public.footer" data-review-component="Public.footer">
       <div class="wrap">
         <span><small>© 2027</small> Platfolio{!workspace && ' · Open source'}</span>
+        <label class="footer-zone" hidden data-zone-picker>Time zone<select data-time-zone><option value="">Automatic</option></select></label>
         <nav aria-label="Footer">
           <a href="/docs">{workspace ? 'Documentation' : 'Docs'}</a>
           {!workspace && <a href="/docs/hosting-and-privacy">Privacy</a>}

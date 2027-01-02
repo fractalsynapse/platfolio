@@ -360,3 +360,7 @@ Hold **Ctrl** and click an element to comment without activating it. Use **Selec
 **Locate** and **Edit** return to the saved display. Restore a missing menu or intermediate state before reassociating. The original target stays in history. Use **Permalink** to share a saved item with someone on the same revision. Save and commit review files before changing machines.
 
 Only confirm **Accepted** after checking the intended scenario. Choosing a shared address after navigation may require reopening the exact indexed scenario. The default decision covers both themes at desktop, tablet and mobile sizes. The confirmation shows which you opened in this session. Narrow the scope when needed. Automated parity does not grant acceptance. See the [review queue](reviews/README.md) for agent commands.
+
+### Display time zone
+
+The site footer defaults to the browser time zone. A reviewer or user can choose an IANA zone or UTC for this browser and origin, or return to Automatic. Render an instant as a semantic `time` with an offset-bearing `datetime` and a readable UTC fallback. Restore-point options carry the same instant separately from their submitted ID. Calendar dates, period IDs and explicitly UTC form inputs keep their contract meaning.

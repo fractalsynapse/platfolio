@@ -22,7 +22,7 @@ const { items } = Astro.props;
     <div class="connection-summary"><strong>{name}</strong><span class="muted">{description}</span></div>
     <div class="connection-state">
       <StatusChip tone={tone}>{status}</StatusChip>
-      {checked && <time class="muted" datetime={checked}>Checked {checked.replace('T', ' ').slice(0, 16)} UTC</time>}
+      {checked && <time class="muted" data-prefix="Checked " datetime={checked}>Checked {checked.replace('T', ' ').slice(0, 16)} UTC</time>}
     </div>
     <a class="button secondary compact" href={href} aria-label={accessibleAction}>{action}</a>
   </li>)}

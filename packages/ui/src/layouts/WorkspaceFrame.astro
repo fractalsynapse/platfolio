@@ -64,7 +64,7 @@ const teamHref = (item: Team) => {
 };
 const teamLinks = [
   ...teams.map((item) => ({ name: item.displayName, href: teamHref(item), match: item.id === team?.id })),
-  { name: 'Create team', href: '/dashboard/create-team', match: false },
+  { name: 'Create team', href: '/dashboard/create-team', match: false, separate: true },
 ];
 ---
 <Public {title} workspace {setup} {gateway} {dockSource} {applications}>

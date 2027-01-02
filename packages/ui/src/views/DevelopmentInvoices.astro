@@ -34,7 +34,7 @@ const current=selected && selected.periodStartsAt===budget.startsAt && selected.
     <h2>Invoice details</h2>
     <WorkspaceFacts>
       <div><dt>Team</dt><dd>{team.displayName}</dd></div>
-      <div><dt>Cycle starts</dt><dd>{selected.periodStartsAt && date(selected.periodStartsAt)} UTC</dd></div>
+      <div><dt>Cycle starts</dt><dd>{selected.periodStartsAt && <time datetime={selected.periodStartsAt}>{date(selected.periodStartsAt)} UTC</time>}</dd></div>
       <div><dt>Amount</dt><dd>{orderPrice(selected.amount)}</dd></div>
       <div><dt>Status</dt><dd>{status[selected.state] ?? selected.state}</dd></div>
       <div><dt>Team credits</dt><dd>{selected.creditFunding==='reconciliation_required'?'Needs reconciliation':selected.state==='refunded'?'Withdrawn for this period':selected.state==='open'?'No credits granted':'Granted for this period'}</dd></div>
@@ -45,14 +45,14 @@ const current=selected && selected.periodStartsAt===budget.startsAt && selected.
   <h2>Billing history</h2>
   <ul>{invoices.map(row=><li>
     <a href={base+'?invoice='+encodeURIComponent(row.id)+(row.state==='open'?'&due=1':'')}>Invoice {row.id}</a>
-    <p>{row.periodStartsAt && date(row.periodStartsAt)} · {status[row.state] ?? row.state} · {orderPrice(row.amount)}</p>
+    <p>{row.periodStartsAt && <time datetime={row.periodStartsAt}>{date(row.periodStartsAt)}</time>} · {status[row.state] ?? row.state} · {orderPrice(row.amount)}</p>
   </li>)}</ul>
 </section>}
 </div>
 {(!selected || current) && <aside class="workspace-block panel" data-region="aside">
   <h2>Priority credits</h2>
   <p>{budget.paidCredits} paid credits · {budget.usable} total</p>
-  <p>Next cycle begins {date(budget.endsAt)} UTC</p>
+  <p>Next cycle begins <time datetime={budget.endsAt}>{date(budget.endsAt)} UTC</time></p>
   <a href={base.replace(/development$/,'projects/'+encodeURIComponent(budget.projectId)+'/priorities')}>Browse proposals</a>
 </aside>}
 </div>

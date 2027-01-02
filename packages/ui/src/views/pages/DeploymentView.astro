@@ -180,7 +180,7 @@ const {
       {checkpoints.length > 0 && <label>Checkpoint for a schema upgrade
         <select name="restorePointId" aria-describedby="stage-checkpoint-help"><option value="">Select only if the release changes the schema</option>
           {checkpoints.map(({ id, capturedAt, schemaVersion }) =>
-            <option value={id}>{schemaVersion} · {new Date(capturedAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</option>)}
+            <option value={id} data-instant={capturedAt} data-prefix={schemaVersion + ' · '}>{schemaVersion} · {new Date(capturedAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</option>)}
         </select>
       </label>}
       {canStage && <p id="stage-checkpoint-help">For a schema upgrade, restore and verify the current release’s checkpoint in <a href={stageLifecycle}>Lifecycle</a> first.</p>}

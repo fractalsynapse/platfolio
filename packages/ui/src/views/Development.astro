@@ -72,11 +72,11 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
       {terms.initialPayment ? <dl>
         <dt>Due today</dt><dd>{orderPrice(terms.initialPayment.amount)}</dd>
         <dt>Credits after payment</dt><dd>{terms.paidCreditQuantity}</dd>
-        <dt>Credits expire</dt><dd>{date(terms.initialPayment.periodEndsAt)}</dd>
-        <dt>Next renewal</dt><dd>{date(terms.initialPayment.nextRenewalAt)} · {orderPrice(terms.monthlyPrice)}</dd>
+        <dt>Credits expire</dt><dd><time datetime={terms.initialPayment.periodEndsAt}>{date(terms.initialPayment.periodEndsAt)}</time></dd>
+        <dt>Next renewal</dt><dd><time datetime={terms.initialPayment.nextRenewalAt}>{date(terms.initialPayment.nextRenewalAt)}</time> · {orderPrice(terms.monthlyPrice)}</dd>
       </dl> : <>
         <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
-        <p>Effective {date(terms.effectiveAt)}</p>
+        <p>Effective <time datetime={terms.effectiveAt}>{date(terms.effectiveAt)}</time></p>
       </>}
       {quote.eligibility === 'eligible' && <form method="post" class="workspace-form">
         <input type="hidden" name="action" value="purchase" />

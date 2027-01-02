@@ -7,4 +7,4 @@ const today = new Date().toISOString().slice(0, 10) === value.slice(0, 10);
 const label = !compact ? detailed : date.toLocaleString('en', { timeZone: 'UTC', ...(today
   ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }) });
 ---
-<time datetime={value} title={compact ? detailed : undefined}>{label}</time>
+<time data-compact={compact || undefined} datetime={value} title={compact ? detailed : undefined}>{label}</time>

@@ -23,14 +23,14 @@ const { base, view, invoices, error } = Astro.props;
     {view.serviceDelivery && <><dt>Service</dt><dd><a href={view.serviceDelivery.href} rel="noreferrer">Open purchased service</a></dd></>}
     {view.receiptId && <><dt>Receipt</dt><dd>{view.receiptId}</dd></>}
     {view.renewal && <><dt>Renewal</dt><dd>{view.renewal.state.replaceAll('_', ' ')}
-      {view.renewal.nextChargeAt && view.renewal.nextCharge && ' · ' + orderPrice(view.renewal.nextCharge) + ' on ' + view.renewal.nextChargeAt.slice(0, 10) + ' UTC'}
+      {view.renewal.nextChargeAt && view.renewal.nextCharge && <> · {orderPrice(view.renewal.nextCharge)} on <time datetime={view.renewal.nextChargeAt}>{view.renewal.nextChargeAt.slice(0, 10)} UTC</time></>}
     </dd></>}
-    {view.coverage && <><dt>Coverage</dt><dd>{view.coverage.state}{view.coverage.endsAt && ' · Through ' + view.coverage.endsAt.slice(0, 10) + ' UTC'}</dd></>}
+    {view.coverage && <><dt>Coverage</dt><dd>{view.coverage.state}{view.coverage.endsAt && <> · Through <time datetime={view.coverage.endsAt}>{view.coverage.endsAt.slice(0, 10)} UTC</time></>}</dd></>}
   </dl>
   {view.coverage && view.receiptId && <p>Acquired releases remain available to run and restore after coverage ends.</p>}
   {invoices?.items.length ? <section class="workspace-block panel">
     <h2>Invoices</h2>
-    <ul>{invoices.items.map(invoice => <li>{invoice.periodStartsAt?.slice(0, 10)} · {orderPrice(invoice.amount)} · {invoice.state}
+    <ul>{invoices.items.map(invoice => <li>{invoice.periodStartsAt && <time datetime={invoice.periodStartsAt}>{invoice.periodStartsAt.slice(0, 10)}</time>} · {orderPrice(invoice.amount)} · {invoice.state}
       {invoice.paymentRecovery && <a href={invoice.paymentRecovery.href} rel="noreferrer">Pay on Stripe</a>}
     </li>)}</ul>
     {invoices.nextCursor && <a href={'?invoices=' + encodeURIComponent(invoices.nextCursor)}>More invoices</a>}

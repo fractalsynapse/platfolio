@@ -42,7 +42,7 @@ const home=back+'?agent=access';
     {grants.map(grant=><article class="workspace-block panel">
       <h2>{grant.name}</h2>
       <p>{grant.scope.appId} · {grant.scope.environment} · {grant.state}</p>
-      <p>Client <code>{grant.clientId}</code> · Expires {grant.expiresAt.slice(0,10)}</p>
+      <p>Client <code>{grant.clientId}</code> · Expires <time datetime={grant.expiresAt}>{grant.expiresAt.slice(0,10)}</time></p>
       <p>{grant.capabilities.join(' · ')}</p>
       <details open={view==='audit'}><summary>Audit record</summary>
         <p>Grant {grant.id} · {grant.authentication} · {grant.scope.teamId}</p>

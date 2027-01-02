@@ -1,3 +1,4 @@
+import { dashboardReview } from './dashboard-review.ts';
 import { dashboardFeedback } from './branding.ts';
 import { execFileSync } from 'node:child_process';
 import { observeJourneys,journeyEvidence,workflowEvidence } from './evidence.ts';
@@ -561,6 +562,8 @@ try {
     await branding.goto(origin+'/viewer');
     await dashboardFeedback(branding);
     await branding.close();
+    await dashboardReview(browser,origin);
+    runs.push({clicked:'dashboard time zone, invitation width, team divider and breadcrumb spacing in both themes at all fixed sizes'});
     runs.push({clicked:'workspace logo link, upload, reload and reset, team image and invitation review'});
     const visits=await journeyEvidence(page);
     expect(visits.entries.some(item=>item.method==='link')).toBe(true);

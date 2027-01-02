@@ -112,7 +112,7 @@ const {
         <label>Verified restore point
           <select name="restorePointId"><option value="">No data to restore</option>
             {(inventory?.data?.items ?? []).filter(({ status }) => status === 'verified').map(({ id, capturedAt }) =>
-              <option value={id} selected={id === form?.get('restorePointId')}>{new Date(capturedAt).toLocaleString('en-US', { timeZone: 'UTC' })} UTC</option>)}
+              <option value={id} data-instant={capturedAt} selected={id === form?.get('restorePointId')}>{new Date(capturedAt).toLocaleString('en-US', { timeZone: 'UTC' })} UTC</option>)}
           </select>
         </label>
         <p class="muted">Select a compatible restore point if the app has data to transfer.</p>

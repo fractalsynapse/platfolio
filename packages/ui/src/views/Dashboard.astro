@@ -108,7 +108,7 @@ const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug
     </>
   )}
   {pending.length > 0 && (
-    <section class="workspace-block">
+    <section class="workspace-block workspace-full">
       <h2>Invitations</h2>
       <ul class="panel workspace-list">
         {pending.map((item) => (

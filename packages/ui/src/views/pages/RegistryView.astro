@@ -95,11 +95,11 @@ const {
         <div><dt>Upstream scope</dt><dd><code class="workspace-wrap-code">{registry.upstream.repository}@{registry.upstream.digest}</code> · Pull only</dd></div>
         <div><dt>Upstream verification</dt><dd>Verified by the workspace worker <time datetime={registry.upstream.verifiedAt}>{registry.upstream.verifiedAt.replace('T', ' ').slice(0, 16)} UTC</time></dd></div>
         <div><dt>Railway image pull</dt><dd>{registry.upstream.providerVerifiedAt
-          ? <time datetime={registry.upstream.providerVerifiedAt}>Verified {registry.upstream.providerVerifiedAt.replace('T', ' ').slice(0, 16)} UTC</time>
+          ? <time data-prefix="Verified " datetime={registry.upstream.providerVerifiedAt}>Verified {registry.upstream.providerVerifiedAt.replace('T', ' ').slice(0, 16)} UTC</time>
           : 'Awaiting deployment of this image'}</dd></div>
       </>}
       <div><dt>Status</dt><dd><StatusChip tone={registry.status === 'verified' ? 'success' : 'attention'}>{status[registry.status]}</StatusChip>
-        {latestCheck && <time class="muted registry-check-time" datetime={latestCheck}>Checked {latestCheck.replace('T', ' ').slice(0, 16)} UTC</time>}
+        {latestCheck && <time class="muted registry-check-time" data-prefix="Checked " datetime={latestCheck}>Checked {latestCheck.replace('T', ' ').slice(0, 16)} UTC</time>}
       </dd></div>
     </WorkspaceFacts>
     {registry.status !== 'verified' && !!registry.evidence?.length && <ul class="panel workspace-list" aria-label="Registry checks">
@@ -136,7 +136,7 @@ const {
         <span class="workspace-glyph" aria-hidden="true">◆</span><div>
         <strong class="workspace-wrap-code">{repository}</strong>
         <span class="muted">{revokedAt ? 'Revoked' : expired(expiresAt) ? 'Expired' :
-          'Expires ' + expiresAt.replace('T', ' ').slice(0, 16) + ' UTC'}</span>
+          <>Expires <time datetime={expiresAt}>{expiresAt.replace('T', ' ').slice(0, 16)} UTC</time></>}</span>
       </div><div class="key-scope"><StatusChip>{access === 'pull' ? 'Pull only' : 'Push and pull'}</StatusChip></div>
         {!revokedAt && <div class="key-actions">
           <a class="button secondary compact" href={keyLink('rotate', id)}>Review rotation</a>
