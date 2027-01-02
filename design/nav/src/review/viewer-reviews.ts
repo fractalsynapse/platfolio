@@ -1,3 +1,4 @@
+import {proposal,witness} from '../../../viewer/server/changes.ts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +33,11 @@ export const ALL: APIRoute = async ({ request, url }) => {
   )
     return json({ error: 'Local viewer only' }, 403);
   try {
+    if (request.method === 'GET' && url.searchParams.has('changes')) {
+      if(url.searchParams.has('variant'))return json(witness(root,url.searchParams));
+      const {data}=proposal(root);
+      return json({...data,approved:[],ready:false,verification:'Pending full verification'});
+    }
     if (request.method === 'GET') return snapshot();
     if (
       request.method !== 'POST' ||

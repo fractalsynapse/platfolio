@@ -54,6 +54,32 @@ try {
     await expect(preview.locator('main')).toBeVisible();
     await page.locator('#review-open').click();
     await expect(dock.locator('h2')).toBeVisible();
+    await dock.getByRole('button',{name:'Changes',exact:true}).press('Enter');
+    await expect(dock.getByLabel('Filter changes')).toBeVisible();
+    await dock.getByLabel('Filter changes').fill('copyright');
+    await expect(dock.locator('.change-review .review-entry')).toHaveCount(1);
+    if(process.argv.includes('--changes')){
+      await dock.locator('.change-review .review-entry').click();
+      for(const [mode,count] of [['Compare',2],['Diff',1],['Before',1],['After',1]] as const){
+        await dock.getByRole('button',{name:mode,exact:true}).press('Enter');
+        await expect(dock.locator('figure img')).toHaveCount(count);
+        assert(await dock.locator('figure img').evaluateAll(async images=>{
+          await Promise.all(images.map(img=>(img as HTMLImageElement).decode()));
+          return images.every(img=>(img as HTMLImageElement).naturalWidth>0);
+        }));
+      }
+      await dock.getByRole('button',{name:'Inspect component'}).click();
+      await expect(dock.locator('.change-images.zoom')).toBeVisible();
+      const original=page.url();
+      await page.setViewportSize({width:390,height:820});
+      await dock.getByRole('button',{name:'Next representative'}).press('Enter');
+      await expect(dock.locator('.change-review')).toContainText('2 / ');
+      await dock.getByRole('button',{name:'Previous representative'}).press('Enter');
+      await expect(dock.locator('.change-review')).toContainText('1 / ');
+      assert.equal(original,page.url());
+      await page.setViewportSize({width:1280,height:800});
+    }
+    await dock.getByRole('button',{name:'Screen',exact:true}).click();
     if (process.argv.includes('--with-evidence')) {
       await dock.getByLabel('Review status').selectOption('accepted');
       await expect(page.locator('#review-dialog')).toContainText('Fixture reviewer');

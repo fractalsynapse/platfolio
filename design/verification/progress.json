@@ -97,7 +97,18 @@
       "recovered": 1142,
       "confirmed": 2222,
       "regressed": 0,
-      "connected": 52
+      "connected": 52,
+      "commit": "0d80b5b1c282374d7341bf33afc432beec738c71"
+    },
+    {
+      "phase": 8,
+      "status": "assembled viewer tested",
+      "checks": [
+        "astro check",
+        "review-browser.ts --changes"
+      ],
+      "representatives": 752,
+      "groups": 10
     }
   ]
 }

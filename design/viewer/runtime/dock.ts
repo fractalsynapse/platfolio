@@ -1,3 +1,4 @@
+import {changes,leaveChanges,reviewing} from './changes.ts';
 import { reviewStatus } from '../status.ts';
 import { inspector } from './inspector.ts';
 import type { Target } from '../review.ts';
@@ -113,8 +114,9 @@ export function mountReview(
   let data: Snapshot | undefined,
     c: Context | undefined,
     choices: string[] = [],
-    tab = 'Screen',
+    tab = reviewing() ? 'Changes' : 'Screen',
     notes: Note[] = [];
+  let changeDraft:{row:Context;description:string}|undefined;
   let epoch = 0;
   const seen = new Map<string, Set<string>>();
   const cell = () => frame.contentWindow?.innerWidth + '/' + theme.value;
@@ -807,6 +809,13 @@ export function mountReview(
     const count = c ? applicable(c).filter(activeNote).length : 0;
     open.textContent = count ? 'Review (' + count + ')' : 'Review';
     if (dock.hidden || !data) return;
+    if(tab==='Changes'){
+      changes(content,data,all,(row,feedback,description)=>{
+        if(feedback) changeDraft={row,description};
+        jump(row);
+      });
+      return;
+    }
     if (c && tab !== 'Screen') {
       progress(c);
       return;
@@ -829,6 +838,13 @@ export function mountReview(
     const focus = requested && notes.find((f) => f.id === requested && key(f) === key(c!));
     if (focus) filter = activeNote(focus) ? 'Open' : focus.status === 'resolved' ? 'Resolved' : 'Archive';
     screen(c, data);
+    if(changeDraft && key(c)===key(changeDraft.row)){
+      const draft=changeDraft;
+      changeDraft=undefined;
+      editor(c,data);
+      const field=fields.querySelector('textarea');
+      if(field&&!field.value) field.value=draft.description;
+    }
     if (focus) {
       requested = null;
       focusFeedback(focus);
@@ -838,6 +854,7 @@ export function mountReview(
   for (const b of tabs)
     b.onclick = () => {
       tab = b.textContent!;
+      if(tab!=='Changes'&&reviewing())leaveChanges();
       el('review-scroll').scrollTop = 0;
       for (const t of tabs) t.setAttribute('aria-pressed', String(t === b));
       render();
@@ -849,7 +866,7 @@ export function mountReview(
       toggle(true);
     }
   });
-  if (requested || localStorage.getItem('design.dock.open') === 'true') toggle(true);
+  if (reviewing() || requested || localStorage.getItem('design.dock.open') === 'true') toggle(true);
   else void refresh();
   window.addEventListener('focus', () => {
     if (!dock.hidden && !dialog.open) void refresh();
@@ -865,9 +882,9 @@ export function mountReview(
     show(context: Context, options: string[]) {
       picker.clear();
       picker.bind(frame.contentDocument);
-      tab = 'Screen';
+      tab = reviewing()?'Changes':'Screen';
       filter = 'Open';
-      for (const t of tabs) t.setAttribute('aria-pressed', String(t === tabs[0]));
+      for (const t of tabs) t.setAttribute('aria-pressed', String(t.textContent === tab));
       el('review-scroll').scrollTop = 0;
       c = context;
       choices = options;

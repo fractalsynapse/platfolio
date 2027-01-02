@@ -58,3 +58,15 @@
 #design-dock [hidden] {display:none}
 .review-pin {position:fixed;z-index:18;width:22px;height:22px;padding:0;background:var(--accent);color:var(--surface);border:1px solid var(--surface);border-radius:50%;font:bold 12px system-ui;box-shadow:0 1px 4px #0004;cursor:pointer}
 #design-dock article:focus {outline:2px solid var(--accent);outline-offset:-2px;border-radius:6px;padding-inline:6px}
+
+#review-tabs { flex-wrap:wrap }
+.change-review {display:grid; grid-template-columns:minmax(0,1fr); gap:.6rem; overflow-wrap:anywhere}
+.change-review :is(h2,p) {margin:0}
+.change-review small {display:block}
+.change-review .dock-row {flex-wrap:wrap}
+.change-images {display:flex; gap:4px}
+.change-images figure {margin:0; flex:1; overflow:auto; max-height:46dvh; border:1px solid var(--line)}
+.change-images img {display:block; width:100%}
+.change-images.zoom img {width:auto; max-width:none}
+.change-images.zoom {flex-direction:column}
+.change-images.zoom figure {flex:auto; max-height:32dvh}
