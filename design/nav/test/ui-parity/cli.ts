@@ -438,6 +438,9 @@ async function main() {
       const {recordEvidence}=await import('../../../viewer/server/evidence.ts')
       recordEvidence(output,review.screens.filter(s=>!s.probe && s.assessment.disposition!=='resolve' && !s.errors.length).map(s=>s.id))
     }
+    if(viewer && command==='verify' && !interrupted){
+      execute(['exec','tsx','design/verification/gate.mjs',values.recorded?'exceptions':'verify']);
+    }
     if (viewer && !viewer.ok) process.exitCode = 1;
     if (viewer && values['compare-run'] && stability(output, values['compare-run'])===false) process.exitCode=1;
     console.log('Verified report · JSON, CSV inventories, summary links and offline browser filters');

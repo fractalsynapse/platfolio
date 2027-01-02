@@ -243,3 +243,9 @@ The mockup viewer owns inspection, highlighting, editing and review state. The p
 Give frequently reused controls stable `data-review-id` values, e.g. `team.create.submit`. Group related controls with `data-review-component`. In lists use `data-review-record` only for stable, non-sensitive public identifiers. Keep region names stable. Never put credentials, addresses, transient session or request IDs in these attributes. Never resolve a repeated selector by choosing the first hit. The viewer reports missing and ambiguous targets and allows explicit reassociation.
 
 Fresh paired comparisons supply the six presentation fingerprints. The capture input signature excludes tracked review decisions and comments. Review history never authorizes a baseline update. The [review procedure](../design/reviews/README.md) describes how to check accepted combinations.
+
+### Shared change evidence
+
+Behavioral identity binds a named scenario to browser-observed records, control semantics, navigation and paired operation history. It excludes unrelated decoration. Full paired semantic, layout and pixel checks remain mandatory. The capture also retains tokens, named regions, component instances, record context and control states. See [shared review](../design/reviews/README.md#shared-changes).
+
+Controlled builds reproduce the protected and proposed matrices and isolate intervening edits. A representative stands for a measured variant, with an explicit inventory of all members. The proposal binds both matrices, that inventory, the representative evidence and original action identities. Approval is an overlay on the immutable reference files, applied only when every contributing group has a matching decision. A prior screen acceptance carries forward only from the exact protected state to the exact authorized state in the same scenario.

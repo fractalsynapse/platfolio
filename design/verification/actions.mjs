@@ -7,6 +7,7 @@ import {accepted,diagnosis} from '../nav/test/ui-parity/readiness.ts';
 import {gaps} from '../nav/test/ui-parity/gaps.ts';
 import {hash} from '../nav/test/ui-parity/layers.ts';
 import {inventory} from './inventory.mjs';
+import {contract} from '../viewer/server/promotion.ts';
 import {root} from './ledger.mjs';
 
 export function compareActions(prior,measured) {
@@ -31,11 +32,12 @@ export function auditActions(dir){
   assert(focused?meta.kind==='actions':meta.viewer&&!meta.interrupted);
   const priorPath=join(root,'ten');
   const original=JSON.parse(readFileSync('design/verification/original.json'));
-  const previous=inventory(priorPath);
-  assert.equal(hash(previous),original.ten.inventory,'Historical evidence changed');
-  const oldScreens=JSON.parse(readFileSync(join(priorPath,'readiness.json'))).screens;
-  const old=new Map();
-  for(const [screen,s] of Object.entries(oldScreens))for(const e of s.actions)old.set(screen+'/'+hash(e.action),e);
+  const previous=contract('.').proof;
+  if(existsSync(join(priorPath,'readiness.json'))){
+    const archived=inventory(priorPath);
+    assert.equal(hash(archived),original.ten.inventory,'Historical evidence changed');
+    assert.deepEqual(previous.actions,archived.actions);
+  }
   const measured={},links={};
   for(const [screen,s] of Object.entries(catalog.screens)){
     assert(meta.ids.includes(screen),screen);
@@ -45,8 +47,8 @@ export function auditActions(dir){
     for(const [index,row] of rows.entries()){
       const id=screen+'/'+hash(row.action);
       assert(!measured[id],id);
-      const initial=old.get(id);
-      assert(initial,id);
+      const initial={errors:previous.errors[id]};
+      assert(Array.isArray(initial.errors),id);
       const ok=accepted(row);
       const outcome=diagnosis(row);
       assert.equal(ok,outcome==='confirmed');

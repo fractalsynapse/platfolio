@@ -28,3 +28,13 @@ If another reviewer saves during an edit, close the stale form and reopen it. Co
 Run `pnpm run design:reviews:test` for isolated storage, agent command and browser checks in built and development modes. After a fresh parity run, `pnpm run design:reviews:dev --with-evidence` also checks partial and full confirmation against disposable records. No approval is written to this repository by those tests.
 
 Use `pnpm run design:reviews:impact --screen ID --json` to investigate repeated labels or IDs. Each group in `repeatedControls` gives one-based positions in document order within the corresponding entry capture, using the control selector in [quality.ts](../nav/test/ui-parity/quality.ts). These are potential collisions. The inspector also checks component, ancestor and record context before highlighting a target. Never use these positions to reassign feedback.
+
+## Shared changes
+
+Start the local viewer with `pnpm run design`. Open Review → Changes, or bookmark the selected representative. Before and After show consecutive controlled builds isolating this change. Diff shows exact changed pixels. Inspect component zooms to the changed area. A closed menu can change without painting pixels. Inspect its node details and open the corresponding screen to exercise it.
+
+Review both images of each selected representative. Inspection and exclusions are local browser preferences. To correct a variant, mark it pending and request changes for the affected workflow screen. Use CTRL-click in the preview for element feedback. Feedback remains a separate tracked record.
+
+Only a human may confirm **Accept shared change** by typing the Git display name. Choose all included variants, inspected variants or just this variant. A variant without both images inspected cannot be included. The confirmation shows excluded variants and affected display count. A combination shared by several groups stays protected until every contribution has approval. An approved shared change confers no new screen acceptance.
+
+The local endpoint verifies the candidate, origin, nonce, reviewer and current history before atomically replacing the decision log. Commit the appended history in `changes/decisions.json` with the corresponding proposal. Never write approval events from an agent or edit old events. Keep both original reference files. Only the exact approved display and component fingerprints take effect together. Run a fresh `pnpm run ui:verify` after decisions. Preserve the old package and decision history when authoring the next proposal.

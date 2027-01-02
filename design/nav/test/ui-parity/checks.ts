@@ -1,3 +1,4 @@
+import {referenceOverlay} from '../../../viewer/server/promotion.ts';
 // Focused, read-only views of a full capture. Never overwrite the full report.
 import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -80,6 +81,7 @@ if (kind === 'interactions') {
   if (!existsSync('design/ui-approved.json'))
     throw Error('No approved design reference. See ' + root + 'candidate.json');
   const before = JSON.parse(readFileSync('design/ui-approved.json', 'utf8'));
+  for(const [key,{pixels,semantics}] of Object.entries(referenceOverlay('.').cells))before.cells[key]={pixels,semantics};
   for (const [key, fields] of Object.entries(regression(before.cells, read('candidate')))) {
     if ((!values.screen && !values.workflow) || selection.has(key.split('/')[0]!))
       issues.push(key + ' · ' + fields.join(', '));

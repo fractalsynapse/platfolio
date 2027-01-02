@@ -364,3 +364,7 @@ Only confirm **Accepted** after checking the intended scenario. Choosing a share
 ### Display time zone
 
 The site footer defaults to the browser time zone. A reviewer or user can choose an IANA zone or UTC for this browser and origin, or return to Automatic. Render an instant as a semantic `time` with an offset-bearing `datetime` and a readable UTC fallback. Restore-point options carry the same instant separately from their submitted ID. Calendar dates, period IDs and explicitly UTC form inputs keep their contract meaning.
+
+### Review a shared change
+
+Open **Review → Changes**. Filter by component or intent, choose a group and compare each distinct variant. The counts include overlapping screens. Inspect both images and check the diff and node details for changes outside the component. Use **Open screen** to interact or **Request changes** to open a draft. Follow the [shared review procedure](reviews/README.md#shared-changes) for approval. Screen acceptance remains independent.

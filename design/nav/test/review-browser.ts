@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { start } from './server.ts';
 import { strict as assert } from 'node:assert';
@@ -58,7 +59,8 @@ try {
     await expect(dock.getByLabel('Filter changes')).toBeVisible();
     await dock.getByLabel('Filter changes').fill('copyright');
     await expect(dock.locator('.change-review .review-entry')).toHaveCount(1);
-    if(process.argv.includes('--changes')){
+    const inspectChanges=process.argv.includes('--changes')||existsSync('test-results/288/evidence/review/index.json');
+    if(inspectChanges){
       await dock.locator('.change-review .review-entry').click();
       for(const [mode,count] of [['Compare',2],['Diff',1],['Before',1],['After',1]] as const){
         await dock.getByRole('button',{name:mode,exact:true}).press('Enter');
@@ -412,6 +414,14 @@ try {
         await page.locator('#review-submit').click();
         await expect(dock).toContainText('Check footer '+scope);
       }
+    }
+    if(inspectChanges){
+      await dock.getByRole('button',{name:'Changes',exact:true}).click();
+      await dock.getByLabel('Filter changes').fill('copyright');
+      await dock.locator('.change-review .review-entry').click();
+      await dock.getByRole('button',{name:'Request changes'}).click();
+      await expect(page.locator('#review-dialog textarea').first()).toHaveValue(/^Footer copyright · /);
+      await page.locator('#review-cancel').click();
     }
     const capture = await browser.newPage();
     await capture.goto(server.origin + '/viewer?capture=1#public-home');

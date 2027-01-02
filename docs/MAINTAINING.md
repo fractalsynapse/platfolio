@@ -1891,3 +1891,23 @@ Run `pnpm run design:reviews:check` to validate the YAML schemas and catalog ref
 Use `pnpm run design:reviews:impact --json` to inspect changed, unverifiable or ambiguous targets. Counts represent observations across display combinations. A repeated fallback label is a possible ambiguity. Locate checks the element's context before resolving it. Use `pnpm run design:acceptance --strict` separately when every human decision is required.
 
 The local service uses the Git display name for attribution, without cryptographic authentication. Inspect review-file changes in Git. A stale save requires refreshing the dock and reconciling the draft. If the writer crashes, confirm no writer is active before removing an abandoned empty `design/reviews/.writing` lock. Stage only relevant records. Never publish raw personal data or secrets in feedback. Keep archived records and preserve history when changing catalog identifiers.
+
+### Verify a shared UI change
+
+Use `pnpm run ui:verify` for fresh captures. Supply `--compare-run path/to/report.json` for the prior report. A pending protected comparison keeps this command red. Keep the output under `test-results/ui-parity` separate from the retained historical evidence under `test-results/288/evidence`.
+
+Each command below accepts `--json`.
+
+| Command | Evidence |
+| --- | --- |
+| `pnpm run ui:changes` | Unique combinations and overlapping variant counts |
+| `pnpm run ui:attribution` | Local change chain, inventory digests and exceptions |
+| `pnpm run ui:representatives` | Deterministic selection and image integrity |
+| `pnpm run ui:behavior` | Paired action reconciliation and graph reachability for the current capture signature |
+| `pnpm run ui:exceptions` | Full captured hierarchy and presentation comparison with the proposed changes |
+| `pnpm run ui:references:prepare` | Validate the full run and prepare matching local evidence for the viewer |
+| `pnpm run ui:references:check` | Protected file, proposal and decision history integrity |
+
+Inspect `behavior.json` for individual old and current outcomes, and `shared-changes.json` for unexplained differences. The local preparation step writes no approvals. See [shared review](../design/reviews/README.md#shared-changes). Without the original local images, only the tracked inventory is available. Reconstruct evidence from the original sources before reviewing.
+
+The first proposal uses the ten resolved feedback records. Its reconstruction scripts in `design/verification` are specific to these revisions. For a new batch, preserve the last effective reference and history first. Pin the starting, intermediate and ending sources, define the intended boundaries and invariants, reproduce the protected matrix, isolate each edit, then validate the complete change chain before selecting representatives and sealing a new package. Never regenerate the prior inventory from the working UI.

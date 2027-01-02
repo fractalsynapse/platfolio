@@ -65,7 +65,7 @@
     "design:parity": "pnpm --filter @platfolio/web run build && pnpm --filter @platfolio/design run build && tsx design/nav/test/parity.ts",
     "design:capture": "tsx design/nav/test/replay.ts --capture",
     "ui:check": "tsx design/nav/test/ui-parity/cli.ts check",
-    "ui:test": "tsx --test design/nav/test/ui-parity/*.test.ts",
+    "ui:test": "tsx --test design/nav/test/ui-parity/*.test.ts design/verification/*.test.mjs",
     "ui:parity": "tsx design/nav/test/ui-parity/cli.ts parity",
     "ui:report": "tsx design/nav/test/ui-parity/cli.ts report",
     "ui:interactions": "tsx design/nav/test/ui-parity/checks.ts interactions",
@@ -83,7 +83,14 @@
     "ui:verify": "pnpm run design:verify && pnpm run ui:clock && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
     "design:reviews:dev": "pnpm --filter @platfolio/design exec tsx test/review-browser.ts --dev",
     "design:reviews:test": "tsx --test design/nav/test/reviews.test.ts && pnpm --filter @platfolio/design build && tsx design/nav/test/review-browser.ts && pnpm run design:reviews:dev",
-    "design:verify": "pnpm run design:reviews:check && pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay && tsx design/nav/test/review-browser.ts && pnpm run design:reviews:dev"
+    "design:verify": "pnpm run design:reviews:check && pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay && tsx design/nav/test/review-browser.ts && pnpm run design:reviews:dev",
+    "ui:changes": "tsx design/verification/gate.mjs changes",
+    "ui:attribution": "tsx design/verification/gate.mjs attribution",
+    "ui:representatives": "tsx design/verification/gate.mjs representatives",
+    "ui:behavior": "tsx design/verification/gate.mjs behavior",
+    "ui:exceptions": "tsx design/verification/gate.mjs exceptions",
+    "ui:references:prepare": "tsx design/verification/gate.mjs references:prepare",
+    "ui:references:check": "tsx design/verification/gate.mjs references:check"
   },
   "devDependencies": {
     "@astrojs/compiler": "4.0.0",

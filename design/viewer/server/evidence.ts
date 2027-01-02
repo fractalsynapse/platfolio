@@ -1,3 +1,4 @@
+import {referenceOverlay} from './promotion.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
@@ -108,12 +109,22 @@ export async function prepare(id: string) {
     measuring = false;
   }
 }
-export function compare(row: Review, current?: Evidence) {
+export function compare(row: Review, current?: Evidence, shared?:ReturnType<typeof referenceOverlay>) {
   const previous: Evidence = {};
   for (const event of row.history) Object.assign(previous, event.coverage);
   return Object.entries(previous).flatMap(([cell, before]) => {
     const after = current?.[cell];
     if (!after) return [cell + ' · unverifiable'];
+    const id=row.screen+'/'+cell;
+    const next=shared?.cells[id];
+    if(shared&&next&&before.scenario===after.scenario){
+      const {visual,components}=shared.c;
+      const prior=visual.cells[id];
+      if(before.pixels===prior.pixels && before.semantics===prior.semantics &&
+        before.components===digest(JSON.stringify(components.profiles[components.cells[id]])) &&
+        after.pixels===next.pixels && after.semantics===next.semantics &&
+        after.components===digest(JSON.stringify(next.components)))return [];
+    }
     const changed = (['scenario', 'pixels', 'semantics', 'components'] as const).filter(
       (k) => before[k] !== after[k],
     );
@@ -129,7 +140,8 @@ export function evidenceState(reviews: Review[]) {
     const row = readCapture(id, signature);
     if (row) inventory[id] = row.tags;
   }
-  for (const row of reviews) impact[key(row)] = compare(row, readCapture(row.screen, signature)?.evidence);
+  const shared=reviews.length&&existsSync(join(root,'design/reviews/changes/decisions.json'))?referenceOverlay(root):undefined;
+  for (const row of reviews) impact[key(row)] = compare(row, readCapture(row.screen, signature)?.evidence,shared);
   const technical: Record<string, string> = {};
   const summary = join(cache, signature, 'progress.json');
   if (existsSync(summary)) Object.assign(technical, JSON.parse(readFileSync(summary, 'utf8')));

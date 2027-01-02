@@ -120,7 +120,15 @@
         "promotion.test.mjs",
         "review-browser.ts --changes",
         "seal.mjs"
-      ]
+      ],
+      "commit": "b17728e65518608e667abadd9b4db27795f2410a"
+    },
+    {
+      "phase": 10,
+      "status": "integrated, full verification pending",
+      "tests": 152,
+      "localEvidence": "test-results/ui-parity",
+      "humanDecision": "pending"
     }
   ]
 }
