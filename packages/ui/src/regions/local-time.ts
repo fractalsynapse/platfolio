@@ -11,7 +11,7 @@ function preference() {
   return '';
 }
 
-function display(selection: string) {
+function display(selection: string, root:ParentNode=document) {
   if (picker) picker.value = selection;
   const timeZone = selection || automatic;
   const full = new Intl.DateTimeFormat('en-US', {
@@ -22,7 +22,7 @@ function display(selection: string) {
   const today = calendar.format(new Date());
   const clock = new Intl.DateTimeFormat('en-US', {timeZone, hour: 'numeric', minute: '2-digit'});
   const day = new Intl.DateTimeFormat('en-US', {timeZone, month: 'short', day: 'numeric'});
-  for (const node of document.querySelectorAll<HTMLElement>('time[datetime], option[data-instant]')) {
+  for (const node of root.querySelectorAll<HTMLElement>('time[datetime], option[data-instant]')) {
     const value = node.getAttribute('datetime') ?? node.dataset.instant;
     if (!value || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(value) || !Number.isFinite(Date.parse(value))) continue;
     const date = new Date(value);
@@ -71,3 +71,6 @@ window.addEventListener('storage', event => {
 });
 window.addEventListener('pageshow', event => { if (event.persisted) restore(); });
 restore();
+document.addEventListener('platfolio:timestamps', event => {
+  if (event.target instanceof Element) display(picker?.value ?? preference(), event.target);
+});

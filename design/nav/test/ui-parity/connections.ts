@@ -1,3 +1,4 @@
+import {instant} from './localized.ts';
 import type { Page } from '@playwright/test';
 import type { World } from '../../../fixtures/entities/world.ts';
 
@@ -29,7 +30,7 @@ export async function connections(page: Page, world: World, path: string, role: 
         await row.locator('strong').innerText() !== name ||
         !(await row.getByText(labels[provider.status],{exact:true}).isVisible()) ||
         await row.locator('time').getAttribute('datetime') !== time ||
-        await row.locator('time').innerText() !== 'Checked '+time.slice(0,16).replace('T',' ')+' UTC')
+        !await instant(row.locator('time'),time,'Checked '))
       return 'provider '+provider.id;
   }
   const runners = rows.last();

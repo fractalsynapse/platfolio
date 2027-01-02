@@ -1,3 +1,4 @@
+import {instant} from './localized.ts';
 import {behavior,behavioralReference} from './behavior.ts';
 import {sandboxMail,sandboxNotice,sandboxViews} from '../../../fixtures/runtime/sandbox-mail.ts';
 import {harborMail,harborNotice} from '../../../fixtures/runtime/harbor-mail.ts';
@@ -1708,13 +1709,13 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
         if (world.commerce.teamId!==team || await history.count()!==3 ||
             !await main.getByRole('heading',{name:'Development invoices',level:1,exact:true}).isVisible())
           throw Error('Incorrect January billing history');
-        for (const [id,summary] of [
-          ['INV-1301','Jan 1, 2027 · Payment due · $25.00'],
-          ['INV-1201','Dec 1, 2026 · Paid · $25.00'],
-          ['INV-1101','Nov 1, 2026 · Refunded · $25.00'],
+        for (const [id,iso,summary] of [
+          ['INV-1301','2027-01-01T00:00:00Z',' · Payment due · $25.00'],
+          ['INV-1201','2026-12-01T00:00:00Z',' · Paid · $25.00'],
+          ['INV-1101','2026-11-01T00:00:00Z',' · Refunded · $25.00'],
         ] as const) {
           const link=page.getByRole('link',{name:'Invoice '+id,exact:true});
-          if (!await history.filter({has:link}).getByText(summary,{exact:true}).isVisible() ||
+          if (!await instant(history.filter({has:link}).locator('p'),iso,'',summary) ||
               await link.getAttribute('href')!==path.replace('invoice=all','invoice='+id+(id==='INV-1301'?'&due=1':'')))
             throw Error('Incorrect monthly invoice '+id);
         }
@@ -4317,7 +4318,7 @@ async function follow(page: Page, prefix: string, action: Action, receipt?: Rece
           keys[0]?.access==='pull' && !keys[0].revokedAt && await row.count()===1 &&
           await row.locator('strong').innerText()===keys[0].repository &&
           await row.getByText('Pull only',{exact:true}).isVisible() &&
-          await row.getByText('Expires '+keys[0].expiresAt.replace('T',' ').slice(0,16)+' UTC',{exact:true}).isVisible() &&
+          await instant(row.locator('time[datetime="'+keys[0].expiresAt+'"]').locator('..'),keys[0].expiresAt,'Expires ') &&
           await row.getByRole('link',{name:'Review rotation',exact:true}).isVisible() &&
           await row.getByRole('link',{name:'Review revoke',exact:true}).isVisible();
       }
@@ -5158,7 +5159,7 @@ export async function transition(web: Page, nav: Page, prefix: string, action: A
     beforeHashes=(await lightSamples(web,nav,prefix,initial)).map(behavior);
     if (action.retainRecord==='payment') for (const page of [web,nav]) {
       if (!await page.getByText('pf-1059',{exact:true}).isVisible() ||
-          !await page.getByText('active · Through 2027-04-01 UTC',{exact:true}).isVisible())
+          !await instant(page.locator('dd').filter({hasText:'active · Through'}),'2027-04-01T00:00:00Z','active · Through '))
         throw Error('Missing renewed PF-1059 term');
     }
   }

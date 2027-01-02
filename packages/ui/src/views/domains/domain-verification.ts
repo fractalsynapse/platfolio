@@ -153,6 +153,7 @@ function updateEvidence(results: HTMLElement, fresh: Element) {
     fresh.querySelector('#' + CSS.escape(detail.id))?.setAttribute('open', '');
   }
   results.replaceChildren(...fresh.childNodes);
+  results.dispatchEvent(new CustomEvent('platfolio:timestamps', {bubbles:true}));
   if (replacement) replacement.focus({ preventScroll: true });
 }
 
