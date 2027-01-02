@@ -55,6 +55,7 @@ interface Props {
   reviewed: undefined | null | false | '' | ReadResult<Model['Plan']>;
   canRetry: boolean;
   developmentRenewal: boolean;
+  developmentReturn: string;
   sellerDecision: boolean;
   sellerBack: undefined | string;
   sellerHeading: 'Listing visibility verified' | 'Buyer coverage verified';
@@ -176,6 +177,7 @@ const {
   reviewed,
   canRetry,
   developmentRenewal,
+  developmentReturn,
   sellerDecision,
   sellerBack,
   sellerHeading,
@@ -349,10 +351,10 @@ const {
     </div>
   </section>
 </Workspace>
-: developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={base + '/development'}>
+: developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={developmentReturn}>
   <WorkspaceHeading title="Development renewal verified" />
   <p>Stripe confirmed the reviewed renewal settings.</p>
-  <a class="button secondary" href={base + '/development'}>Return to development subscriptions</a>
+  <a class="button secondary" href={developmentReturn}>{developmentReturn === base + '/development' ? 'Return to development subscriptions' : 'Return to priorities'}</a>
   <OperationPlanLink {operation} />
 </Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={ready ? sellerHeading : working ? 'Checking listing change' : 'Listing change needs attention'} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>

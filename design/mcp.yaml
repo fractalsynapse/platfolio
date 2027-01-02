@@ -4,6 +4,14 @@ contract: platfolio.mcp
 version: 0.1.65
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
+projectPriorityCreditSubscriptions:
+  route: sitemap.yaml#/routes/team-proposal-priorities/projectPriorityCreditSubscription
+  httpContract: openapi.yaml#/x-design/projectPriorityCreditSubscriptions
+  policy: An agent may direct the owner to the selected project’s Priorities page.
+    Preserve the project and resolved team in the link. Do not initiate a payment or
+    expose private balances, subscription records, invoices or hosted payment links.
+  humanHandoff: The current team owner selects the quantity, reviews the project and exact
+    price, and authorizes the provider handoff through the product.
 specification:
   {
     protocolVersion: '2026-07-28',

@@ -27168,6 +27168,366 @@
     "review-paid-feedback-credits/360/dark": {
       "pixels": "e67712802bc20d74945559382457e6808a47d66d367134330472e088ef4e6023",
       "semantics": "03824c3efebdf3f194270ce80a3c6acab1a11087b13d3f657a7ef4452dd14b29"
+    },
+    "project-credits-billing/1440/light": {
+      "pixels": "c56ffaf17db8883ba9b22a2200e95a246ace8a526859332ee3c18246d60be70e",
+      "semantics": "9530d7a24bf2b84a1a00731ac303153128041aad50afa9922e6cecb9bde70739"
+    },
+    "project-credits-billing/1440/dark": {
+      "pixels": "f45afecc2ced6eb6353cfa1d76bd97f0f5b826c9e7c74280136331091f3977d2",
+      "semantics": "6effc637fdcc79cf2080fcc2a7156fbd0b50bf52f71b4f7491260cab50d0a90e"
+    },
+    "project-credits-billing/768/light": {
+      "pixels": "c62ee33a9e163fafbb6ea86c5069d1faebc31f630bb9ac501bac255901d040f2",
+      "semantics": "bb7b1958801c66639cafeac0d8309477d7c8cc9049fad5596f9be19a1ae951fd"
+    },
+    "project-credits-billing/768/dark": {
+      "pixels": "e2ff6709babfba041818ce8a2ee235d58feca6e7c498d7e88efdf2c620352896",
+      "semantics": "6c52de5e068ace1edf079764fe56620c9ed1c143f07f1bfaf5b0ee7da300c82d"
+    },
+    "project-credits-billing/360/light": {
+      "pixels": "0be4673f48e4a7968f677b3a0c2f3c153159a00c1d29df506c3ced553ef2494c",
+      "semantics": "d214ec7e0d198d652a001c2792f22b2bd917b215f8aaa140f23d024c74e859f3"
+    },
+    "project-credits-billing/360/dark": {
+      "pixels": "9c6991043363c72b176e3ec7a7810d79af2b638b6a7e9137aeb6b624a8f4d99a",
+      "semantics": "db02336d4d20767dd421c66f76c2751d82c6f0ae26631cd65027172c0bde0302"
+    },
+    "project-credits-priorities/1440/light": {
+      "pixels": "5c900f09cb4daeb2cad3963481780e9f958e54bd0413dfa66ec18629f1d70e87",
+      "semantics": "cff088f3e349be038ba0a84ed5b91e5e7ce55a73f2d41fa38621ce4590baf5c4"
+    },
+    "project-credits-priorities/1440/dark": {
+      "pixels": "cbe80b6867e5b911833ef803f797cfb42bf694a3bf372669b5e3b583a08e73d9",
+      "semantics": "19c5862f448e861267179610a209b625629c9d548b3a0b2f1658229da0728f99"
+    },
+    "project-credits-priorities/768/light": {
+      "pixels": "f01b72b9d29490750bb9a413cabba4cadc8db496559d489bb35a2f847cf2704e",
+      "semantics": "4cd21bfd2f17ec286dbfc3cc391b8c1d72006704f553639f557d69c79926b41e"
+    },
+    "project-credits-priorities/768/dark": {
+      "pixels": "dd510b753741b9dcc7e27d5110cfeb3414b184db936d656753f6d2ecb16b9960",
+      "semantics": "79f115c752c7e5d5d09f4d962ed75da0226156366b097bb6079e5d9adc51881e"
+    },
+    "project-credits-priorities/360/light": {
+      "pixels": "37de0e2b8edfdbcbdf8e86d8182240db70392f046cde23775de92d047263b69e",
+      "semantics": "45bc24bf0abaa98f8156d20aef55f3b18d7abc344491683d0211c1614ce3586a"
+    },
+    "project-credits-priorities/360/dark": {
+      "pixels": "7c85810169c0a01dd895c236f96d008144dde95a6649e0fe4aec99475032f9f8",
+      "semantics": "e2c6e0b2dd72af6c2b1b97eb7fa970dec2c4496d9a7a471f3e5e9f5a1532cf29"
+    },
+    "project-credits-quantity/1440/light": {
+      "pixels": "5c81c329de2d13ad07b923f2bcd40eff35de21c3b8d9d0e53bab77346975a3ec",
+      "semantics": "a24a2310e09e70fec2ad8e316e7f4391aab027df2f1fbbf58956b6c65c473e40"
+    },
+    "project-credits-quantity/1440/dark": {
+      "pixels": "15f54e91836c612fb787b3e40e37984f9dfa3f38ece5acc88fd299eaa9a961b6",
+      "semantics": "95c2bdb06d3b7f07a21c12bbd7206ce8e0b54017ec180dc494687e4e6c6b77ba"
+    },
+    "project-credits-quantity/768/light": {
+      "pixels": "5ffdd473628056d12ee56855c85bc8989559016ed6d84b9e35ab76d896de5eed",
+      "semantics": "e07b5643b38953ce44f784ee60b753779700ebc298e8db938513028321e7cdbb"
+    },
+    "project-credits-quantity/768/dark": {
+      "pixels": "375e99e046d228545156684187e43e2d16e5a0b6b4197727853e4d9e759acdb5",
+      "semantics": "ed2a9675e06038eb31a18cccf42c9c456f6e9272c12c8234f6cb75d45de5746d"
+    },
+    "project-credits-quantity/360/light": {
+      "pixels": "dcac013c2b5e013b37b653cd4d51d2fac3a5e6e8aedce0eb3ad7ae2385d0d67f",
+      "semantics": "e63dccb3adcc46157ecb45a385e10f336fc4a1600bd7b8c4799ca700cde591d9"
+    },
+    "project-credits-quantity/360/dark": {
+      "pixels": "a37cb1cad6ffcbf011cd7e8dcf01f67e78dace156fef6017fa7d76fad5cc7c94",
+      "semantics": "41c7a6d5641800af6d5d34f6920af65e4fc99f9ffd481e8da548f2bdbfcd29ad"
+    },
+    "project-credits-edit-quantity/1440/light": {
+      "pixels": "862208cf6cbbad98ffe156533bf653861e4799cbce22b8a10df6b42567e180bc",
+      "semantics": "bb5465111ff2afb09f9a4fc9553938de12d4a1bf663bc9711526500a27a1d950"
+    },
+    "project-credits-edit-quantity/1440/dark": {
+      "pixels": "3fd79ac2b3da1cd0d4249c445b2ad96cfdf68ea9a5593f898dab632179f8bca0",
+      "semantics": "cf2d9f5dd3cb2cbb065c330f6466c7b016a57fc14f8b6cf215fcad38f274ba34"
+    },
+    "project-credits-edit-quantity/768/light": {
+      "pixels": "9b931cd029f43b0f6cc37805f19d24256d6e6b3f45ebead4e218850e037f1f91",
+      "semantics": "472cf98c2134a300709db59ee773abfe253ece41bcd461c064b453ac0c56bd34"
+    },
+    "project-credits-edit-quantity/768/dark": {
+      "pixels": "88f641e24136798d9c2092905b8a075325452fa7639e3eab8998c0bc64fc683a",
+      "semantics": "855ef0e0f02824e5408120f62b41fde546a616860883a191e928fa71275b6cf6"
+    },
+    "project-credits-edit-quantity/360/light": {
+      "pixels": "d1186e929830a3292b3009cf13aaac26d128409a037cdaaf60efd827024bb716",
+      "semantics": "19abfa76d3829a74e35c953f3baa007bc703bdea26d3972b6d89d7fe4638dc25"
+    },
+    "project-credits-edit-quantity/360/dark": {
+      "pixels": "cdb40f8504d53b3eff850ed67f22b034b3d8b23352566ad69421cb93228a7d8f",
+      "semantics": "aadc6a528b6844558808912af5dd5fb3eef4073d3eebef1fa8919c922a3d15f1"
+    },
+    "project-credits-review/1440/light": {
+      "pixels": "7e99f03dd396b8e86dabac53959caa4f7b377afc96a1e0abc6886a284c9d2768",
+      "semantics": "ac021482bff0f48db4bf23538f1f5a5f76fea83206cbd80f51a828797c30d074"
+    },
+    "project-credits-review/1440/dark": {
+      "pixels": "3da2e6a8136184dbcaa9b001b8a040eb1ed78ac1a33df7c7acc7cc4366bdb797",
+      "semantics": "1c825dd5e926fa1a51ee09f3ee7c9e2b6efc6d04d9e7efb19374aa683d48f6ed"
+    },
+    "project-credits-review/768/light": {
+      "pixels": "d05fb5f4a18244ff76ae391ace4c8ab922566603c52e58140929415b121095fe",
+      "semantics": "715eab454d2f1adebcf504a65e155d51e71b164fa69851e334fdcf452b825b5d"
+    },
+    "project-credits-review/768/dark": {
+      "pixels": "4b4ace0bd4ed77ccacaf6010284ce0cbf51a0a384c687d8f842e3f2d6e6eba3f",
+      "semantics": "14756b7330ebe8e0484502bd9f8b7f29a070b70543329589e2b5a94a748004bc"
+    },
+    "project-credits-review/360/light": {
+      "pixels": "a5faa9efd939bd01574d5771d6ab673f4657728f6a567ed9701311791c7ec961",
+      "semantics": "7712b3aa454fff490989bdd7b97b2679cd00af2e1c47178d8d8a1397d00760b5"
+    },
+    "project-credits-review/360/dark": {
+      "pixels": "00fe7305becf1ff3b6e85a062d2176ca0d4489d5cff64c945e97e38ceaa462ae",
+      "semantics": "559b5f690d813beb7987171bc26005e8e3e172f3e0eb59c754bc9cac5ba44a23"
+    },
+    "project-credits-expired/1440/light": {
+      "pixels": "a1edcefe330b6f1550f0aec8f89281265a6fc8e9d5bbce737a53de5288dd3241",
+      "semantics": "7b7fce7c8a11380a2e4b3b8339e7ae85cfbba8cabb6ce376264b5a794478d862"
+    },
+    "project-credits-expired/1440/dark": {
+      "pixels": "aad7993c64e096f1ba506de1707e86cfb4f71cf089c73119e3d4da2362c38436",
+      "semantics": "87cb2b857e225887a873a62322dc91366e5f9c236b7b82771332837cc4f302b4"
+    },
+    "project-credits-expired/768/light": {
+      "pixels": "f22dab9bda06df0eb5714d5cbda67e39bce30d8ee77d94afdda82dad1de77056",
+      "semantics": "5e0fa59aacc416474c2b27f10af123dd61e8d2eb6fef2dff529089888882b6eb"
+    },
+    "project-credits-expired/768/dark": {
+      "pixels": "7f06511bf76e85225751e10137ae4efa065c842ed594b16428ba37426108d79f",
+      "semantics": "9bfdc0bb6411ab8c1eced3293055056842aff8c4d12ea37724dee797c9677acb"
+    },
+    "project-credits-expired/360/light": {
+      "pixels": "f201dc64918ba0978bb2b9fcc0fc0840dea0b7d20f32481af5b1573d02b62dba",
+      "semantics": "fe87c98a0523388119783f2a9843f969e858c7557d8d098f50503a99dad20d97"
+    },
+    "project-credits-expired/360/dark": {
+      "pixels": "c084acd961aa5ecd2fb72f481bfbb020217009e17a84933ad83d42765e35b14e",
+      "semantics": "ec1c4b58a49afbdba179dcbdbdf5ff5ca4c4e72fc27064334c351848d1637e91"
+    },
+    "project-credits-paused/1440/light": {
+      "pixels": "feda9ef36602db113eba66233127eb8020ac2722124d923b718ba18fcf351408",
+      "semantics": "17426c618bed29cdcbfec5049c42954d0a8cf39866e19ea64e638c5f02b5de08"
+    },
+    "project-credits-paused/1440/dark": {
+      "pixels": "e9d5be45bfca131a5118a2d2a6356f863bf72c3979603a90eed241955dccbf32",
+      "semantics": "1855240deacc57980371e602d1b8699440adf2b876bf530b898dc9f3e8a8a8a1"
+    },
+    "project-credits-paused/768/light": {
+      "pixels": "3e0a3b54dfa5ad63131de7a610457025b5f89c93cf66f2250a7b7395f096ba32",
+      "semantics": "9a259d69fa561460a4c5162723a2538da3300a0d1b68a35b163b4ec05c809c7f"
+    },
+    "project-credits-paused/768/dark": {
+      "pixels": "e76917dd13556e39e732834e8f47db7f6f1ca010ee9fdc0643b9837579d0b791",
+      "semantics": "747baa325d1e82d73e258dafdad1d3930db042efc8241608824b5937bbad7d1d"
+    },
+    "project-credits-paused/360/light": {
+      "pixels": "a7388d26832d0a0ae2140185f23aaa13fa5493f14caf656da6432f6dda6a7266",
+      "semantics": "74e40bbf368755211c835d87f69797b27778cee0119fd04e16f73b93aa0368d3"
+    },
+    "project-credits-paused/360/dark": {
+      "pixels": "381179773781f4e5144c3a5f371f4236e631c45fc1accedc18bdd9687e7385f6",
+      "semantics": "502f2b425daa0184ba77686b04abaf909fa4e02ef042adf273789f8aa886fdd3"
+    },
+    "project-credits-pending/1440/light": {
+      "pixels": "9fdef536d8a93ef0066b35bf04ee3c5b95faba935053873d185c0b8b0a0f4693",
+      "semantics": "b7f02eed1e89648cc76681120c4edcf63c6d7217ea414a7fc0619884af64b2a8"
+    },
+    "project-credits-pending/1440/dark": {
+      "pixels": "94536ca2518eb3e4d5155380fa005bb9e901635f900362b3926600725e6a569a",
+      "semantics": "27de1cc74eb0f9b0f3226bea7398e86823a2f148d1a63263c39a6faaca9bd3bb"
+    },
+    "project-credits-pending/768/light": {
+      "pixels": "4d3a4ba4250e113136f1d1e2b60e24e39e59fb6a340852b5f5f4bb0fc28ea9de",
+      "semantics": "e3475c05105e75320bab6cbeddddc4b55030e2e3e2cdc05ccf28374cad35b775"
+    },
+    "project-credits-pending/768/dark": {
+      "pixels": "3e1a7052f0579dd6c569a9414f71b06d4e41935e69191067a8f12230a11dd57f",
+      "semantics": "a590602fe9e55a85c4a017e8178a51f557f970a4043d25ca8d2867b7e24e1857"
+    },
+    "project-credits-pending/360/light": {
+      "pixels": "7f64e7123d956dad2c753cca7e7d36aa0f1e5d963c8d0a35b44b2de337774e1a",
+      "semantics": "7ee4a5e7b1c622551389e7e7eb22fcf8204d1dda435c7d37abf05dd268e1dfad"
+    },
+    "project-credits-pending/360/dark": {
+      "pixels": "614f5a3f161415a3f75240f3d9db2972d9d9263869afd34ff149f575bf6e6546",
+      "semantics": "d328d923a714cce52d3e40aac9cb7f0dbd66ab6b81008a1cfe77733a7046f2df"
+    },
+    "project-credits-paid/1440/light": {
+      "pixels": "257c8e6b1692567be18e33bebec858fa90a8efad6c32b37846f27910bbd00f2c",
+      "semantics": "cc7357c9f820f2ce044414adcc42c6aa9b94c1edad39951f8f819d7c41d288ed"
+    },
+    "project-credits-paid/1440/dark": {
+      "pixels": "77d994d4b7441eb95fe0c2a0df20b1c3aa123eab87345cdcf8c19c01909a2997",
+      "semantics": "36e62e564901c7aadd5a01346d02185a616f75d8e3c6435c40e519e498402c53"
+    },
+    "project-credits-paid/768/light": {
+      "pixels": "f7be7407bd604f90715fa6e3e4c4c7840ffeb1ca224e93f912ba66deaf1449b1",
+      "semantics": "6b2ff0f206de20995f376101720920b7822128434a50e913db9a499bd245014e"
+    },
+    "project-credits-paid/768/dark": {
+      "pixels": "92ae9b1140084804e7968794dda6bd2c1c7ba218fc1ed71ec257076f99a48f14",
+      "semantics": "2915bafc035aaec78ec5b9d43837b45e580b53c5966d512f386cabe06937ed74"
+    },
+    "project-credits-paid/360/light": {
+      "pixels": "8157fc9afbcc856c0d64bd332a523d05cbeeef240dfe65fcc5ff4c9745318c88",
+      "semantics": "6708adcaaa3f95969dd067ad5dd6a847dc1c30cec1d693fe80bb0e01cd5b8df4"
+    },
+    "project-credits-paid/360/dark": {
+      "pixels": "fd8c91389875852382abaad053a232cbb634cb4f1b51e3523a174eadf739fc35",
+      "semantics": "36d177b327655ba52bb8690a4b1e4d30ca51467009d3a69bdf616ce7ff5dc280"
+    },
+    "project-credits-second-priorities/1440/light": {
+      "pixels": "732fd925cf304b9978299dd372d4ae8afc1bcd70bde3978c7556d5fef12863e8",
+      "semantics": "d37941e0c6e3d951b5f88c6b1c693dafbf91db864d5379e1e4523f85849bb860"
+    },
+    "project-credits-second-priorities/1440/dark": {
+      "pixels": "5806ae7ea94d599d5f67bae86dc685e6af84f5c9f0962381a8431e3837380268",
+      "semantics": "c730305833478b49c640882327b9405d42d9c7db1de5257684429d650abf855f"
+    },
+    "project-credits-second-priorities/768/light": {
+      "pixels": "c497d188134ca34b0cffd5f01c5fba1aa35ed77c8dd7bcc3b517cccc391cbc76",
+      "semantics": "5775419c80c791ce6717102ef640aa72fb97baa18b7a0c5b703048be1130c3fb"
+    },
+    "project-credits-second-priorities/768/dark": {
+      "pixels": "e50cca9d3c0bf12262d2878a0ae787751c8872c9c290cd3c5ce7f94e33317bf4",
+      "semantics": "cacb6a5bada35550329cd772c9f0a2e5e23dd216c1cadf5955f629a0b5b4b96d"
+    },
+    "project-credits-second-priorities/360/light": {
+      "pixels": "a9104b0f41b99f23863c844bd28a60cb0d433c2fc6c668a6cc6b7ab4ee1fe139",
+      "semantics": "971f8ca8fbefdfa3b516bfa62b6e048f744855e8e93ab18ad8405a6933e48655"
+    },
+    "project-credits-second-priorities/360/dark": {
+      "pixels": "85aab6dcff4ead0594f9e62df5d256dd1591754bfe5b55e445b2c1fdc8a13e73",
+      "semantics": "0d1cf0f57f282b3b18aecbaaa9bba5f34895d935830f09490f76e388e103b63e"
+    },
+    "project-credits-second-quantity/1440/light": {
+      "pixels": "91b47455b85e1e51b494dd718aa4ed35436d25634640e498541d76c174462c87",
+      "semantics": "ab75391a3070094ed97a741371a89ea2e012489fb9a2a41db551e8f785e158d9"
+    },
+    "project-credits-second-quantity/1440/dark": {
+      "pixels": "ca152415624a9bdec1f6f346adf43f258f3ed711bb3b6e0830536d343259c71d",
+      "semantics": "c2ed91454e395a34927b036d6ef534485e5810c46196dccac4f54754315e9ea5"
+    },
+    "project-credits-second-quantity/768/light": {
+      "pixels": "45c116e9630d15c18d15ebff2ca9c2e71913fcdf24062522f5a3c01c3f14f9f0",
+      "semantics": "2f096b964b67f6ff3cf62eea009d90b730d3fb836c57d8bddea08cd49cd61d27"
+    },
+    "project-credits-second-quantity/768/dark": {
+      "pixels": "3f29641c9781e3b634dca6414019647327bc75875b282534a65ba548a1f8c0d3",
+      "semantics": "b6bdc99244add59071a1ac9b05e891416c7331d2cf073be664de7e9b8595cec9"
+    },
+    "project-credits-second-quantity/360/light": {
+      "pixels": "cc0c1beb004c437bfb0c169e68bcb4000a7f19078301a7bfc9bf85c3b7c7fa8b",
+      "semantics": "7e8252b2e921b8b7246e90b918bac14d958eca7f0392c46ff62e1357821f7aa8"
+    },
+    "project-credits-second-quantity/360/dark": {
+      "pixels": "bda5942d1c4e2ea4de4f5a4c91bb6af9ffae9075c7cbd44bce0fab3bdc214d2d",
+      "semantics": "8a97d7f15f94093a969a3a3f2e22a1f8450b5f47e8a80fea8a4bbd20149b21ec"
+    },
+    "project-credits-second-edit-quantity/1440/light": {
+      "pixels": "7386196a7b6496d3482ab7e5e17060d03dd86f4820cadd0b481cc233dcbb9e27",
+      "semantics": "f9e343625a44aa30d844514dd324e8c5b4fe7f3ff0ac27d0bab7abd68765d3f5"
+    },
+    "project-credits-second-edit-quantity/1440/dark": {
+      "pixels": "e8178c4b02436664759b76950f693c545a8ee9a237f51dede35b59b5ce790cbe",
+      "semantics": "3bd8bb0284cfebb62a5982aa0df2b7074117542f1a1c55633c49b68268878ca5"
+    },
+    "project-credits-second-edit-quantity/768/light": {
+      "pixels": "95cbcff9f4bb03bea3b95ef10210cbea0de0f3d50128c58ee194e3e52b8069cf",
+      "semantics": "ae9d7f32b2b45938668437b887b74c70c40a86ecc01c81640ce8840f867b53ae"
+    },
+    "project-credits-second-edit-quantity/768/dark": {
+      "pixels": "a21e322a1b8b8c4f7b6bc4f500ec485827fbe4b0d9cfe58d4b2277b8e19d7d3b",
+      "semantics": "987f8b68582d334b991d3453f95a4b686288850db70336bca50bdd228615aa0d"
+    },
+    "project-credits-second-edit-quantity/360/light": {
+      "pixels": "825f4e45180faed8df239de19de2c4c73e010ed8d3b127aa2e9e47cfbc3a7ec4",
+      "semantics": "174819fdc2f2afe32160b67f19bb3c2636935a531ad70d1086663a6efef85125"
+    },
+    "project-credits-second-edit-quantity/360/dark": {
+      "pixels": "2aeab0221adb97ebfad16edcd4bd11b2aa769ad44a971afb9570d47f2af3b411",
+      "semantics": "799f85b561f872cbe033e80afb28da1a9a83a5c281e87599ff12add6cfbafce8"
+    },
+    "project-credits-second-review/1440/light": {
+      "pixels": "3aeaf66b0e09421a49a01f6a1be6b979407f6fc1c33682b15038d6aa9f8a0440",
+      "semantics": "bef597ce0253797e3f2d96fa4b102508a03e1948f73c7daec0b05040ec61d08e"
+    },
+    "project-credits-second-review/1440/dark": {
+      "pixels": "faea916bdd6a964f5347a854544725a9daec14c1f9e41c1e8a21aad05eab0d39",
+      "semantics": "72acdb9bda2a7af4ec6921ff7cc8cfc8e481d8744919c66632d210120bc9dcb7"
+    },
+    "project-credits-second-review/768/light": {
+      "pixels": "7e28dedd73b23ff9c1f61ca0697a252b60ed7a34023013b0698f81201eee4a17",
+      "semantics": "0e30e5c17240b8e00cee6f8b7c2ae116497eeb226e8c264dc266ed8d23225b06"
+    },
+    "project-credits-second-review/768/dark": {
+      "pixels": "54131f5ab35ba403e8a64a9d1bff78c6263731af75b8c23378bb3eca39c57df6",
+      "semantics": "f50c47e1f029819916bda259e059a4fbf1255bda947232792f212224cb77523f"
+    },
+    "project-credits-second-review/360/light": {
+      "pixels": "c527b61ba74db48a0f790f420509a7b8ee3c790ca09b022d9f4b200448c22feb",
+      "semantics": "a944eaa61214bf46a89f84120f4bdf07074fc9071e17d05be4b5d0eca7ab8047"
+    },
+    "project-credits-second-review/360/dark": {
+      "pixels": "c45e1e22206ed8052dc3a1b40c60b08b4ddd9110e831f6e348ed6df5a96098df",
+      "semantics": "177e4bd3b046f0f96f5615105cf51b03f767ac79c23ef28b9f7d87549d297c03"
+    },
+    "project-credits-second-pending/1440/light": {
+      "pixels": "43983cae80fcdba37578e17c40b458b2aef189fbf99ca23ef86986aaeed7e58f",
+      "semantics": "5512e21d917988b0cb8125b1b510556542312e848b18a36ec2dce32c5ba4aab2"
+    },
+    "project-credits-second-pending/1440/dark": {
+      "pixels": "90a40c281c18af10181ed4762d4186232ee43f6d545d4bbbacd97c1c26e77427",
+      "semantics": "452588ca3ffd6467d033a44d18f653312763016ef90877711a04ee054dde8e4d"
+    },
+    "project-credits-second-pending/768/light": {
+      "pixels": "2a1ab1f4c3340b46887adca7117dd57298f4dca8b8855db8b0d2495ab8c45381",
+      "semantics": "f5e6ede8dba44a2f256b79cd7f87f77ee94b6563f077d6cabf88031d462b949d"
+    },
+    "project-credits-second-pending/768/dark": {
+      "pixels": "136f08ac32c8a853ef45e634e2ee2f25201695392251e0375d9b744f7c9078a4",
+      "semantics": "ee85eae1b8f8a68424850048d0b927522648be6abeeb691bb34b39d997cf7cdc"
+    },
+    "project-credits-second-pending/360/light": {
+      "pixels": "8ab822264c4cf6f49b442dee0bb1a83ac4d309f2d2309f8b408c0bde438d46a1",
+      "semantics": "9137f8b792d688858bee5eb01966785ab0ec95a336eb435837d04be1115d3ceb"
+    },
+    "project-credits-second-pending/360/dark": {
+      "pixels": "d22dacb5ef95b77e68e13c4c1472a2629a257c2c2d5791f418a3eca1bb3ca3c1",
+      "semantics": "e2373687b4909687bda17111d6ad25452c564a3ad750cbfcb89a578a8e91495f"
+    },
+    "project-credits-second-paid/1440/light": {
+      "pixels": "4589b12bcfb2dbcf3978729dde8b0b3c17d3d1727b25b34d04228f6231fde8b0",
+      "semantics": "d64fd9bbd92731e02c691c8249006dffa33bb52a784bfebda35ecf5020b6950a"
+    },
+    "project-credits-second-paid/1440/dark": {
+      "pixels": "750a24560bfce08d07d8f71093a7e01fa0f9dc9ba1a7b9032737e2356539db9a",
+      "semantics": "99b9dd260729da83091ab9b33ee125e5cb6d9a91b00648376620c78edc6ca4b3"
+    },
+    "project-credits-second-paid/768/light": {
+      "pixels": "bfbce11ba767811db1139b8aff3dc9b314b5395674a77037f774528c888c2ded",
+      "semantics": "259d8c45f79e62d16af9cedf41e38ea6b79104458e52835049a7de64da821b4a"
+    },
+    "project-credits-second-paid/768/dark": {
+      "pixels": "92857c7a073faa7c9c373f73a31ba571669cdf29447c9cfa03a31ae9cb95a084",
+      "semantics": "e111fc03821a39be5a5cce8778f67deb926a02063ab711fd80352785ce03b9ba"
+    },
+    "project-credits-second-paid/360/light": {
+      "pixels": "7c309e7b69b6b1a4f6ad42315649b207a2c4fb69c5747406a995b82095149d77",
+      "semantics": "9033b718d0999b6a74b60cd0510b9d814bac18741b2da6e5bec2e542d47abad4"
+    },
+    "project-credits-second-paid/360/dark": {
+      "pixels": "9d402912c80befdde13a7f48eec9b69e2846987a1e050a4074e0b535591138bb",
+      "semantics": "f2b0f79df75ecf4c7043cb3d5ad470afb039ac0e3324da762be8529f655e953f"
     }
   },
   "semanticRevisions": [
@@ -29826,6 +30186,27 @@
         }
       },
       "reason": "Return from Starter Worker server review, deployment and health observation to the same staging configuration."
+    },
+    {
+      "revision": "c20cf565b71259a847c67ef181fd47e6d3308d60",
+      "reason": "New project billing screens for workflow 9.3. Hosted run 53255513098 matched both renderers at all widths and themes and confirmed all indexed actions.",
+      "screens": [
+        "project-credits-billing",
+        "project-credits-priorities",
+        "project-credits-quantity",
+        "project-credits-edit-quantity",
+        "project-credits-review",
+        "project-credits-expired",
+        "project-credits-paused",
+        "project-credits-pending",
+        "project-credits-paid",
+        "project-credits-second-priorities",
+        "project-credits-second-quantity",
+        "project-credits-second-edit-quantity",
+        "project-credits-second-review",
+        "project-credits-second-pending",
+        "project-credits-second-paid"
+      ]
     }
   ]
 }

@@ -3,11 +3,13 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
 import { orderPrice } from '../regions/order-labels.ts';
+import { creditProjectName } from './proposals/project-credit-funding.ts';
 type Model = components['schemas'];
 interface Props {
   team: Model['Team'];
   projectId: string;
   priorityHref: string;
+  projectDirectory?: boolean;
   quantity: number;
   valid: boolean;
   budget: Model['Credits'] | undefined;
@@ -16,9 +18,11 @@ interface Props {
   contributor: Model['ContributorWrite'] | undefined;
   error: string | undefined;
 }
-const { team, projectId, priorityHref, quantity, valid, budget, subscriptions, quote, contributor, error } = Astro.props;
-const subscription = subscriptions?.items[0];
+const { team, projectId, priorityHref, projectDirectory, quantity, valid, budget, subscriptions, quote, contributor, error } = Astro.props;
+const subscription = subscriptions?.items.find(row => row.projectId === projectId);
 const terms = quote?.developmentCredits;
+const projects = subscriptions?.eligibleProjectIds ?? (projectDirectory ? (budget ? [projectId] : []) : undefined);
+const teamBase = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const canStart = Boolean(budget && subscriptions && (!subscription || subscription.status === 'ended' ||
   (subscription.status === 'pending' && subscription.revision === undefined && !subscription.outstandingInvoice)));
 const date = (value: string) => new Date(value).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'medium' }) + ' UTC';
@@ -26,7 +30,23 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
 ---
   <WorkspaceHeading title="Priority credits" description={team.displayName} />
   {error && <p role="alert">{error}</p>}
-  {budget && <section class="workspace-block panel">
+  {projects && <section class="panel panel-body" aria-label="Project subscriptions">
+    <h2>Project subscriptions</h2>
+    {projects.length === 0 ? <p>No project credit programs are available to this team.</p> : <ul>
+      {projects.map(id => {
+        const current = subscriptions?.items.find(row => row.projectId === id);
+        return <li>
+          <h3>{creditProjectName(id)}</h3>
+          <div class="workspace-actions">
+            <a href={teamBase + '/projects/' + encodeURIComponent(id) + '/priorities?funding=overview'}>{creditProjectName(id)} priorities</a>
+            {current && <a href={teamBase + '/development?' + new URLSearchParams({ projectId: id, invoice: 'all' })}>View invoices</a>}
+          </div>
+          {current && <p>{current.capacity} paid credits this month · {labels[current.status]}</p>}
+        </li>;
+      })}
+    </ul>}
+  </section>}
+  {!projects && budget && <section class="workspace-block panel">
     <h2>Current team credits</h2>
     <dl>
       <dt>Free monthly allowance</dt><dd>{budget.freeCredits}</dd>
@@ -35,7 +55,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
     </dl>
     <a class="button secondary" href={priorityHref}>Proposal priorities</a>
   </section>}
-  {subscription && <section class="workspace-block panel">
+  {!projects && subscription && <section class="workspace-block panel">
     <h2>Monthly subscription</h2>
     <p>{labels[subscription.status]}</p>
     <dl>
@@ -60,7 +80,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
       <button class="button secondary" type="submit">Review renewal</button>
     </form>}
   </section>}
-  {canStart && <section class="workspace-block panel">
+  {!projects && canStart && <section class="workspace-block panel">
     <h2>Add monthly paid credits</h2>
     <p>$0.50 per credit per month.</p>
     <form method="get" class="workspace-form">
@@ -89,7 +109,7 @@ const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', 
       </form>}
     </> : <p role="status">This quote is unavailable.</p>)}
   </section>}
-  {contributor && <section id="contributor" class="workspace-block panel">
+  {!projectDirectory && contributor && <section id="contributor" class="workspace-block panel">
     <h2>Contributor profile</h2>
     <p>{contributor.listed ? 'Public recognition enabled' : 'Private'}</p>
     <p>Publish a team profile when its paid credits qualify for a public tier.</p>

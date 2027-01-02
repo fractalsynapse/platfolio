@@ -1,13 +1,16 @@
 ---
+import type { ProjectCreditFunding } from '../proposals/project-credit-funding.ts';
 import type { Model, ReadResult } from './model.ts';
 import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import { randomUUID } from 'node:crypto';
 import Editions from '@platfolio/ui/views/proposals/Editions.astro';
 import Detail from '@platfolio/ui/views/proposals/Detail.astro';
+import ProjectCreditSubscription from '@platfolio/ui/views/proposals/ProjectCreditSubscription.astro';
 import { sorts, states } from '@platfolio/ui/views/proposals/tracker.ts';
 
 interface Props {
+  funding?: ProjectCreditFunding;
   team: Model['Team'];
   teams: Array<Model['Team']>;
   ballot: Model['TeamBallot'];
@@ -40,6 +43,7 @@ interface Props {
   votable: undefined | true;
 }
 const {
+  funding,
   team,
   teams,
   ballot,
@@ -63,14 +67,25 @@ const {
 } = Astro.props;
 ---
 <Workspace title="Proposal priorities" {team} {teams}>
-  <WorkspaceHeading title="Proposal priorities" />
+  <WorkspaceHeading title="Proposal priorities" {...(funding ? { description: funding.projectName } : {})} />
+  {funding && funding.step !== 'overview' ? (
+    <ProjectCreditSubscription {...funding} step={funding.step} />
+  ) : (
   <div data-priority-workspace data-ballot={JSON.stringify(ballot)} data-revision={revision}
     data-scope={JSON.stringify([team.id, projectId, budget.periodId])} data-saved={saved ? 'true' : undefined}>
     <section class="panel panel-body" aria-label="Team budget">
       <h2>Team budget</h2>
       <p><strong>{budget.usable}</strong> credits available · {budget.allocated} allocated</p>
       <p>{budget.freeCredits} free · {budget.paidCredits} paid · {budget.periodId} UTC</p>
-      <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development'}>Manage priority credits</a>
+      {funding ? <>
+        {funding.nextQuantity !== undefined && <p role="status">Next renewal · {funding.nextQuantity} paid credits</p>}
+        {funding.invoiceRef && !funding.renewal ? <a class="button secondary" href={link({ funding: 'pending' })}>View unpaid invoice</a>
+          : funding.checkoutPaused && !funding.renewal ? <p role="status">Checkout is paused for this project.</p>
+          : <a class="button secondary" href={link({ funding: 'quantity' })}>
+            {funding.renewal ? 'Manage subscription' : 'Subscribe to priority credits'}
+          </a>}
+        <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development?view=projects'}>Project subscriptions</a>
+      </> : <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/development'}>Manage priority credits</a>}
       {saved && <p role="status">Team ballot saved.</p>}
       {failure && <p class="workspace-error" role="alert">{failure}</p>}
       <p data-draft-status role="status" hidden></p>
@@ -135,6 +150,7 @@ const {
       </>}
     </section>
   </div>
+  )}
 </Workspace>
 <script>
   import { mountPriorityBallot } from '@platfolio/ui/views/proposals/priority-ballot.ts';

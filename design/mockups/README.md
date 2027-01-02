@@ -35,6 +35,21 @@ their original billing evidence. [Subscription design](../reference/24-productio
 The historical **First invoice scheduled** capture documents the earlier next-month
 start. The first purchase now uses the review, pending payment, and confirmed balance states.
 
+### Project priority-credit subscriptions
+
+Open workflow **9.3** in the [mockup viewer](http://127.0.0.1:4328/viewer#reviewed/project-credits-priorities).
+Use Harbor Studio’s [Platfolio Priorities](http://127.0.0.1:4328/viewer#reviewed/project-credits-priorities) entry to
+choose and review 25 monthly credits for $12.50. The checkout step opens a simulated invoice in the local viewer.
+The payment result returns to the project budget. Try the
+[stale review](http://127.0.0.1:4328/viewer#reviewed/project-credits-expired) and
+[paused checkout](http://127.0.0.1:4328/viewer#reviewed/project-credits-paused) recovery views. Use
+[Shared Identity Priorities](http://127.0.0.1:4328/viewer#reviewed/project-credits-second-priorities)
+to review seven credits and see a separate $3.50 invoice for the same team.
+These interactive drafts use the shared project workspace and are available at desktop,
+tablet, and mobile widths in light and dark. Existing screenshots remain in the archive.
+Run the focused browser review with `pnpm run design:replay --workflow=9.3-credits`.
+[Workflow 9.3](../workflows.md#subscribe-to-development-allocate-credits-and-publish-contributor-recognition)
+
 ## Draft organization starter repositories
 
 The existing starter workflow includes a new repository form, an occupied-name state, the approval, and the verified outcome. All screens reuse the existing chrome and have light and dark variants. [Workflow and acceptance](../history.md#31-start-a-new-source-project-from-a-starter-template)

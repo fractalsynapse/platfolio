@@ -66,6 +66,7 @@ import { catalog } from '../../viewer/catalog/index.ts';
 import { context, operatorSession, reset, session } from '../../fixtures/runtime/session.ts';
 import {linkFunding} from '../../fixtures/operations/credits.ts';
 import { bridge } from './server/preview.ts';
+import { changeCreditReview, observeProjectInvoice } from '../../fixtures/operations/project-credit-subscription.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
   const { pathname, search: query, origin } = ctx.url;
@@ -506,6 +507,25 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path==='/events/refund' && ctx.request.method==='POST') {
     if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
     return new Response(null,{status:refundEvent(w,await ctx.request.text())?204:409});
+  }
+  if (path === '/events/project-credit-review' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});
+    return new Response(null,{status:changeCreditReview(w,await ctx.request.text())?204:409});
+  }
+  if (path === '/events/project-credit-payment' && ctx.request.method === 'POST') {
+    if (ctx.request.headers.get('origin')!==origin) return new Response(null,{status:403});
+    return new Response(null,{status:observeProjectInvoice(w,await ctx.request.text())?204:409});
+  }
+  const fixtureInvoice = /^\/payments\/project-credits\/(platfolio|shared-identity)$/.exec(path);
+  if (fixtureInvoice && w.scenario.startsWith('priorities-credit-subscription')) {
+    const project = fixtureInvoice[1]!;
+    const prior = base+'/dashboard/teams/harbor-studio/projects/'+project+'/priorities?funding=pending';
+    if (ctx.request.method==='POST') {
+      if (ctx.request.headers.get('origin')!==origin || !observeProjectInvoice(w,project)) return new Response(null,{status:409});
+      return ctx.redirect(prior,303);
+    }
+    return new Response('<!doctype html><title>Sandbox invoice</title><main><h1>Sandbox invoice</h1><form method="post"><button type="submit">Simulate payment</button></form><a href="'+prior+'">Return to project</a></main>',
+      {headers:{'Content-Type':'text/html','Cache-Control':'no-store'}});
   }
   if (path === '/events/search' && ctx.request.method === 'POST') {
     if (ctx.request.headers.get('origin') !== origin) return new Response(null,{status:403});

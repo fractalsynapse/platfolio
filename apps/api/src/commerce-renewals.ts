@@ -25,8 +25,16 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 const stale = { status: 409, reason: 'The subscription or effective period changed. Review the current renewal.' } as const;
 
 export function bindCommerceRenewals(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
-  billing?: Billing, coverage?: StripeCoverage) {
+  creditProjects: readonly Billing[] = [], coverage?: StripeCoverage) {
   const { store } = context;
+  const primary = creditProjects[0];
+  const billingByProject = new Map(creditProjects.map(billing => [billing.projectId, billing]));
+  async function resolveBilling(teamId: string, subscriptionId: string) {
+    if (!primary) return;
+    const record = await store.findDevelopmentSubscription(subscriptionId, primary.scope);
+    const billing = record?.teamId === teamId ? billingByProject.get(record.projectId) : undefined;
+    if (record && billing?.scope === record.scope) return { record, billing };
+  }
 
   async function owner(teamId: string, actor: string) {
     const membership = await store.getTeamMember(teamId, actor);
@@ -34,16 +42,20 @@ export function bindCommerceRenewals(contract: ProductContract, context: KernelC
   }
 
   async function readable(review: CommerceRenewalReview, actor: string, teamId: string) {
-    return review.plan.scope.installationId === installationId && review.plan.scope.teamId === teamId &&
-      review.providerScope === (review.kind === 'development-renewal' ? billing?.scope : coverage?.scope) && await owner(teamId, actor);
+    if (review.plan.scope.installationId !== installationId || review.plan.scope.teamId !== teamId ||
+        !await owner(teamId, actor)) return false;
+    const scope = review.kind === 'development-renewal'
+      ? (await resolveBilling(teamId, review.subscriptionId))?.billing.scope : coverage?.scope;
+    return review.providerScope === scope;
   }
 
   const route = bindProtectedOperation(contract, context, 'planSubscription', async ({ operator, path, headers, body }) => {
     const teamId = String(path.teamId);
-    if (!billing || !await owner(teamId, operator.person.id)) return { status: 404 };
+    if (!await owner(teamId, operator.person.id)) return { status: 404 };
+    const found = await resolveBilling(teamId, String(path.subscriptionId));
+    if (!found?.record.next.unitQuantity || found.record.status === 'canceled') return { status: 404 };
+    const { billing, record } = found;
     const command = body as Model['SubscriptionChange'];
-    const record = await store.getDevelopmentSubscription(teamId, billing.projectId);
-    if (!record?.next.unitQuantity || record.scope !== billing.scope || record.id !== path.subscriptionId) return { status: 404 };
     const requestKey = hash(headers.get('Idempotency-Key'));
     const intentDigest = hash(['development-renewal', installationId, record.id, command]);
     const prior = await store.findWorkspaceReviewByRequest(teamId, operator.person.id, requestKey);
@@ -67,9 +79,11 @@ export function bindCommerceRenewals(contract: ProductContract, context: KernelC
     const digest = 'sha256:' + hash([intentDigest, id, billing.scope, observed, expiresAt]);
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 };
-    const back = new URL('/dashboard/teams/' + encodeURIComponent(team.value.name) + '/development', siteOrigin).href;
+    const back = new URL('/dashboard/teams/' + encodeURIComponent(team.value.name) +
+      '/projects/' + encodeURIComponent(record.projectId) + '/priorities', siteOrigin).href;
     const plan: Model['Plan'] = { id, digest, scope: { installationId, teamId }, approval: 'human', expiresAt,
       action: 'review_development_renewal', blockers: [], changes: [
+        'Project ' + record.projectId,
         quantity === 0 ? 'Stop automatic renewal' : String(quantity) + ' paid credits per month at $0.50 per credit',
         ...(quantity ? ['Monthly total $' + (quantity / 2).toFixed(2) + ' USD'] : []),
         'Effective ' + observed.effectiveAt.slice(0, 10) + ' UTC', 'The current funded credit month keeps its original terms.',
@@ -149,8 +163,9 @@ export function bindCommerceRenewals(contract: ProductContract, context: KernelC
       }).catch(() => undefined);
       if (stopped?.status !== 200) return stopped ?? { status: 503 as const };
     } else {
-      if (!billing) return { status: 404 as const };
-      const result = await billing.updateRenewal(store, saved.teamId, review.subscriptionId, {
+      const found = await resolveBilling(saved.teamId, review.subscriptionId);
+      if (!found) return { status: 404 as const };
+      const result = await found.billing.updateRenewal(store, saved.teamId, review.subscriptionId, {
         id: saved.id, effectiveAt: review.effectiveAt, quantity: review.quantity, expectedRevision: review.revision,
       });
       if (result.status !== 200) return result;
@@ -160,5 +175,5 @@ export function bindCommerceRenewals(contract: ProductContract, context: KernelC
     return operation || { status: 503 as const };
   }
 
-  return { writes: [...(billing ? [route] : []), ...(coverage ? [coverageRoute] : [])], readable, apply, observe };
+  return { writes: [...(primary ? [route] : []), ...(coverage ? [coverageRoute] : [])], readable, apply, observe };
 }

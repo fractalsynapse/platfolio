@@ -1885,6 +1885,32 @@ async function runCase(
         pendingFunding(funding.run.state,action.creditRequest,stale,paid);
         anonymousChecks.push(s.scenario!,'pf-1047',String(action.creditRequest),paid?'paid:50':stale?'stale':'pending');
       }
+      if (action.destination === 'project-credits-billing' && action.label === 'Manage priority credits') {
+        const { changeCreditReview } = await import('../../../fixtures/operations/project-credit-subscription.ts');
+        const response = await fetch(design + prefix + '/events/project-credit-review', {
+          method: 'POST', headers: { origin: design }, body: 'directory',
+        });
+        if (response.status !== 204 || !changeCreditReview(run.state, 'directory')) throw Error('Missing the project credit programs');
+      }
+      if (sourceID.startsWith('project-credits-')) {
+        const target = catalog.screens[action.destination];
+        const targetUrl = target?.url ? new URL(target.url, origin) : undefined;
+        const units = targetUrl?.searchParams.get('quantity');
+        if (action.control?.name === 'Review subscription' && units) {
+          await Promise.all([web, nav].map(page => page.getByLabel('Monthly paid credits', { exact: true }).fill(units)));
+        }
+        const { changeCreditReview, observeProjectInvoice } = await import('../../../fixtures/operations/project-credit-subscription.ts');
+        if (action.destination === 'project-credits-paused' || action.destination === 'project-credits-expired') {
+          const event = action.destination === 'project-credits-paused' ? 'pause' : 'expire';
+          const response = await fetch(design + prefix + '/events/project-credit-review', { method: 'POST', headers: { origin: design }, body: event });
+          if (response.status !== 204 || !changeCreditReview(run.state, event)) throw Error('Missing the reviewed credit quote');
+        }
+        if (action.control?.name === 'Check payment status') {
+          const project = s.url!.split('/projects/')[1]?.split('/')[0] ?? '';
+          const response = await fetch(design + prefix + '/events/project-credit-payment', { method: 'POST', headers: { origin: design }, body: project });
+          if (response.status !== 204 || !observeProjectInvoice(run.state, project)) throw Error('Missing the exact open project invoice');
+        }
+      }
       record.transition = await transition(web, nav, prefix, action, receipt, reports, spoke?.run.state ?? run.state,
         explain ? join(output, 'details', action.destination + '.entry.json') : undefined, sourceID, anonymousChecks, enrollmentPage);
       if (action.creditIntent) pendingFunding(funding!.run.state,3,false);

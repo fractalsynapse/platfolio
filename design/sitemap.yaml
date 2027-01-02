@@ -218,13 +218,20 @@ routes:
     role: hub
     access: team_owner
     feature: priority_credits
-    operations: [ getTeamCredits, getTeamBallot, setTeamBallot, listTeamPriorityProposals, getProposal, listProposalRevisions, createContinuation ]
-    query: [ view, q, topic, state, changedSince, votable, sort, cursor, proposalId, revisionId ]
+    operations: [ getTeamCredits, getTeamBallot, setTeamBallot, listTeamPriorityProposals, getProposal, listProposalRevisions, createContinuation, listSubscriptions, quoteOffer, startCheckout, listOrderInvoices, planSubscription ]
+    query: [ view, q, topic, state, changedSince, votable, sort, cursor, proposalId, revisionId, funding, quantity ]
     description: Use the active eligible team as the default when entering from a proposal.
       An explicit team in this route remains the budget owner. Show the team budget and shortlist
       first. Let owners collapse the shortlist while keeping its count and direct credits visible.
       Review and save appears inside the expanded shortlist. Preserve discovery filters and cursor when opening a detail
       or an immutable public revision. Save the chosen team’s reviewed shortlist and credit changes together.
+    projectPriorityCreditSubscription:
+      query: [ funding, quantity ]
+      states: [ overview, quantity, review, paused, expired, pending, paid ]
+      operations: [ getTeamCredits, listSubscriptions, quoteOffer, startCheckout, listOrderInvoices, reconcileOrder, planSubscription, createContinuation ]
+      description: Enter and manage a subscription from the displayed project’s budget. The path
+        project and resolved payer team identify the subscription and stay bound through review,
+        Stripe handoff, return, and invoice recovery. Existing team billing links remain valid.
   team-proposals:
     label: Proposals
     path: /dashboard/teams/{teamSlug}/projects/{projectId}/proposals
@@ -841,9 +848,10 @@ routes:
     parent: team
     role: hub
     access: team_owner
-    description: Show free and invoice-funded priority credits, available balance, current and next paid
-      quantity, and scoped invoice recovery. An immediate first-payment quote shows the charge due now,
-      the credit period end, and the next renewal. Confirmed payment funds the current period.
+    query: [ projectId, invoice, due, quantity, view ]
+    description: List the team's eligible project programs and link to each project's Priorities and
+      invoices. Keep existing billing addresses and invoice links valid. Signup, quantity review and
+      renewal originate on the chosen project's Priorities page.
     operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
     feature: commerce
   seller:
