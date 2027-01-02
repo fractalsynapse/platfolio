@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -89,7 +90,12 @@ async function main(command){
   Object.assign(result,verification);
   atomic(join(output,'shared-changes.json'),result);
   if(Object.values(result.problems).some(n=>n!==0))process.exitCode=1;
-  else if(command!=='exceptions'&&result.archive)atomic(join(output,'shared-proof.json'),proof);
+  else if(command!=='exceptions'&&result.archive){
+    atomic(join(output,'shared-proof.json'),proof);
+    // The only positive decision test uses a disposable viewer process.
+    execFileSync('pnpm',['exec','tsx','design/verification/viewer.mjs'],{stdio:['ignore','pipe','inherit']});
+    result.isolatedDecision='passed';
+  }
   else if(command==='references:prepare')throw Error('Reconstruct local evidence before preparing references');
   return result;
 }
