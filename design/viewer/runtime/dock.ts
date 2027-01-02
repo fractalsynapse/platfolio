@@ -63,6 +63,7 @@ export function mountReview(
   addressChanged: () => void,
 ) {
   const all = contexts(catalog);
+  const numbers = new Map(all.map((r,i) => [key(r),i+1]));
   const dock = el('design-dock'),
     open = el('review-open'),
     content = el('review-content'),
@@ -71,19 +72,44 @@ export function mountReview(
     fields = el('review-fields'),
     form = el<HTMLFormElement>('review-form'),
     submit = el<HTMLButtonElement>('review-submit');
-  const size = el<HTMLInputElement>('dock-size');
+  const size = el('dock-size');
   const narrow = matchMedia('(max-width:900px)');
-  const resize = () => {
-    const k = 'design.dock.' + (narrow.matches ? 'height' : 'width');
-    size.value = localStorage.getItem(k) ?? (narrow.matches ? '42' : '34');
-    size.oninput = () => {
-      dock.style.setProperty('--dock-size', size.value + (narrow.matches ? 'dvh' : 'vw'));
-      localStorage.setItem(k, size.value);
-    };
-    size.oninput(new Event('input'));
+  let percent = 0;
+  const storageKey = () => 'design.dock.' + (narrow.matches ? 'height' : 'width');
+  const extent = () => narrow.matches ? innerHeight : innerWidth;
+  function resize(value: number) {
+    const min = Math.min(65, Math.max(20, Math.ceil(100 * (narrow.matches ? 140 : 300) / extent())));
+    percent = Math.min(65, Math.max(min, Math.round(value)));
+    dock.style.setProperty('--dock-size', percent + (narrow.matches ? 'dvh' : 'vw'));
+    size.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
+    size.setAttribute('aria-valuemin', String(min));
+    size.setAttribute('aria-valuemax', '65');
+    size.setAttribute('aria-valuenow', String(percent));
+    size.setAttribute('aria-valuetext', percent + '%');
+  }
+  function restoreSize() {
+    resize(Number(localStorage.getItem(storageKey())) || (narrow.matches ? 42 : 34));
+  }
+  window.addEventListener('resize', restoreSize);
+  restoreSize();
+  const coordinate = (e: PointerEvent) => narrow.matches ? e.clientY : e.clientX;
+  let start = 0;
+  size.onpointerdown = e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    size.setPointerCapture(e.pointerId);
+    start = coordinate(e) + percent * extent() / 100;
   };
-  narrow.onchange = resize;
-  resize();
+  size.onpointermove = e => {
+    if (size.hasPointerCapture(e.pointerId)) resize((start - coordinate(e)) * 100 / extent());
+  };
+  size.onlostpointercapture = () => localStorage.setItem(storageKey(), String(percent));
+  size.onkeydown = e => {
+    const [grow, shrink] = narrow.matches ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    if (![grow, shrink, 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    resize(e.key === 'Home' ? 0 : e.key === 'End' ? 65 : percent + (e.key === grow ? 1 : -1));
+    localStorage.setItem(storageKey(), String(percent));
+  };
   let data: Snapshot | undefined,
     c: Context | undefined,
     choices: string[] = [],
@@ -321,13 +347,7 @@ export function mountReview(
     );
     if (changes.length) content.append(node('p', changes.join('\n')));
     if (blocked) content.append(node('p', 'Resolve blocking feedback before accepting.'));
-    content.append(
-      node(
-        'small',
-        snapshot.technical?.[key(row)] ??
-          'Visual comparison, actions and graph · current evidence unavailable',
-      ),
-    );
+    coverage.append(node('small', snapshot.technical?.[key(row)] ?? 'Current verification unavailable.'));
     list(row, snapshot, comments);
   }
   let retarget: Note | undefined;
@@ -380,6 +400,12 @@ export function mountReview(
     blocking.type = 'checkbox';
     blocking.checked = item?.blocking ?? true;
     const recipients = node('p');
+    recipients.setAttribute('role', 'status');
+    const localOnly = button('Use this workflow screen only', () => {
+      scope.value = 'workflow';
+      warn();
+      text.focus();
+    });
     const extra = node('details');
     extra.open = !!item;
     const display = (targets ? undefined : item) ?? {
@@ -399,14 +425,17 @@ export function mountReview(
           Object.keys(inventory).length !== Object.keys(catalog.screens).length);
       const affectedRows = affected(catalog, all, row, selected(), target, inventory);
       recipients.textContent = unknown
-        ? 'Choose a tagged element and run full UI verification for current component and region coverage.'
+        ? !tag
+          ? 'Select an element with a named ' + selected() + ' or choose Workflow to comment here.'
+          : 'Coverage unavailable for ' + tag + '. Run pnpm run ui:verify in this checkout and reopen the form, or choose Workflow to comment here.'
         : selected() === 'workflow'
           ? ''
-          : 'Applies to ' +
+          : (broad ? tag + ' · ' : '') + 'Applies to ' +
             affectedRows.length +
             ' workflow screens · ' +
             affectedRows.slice(0, 5).join(', ') +
             (affectedRows.length > 5 ? ' …' : '');
+      localOnly.hidden = !unknown;
       submit.disabled = !!unknown;
     };
     modal(item ? 'Edit feedback' : 'Feedback', item ? 'Save changes' : 'Add feedback', async () => {
@@ -455,6 +484,7 @@ export function mountReview(
       field('Feedback', text),
       extra,
       recipients,
+      localOnly,
     );
     if (targets) {
       const chain = node('select');
@@ -673,6 +703,7 @@ export function mountReview(
   }
   function progress(row: Context) {
     const rows = tab === 'All' ? all : all.filter((r) => r.workflow === row.workflow);
+    content.append(button('Back to screen feedback', () => tabs[0]?.click()));
     const completed = rows.filter((r) => state(r) === 'accepted').length;
     content.append(
       node(
@@ -688,7 +719,7 @@ export function mountReview(
           completed +
           ' of ' +
           rows.length +
-          ' workflow screens accepted',
+          ' workflow screens accepted. Select a numbered screen to open its feedback.',
       ),
     );
     const controls = node('div', '', 'dock-row');
@@ -750,11 +781,12 @@ export function mountReview(
       }
       const count = applicable(r).filter(activeNote).length;
       const entry = button(
-        catalog.screens[r.screen]!.title + ' · ' + title(state(r)) + (count ? ' · ' + count + ' open' : ''),
+        '#' + numbers.get(key(r)) + ' · ' + catalog.screens[r.screen]!.title + ' · ' + title(state(r)) + (count ? ' · ' + count + ' open' : ''),
         () => jump(r),
         'review-entry',
       );
       entry.dataset.screen = r.screen;
+      if (key(r) === key(row)) entry.setAttribute('aria-current','step');
       group.append(entry);
     }
     search.oninput = () => {
@@ -775,6 +807,10 @@ export function mountReview(
     const count = c ? applicable(c).filter(activeNote).length : 0;
     open.textContent = count ? 'Review (' + count + ')' : 'Review';
     if (dock.hidden || !data) return;
+    if (c && tab !== 'Screen') {
+      progress(c);
+      return;
+    }
     if (!c || choices.length !== 1) {
       content.append(
         node(
@@ -786,15 +822,14 @@ export function mountReview(
       );
       for (const id of choices)
         content.append(
-          button(catalog.screens[id]!.title + ' · ' + id, () => go(id, c?.workflow ?? ''), 'review-entry'),
+          button('Review ' + catalog.screens[id]!.title + ' · ' + id, () => go(id, c?.workflow ?? ''), 'review-entry'),
         );
       return;
     }
     const focus = requested && notes.find((f) => f.id === requested && key(f) === key(c!));
     if (focus) filter = activeNote(focus) ? 'Open' : focus.status === 'resolved' ? 'Resolved' : 'Archive';
-    if (tab === 'Screen') screen(c, data);
-    else progress(c);
-    if (focus && tab === 'Screen') {
+    screen(c, data);
+    if (focus) {
       requested = null;
       focusFeedback(focus);
     }
@@ -803,6 +838,7 @@ export function mountReview(
   for (const b of tabs)
     b.onclick = () => {
       tab = b.textContent!;
+      el('review-scroll').scrollTop = 0;
       for (const t of tabs) t.setAttribute('aria-pressed', String(t === b));
       render();
     };
@@ -829,6 +865,10 @@ export function mountReview(
     show(context: Context, options: string[]) {
       picker.clear();
       picker.bind(frame.contentDocument);
+      tab = 'Screen';
+      filter = 'Open';
+      for (const t of tabs) t.setAttribute('aria-pressed', String(t === tabs[0]));
+      el('review-scroll').scrollTop = 0;
       c = context;
       choices = options;
       inspect();

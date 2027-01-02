@@ -2,13 +2,16 @@
 import '../styles/dock.css'
 ---
 <aside hidden id="design-dock" aria-label="Design review">
-  <input type="range" aria-label="Review panel size" min="20" max="65" value="34" id="dock-size"/>
+  <div role="separator" tabindex="0" aria-label="Resize design review" aria-controls="review-scroll" id="dock-size"></div>
+  <div id="review-scroll">
   <div class="dock-heading"><strong>Design review</strong><button id="dock-close" aria-label="Close review">×</button></div>
   <nav aria-label="Review scope" id="review-tabs">
     <button aria-pressed="true">Screen</button><button>Workflow</button><button>All</button>
   </nav>
   <div id="review-message" role="status"></div>
+  <button type="button" id="review-return" hidden></button>
   <div id="review-content"></div>
+  </div>
 </aside>
 <dialog id="review-dialog" aria-labelledby="review-title">
   <form id="review-form">

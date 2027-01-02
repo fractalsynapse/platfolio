@@ -28,6 +28,7 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
       <div class="review-actions">
         <nav class="review-steps" id="review-steps" aria-label="Workflow navigation">
           <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>
+          <input id="review-number" type="text" inputmode="numeric" autocomplete="off" aria-label="Review number" />
           <button class="button" id="next-screen" type="button" aria-label="Next" disabled></button>
         </nav>
         <button class="button" id="review-open" aria-expanded="false" aria-controls="design-dock">Review</button>

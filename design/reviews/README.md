@@ -15,7 +15,13 @@ Use `pnpm run design:review` for totals and `pnpm run design:acceptance --strict
 
 ## Review a screen locally
 
-Start `pnpm run design`, choose a workflow and screen, then open Review. CTRL-click an element or use Select element. Use Add feedback for the entire screen. Review the affected count before broadening scope. Locate and the numbered markers use saved references. If a target is missing or ambiguous, restore its original state or use Reassociate. Escape cancels selection. Keep personal data and secrets out of text because the YAML is tracked.
+Start `pnpm run design`, choose a workflow and screen, then open Review. The arrows in the collapsed header advance through workflow screens in catalog order. Type a number between them and press Enter to resume. Numbers distinguish the same screen in different workflows and can shift when the catalog changes. Bookmark the viewer address for a permanent link.
+
+Drag the dock edge or focus the handle and use arrow keys to resize it. Screen contains feedback. Workflow and All are numbered navigation lists. After following product links, use the dock’s Back to button to reopen the starting screen. If several scenarios share an address, choose the intended one before attaching feedback.
+
+Region and Component apply to every matching workflow screen. The viewer uses the current checkout’s full `pnpm run ui:verify` inventory to show their impact. When coverage is missing, you can still explicitly choose the current workflow screen and keep the selected element and draft.
+
+CTRL-click an element or use Select element. Use Add feedback for the entire screen. Review the affected count before broadening scope. Locate and the numbered markers use saved references. If a target is missing or ambiguous, restore its original state or use Reassociate. Escape cancels selection. Keep personal data and secrets out of text because the YAML is tracked.
 
 If another reviewer saves during an edit, close the stale form and reopen it. Compare the retained text with the latest saved feedback before submitting. Confirm acceptance using the local Git display name. The default covers all six combinations, including ones you have not opened. Select the current theme or fixed combination to narrow the decision. Missing evidence can trigger a focused build and comparison.
 

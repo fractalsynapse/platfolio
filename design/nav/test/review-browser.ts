@@ -318,6 +318,68 @@ try {
       await expect(page.getByRole('textbox', { name: 'Feedback', exact: true })).toBeFocused();
       await page.keyboard.press('Escape');
     }
+    // A number identifies a workflow membership, even when its URL is shared.
+    await page.goto(server.origin + '/viewer#workspace-home');
+    await expect(dock.locator('h2')).toHaveText('Returning to the hub');
+    const position = page.locator('#review-number');
+    const start = await position.inputValue();
+    const ordered = contexts(catalog);
+    assert.deepEqual(ordered[Number(start)-1], {workflow:'1.4',screen:'dashboard-ee4d911e'});
+    const gap = await page.locator('#review').evaluate(header =>
+      header.getBoundingClientRect().bottom - Math.max(...['#review-open','#review-toggle'].map(
+        id => header.querySelector(id)!.getBoundingClientRect().bottom)));
+    assert.ok(gap >= 8, 'Leave padding below collapsed controls');
+    const handle = page.getByRole('separator',{name:'Resize design review'});
+    for (const width of [1360,760]) {
+      await page.setViewportSize({width,height:800});
+      const side = width > 900;
+      await expect(handle).toHaveAttribute('aria-orientation',side?'vertical':'horizontal');
+      const box = (await handle.boundingBox())!;
+      const x = box.x + box.width/2, y = box.y + box.height/2;
+      const dimension = side?'width':'height';
+      const before = (await dock.boundingBox())![dimension];
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x-(side?60:0),y-(side?0:60),{steps:6});
+      await page.mouse.up();
+      assert.ok((await dock.boundingBox())![dimension] > before+40);
+      await handle.press(side?'ArrowRight':'ArrowDown');
+      await expect(handle).toBeFocused();
+    }
+    await page.setViewportSize({width:1560,height:900});
+    await page.locator('#next-screen').click();
+    await expect(position).toHaveValue(String(Number(start)+1));
+    await position.fill(start);
+    await position.press('Enter');
+    await expect(dock.locator('h2')).toHaveText('Returning to the hub');
+    await dock.getByRole('button',{name:'Workflow',exact:true}).click();
+    await dock.getByRole('button',{name:'Back to screen feedback'}).click();
+    await preview.getByRole('link',{name:'Notifications',exact:true}).click();
+    const back = dock.locator('#review-return');
+    await expect(back).toContainText('Back to #'+start);
+    await page.locator('#review-toggle').click();
+    await page.locator('#theme').selectOption('dark');
+    await back.click();
+    await expect(position).toHaveValue(start);
+    await expect(dock.getByRole('button',{name:'Add feedback'})).toBeVisible();
+    await expect(preview.locator('html')).toHaveAttribute('data-theme','dark');
+    await page.goto(server.origin + '/viewer#reviewed-workflow/41-find-the-app-or-issue-that-needs-attention/dashboard-ee4d911e');
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(position).toHaveValue(start);
+    await expect(dock.locator('h2')).toHaveText('Returning to the hub');
+    if (process.argv.includes('--with-evidence')) {
+      for (const scope of ['region','component']) {
+        await preview.locator('[data-review-id="public.footer"]').click({modifiers:['Control']});
+        const dialog = page.locator('#review-dialog');
+        await dialog.locator('summary').click();
+        await dialog.getByLabel('Scope').selectOption(scope);
+        await expect(dialog).toContainText(scope==='region'?'footer · Applies to':'Public.footer · Applies to');
+        await dialog.getByRole('textbox',{name:'Feedback',exact:true}).fill('Check footer '+scope);
+        await page.locator('#review-submit').click();
+        await expect(dock).toContainText('Check footer '+scope);
+      }
+    }
     const capture = await browser.newPage();
     await capture.goto(server.origin + '/viewer?capture=1#public-home');
     await expect(capture.locator('#design-outline')).toHaveCount(0);

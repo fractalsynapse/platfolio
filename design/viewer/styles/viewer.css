@@ -35,9 +35,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   z-index: 1;
   background: var(--canvas);
 }
-.review-title { --review-actions-space: 6rem; position: relative; padding-inline-end: var(--review-actions-space);
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
-.review-title:has(.review-steps:not([hidden])) { --review-actions-space: 10rem; }
+.review-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .review-title span { color: var(--sub); font-size: .85rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .review-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 8px; }
 .review-controls[hidden] { display: none; }
@@ -48,7 +46,7 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   text-decoration: none; font-size: .88rem; font-weight: 650; padding: 8px 12px;
   border: 1px solid var(--line); border-radius: 6px; }
 .review .button:hover { border-color: var(--control); }
-.review-actions { position: absolute; inset-block-start: 0; inset-inline-end: 0; display: flex; gap: 6px; }
+.review-actions { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .review-steps { display: inline-flex; gap: 4px; }
 .review-steps[hidden] { display: none; }
 .review-steps .button { inline-size: 30px; block-size: 30px; padding: 0; align-items: center;
@@ -90,7 +88,5 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 #product[data-fixed] { box-shadow: 0 0 0 1px var(--control), 0 0 0 6px var(--preview-rim), 0 10px 24px var(--preview-shadow); }
 @media (max-width: 540px) {
   .review { padding-inline: 12px; }
-  .review-title:has(.review-toggle[aria-expanded="false"]) { padding-inline-end: 0; }
-  .review-title:has(.review-toggle[aria-expanded="false"]) > strong { flex-basis: 100%; min-block-size: 30px; padding-inline-end: var(--review-actions-space); }
   .review-controls > label:has(#journey, #screen-filter, #screen) { flex-basis: 100%; max-width: none; }
 }

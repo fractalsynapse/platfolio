@@ -1,3 +1,4 @@
+import { contexts, key as contextKey, type Context } from '../review.ts';
 import {mountReview} from './dock.ts';
 import type { Catalog } from '../catalog/index.ts';
 
@@ -23,6 +24,36 @@ const extra = all.filter(id => !members.has(id));
 const ids = (key: string) => workflows[key]?.screens ?? extra;
 const owner = (id: string, key = '') => [key, ...order].find(k => workflows[k]?.screens.includes(id)) ?? 'other';
 const sizes: Record<string,number> = {desktop:1440,tablet:768,compact:360};
+const sequence = contexts(catalog);
+const numbers = new Map(sequence.map((row,i) => [contextKey(row),i+1]));
+const number = el<HTMLInputElement>('review-number');
+const back = el<HTMLButtonElement>('review-return');
+let position = 0;
+let origin: Context;
+function step(index:number) {
+  const row = sequence[index - 1];
+  if (row) go(row.screen,row.workflow);
+  else number.value = String(position);
+}
+number.title = 'Enter a review number from 1 to ' + sequence.length + ' and press Enter';
+number.onfocus = () => number.select();
+number.onkeydown = event => {
+  if (event.key === 'Escape') number.blur();
+  if (event.key !== 'Enter') return;
+  const value = Number(number.value);
+  if (!Number.isInteger(value) || value < 1 || value > sequence.length) {
+    number.setCustomValidity(number.title);
+    number.reportValidity();
+    return;
+  }
+  number.blur();
+  step(value);
+};
+number.oninput = () => number.setCustomValidity('');
+number.onblur = () => {
+  number.setCustomValidity('');
+  number.value = String(position);
+};
 let active = '';
 let journey = '';
 let base = '';
@@ -85,9 +116,10 @@ function details(id:string,key:string) {
   workflow.value = journey;
   filter.value = '';
   choices();
-  const list = ids(journey);
-  prev.disabled = list.indexOf(id) <= 0;
-  next.disabled = list.indexOf(id) >= list.length-1;
+  position = numbers.get(contextKey({workflow:journey,screen:id}))!;
+  number.value = String(position);
+  prev.disabled = position === 1;
+  next.disabled = position === sequence.length;
   const item = screens[id]!;
   const route = labels[item.page]!.path;
   document.title = item.title + ' · Platfolio mockup viewer';
@@ -104,7 +136,7 @@ function hash(id:string,key:string) {
 }
 function go(id:string,key:string) {
   const target = hash(id,key);
-  if (target === location.hash) navigate();
+  if (target === location.hash) { history.replaceState(null,'',location.href); navigate(); }
   else location.hash = target;
 }
 // Scale the painted frame only. Its document must still lay out at the chosen CSS width.
@@ -160,6 +192,9 @@ function navigate(initial = false) {
     theme.value = variant.split('-')[1]!;
   }
   details(id,key);
+  const saved = history.state?.origin;
+  origin = saved && numbers.has(contextKey(saved)) ? saved : {workflow:journey,screen:id};
+  back.hidden = true;
   lastScroll = 0;
   expanded(initial && !location.hash && !params.has('capture'));
   appearance();
@@ -231,7 +266,7 @@ function syncLocation() {
   if (win.document.readyState==='loading' && !all.some(k=>screens[k]!.url===win.location.pathname.slice(base.length)+win.location.search)) {
     const url=win.location.pathname+win.location.search;
     if (url!==currentUrl) {
-      history.replaceState({screen:active,url},'',hash(active,journey));
+      history.replaceState({screen:active,url,origin},'',hash(active,journey));
       currentUrl=url;
       selectedHash=location.hash;
     }
@@ -253,27 +288,38 @@ function syncLocation() {
   // The same URL may represent a pending approval or a verified operation.
   // Returning from a detail page keeps the world that initiated the review.
   const scenario = screens[base.split('/')[3]!]?.scenario;
-  const found = candidates.find(k=>k===active) ?? candidates.find(k=>screens[k]!.scenario===scenario)
+  const found = candidates.find(k=>k===origin.screen) ?? candidates.find(k=>k===active) ?? candidates.find(k=>screens[k]!.scenario===scenario)
     ?? candidates.find(k=>['hub','public','spoke','identity'].includes(screens[k]!.scenario!)) ?? candidates[0];
   if (found && found !== active) {
-    details(found,journey);
+    details(found,found===origin.screen ? origin.workflow : journey);
   } else if (!found) {
     el('reference-details').hidden = false;
     el('reference-details').textContent = win.location.pathname.slice(base.length);
     el('reference-state').textContent = win.document.title;
   }
-  review?.show({screen:active,workflow:journey},selected?[active]:candidates);
+  const here = {screen:active,workflow:journey};
+  const landing = [landings.workspace,landings.public].find(l => l.screen === active);
+  const destination = !selected || contextKey(here)!==contextKey(origin) ? origin : landing;
+  back.hidden = !destination || (selected && contextKey(destination)===contextKey(here));
+  if (destination && !back.hidden) {
+    back.textContent = 'Back to #' + numbers.get(contextKey(destination)) + ' · ' + screens[destination.screen]!.title;
+    back.onclick = () => {
+      history.replaceState(null,'',location.href);
+      go(destination.screen,destination.workflow);
+    };
+  }
+  review?.show(here,selected?[active]:candidates);
   if (url !== currentUrl) {
     currentUrl = url;
-    history.replaceState({ screen: active, url },'',hash(active,journey));
+    history.replaceState({ screen: active, url, origin },'',hash(active,journey));
     selectedHash = location.hash;
   }
 }
 workflow.onchange = () => { filter.value = ''; choices(); };
 filter.oninput = choices;
 picker.onchange = () => go(picker.value,workflow.value);
-prev.onclick = () => go(ids(journey)[ids(journey).indexOf(active)-1]!,journey);
-next.onclick = () => go(ids(journey)[ids(journey).indexOf(active)+1]!,journey);
+prev.onclick = () => step(position - 1);
+next.onclick = () => step(position + 1);
 toggle.onclick = () => expanded(controls.hidden);
 function changePreference(control: HTMLSelectElement) {
   remember(control);
