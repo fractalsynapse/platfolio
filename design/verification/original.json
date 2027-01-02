@@ -1,0 +1,83 @@
+{
+  "green": {
+    "revision": "c5c3f36541cf8f0fd596035250f8ca53ca33e1a8",
+    "signature": "d44fa7c612ecfe913e7134c632094f7dca0374fb74eea0bb1a54a15002d01598",
+    "journeys": "34947820f4ba246794cefbf4028288dfa5188ab572d346e97e540cbc2103ee54",
+    "inventory": "445920e40379599a1f9fbeb08c1320c7401a5162645ba3e3b31c334baf75852a",
+    "summary": {
+      "screens": 1132,
+      "workflows": 52,
+      "reference": "1c42d9b18a3904297fc1537d77ff50b5c7b3f066",
+      "matrix": 6792,
+      "missing": 0,
+      "actions": 2222,
+      "passed": 2222,
+      "unresolved": 0,
+      "disconnectedWorkflows": 0,
+      "workflowsFullyConnected": 52,
+      "workflowsWithAllActions": 52,
+      "screensWithLayoutOrAccessIssues": 0,
+      "accessFindings": 0,
+      "layoutFindings": 0,
+      "componentCells": 6792,
+      "changedComponentCells": 0,
+      "observedStates": 157,
+      "unclassified": 0,
+      "regressions": 0
+    }
+  },
+  "six": {
+    "revision": "877b983d99eca66c67a5c0c135cc5ecd0868ea6b",
+    "signature": "c83f0a0623ace17f4ba2c16c3e713626c446ff3c4a5686dac8a626986aeec271",
+    "journeys": "34947820f4ba246794cefbf4028288dfa5188ab572d346e97e540cbc2103ee54",
+    "inventory": "08d667f88ae91ed3dac80d2c3a54d638fcce5f1575781181fa70bb13f3838c00",
+    "summary": {
+      "screens": 1132,
+      "workflows": 52,
+      "reference": "1c42d9b18a3904297fc1537d77ff50b5c7b3f066",
+      "matrix": 6792,
+      "missing": 0,
+      "actions": 2222,
+      "passed": 1100,
+      "unresolved": 1122,
+      "disconnectedWorkflows": 0,
+      "workflowsFullyConnected": 0,
+      "workflowsWithAllActions": 0,
+      "screensWithLayoutOrAccessIssues": 0,
+      "accessFindings": 0,
+      "layoutFindings": 0,
+      "componentCells": 6792,
+      "changedComponentCells": 84,
+      "observedStates": 157,
+      "unclassified": 0,
+      "regressions": 6606
+    }
+  },
+  "ten": {
+    "revision": "954d3bdcffd6e0391392750824a53027cc6a207c",
+    "signature": "72a508b9c0e0501ecefc077b2b62b92ec3bcebede322733089188e880dbeb645",
+    "journeys": "34947820f4ba246794cefbf4028288dfa5188ab572d346e97e540cbc2103ee54",
+    "inventory": "b600d233a7cb3939043035dbe98eaa3cc66d0bf1275de0ca5f68922ad1b89112",
+    "summary": {
+      "screens": 1132,
+      "workflows": 52,
+      "reference": "1c42d9b18a3904297fc1537d77ff50b5c7b3f066",
+      "matrix": 6792,
+      "missing": 0,
+      "actions": 2222,
+      "passed": 1080,
+      "unresolved": 1142,
+      "disconnectedWorkflows": 0,
+      "workflowsFullyConnected": 0,
+      "workflowsWithAllActions": 0,
+      "screensWithLayoutOrAccessIssues": 0,
+      "accessFindings": 0,
+      "layoutFindings": 0,
+      "componentCells": 6792,
+      "changedComponentCells": 6600,
+      "observedStates": 159,
+      "unclassified": 0,
+      "regressions": 6606
+    }
+  }
+}

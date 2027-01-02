@@ -1,0 +1,8 @@
+{
+  "branch": "fix/288-viewer-readiness",
+  "original": "design/verification/original.json",
+  "localEvidence": "test-results/288/evidence",
+  "phases": [
+    {"phase":1,"status":"verified","captured":["green","six","ten"],"actions":1142,"references":6606,"components":6600,"environment":"Historical manifests have input signatures and journey hashes but no independent browser build attestation. Require exact reconstruction before attribution."}
+  ]
+}
