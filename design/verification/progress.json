@@ -82,7 +82,22 @@
       "outstanding": 44,
       "confirmed": 2178,
       "connected": 13,
-      "evidence": "test-results/288/behavior-first/behavior.json"
+      "evidence": "test-results/288/behavior-first/behavior.json",
+      "commit": "a79200fd91033ca32de6cdfbeb0db79f7d2581a2"
+    },
+    {
+      "phase": 7,
+      "status": "paired replay verified",
+      "repairs": [
+        "c4df7b33e",
+        "a79200fd9"
+      ],
+      "evidence": "test-results/288/complete7/behavior.json",
+      "retained": 1080,
+      "recovered": 1142,
+      "confirmed": 2222,
+      "regressed": 0,
+      "connected": 52
     }
   ]
 }
