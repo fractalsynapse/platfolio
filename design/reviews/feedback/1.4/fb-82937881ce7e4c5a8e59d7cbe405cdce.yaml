@@ -1,0 +1,156 @@
+workflow: "1.4"
+screen: dashboard-ee4d911e
+contract: platfolio.design.feedback
+version: 1
+id: fb-82937881ce7e4c5a8e59d7cbe405cdce
+page: workspace
+scenario: hub
+history:
+  - text: We should display the Platfolio logo on all workspaces by default and give
+      admins the ability to upload or link to images for each workspace.
+    expected: ""
+    category: appearance
+    priority: normal
+    blocking: true
+    scope: page
+    target:
+      id: ""
+      component: Workspace.content
+      region: content
+      record: ""
+      role: span
+      name: ""
+      path: body:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>main:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>section:nth-of-type(2)>ul:nth-of-type(1)>li:nth-of-type(1)>span:nth-of-type(1)
+      frames: []
+      ancestors:
+        - workspace.content
+        - public.page
+    theme: light
+    viewport: auto
+    width: 870
+    at: 2027-01-02T03:29:42.639Z
+    by: Adrian Webb
+    revision: 900c35ac96273db7cc9f42b8d625e00f273424ef
+    status: open
+    affected:
+      - 1.3/dashboard-ee4d911e
+      - 1.3/dashboard-first-sign-in-6b2cc83d
+      - 1.3/dashboard-invited-cc4c4a25
+      - 1.3/dashboard-private-workspace-d07e59d2
+      - 1.3/dashboard-workspace-switcher-0ff5f0a5
+      - 1.4/dashboard-ee4d911e
+      - 1.4/dashboard-first-sign-in-6b2cc83d
+      - 1.4/dashboard-invited-cc4c4a25
+      - 1.4/dashboard-private-workspace-d07e59d2
+      - 1.4/dashboard-workspace-switcher-0ff5f0a5
+      - 2.1/dashboard-ee4d911e
+      - 2.1/dashboard-private-workspace-d07e59d2
+      - 2.2/dashboard-ee4d911e
+      - 2.3/dashboard-private-workspace-d07e59d2
+      - 2.3/dashboard-ee4d911e
+      - 2.6/dashboard-ee4d911e
+      - 3.1/dashboard-private-workspace-d07e59d2
+      - 3.1/dashboard-ee4d911e
+      - 3.3/dashboard-private-workspace-d07e59d2
+      - 3.3/dashboard-ee4d911e
+      - 4.1/dashboard-ee4d911e
+      - 4.1/dashboard-private-workspace-d07e59d2
+      - 4.3/dashboard-private-workspace-d07e59d2
+      - 4.3/dashboard-ee4d911e
+      - 4.5/dashboard-ee4d911e
+      - 4.6/dashboard-ee4d911e
+      - 4.6/dashboard-invited-cc4c4a25
+      - 4.6/dashboard-private-workspace-d07e59d2
+      - 5.1/dashboard-ee4d911e
+      - 6.2/dashboard-private-workspace-d07e59d2
+      - 6.3/dashboard-private-workspace-d07e59d2
+      - 6.4/dashboard-private-workspace-d07e59d2
+      - 7.2/dashboard-ee4d911e
+      - 7.2/dashboard-private-workspace-d07e59d2
+      - 7.3/dashboard-ee4d911e
+      - 7.3/dashboard-private-workspace-d07e59d2
+      - 7.6/dashboard-ee4d911e
+      - 7.6/dashboard-private-workspace-d07e59d2
+      - 8.1/dashboard-ee4d911e
+      - 8.1/dashboard-private-workspace-d07e59d2
+      - 8.2/dashboard-ee4d911e
+      - 8.3/dashboard-ee4d911e
+      - 8.4/dashboard-ee4d911e
+      - 8.4/dashboard-private-workspace-d07e59d2
+      - 8.5/dashboard-ee4d911e
+      - 8.5/dashboard-private-workspace-d07e59d2
+      - 8.6/dashboard-ee4d911e
+      - 9.1/dashboard-ee4d911e
+      - 9.1/dashboard-private-workspace-d07e59d2
+      - 9.2/dashboard-private-workspace-d07e59d2
+      - 9.2/dashboard-ee4d911e
+      - 9.3/dashboard-private-workspace-d07e59d2
+      - 9.3/dashboard-ee4d911e
+      - 9.4/dashboard-ee4d911e
+      - 9.4/dashboard-private-workspace-d07e59d2
+      - 9.5/dashboard-private-workspace-d07e59d2
+      - 9.5/dashboard-ee4d911e
+      - 10.1/dashboard-ee4d911e
+      - 10.1/dashboard-private-workspace-d07e59d2
+      - 10.1/dashboard-workspace-switcher-0ff5f0a5
+      - 10.2/dashboard-private-workspace-d07e59d2
+      - 10.2/dashboard-ee4d911e
+      - 10.3/dashboard-private-workspace-d07e59d2
+      - 10.3/dashboard-ee4d911e
+  - text: We should display the Platfolio logo on all workspaces by default and give
+      admins the ability to upload or link to images for each workspace.
+    expected: ""
+    category: appearance
+    priority: normal
+    blocking: true
+    scope: screen
+    target:
+      id: ""
+      component: Workspace.content
+      region: content
+      record: ""
+      role: span
+      name: ""
+      path: body:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>main:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>div:nth-of-type(1)>section:nth-of-type(2)>ul:nth-of-type(1)>li:nth-of-type(1)>span:nth-of-type(1)
+      frames: []
+      ancestors:
+        - workspace.content
+        - public.page
+    theme: light
+    viewport: auto
+    width: 870
+    at: 2027-01-02T03:30:08.774Z
+    by: Adrian Webb
+    revision: 900c35ac96273db7cc9f42b8d625e00f273424ef
+    status: reopened
+    affected:
+      - 1.3/dashboard-ee4d911e
+      - 1.4/dashboard-ee4d911e
+      - 2.1/dashboard-ee4d911e
+      - 2.2/dashboard-ee4d911e
+      - 2.3/dashboard-ee4d911e
+      - 2.6/dashboard-ee4d911e
+      - 3.1/dashboard-ee4d911e
+      - 3.3/dashboard-ee4d911e
+      - 4.1/dashboard-ee4d911e
+      - 4.3/dashboard-ee4d911e
+      - 4.5/dashboard-ee4d911e
+      - 4.6/dashboard-ee4d911e
+      - 5.1/dashboard-ee4d911e
+      - 7.2/dashboard-ee4d911e
+      - 7.3/dashboard-ee4d911e
+      - 7.6/dashboard-ee4d911e
+      - 8.1/dashboard-ee4d911e
+      - 8.2/dashboard-ee4d911e
+      - 8.3/dashboard-ee4d911e
+      - 8.4/dashboard-ee4d911e
+      - 8.5/dashboard-ee4d911e
+      - 8.6/dashboard-ee4d911e
+      - 9.1/dashboard-ee4d911e
+      - 9.2/dashboard-ee4d911e
+      - 9.3/dashboard-ee4d911e
+      - 9.4/dashboard-ee4d911e
+      - 9.5/dashboard-ee4d911e
+      - 10.1/dashboard-ee4d911e
+      - 10.2/dashboard-ee4d911e
+      - 10.3/dashboard-ee4d911e
